@@ -106,6 +106,7 @@ function mapCotizacion(cotizacion, lineas) {
     clientName: cotizacion.clientes
       ? `${cotizacion.clientes.personas.nombres} ${cotizacion.clientes.personas.apellidos}`
       : undefined,
+    clientEmail: cotizacion.clientes?.personas?.email || undefined,
     asesorId: cotizacion.usuario_id,
     estado: estadoEfectivo(cotizacion),
     fechaVencimiento: cotizacion.fecha_vencimiento ? cotizacion.fecha_vencimiento.toISOString() : null,
@@ -351,11 +352,46 @@ class QuotesService {
     return this.getQuoteById(copia.id, alcance);
   }
 
-  async sendQuote(id, alcance = {}) {
+  /**
+   * Marca la cotización como enviada. Si `viaEmail` (lo elige el asesor al hacer clic en
+   * "Enviar": por correo o por otro medio — spec 007 original solo cambiaba el estado, sin opción),
+   * además le manda el PDF al cliente por correo, antes del cambio de estado: si el correo falla,
+   * la cotización se queda en su estado real en vez de decir "enviada" sin serlo.
+   */
+  async sendQuote(id, alcance = {}, { viaEmail = true } = {}) {
     const cotizacion = await cotizacionVisible(id, alcance, { paraEscribir: true });
     if (ESTADOS_CERRADOS.includes(cotizacion.estado)) {
       throw new BadRequestError('No se puede enviar una cotización aceptada o rechazada');
     }
+
+    if (!viaEmail) {
+      await prisma.cotizaciones.update({ where: { id: cotizacion.id }, data: { estado: 'enviada' } });
+      return this.getQuoteById(cotizacion.id, alcance);
+    }
+
+    const completa = await this.getQuoteById(cotizacion.id, alcance);
+    if (!completa.clientEmail) {
+      throw new BadRequestError('El cliente no tiene correo registrado: regístralo para enviarle la cotización');
+    }
+
+    // Requires adentro de la función: `services/quotes/index.js` (el PDF) ya importa este archivo
+    // para el envío, así que importarlo arriba del todo crearía un ciclo.
+    const { obtenerPdf } = require('./quotes');
+    const emailService = require('../utils/emailService');
+    const almacenamiento = require('../utils/almacenamiento');
+
+    const { nombre, buffer } = await obtenerPdf(cotizacion.id, alcance);
+    const pdf = buffer || await almacenamiento.leer('quotes', nombre);
+    const { nombre: agencia } = await emailService.marcaDeCorreo();
+    const numero = completa.numero ?? completa.id;
+    const envio = await emailService.sendEmail({
+      to: completa.clientEmail,
+      subject: `${agencia} · Tu cotización #${numero}`,
+      html: `<p>Hola <strong>${completa.clientName}</strong>,</p><p>Adjunto encontrarás tu cotización.</p><p>${agencia}</p>`,
+      attachments: [{ filename: `Cotizacion-${numero}.pdf`, content: pdf }],
+    });
+    if (!envio.success) throw new AppError('No se pudo enviar el correo al cliente: vuelve a intentarlo', 502, 'EMAIL_SEND_FAILED');
+
     await prisma.cotizaciones.update({ where: { id: cotizacion.id }, data: { estado: 'enviada' } });
     return this.getQuoteById(cotizacion.id, alcance);
   }

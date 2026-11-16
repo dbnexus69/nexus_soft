@@ -93,6 +93,7 @@ export default function Quotes() {
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<Quote | null>(null);
+  const [sendConfirm, setSendConfirm] = useState<Quote | null>(null);
   const [actionId, setActionId] = useState<number | null>(null);
   // Aceptada o rechazada: el backend ya no deja editarla, así que se muestra en
   // una vista de solo lectura en vez del mismo formulario de edición.
@@ -268,6 +269,12 @@ export default function Quotes() {
     setConfirmDelete(null);
   };
 
+  const confirmarEnvio = async (viaEmail: boolean) => {
+    if (!sendConfirm) return;
+    await accionar(sendConfirm.id, () => handleSendQuote(sendConfirm.id, viaEmail));
+    setSendConfirm(null);
+  };
+
   const descargarPdf = async (q: Quote) => {
     setErrorMsg("");
     try {
@@ -416,7 +423,7 @@ export default function Quotes() {
                             type="button"
                             title="Enviar"
                             disabled={actionId === q.id}
-                            onClick={() => accionar(q.id, () => handleSendQuote(q.id))}
+                            onClick={() => setSendConfirm(q)}
                             className="p-1.5 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 disabled:opacity-50"
                           >
                             <Send size={15} />
@@ -661,6 +668,35 @@ export default function Quotes() {
               Borrar
             </Button>
           </div>
+        </div>
+      </Modal>
+
+      {/* ===== MODAL: por dónde se envía la cotización ===== */}
+      <Modal isOpen={!!sendConfirm} onClose={() => setSendConfirm(null)} title="Enviar cotización" size="sm">
+        <div className="space-y-4">
+          <p className="text-sm text-gray-600 dark:text-slate-300 text-center">
+            ¿Cómo se le va a enviar la cotización #{sendConfirm?.numero ?? sendConfirm?.id} al cliente?
+          </p>
+          <div className="flex flex-col gap-3">
+            <Button
+              className="w-full flex justify-center items-center gap-2"
+              onClick={() => confirmarEnvio(true)}
+              disabled={actionId === sendConfirm?.id}
+            >
+              Por correo
+            </Button>
+            <Button
+              variant="outline"
+              className="w-full flex justify-center items-center gap-2"
+              onClick={() => confirmarEnvio(false)}
+              disabled={actionId === sendConfirm?.id}
+            >
+              Por otro medio
+            </Button>
+          </div>
+          {actionId === sendConfirm?.id && (
+            <p className="text-xs text-gray-400 text-center">Un momento…</p>
+          )}
         </div>
       </Modal>
     </div>

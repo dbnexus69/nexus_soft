@@ -68,7 +68,8 @@ exports.duplicate = async (req, res, next) => {
 
 exports.send = async (req, res, next) => {
   try {
-    success(res, await quotesService.sendQuote(parseInt(req.params.id), alcanceDe(req)));
+    const viaEmail = req.body?.viaEmail !== false;
+    success(res, await quotesService.sendQuote(parseInt(req.params.id), alcanceDe(req), { viaEmail }));
   } catch (err) {
     next(err);
   }

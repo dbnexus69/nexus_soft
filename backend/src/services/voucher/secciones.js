@@ -37,6 +37,20 @@ const campoTour = (t) => [
   ['Idioma guía', t.guideLanguage], ['Transporte', t.needsTransport ? 'Incluido' : 'No requiere'], ['Observaciones', t.observations],
 ];
 
+// El itinerario es [{ puerto, fecha }] en orden: la primera parada es el embarque, la última el
+// desembarque — igual de implícito que el primer/último tramo de un tiquete, sin repetirlo aparte.
+const itinerarioCrucero = (paradas) => (Array.isArray(paradas) ? paradas : [])
+  .map(p => `${p.puerto || '—'}${p.fecha ? ` (${fecha(p.fecha)})` : ''}`).join('  →  ');
+
+const campoCrucero = (c) => [
+  ['Naviera', c.cruiseLine], ['Barco', c.shipName], ['N° reserva', c.reservationNumber || 'Pendiente'],
+  ['Camarote', [c.cabinCategory, c.cabinNumber ? `N° ${c.cabinNumber}` : 'por asignar'].filter(Boolean).join(' — ')],
+  ['Noches', c.nights], ['Itinerario', itinerarioCrucero(c.itinerary)],
+  ['Plan de comidas', c.diningPlan], ['Propinas', c.gratuitiesIncluded ? 'Incluidas' : null],
+  ['Pasajeros', nombres(c.guests)],
+  ['Adultos', c.adultsCount], ['Niños', c.childrenCount], ['Observaciones', c.observations],
+];
+
 // ── Secciones por categoría: [clave de la venta, título, (producto) => [[etiqueta, valor], …]]
 // `planData` va primero: un paquete es el servicio principal de la línea (todo lo demás cuelga de
 // él, spec 015), así que debe imprimirse antes que cualquier categoría suelta — nunca después.
@@ -67,6 +81,7 @@ const SECCIONES = [
     ['N° reserva', h.reservationNumber || 'Pendiente'], ['Huéspedes', nombres(h.guests)], ['Observaciones', h.observations],
   ]],
   ['tourData', 'ACTIVIDADES Y TOURS', campoTour],
+  ['cruiseData', 'CRUCEROS', campoCrucero],
   // `coverageAmount`/`contactNumber` es como queda una venta ya guardada; `coverage`/`phone` es el
   // campo crudo del formulario. `members` nunca se renombra al guardar una venta (queda en el
   // genérico `passengers`), así que sin el resto solo servía para una cotización.

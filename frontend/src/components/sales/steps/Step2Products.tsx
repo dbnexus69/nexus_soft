@@ -14,8 +14,9 @@ import {
   INITIAL_SIMCARD, 
   INITIAL_CAR_RENTAL, 
   INITIAL_FINCA, 
-  INITIAL_TOUR, 
-  INITIAL_CONVENTION, 
+  INITIAL_TOUR,
+  INITIAL_CRUISE,
+  INITIAL_CONVENTION,
   INITIAL_RESTAURANT, 
   INITIAL_VISA, 
   INITIAL_PASSPORT, 
@@ -78,6 +79,7 @@ export function Step2Products({ form, set, data, errors, toggleProduct, actions 
       case "car": targetKey = "carRentals"; initialFn = INITIAL_CAR_RENTAL; break;
       case "finca": targetKey = "fincas"; initialFn = INITIAL_FINCA; break;
       case "tour": targetKey = "tours"; initialFn = INITIAL_TOUR; break;
+      case "cruise": targetKey = "cruises"; initialFn = INITIAL_CRUISE; break;
       case "convention": targetKey = "conventions"; initialFn = INITIAL_CONVENTION; break;
       case "restaurant": targetKey = "restaurants"; initialFn = INITIAL_RESTAURANT; break;
       case "visa": targetKey = "visas"; initialFn = INITIAL_VISA; break;
@@ -119,6 +121,7 @@ export function Step2Products({ form, set, data, errors, toggleProduct, actions 
       case "car": targetKey = "carRentals"; initialFn = INITIAL_CAR_RENTAL; break;
       case "finca": targetKey = "fincas"; initialFn = INITIAL_FINCA; break;
       case "tour": targetKey = "tours"; initialFn = INITIAL_TOUR; break;
+      case "cruise": targetKey = "cruises"; initialFn = INITIAL_CRUISE; break;
       case "convention": targetKey = "conventions"; initialFn = INITIAL_CONVENTION; break;
       case "restaurant": targetKey = "restaurants"; initialFn = INITIAL_RESTAURANT; break;
       case "visa": targetKey = "visas"; initialFn = INITIAL_VISA; break;
@@ -154,6 +157,7 @@ export function Step2Products({ form, set, data, errors, toggleProduct, actions 
         case "car": count = form.carRentals.length; break;
         case "finca": count = form.fincas.length; break;
         case "tour": count = form.tours.length; break;
+        case "cruise": count = form.cruises.length; break;
         case "convention": count = form.conventions.length; break;
         case "restaurant": count = form.restaurants.length; break;
         case "visa": count = form.visas.length; break;
@@ -369,6 +373,7 @@ export function Step2Products({ form, set, data, errors, toggleProduct, actions 
                   case "car": itemsList = form.carRentals; targetKey = "carRentals"; break;
                   case "finca": itemsList = form.fincas; targetKey = "fincas"; break;
                   case "tour": itemsList = form.tours; targetKey = "tours"; break;
+                  case "cruise": itemsList = form.cruises; targetKey = "cruises"; break;
                   case "convention": itemsList = form.conventions; targetKey = "conventions"; break;
                   case "restaurant": itemsList = form.restaurants; targetKey = "restaurants"; break;
                   case "visa": itemsList = form.visas; targetKey = "visas"; break;
@@ -385,7 +390,7 @@ export function Step2Products({ form, set, data, errors, toggleProduct, actions 
                     targetKey,
                     linkedToPlanIndex: (item as any).linkedToPlanIndex,
                     // Try to get a descriptive name from the item data
-                    detail: (item as any).hotelName || (item as any).planName || (item as any).passengerName || (item as any).passengerInfo?.name || (item as any).petName || (item as any).ownerName || (item as any).mainDriver || "Información pendiente"
+                    detail: (item as any).hotelName || (item as any).planName || (item as any).shipName || (item as any).passengerName || (item as any).passengerInfo?.name || (item as any).petName || (item as any).ownerName || (item as any).mainDriver || "Información pendiente"
                   });
                 });
               });

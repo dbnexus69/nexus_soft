@@ -1155,6 +1155,45 @@ class FlightsService {
       emailTo: destino,
     };
   }
+
+  /**
+   * Cruceros del calendario de Itinerarios (spec 042), solo para verlos — un crucero no tiene
+   * check-in en el sistema, así que esto no pasa por `predicadoEstado`/`getFlightStatus` ni nada de
+   * eso. La primera parada del itinerario es el embarque ("ida"); la última, el desembarque
+   * ("regreso") — mismo criterio que ya usa el voucher (spec 042, decisión 3). El filtro de fechas se
+   * hace en memoria: `prod_cruceros` es chica y el itinerario es JSON, no una columna indexable.
+   */
+  async listarCrucerosDelCalendario({ dateFrom, dateTo }) {
+    const { desde, hasta } = rangoDeDias(dateFrom, dateTo);
+    const cruceros = await prisma.prod_cruceros.findMany({
+      where: { detalle_venta: { ventas: VENTA_VIGENTE } },
+      include: { detalle_venta: { include: { ventas: { include: { clientes: { include: { personas: true } } } } } } },
+    });
+
+    const eventos = [];
+    for (const c of cruceros) {
+      const paradas = Array.isArray(c.itinerario) ? c.itinerario : [];
+      if (!paradas.length) continue;
+      const persona = c.detalle_venta?.ventas?.clientes?.personas;
+      const clientName = persona ? `${persona.nombres} ${persona.apellidos}` : null;
+      const base = { shipName: c.nombre_barco, cruiseLine: c.naviera, clientName };
+      const candidatos = [
+        { tipo: 'ida', parada: paradas[0] },
+        { tipo: 'regreso', parada: paradas[paradas.length - 1] },
+      ];
+      for (const { tipo, parada } of candidatos) {
+        const fecha = parada?.fecha ? new Date(parada.fecha) : null;
+        if (!fecha || Number.isNaN(fecha.getTime())) continue;
+        if (desde && fecha < desde) continue;
+        if (hasta && fecha >= hasta) continue;
+        eventos.push({
+          id: `${c.id}-${tipo}`, type: tipo, date: fecha.toISOString().slice(0, 10),
+          port: parada.puerto || null, ...base,
+        });
+      }
+    }
+    return eventos;
+  }
 }
 
 module.exports = new FlightsService();

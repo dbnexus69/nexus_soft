@@ -31,6 +31,7 @@ const PRODUCT_INCLUDES = {
   car: { prod_autos: true },
   finca: { prod_fincas: true },
   tour: { prod_tours: true },
+  cruise: { prod_cruceros: true },
   convention: { prod_eventos: true },
   restaurant: { prod_restaurantes: true },
   visa: { prod_visas: true },
@@ -402,6 +403,35 @@ const PRODUCT_TRANSFORMS = {
       parentDetalleId: d.parentDetalleId
     });
   },
+  cruise(d, passengers, target) {
+    const c = d.prod_cruceros;
+    if (!c) return;
+    target.push({
+      id: c.id,
+      cruiseLine: c.naviera,
+      shipName: c.nombre_barco,
+      reservationNumber: c.numero_reserva,
+      cabinCategory: c.categoria_camarote,
+      cabinNumber: c.numero_camarote,
+      nights: c.noches,
+      itinerary: Array.isArray(c.itinerario) ? c.itinerario : [],
+      diningPlan: c.plan_comidas,
+      gratuitiesIncluded: c.incluye_propinas,
+      adultsCount: c.adultos_count,
+      childrenCount: c.menores_count,
+      phone: c.telefono_contacto,
+      observations: c.observaciones,
+      guests: passengers,
+      supplier: d.proveedores?.nombre || null,
+      supplierCost: d.costo_proveedor || 0,
+      supplierPaymentCard: tarjetaDelProveedor(d),
+      ta: d.ta || 0,
+      iva: d.iva || 0,
+      incluyeIva: d.incluye_iva !== false,
+      subtotal: d.subtotal || 0,
+      parentDetalleId: d.parentDetalleId
+    });
+  },
   convention(d, passengers, target) {
     const e = d.prod_eventos;
     if (!e) return;
@@ -569,6 +599,7 @@ const META = {
   car:        { label: 'Renta de Auto', responseKey: 'carRentalData',   canBeChild: true  },
   finca:      { label: 'Finca',         responseKey: 'fincaData',       canBeChild: true  },
   tour:       { label: 'Tour',          responseKey: 'tourData',        canBeChild: true  },
+  cruise:     { label: 'Crucero',       responseKey: 'cruiseData',      canBeChild: true  },
   convention: { label: 'Evento',        responseKey: 'conventionData',  canBeChild: true  },
   restaurant: { label: 'Restaurante',   responseKey: 'restaurantData',  canBeChild: true  },
   visa:       { label: 'Visa',          responseKey: 'visaData',        canBeChild: true  },

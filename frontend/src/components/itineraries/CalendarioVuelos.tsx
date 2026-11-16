@@ -1,10 +1,10 @@
 import { useState, useMemo, useEffect } from 'react';
-import { ChevronLeft, ChevronRight, PlaneTakeoff, PlaneLanding, AlertCircle, Package } from 'lucide-react';
+import { ChevronLeft, ChevronRight, PlaneTakeoff, PlaneLanding, AlertCircle, Package, Ship } from 'lucide-react';
 import { Card, CardBody } from '../ui/Card';
 import { SKELETON } from '../ui/Skeleton';
 import * as api from '../../api';
 import { fetchAllPages } from '../../api/fetchAll';
-import type { Flight } from '../../types';
+import type { Flight, CruiseCalendarEvent } from '../../types';
 import { ESTADO_PUNTO, ESTADO_TITULO, getFlightStatus } from './checkinUi';
 
 const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -23,6 +23,8 @@ export function CalendarioVuelos({ refresco }: { refresco: number }) {
   // ── Datos del calendario: solo los vuelos del mes visible ────────────────
   // Antes se traían todos los vuelos y se filtraba el mes en el navegador.
   const [monthFlights, setMonthFlights] = useState<Flight[]>([]);
+  // Cruceros del mismo mes, solo para verlos (spec 042) — carga aparte, sin check-in.
+  const [monthCruises, setMonthCruises] = useState<CruiseCalendarEvent[]>([]);
   // Mes al que corresponden `monthFlights` y fallo de la última carga: sin ellos,
   // cambiar de mes dejaba los días vacíos "como si no hubiera vuelos" mientras
   // llegaba la respuesta, y un error de red se veía igual que un mes sin vuelos.
@@ -45,14 +47,17 @@ export function CalendarioVuelos({ refresco }: { refresco: number }) {
     // tramos perdía el resto sin decir nada — los días afectados salían vacíos
     // en el calendario como si no hubiera vuelos. El rango es un mes, así que
     // recorrer sus páginas está acotado por construcción.
-    fetchAllPages<Flight>(api.listFlights, {
-      dateFrom: desde,
-      dateTo: hasta,
-    })
-      .then((res) => { if (vivo) { setMonthFlights(res.data); setMesCargado(claveMes); } })
+    Promise.all([
+      fetchAllPages<Flight>(api.listFlights, { dateFrom: desde, dateTo: hasta }),
+      // Si los cruceros fallan (p. ej. la migración no está aplicada todavía), no tumba el
+      // calendario de vuelos: se ven los vuelos igual, solo sin cruceros ese mes.
+      api.listCruisesCalendar({ dateFrom: desde, dateTo: hasta }).catch(() => []),
+    ])
+      .then(([vuelos, cruceros]) => { if (vivo) { setMonthFlights(vuelos.data); setMonthCruises(cruceros); setMesCargado(claveMes); } })
       .catch((err: any) => {
         if (!vivo) return;
         setMonthFlights([]);
+        setMonthCruises([]);
         setErrorCalendario(err?.response?.data?.error?.message || 'No se pudieron cargar los vuelos del mes.');
       })
       .finally(() => { if (vivo) setIsLoading(false); });
@@ -68,6 +73,12 @@ export function CalendarioVuelos({ refresco }: { refresco: number }) {
       .filter(f => f.type === calendarTab)
       .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
   }, [monthFlights, calendarTab]);
+
+  const currentMonthCruises = useMemo(() => {
+    return monthCruises
+      .filter(c => c.type === calendarTab)
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }, [monthCruises, calendarTab]);
 
   const getDaysInMonth = (month: number, year: number) => new Date(year, month + 1, 0).getDate();
   const getFirstDayOfMonth = (month: number, year: number) => new Date(year, month, 1).getDay();
@@ -85,32 +96,33 @@ export function CalendarioVuelos({ refresco }: { refresco: number }) {
     const daysInMonth = getDaysInMonth(currentMonth, currentYear);
     const firstDay = getFirstDayOfMonth(currentMonth, currentYear);
     const daysInPrevMonth = getDaysInMonth(currentMonth - 1, currentYear);
-    const days: { day: number; month: number; year: number; flights: Flight[] }[] = [];
+    const days: { day: number; month: number; year: number; flights: Flight[]; cruises: CruiseCalendarEvent[] }[] = [];
 
     // Rellenar días del mes anterior
     for (let i = firstDay - 1; i >= 0; i--) {
       const day = daysInPrevMonth - i;
       const prevMonth = currentMonth === 0 ? 11 : currentMonth - 1;
       const prevYear = currentMonth === 0 ? currentYear - 1 : currentYear;
-      days.push({ day, month: prevMonth, year: prevYear, flights: [] });
+      days.push({ day, month: prevMonth, year: prevYear, flights: [], cruises: [] });
     }
 
     // Días del mes actual
     for (let i = 1; i <= daysInMonth; i++) {
       const dateStr = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
       const dayFlights = monthFlights.filter(f => f.date === dateStr && f.type === calendarTab);
-      days.push({ day: i, month: currentMonth, year: currentYear, flights: dayFlights });
+      const dayCruises = monthCruises.filter(c => c.date === dateStr && c.type === calendarTab);
+      days.push({ day: i, month: currentMonth, year: currentYear, flights: dayFlights, cruises: dayCruises });
     }
 
     // Rellenar días del mes siguiente
     while (days.length % 7 !== 0) {
       const nextMonth = currentMonth === 11 ? 0 : currentMonth + 1;
       const nextYear = currentMonth === 11 ? currentYear + 1 : currentYear;
-      days.push({ day: days.length - firstDay - daysInMonth + 1, month: nextMonth, year: nextYear, flights: [] });
+      days.push({ day: days.length - firstDay - daysInMonth + 1, month: nextMonth, year: nextYear, flights: [], cruises: [] });
     }
 
     return days;
-  }, [currentMonth, currentYear, monthFlights, calendarTab]);
+  }, [currentMonth, currentYear, monthFlights, monthCruises, calendarTab]);
 
   const toggleDay = (dayKey: string) => {
     setExpandedDays(prev => {
@@ -270,6 +282,16 @@ export function CalendarioVuelos({ refresco }: { refresco: number }) {
                         </div>
                         );
                       })}
+                      {item.cruises.map(cruise => (
+                        <div
+                          key={cruise.id}
+                          title={`${cruise.cruiseLine || 'Crucero'} — ${cruise.shipName || ''}\n${cruise.type === 'ida' ? 'Embarque' : 'Desembarque'} en ${cruise.port || '—'}\nCliente: ${cruise.clientName || '—'}`}
+                          className="px-2 py-1 rounded-md text-xs font-semibold border flex items-center gap-1 shadow-sm transition-transform hover:scale-[1.02] bg-cyan-50 dark:bg-cyan-950/40 border-cyan-100 dark:border-cyan-800/50 text-cyan-700 dark:text-cyan-300"
+                        >
+                          <Ship size={10} className="shrink-0" />
+                          <span className="truncate flex-1">{cruise.shipName || cruise.cruiseLine || 'Crucero'}</span>
+                        </div>
+                      ))}
                     </div>
 
                     {dayFlights.length > 3 && (
@@ -336,8 +358,36 @@ export function CalendarioVuelos({ refresco }: { refresco: number }) {
                 })}
               </div>
             ) : (
-              <div className="text-center py-8 text-gray-500">
-                <p className="text-xs">No hay vuelos programados para este mes.</p>
+              currentMonthCruises.length === 0 && (
+                <div className="text-center py-8 text-gray-500">
+                  <p className="text-xs">No hay vuelos programados para este mes.</p>
+                </div>
+              )
+            )}
+
+            {currentMonthCruises.length > 0 && (
+              <div className="space-y-3">
+                {currentMonthCruises.map(cruise => {
+                  const parts = cruise.date.split('-');
+                  const dayStr = parts[2] || '';
+                  const dayOfWeekIndex = new Date(cruise.date + 'T00:00:00').getDay();
+                  const dayOfWeek = DAYS[isNaN(dayOfWeekIndex) ? 0 : dayOfWeekIndex];
+                  return (
+                    <div key={cruise.id} className="p-3 bg-white rounded-xl border border-cyan-100 shadow-sm flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex flex-col items-center justify-center bg-cyan-50 text-cyan-700 rounded-lg w-10 h-10 shrink-0 font-bold">
+                          <span className="text-xs uppercase font-semibold leading-none">{dayOfWeek}</span>
+                          <span className="text-sm font-heading leading-tight mt-0.5">{Number(dayStr) || dayStr}</span>
+                        </div>
+                        <div className="min-w-0">
+                          <span className="text-xs font-bold text-gray-800 truncate block">{cruise.shipName || cruise.cruiseLine || 'Crucero'}</span>
+                          <p className="text-xs text-gray-500 truncate mt-0.5">{cruise.cruiseLine} · {cruise.type === 'ida' ? 'Embarque' : 'Desembarque'} en {cruise.port || '—'}</p>
+                        </div>
+                      </div>
+                      <Ship size={16} className="text-cyan-500 shrink-0" />
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { Users } from "lucide-react";
 import { FormField, Input, Combobox, Select } from "../../ui/Form";
 import { AsyncCombobox } from "../../ui/AsyncCombobox";
-import { WizardFormData, FijarCampo } from "../wizardData";
+import { WizardFormData, FijarCampo, conClienteComoPrimerViajero } from "../wizardData";
 import type { AppData } from "../../../types";
 import { getAvatarGradient } from "../../../utils/formatters";
 import * as api from "../../../api";
@@ -60,6 +60,17 @@ export function Step1Client({ form, set, data, errors }: Props) {
                 set("clientId", val);
                 set("clientData", opt?.data);
                 setClienteElegido(opt?.data ?? null);
+                // Si ya había servicios cargados (p. ej. venia de una cotización sin cliente),
+                // el cliente no se precargó como viajero en ninguno — repórtalo donde falte.
+                if (opt?.data) {
+                  const conCliente = conClienteComoPrimerViajero(form, opt.data);
+                  set("tickets", conCliente.tickets);
+                  set("hotels", conCliente.hotels);
+                  set("insurances", conCliente.insurances);
+                  set("plans", conCliente.plans);
+                  set("tours", conCliente.tours);
+                  set("cruises", conCliente.cruises);
+                }
               }}
               fetchOptions={buscarClientes}
               placeholder="Escribe para buscar un cliente..."

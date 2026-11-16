@@ -67,6 +67,7 @@ const CATEGORIA_A_ARRAY: Record<string, { key: keyof WizardFormData; requestKey:
   car: { key: "carRentals", requestKey: "carRentalData" },
   finca: { key: "fincas", requestKey: "fincaData" },
   tour: { key: "tours", requestKey: "tourData" },
+  cruise: { key: "cruises", requestKey: "cruiseData" },
   convention: { key: "conventions", requestKey: "conventionData" },
   restaurant: { key: "restaurants", requestKey: "restaurantData" },
   visa: { key: "visas", requestKey: "visaData" },

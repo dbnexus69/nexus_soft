@@ -1,10 +1,16 @@
 import api from './client';
-import type { Flight, CheckinCounts } from '../types';
+import type { Flight, CheckinCounts, CruiseCalendarEvent } from '../types';
 import type { Pagina, Recurso } from './tipos';
 
 export async function listFlights(params: Record<string, unknown>) {
   const res = await api.get<Pagina<Flight>>('/flights', { params });
   return res.data;
+}
+
+/** Cruceros del mismo calendario, solo para verlos (spec 042) — sin paginar, sin check-in. */
+export async function listCruisesCalendar(params: Record<string, unknown>) {
+  const res = await api.get<Recurso<CruiseCalendarEvent[]>>('/flights/cruises-calendar', { params });
+  return res.data.data;
 }
 
 /**

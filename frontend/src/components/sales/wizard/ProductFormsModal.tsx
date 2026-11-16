@@ -1,15 +1,15 @@
 import React from "react";
 import {
   ArrowRight, ArrowLeft, Link2, Check, X, Plus, Plane, Building2, ShieldCheck,
-  Package, Luggage, FileInput, Smartphone, Car, TreePine, Compass, Music,
+  Package, Luggage, FileInput, Smartphone, Car, TreePine, Compass, Ship, Music,
   UtensilsCrossed, FileText, PawPrint
 } from "lucide-react";
 import { Button } from "../../ui/Button";
 import { SaleProductId } from "../../../types";
-import { WizardFormData, INITIAL_TICKET, INITIAL_HOTEL, INITIAL_INSURANCE, INITIAL_PLAN, INITIAL_CHECKIN, INITIAL_MIGRATION, INITIAL_SIMCARD, INITIAL_CAR_RENTAL, INITIAL_FINCA, INITIAL_TOUR, INITIAL_CONVENTION, INITIAL_RESTAURANT, INITIAL_VISA, INITIAL_PASSPORT, INITIAL_PET_SERVICE } from "../wizardData";
+import { WizardFormData, INITIAL_TICKET, INITIAL_HOTEL, INITIAL_INSURANCE, INITIAL_PLAN, INITIAL_CHECKIN, INITIAL_MIGRATION, INITIAL_SIMCARD, INITIAL_CAR_RENTAL, INITIAL_FINCA, INITIAL_TOUR, INITIAL_CRUISE, INITIAL_CONVENTION, INITIAL_RESTAURANT, INITIAL_VISA, INITIAL_PASSPORT, INITIAL_PET_SERVICE } from "../wizardData";
 import {
   HotelForm, InsuranceForm, CheckInForm, PlanForm, MigrationForm, SimCardForm,
-  CarRentalForm, FincaForm, TourForm, ConventionForm, RestaurantForm, VisaForm,
+  CarRentalForm, FincaForm, TourForm, CruiseForm, ConventionForm, RestaurantForm, VisaForm,
   PassportForm, PetServiceForm, TicketForm
 } from "../forms";
 import type { AppData } from "../../../types";
@@ -46,6 +46,7 @@ const PRODUCT_ICONS: Record<SaleProductId, any> = {
   car: Car,
   finca: TreePine,
   tour: Compass,
+  cruise: Ship,
   convention: Music,
   restaurant: UtensilsCrossed,
   visa: FileText,
@@ -64,6 +65,7 @@ export const PRODUCT_MAP: Record<SaleProductId, { key: keyof WizardFormData; lab
   car: { key: "carRentals", labelSingular: "Vehículo", initialFn: INITIAL_CAR_RENTAL },
   finca: { key: "fincas", labelSingular: "Finca", initialFn: INITIAL_FINCA },
   tour: { key: "tours", labelSingular: "Tour", initialFn: INITIAL_TOUR },
+  cruise: { key: "cruises", labelSingular: "Crucero", initialFn: INITIAL_CRUISE },
   convention: { key: "conventions", labelSingular: "Convención", initialFn: INITIAL_CONVENTION },
   restaurant: { key: "restaurants", labelSingular: "Restaurante", initialFn: INITIAL_RESTAURANT },
   visa: { key: "visas", labelSingular: "Visa", initialFn: INITIAL_VISA },
@@ -102,6 +104,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
       case "car": targetKey = "carRentals"; break;
       case "finca": targetKey = "fincas"; break;
       case "tour": targetKey = "tours"; break;
+      case "cruise": targetKey = "cruises"; break;
       case "convention": targetKey = "conventions"; break;
       case "restaurant": targetKey = "restaurants"; break;
       case "visa": targetKey = "visas"; break;
@@ -130,6 +133,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
       case "car": targetKey = "carRentals"; break;
       case "finca": targetKey = "fincas"; break;
       case "tour": targetKey = "tours"; break;
+      case "cruise": targetKey = "cruises"; break;
       case "convention": targetKey = "conventions"; break;
       case "restaurant": targetKey = "restaurants"; break;
       case "visa": targetKey = "visas"; break;
@@ -156,6 +160,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
       { productId: "car", label: "Renta Autos", key: "carRentals" },
       { productId: "finca", label: "Finca", key: "fincas" },
       { productId: "tour", label: "Tour", key: "tours" },
+      { productId: "cruise", label: "Crucero", key: "cruises" },
       { productId: "restaurant", label: "Restaurante", key: "restaurants" },
       { productId: "visa", label: "Visa", key: "visas" },
       { productId: "passport", label: "Pasaporte", key: "passports" },
@@ -184,6 +189,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
       case "car": targetKey = "carRentals"; initialFn = INITIAL_CAR_RENTAL; break;
       case "finca": targetKey = "fincas"; initialFn = INITIAL_FINCA; break;
       case "tour": targetKey = "tours"; initialFn = INITIAL_TOUR; break;
+      case "cruise": targetKey = "cruises"; initialFn = INITIAL_CRUISE; break;
       case "convention": targetKey = "conventions"; initialFn = INITIAL_CONVENTION; break;
       case "restaurant": targetKey = "restaurants"; initialFn = INITIAL_RESTAURANT; break;
       case "visa": targetKey = "visas"; initialFn = INITIAL_VISA; break;
@@ -512,6 +518,23 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   cotizando={cotizando}
                   quoteId={quoteId}
                   lineId={form.tours[activeIdx]?.lineId}
+                />
+              );
+            case "cruise":
+              return (
+                <CruiseForm
+                  cruise={form.cruises[activeIdx] || INITIAL_CRUISE(client)}
+                  mainClient={client}
+                  data={data}
+                  onChange={(updates) => {
+                    const next = [...form.cruises];
+                    next[activeIdx] = { ...next[activeIdx], ...updates };
+                    set("cruises", next);
+                  }}
+                  triggerError={triggerError}
+                  cotizando={cotizando}
+                  quoteId={quoteId}
+                  lineId={form.cruises[activeIdx]?.lineId}
                 />
               );
             case "convention":

@@ -7,6 +7,7 @@ export { SimCardForm } from "./SimCardForm";
 export { CarRentalForm } from "./CarRentalForm";
 export { FincaForm } from "./FincaForm";
 export { TourForm } from "./TourForm";
+export { CruiseForm } from "./CruiseForm";
 export { ConventionForm } from "./ConventionForm";
 export { RestaurantForm } from "./RestaurantForm";
 export { VisaForm } from "./VisaForm";

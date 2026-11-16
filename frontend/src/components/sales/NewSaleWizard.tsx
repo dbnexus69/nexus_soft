@@ -544,6 +544,7 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
       carRentalData: form.carRentals.length > 0 ? form.carRentals : undefined,
       fincaData: form.fincas.length > 0 ? form.fincas : undefined,
       tourData: form.tours.length > 0 ? form.tours : undefined,
+      cruiseData: form.cruises.length > 0 ? form.cruises : undefined,
       conventionData: form.conventions.length > 0 ? form.conventions : undefined,
       restaurantData: form.restaurants.length > 0 ? form.restaurants : undefined,
       visaData: form.visas.length > 0 ? form.visas : undefined,

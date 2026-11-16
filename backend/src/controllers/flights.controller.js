@@ -19,6 +19,19 @@ exports.list = async (req, res, next) => {
   }
 };
 
+/** Cruceros del calendario de Itinerarios, solo para verlos (spec 042) — sin paginar, sin check-in. */
+exports.cruisesCalendar = async (req, res, next) => {
+  try {
+    const eventos = await flightsService.listarCrucerosDelCalendario({
+      dateFrom: req.query.dateFrom,
+      dateTo: req.query.dateTo,
+    });
+    success(res, eventos);
+  } catch (err) {
+    next(err);
+  }
+};
+
 exports.listCheckins = async (req, res, next) => {
   try {
     const result = await flightsService.listCheckins({

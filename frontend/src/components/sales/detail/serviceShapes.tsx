@@ -1,7 +1,7 @@
 import { memo, type ReactElement, type ReactNode } from "react";
 import {
   Plane, BedDouble, ShieldCheck, Package, BookCheck, FileText, Smartphone,
-  Car, Warehouse, Compass, Users, Utensils, Stamp, BookOpen, Dog,
+  Car, Warehouse, Compass, Ship, Users, Utensils, Stamp, BookOpen, Dog,
 } from "lucide-react";
 import { formatCurrency, formatDate, formatDateTime } from "../../../utils/formatters";
 
@@ -478,6 +478,35 @@ export const FORMAS: Record<string, Forma> = {
         <Nota titulo="Condiciones médicas" texto={t.medicalConditions} />
         <Nota titulo="Observaciones" texto={t.observations} />
         <Personas titulo="Participantes" gente={t.guests} />
+      </Bloque>
+    ),
+  },
+
+  cruise: {
+    label: "Crucero",
+    Icono: Ship,
+    resumen: (c) => ({
+      titulo: c.shipName || c.cruiseLine || "Crucero",
+      meta: unir([c.cruiseLine, c.cabinCategory, c.nights ? `${c.nights} noches` : null], ", "),
+      cuando: fecha(c.itinerary?.[0]?.date),
+    }),
+    Detalle: ({ item: c }) => (
+      <Bloque>
+        <Datos items={[
+          ["Naviera", c.cruiseLine],
+          ["Barco", c.shipName],
+          ["N° reserva", c.reservationNumber || "Pendiente"],
+          ["Camarote", unir([c.cabinCategory, c.cabinNumber ? `N° ${c.cabinNumber}` : "por asignar"], " — ")],
+          ["Noches", c.nights],
+          // La primera parada es el embarque y la última el desembarque — por el orden, sin un campo aparte.
+          ["Itinerario", (c.itinerary || []).map((p: { port?: string; date?: string }) => `${p.port || "—"}${p.date ? ` (${formatDate(p.date)})` : ""}`).join("  →  ")],
+          ["Plan de comidas", c.diningPlan],
+          ["Propinas", c.gratuitiesIncluded ? "Incluidas" : null],
+          ["Adultos", c.adultsCount], ["Niños", c.childrenCount],
+          ["Teléfono", c.phone],
+        ]} />
+        <Nota titulo="Observaciones" texto={c.observations} />
+        <Personas titulo="Pasajeros del camarote" gente={c.guests} />
       </Bloque>
     ),
   },

@@ -10,6 +10,7 @@ import {
   CarRentalData,
   FincaData,
   TourData,
+  CruiseData,
   ConventionData,
   RestaurantData,
   VisaData,
@@ -74,6 +75,7 @@ export interface WizardFormData {
   carRentals: CarRentalData[];
   fincas: FincaData[];
   tours: TourData[];
+  cruises: CruiseData[];
   conventions: ConventionData[];
   restaurants: RestaurantData[];
   visas: VisaData[];
@@ -331,6 +333,30 @@ export const INITIAL_TOUR = (client?: ClienteDelFormulario): TourData => ({
   vouchers: [],
 });
 
+export const INITIAL_CRUISE = (client?: ClienteDelFormulario): CruiseData => ({
+  cruiseLine: "",
+  shipName: "",
+  reservationNumber: "",
+  cabinCategory: "",
+  cabinNumber: "",
+  nights: undefined,
+  itinerary: [],
+  diningPlan: "",
+  gratuitiesIncluded: false,
+  adultsCount: 2,
+  childrenCount: 0,
+  phone: client?.phone || "",
+  observations: "",
+  voucher: undefined,
+  sendVoucher: false,
+  supplierName: "",
+  supplierCost: 0,
+  ta: 0,
+  incluyeIva: true,
+  guests: client ? [{ name: client?.name || "", docType: client?.docType || "CC", docNumber: client?.docNumber || "" }] : [],
+  vouchers: [],
+});
+
 export const INITIAL_CONVENTION = (client?: ClienteDelFormulario): ConventionData => ({
   city: "",
   address: "",
@@ -428,6 +454,28 @@ export const INITIAL_PET_SERVICE = (client?: ClienteDelFormulario): PetServiceDa
   incluyeIva: true,
 });
 
+/**
+ * Cuando el cliente se elige o cambia en el Paso 1 y ya había líneas de producto creadas (p. ej. una
+ * cotización sin cliente convertida en venta), el `INITIAL_X(client)` de esas líneas ya corrió sin
+ * cliente y no se repite solo. Esto repone al cliente como primer viajero en cualquier línea que
+ * todavía no tenga ninguno — nunca pisa una línea que ya tiene gente cargada.
+ */
+export function conClienteComoPrimerViajero(form: WizardFormData, client?: ClienteDelFormulario): WizardFormData {
+  if (!client) return form;
+  const siVacio = (items: any[], campo: string, inicial: (c: ClienteDelFormulario) => any) =>
+    items.map((item) => (item[campo]?.length > 0 ? item : { ...item, [campo]: inicial(client)[campo] }));
+
+  return {
+    ...form,
+    tickets: siVacio(form.tickets, "passengers", INITIAL_TICKET),
+    hotels: siVacio(form.hotels, "guests", INITIAL_HOTEL),
+    insurances: siVacio(form.insurances, "members", INITIAL_INSURANCE),
+    plans: siVacio(form.plans, "guests", INITIAL_PLAN),
+    tours: siVacio(form.tours, "guests", INITIAL_TOUR),
+    cruises: siVacio(form.cruises, "guests", INITIAL_CRUISE),
+  };
+}
+
 export const INITIAL_FORM: WizardFormData = {
   clientId: "",
   clientData: undefined,
@@ -462,6 +510,7 @@ export const INITIAL_FORM: WizardFormData = {
   carRentals: [],
   fincas: [],
   tours: [],
+  cruises: [],
   conventions: [],
   restaurants: [],
   visas: [],

@@ -1,7 +1,12 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import Datepicker from "react-tailwindcss-datepicker";
 import dayjs from "dayjs";
 import { Calendar } from "lucide-react";
+
+// Alto aproximado del calendario de un mes (cabecera + días + margen), igual que en `DatePicker` de
+// `TicketForm.tsx` — ver el comentario de ahí: mismo truco, mismo motivo.
+const ALTO_CALENDARIO = 340;
 
 export interface DateTimePickerProps {
   value: string;
@@ -27,6 +32,34 @@ export function DateTimePicker({
   const [tempHour, setTempHour] = useState("12");
   const [tempMin, setTempMin] = useState("00");
   const [tempPeriod, setTempPeriod] = useState<"AM" | "PM">("AM");
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  // Mismo problema que ya se arregló en `DatePicker` (`TicketForm.tsx`): dentro de una modal con
+  // scroll, el calendario de la librería quedaba recortado por el borde del contenedor y el clic en
+  // algunos días no llegaba a nada clickeable — escribir la fecha a mano sí funcionaba porque no
+  // depende de esto. Se saca del árbol de la modal con un portal, igual que allá.
+  const [direccionAuto, setDireccionAuto] = useState<"up" | "down">(popoverDirection);
+  const [posicionActiva, setPosicionActiva] = useState<{ top: number; left: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const medir = () => {
+      const rect = wrapperRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      // 32×32, el mismo tamaño de la zona activa de siempre: 4px del borde derecho, centrada en alto.
+      setPosicionActiva({ top: rect.top + (rect.height - 32) / 2, left: rect.right - 36 });
+      const espacioAbajo = window.innerHeight - rect.bottom;
+      const espacioArriba = rect.top;
+      setDireccionAuto(espacioAbajo < ALTO_CALENDARIO && espacioArriba > espacioAbajo ? "up" : "down");
+    };
+    medir();
+    const corregir = setTimeout(medir, 350);
+    window.addEventListener("resize", medir);
+    window.addEventListener("scroll", medir, true);
+    return () => {
+      clearTimeout(corregir);
+      window.removeEventListener("resize", medir);
+      window.removeEventListener("scroll", medir, true);
+    };
+  }, []);
 
   const isoToDisplay = (iso: string): string => {
     if (!iso) return "";
@@ -140,7 +173,7 @@ export function DateTimePicker({
   };
 
   return (
-    <div className={`relative flex items-center ${className}`}>
+    <div ref={wrapperRef} className={`relative flex items-center ${className}`}>
       <input
         type="text"
         value={displayValue}
@@ -149,46 +182,55 @@ export function DateTimePicker({
         placeholder="DD/MM/AAAA HH:MM"
         className="w-full px-3 py-2 pr-10 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/50 text-xs bg-white text-gray-700"
       />
-      
+
       <div className="absolute right-2 text-gray-500 p-1 pointer-events-none z-10">
         <Calendar size={15} />
       </div>
 
-      <div className="absolute right-1 w-8 h-8 z-20 cursor-pointer [&>div]:w-full [&>div]:h-full [&_input]:w-full [&_input]:h-full [&_input]:cursor-pointer [&_input]:opacity-0 [&_input]:absolute [&_input]:inset-0 [&_div.absolute]:right-0 [&_div.absolute]:left-auto">
-        <Datepicker
-          popoverDirection={popoverDirection}
-          asSingle={true}
-          useRange={false}
-          value={{
-            startDate: value ? value.split("T")[0] : null,
-            endDate: value ? value.split("T")[0] : null,
-          } as any}
-          onChange={(newValue: any) => {
-            if (newValue && newValue.startDate) {
-              const formattedDate = dayjs(newValue.startDate).format("YYYY-MM-DD");
-              const currentHour = value ? value.split("T")[1]?.split(":")[0] || "12" : "12";
-              const currentMin = value ? value.split("T")[1]?.split(":")[1] || "00" : "00";
-              
-              const hour24 = parseInt(currentHour, 10);
-              let h12 = hour24 % 12;
-              if (h12 === 0) h12 = 12;
-              setTempHour(String(h12).padStart(2, "0"));
-              setTempMin(currentMin);
-              setTempPeriod(hour24 >= 12 ? "PM" : "AM");
-              
-              const newIso = `${formattedDate}T${currentHour}:${currentMin}:00-05:00`;
-              onChange(newIso);
-              setShowTimePopover(true);
-            }
-          }}
-          inputClassName="w-full h-full cursor-pointer"
-          toggleClassName="hidden"
-        />
-      </div>
+      {/* El calendario de la librería vive en un portal a `document.body`, no aquí dentro — ver el
+          comentario de arriba y el de `DatePicker` en `TicketForm.tsx`, mismo arreglo. */}
+      {posicionActiva && createPortal(
+        <div
+          style={{ position: "fixed", top: posicionActiva.top, left: posicionActiva.left, width: 32, height: 32 }}
+          className="z-[300] cursor-pointer [&>div]:w-full [&>div]:h-full [&_input]:w-full [&_input]:h-full [&_input]:cursor-pointer [&_input]:opacity-0 [&_input]:absolute [&_input]:inset-0 [&_div.absolute]:right-0 [&_div.absolute]:left-auto"
+        >
+          <Datepicker
+            popoverDirection={direccionAuto}
+            popupClassName={(base: string) => (direccionAuto === "down" ? `${base} top-full` : base)}
+            asSingle={true}
+            useRange={false}
+            value={{
+              startDate: value ? value.split("T")[0] : null,
+              endDate: value ? value.split("T")[0] : null,
+            } as any}
+            onChange={(newValue: any) => {
+              if (newValue && newValue.startDate) {
+                const formattedDate = dayjs(newValue.startDate).format("YYYY-MM-DD");
+                const currentHour = value ? value.split("T")[1]?.split(":")[0] || "12" : "12";
+                const currentMin = value ? value.split("T")[1]?.split(":")[1] || "00" : "00";
+
+                const hour24 = parseInt(currentHour, 10);
+                let h12 = hour24 % 12;
+                if (h12 === 0) h12 = 12;
+                setTempHour(String(h12).padStart(2, "0"));
+                setTempMin(currentMin);
+                setTempPeriod(hour24 >= 12 ? "PM" : "AM");
+
+                const newIso = `${formattedDate}T${currentHour}:${currentMin}:00-05:00`;
+                onChange(newIso);
+                setShowTimePopover(true);
+              }
+            }}
+            inputClassName="w-full h-full cursor-pointer"
+            toggleClassName="hidden"
+          />
+        </div>,
+        document.body
+      )}
 
       {showTimePopover && (
         <div className={`absolute right-0 bg-white border border-gray-200 rounded-xl shadow-xl p-3 z-50 w-52 text-xs text-gray-700 animate-fade-in ${
-          popoverDirection === "down" ? "top-full mt-2" : "bottom-full mb-2"
+          direccionAuto === "down" ? "top-full mt-2" : "bottom-full mb-2"
         }`}>
           <div className="font-bold text-gray-800 border-b border-gray-100 pb-2 mb-3 flex items-center justify-between">
             <span>Ajustar Hora</span>

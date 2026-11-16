@@ -200,6 +200,19 @@ const CATEGORIAS = [
     personas: (t) => invitados(t.guests),
   },
   {
+    campo: 'cruiseData', categoria: 'cruise', tabla: 'prod_cruceros',
+    fila: (c) => ({
+      naviera: c.cruiseLine || null, nombre_barco: c.shipName || null,
+      numero_reserva: c.reservationNumber || null, categoria_camarote: c.cabinCategory || null,
+      numero_camarote: c.cabinNumber || null, noches: c.nights != null ? Number(c.nights) : null,
+      itinerario: Array.isArray(c.itinerary) ? c.itinerary : null,
+      plan_comidas: c.diningPlan || null, incluye_propinas: c.gratuitiesIncluded ?? false,
+      adultos_count: Number(c.adultsCount || 1), menores_count: Number(c.childrenCount || 0),
+      telefono_contacto: c.phone || null, observaciones: c.observations || null,
+    }),
+    personas: (c) => invitados(c.guests),
+  },
+  {
     campo: 'conventionData', categoria: 'convention', tabla: 'prod_eventos',
     fila: (c) => ({
       organizacion: c.organization || null, nombre_contacto: c.contactName || null,

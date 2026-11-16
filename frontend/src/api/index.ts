@@ -16,7 +16,7 @@ export {
   sendVoucher, getVoucherUrl, updateReviewStatus,
 } from './sales';
 export {
-  listFlights, listCheckins, updateCheckin, cancelCheckin,
+  listFlights, listCheckins, updateCheckin, cancelCheckin, listCruisesCalendar,
 } from './flights';
 export {
   listCommissionAgents, createCommissionAgent, updateCommissionAgent, deleteCommissionAgent,

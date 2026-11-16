@@ -22,6 +22,8 @@ paramsUuid(router, 'id');
 // Las rutas literales van ANTES de las paramétricas: Express resuelve en orden
 // de declaración, así que un `/:id` por encima capturaría `checkins` como id.
 router.get('/checkins', authorize('itineraries', 'view'), validateQuery(dateRangeSchema), paginate, flightsController.listCheckins);
+// Cruceros del mismo calendario, solo para verlos (spec 042) — sin paginar, antes de `/:id` por ser literal.
+router.get('/cruises-calendar', authorize('itineraries', 'view'), validateQuery(dateRangeSchema), flightsController.cruisesCalendar);
 
 router.get('/', authorize('itineraries', 'view'), validateQuery(dateRangeSchema), paginate, flightsController.list);
 router.get('/:id', authorize('itineraries', 'view'), flightsController.getById);

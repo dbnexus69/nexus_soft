@@ -145,6 +145,7 @@ model detalle_venta {
   prod_pasaportes          prod_pasaportes?
   prod_planes              prod_planes?
   prod_restaurantes        prod_restaurantes?
+  prod_cruceros            prod_cruceros?
   prod_seguros             prod_seguros?
   prod_simcards            prod_simcards?
   prod_tiqueteria          prod_tiqueteria?
@@ -236,6 +237,7 @@ model empresas {
   prod_migracion            prod_migracion[]
   prod_pasaportes           prod_pasaportes[]
   prod_planes               prod_planes[]
+  prod_cruceros             prod_cruceros[]
   prod_restaurantes         prod_restaurantes[]
   prod_seguros              prod_seguros[]
   prod_simcards             prod_simcards[]
@@ -854,6 +856,35 @@ model prod_tours {
   @@index([empresa_id])
 }
 
+/// Crucero (spec 042): un camarote por línea, con sus pasajeros (como un tiquete es un vuelo con los
+/// suyos). El itinerario es JSON, no una tabla aparte: nada en el sistema necesita consultar una
+/// parada suelta, a diferencia de los tramos de vuelo (que sí usa el asiento por pasajero).
+model prod_cruceros {
+  id                 String        @id
+  detalle_venta_id   String        @unique
+  naviera            String?
+  nombre_barco       String?
+  numero_reserva     String?
+  categoria_camarote String?
+  /// Vacío = camarote "garantizado": la categoría está fija, la naviera asigna el número más cerca
+  /// de la fecha de viaje.
+  numero_camarote    String?
+  noches             Int?
+  /// `[{ puerto, fecha }]`, en orden: la primera parada es el embarque, la última el desembarque.
+  itinerario         Json?
+  plan_comidas       String?
+  incluye_propinas   Boolean?      @default(false)
+  adultos_count      Int?          @default(1)
+  menores_count      Int?          @default(0)
+  telefono_contacto  String?
+  observaciones      String?
+  detalle_venta      detalle_venta @relation(fields: [detalle_venta_id], references: [id])
+  empresa_id         Int           @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
+  empresas           empresas      @relation(fields: [empresa_id], references: [id])
+
+  @@index([empresa_id])
+}
+
 model prod_visas {
   id                    String        @id
   detalle_venta_id      String        @unique
@@ -1284,6 +1315,7 @@ enum ProductCategory {
   visa
   passport
   pet
+  cruise
 }
 
 enum AgentStatus {

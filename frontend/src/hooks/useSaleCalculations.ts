@@ -44,6 +44,7 @@ export function useSaleCalculations(
     addProductTotals(form.carRentals);
     addProductTotals(form.fincas);
     addProductTotals(form.tours);
+    addProductTotals(form.cruises);
     addProductTotals(form.conventions);
     addProductTotals(form.restaurants);
     addProductTotals(form.visas);
@@ -61,7 +62,7 @@ export function useSaleCalculations(
     };
   }, [
     form.tickets, form.hotels, form.insurances, form.plans, form.checkIns,
-    form.migrations, form.simCards, form.carRentals, form.fincas, form.tours,
+    form.migrations, form.simCards, form.carRentals, form.fincas, form.tours, form.cruises,
     form.conventions, form.restaurants, form.visas, form.passports, form.petServices
   ]);
 

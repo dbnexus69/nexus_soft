@@ -237,6 +237,7 @@ export type SaleProductId =
   | "car"
   | "finca"
   | "tour"
+  | "cruise"
   | "convention"
   | "restaurant"
   | "visa"
@@ -288,6 +289,7 @@ export const SALE_PRODUCTS: SaleProductDef[] = [
     group: "other",
   },
   { id: "tour", label: "Tours", icon: "LuCompass", group: "other" },
+  { id: "cruise", label: "Cruceros", icon: "LuShip", group: "other" },
   {
     id: "convention",
     label: "Centros de Convención",
@@ -610,6 +612,43 @@ export interface TourData {
   lineId?: string;
 }
 
+/** Una parada del itinerario de un crucero, en orden: la primera es el embarque, la última el desembarque. */
+export interface CruiseStop {
+  port: string;
+  date: string;
+}
+
+export interface CruiseData {
+  cruiseLine: string;
+  shipName: string;
+  reservationNumber?: string;
+  cabinCategory: string;
+  /** Vacío = camarote "garantizado": la categoría está fija, el número lo asigna la naviera más cerca de la fecha. */
+  cabinNumber?: string;
+  nights?: number;
+  itinerary: CruiseStop[];
+  diningPlan?: string;
+  gratuitiesIncluded?: boolean;
+  adultsCount: number;
+  childrenCount: number;
+  phone?: string;
+  observations?: string;
+  guests: GuestInfo[];
+  voucher?: { name: string; base64: string };
+  vouchers?: Array<{ name: string; base64: string }>;
+  sendVoucher?: boolean;
+  supplierName?: string;
+  supplierCost?: number;
+  supplierPaymentMethod?: string;
+  ta?: number;
+  /** Si este servicio lleva IVA (spec 041); por defecto sí. */
+  incluyeIva?: boolean;
+  linkedToPlanIndex?: number;
+  images?: string[];
+  /** El id de `detalle_cotizacion` ya guardado — sin él, `ImagesField` no sabe a qué línea subir (spec 021). */
+  lineId?: string;
+}
+
 export interface ConventionData {
   city?: string;
   address?: string;
@@ -817,6 +856,7 @@ export interface Sale {
   carRentalData?: CarRentalData[];
   fincaData?: FincaData[];
   tourData?: TourData[];
+  cruiseData?: CruiseData[];
   conventionData?: ConventionData[];
   restaurantData?: RestaurantData[];
   visaData?: VisaData[];
@@ -879,6 +919,20 @@ export interface Flight {
   checkinDocs?: { url: string; filename: string }[] | null;
   canceledAt?: string | null;
   reasonCanceled?: string | null;
+}
+
+/**
+ * Un crucero en el calendario de Itinerarios, solo para verlo (spec 042) — sin check-in, a
+ * diferencia de `Flight`. `type: "ida"` es el embarque, `"regreso"` el desembarque.
+ */
+export interface CruiseCalendarEvent {
+  id: string;
+  date: string;
+  type: "ida" | "regreso";
+  shipName: string | null;
+  cruiseLine: string | null;
+  clientName: string | null;
+  port: string | null;
 }
 
 /** Estados por los que se puede filtrar el listado de check-ins. */

@@ -2,7 +2,8 @@
 
 Leyenda: `[x]` hecho · `[~]` hecho, con algo por confirmar · `[ ]` pendiente · `[!]` bloqueada
 
-**Estado (2026-11-01).** Diseño y plan escritos; nada implementado. Queda guardado hasta que se decida aplicarlo. Los
+**Estado (2026-11-15). Plan bloqueado, no pendiente.** Solo la fase 0 (T1–T2) está hecha. El resto no se integra hasta
+que el usuario lo decida y lleguen los pendientes externos. Los
 pasos de cada tarea están en `plan.md`.
 
 ## Fase 0 — Documento en proveedores
@@ -11,7 +12,7 @@ pasos de cada tarea están en `plan.md`.
 Columnas opcionales, índice único parcial por agencia, `ESQUEMAS.suppliers` con los dos campos juntos, `reverseTransform`
 con `validarDocumento`. Comprobar: `test:validaciones`, `check:prisma`. Con permiso: migración.
 
-## T2 · Frontend: campos del proveedor `[~]`
+## T2 · Frontend: campos del proveedor `[x]`
 Selector de tipo y documento en `ConfigForms.tsx`, errores por campo y `409` de duplicado. Comprobar: `pnpm build`. Con
 permiso: en pantalla.
 
@@ -82,3 +83,4 @@ Comprobar: `pnpm build`. Con permiso: en pantalla.
 | 2026-11-01 | — | El usuario confirma que el proveedor también debe existir como tercero en el software contable (deja de ser decisión de diseño). La documentación y la cuenta de pruebas pasan a «pendientes externos»: el proyecto está en preparación. |
 | 2026-11-01 | T1–T2 | Implementado: `ESQUEMAS.suppliers` con `docTypeId`/`docNumber` (juntos; `null` en los dos limpia), `utils/tipoDocumento.js::columnasDeDocumento` (mismas reglas que una persona), `config.service.js` (transform, reverseTransform y el uso en `document-types`), `schema.prisma` + migración `20261101120000_documento_de_proveedores` (columnas, CHECK de ambos juntos, FK `RESTRICT`, único `(empresa_id, documento)`), formulario de Configuración y el `409` de duplicado pintado en el campo. Sin validación local en el navegador: la página de Configuración pinta los 422 del servidor por diseño. `test:validaciones` (162), `test:reglas-espejo`, `check:prisma`, `prisma validate` y `pnpm build` en verde. **Pendiente con permiso:** `migrate deploy` + `db:generate` (sin ellos el servidor local no arranca: la revisión de usos de `document-types` lee el cliente generado) y probar en pantalla. Desplegar solo después de aplicar la migración. Sin commit. |
 | 2026-11-01 | T1 | Con permiso del usuario: `migrate deploy` de `20261101120000_documento_de_proveedores` y `db:generate`; `migrate status` al día, el servicio carga con las columnas nuevas, `check:prisma` en verde. Los asesores de Supabase no se revisaron: la cuenta conectada a la herramienta no incluye el proyecto de Nexus. T2 sigue `[~]`: falta probar en pantalla. |
+| 2026-11-15 | T2 | Prueba en pantalla hecha por el usuario. La spec queda como plan bloqueado: nada más se integra por ahora. |

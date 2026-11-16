@@ -1,6 +1,6 @@
 # Spec 037 — Facturación electrónica por agencia con su software contable
 
-**Estado:** diseño aprobado (2026-11-01), sin implementar · **Rama:** `feat-bayrol` · **Toca la base compartida:** sí
+**Estado:** plan bloqueado (2026-11-15): fase 0 hecha, el resto sin integrar hasta nueva decisión · **Rama:** `feat-bayrol` · **Toca la base compartida:** sí
 (tablas nuevas, columnas nuevas en `proveedores`, módulo de permisos nuevo; todo aditivo) · **Relacionadas:** 001/002
 (multiempresa), 003 (validación de documentos), 005 (IVA sobre la TA), 016 (se quitó el enlace a Siigo), 025/027/033
 (permisos), 029 (configuración por agencia desde `/companies`), 030 (proveedores por agencia), 031 (Storage), 034

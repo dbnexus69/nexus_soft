@@ -44,12 +44,11 @@ de producto de `types/index.tsx` (14 compartían el mismo bloque final, una sola
 tenía dos campos de más en medio y se hizo aparte) y `true` por defecto en los 15 ítems iniciales de
 `wizardData.ts`. `pnpm build` en verde.
 
-## T7 · Verificación `[~]`
+## T7 · Verificación `[x]`
 
 `node --check` de los 5 archivos de backend tocados y `pnpm check:prisma`: en verde. `pnpm build` del
 frontend: en verde. Probado a mano el cálculo y la validación del servidor (T2/T3) sin necesidad de
-servidor ni base. Migración y pruebas con base: hechas en T1 y T8. **Falta:** una prueba en pantalla
-(crear un servicio con el interruptor apagado y ver que el total y el voucher reflejan lo esperado).
+servidor ni base. Migración y pruebas con base: hechas en T1 y T8. Prueba en pantalla (servicio con el interruptor apagado: total y voucher) hecha por el usuario el 2026-11-15.
 
 ## T8 · Correcciones de la revisión `[x]`
 
@@ -68,3 +67,4 @@ servidor ni base. Migración y pruebas con base: hechas en T1 y T8. **Falta:** u
 | 2026-11-10 | — | Diseño vía `/brainstorming`: por servicio (no por venta entera), baja el total (no solo cambia el reporte), mismo permiso que crear, sin efecto en comisión/Ganancia Oficina (ya se calculan solo sobre TA). |
 | 2026-11-10 | T1-T7 | Implementado tras la aprobación del diseño. Todo verificado sin BD (sintaxis, tipos, y el cálculo/la validación probados a mano con `node -e`); falta aplicar la migración y la prueba en pantalla, las dos con permiso pendiente. |
 | 2026-11-11 | T1, T5, T8 | Revisión: voucher de nuevo con «Incluido», ids únicos en las casillas, `incluyeIva` al leer la venta y tres suites con pruebas (commit `b9e908c`). Migración aplicada en local y en producción; `main` adelantado. Falta la prueba en pantalla. |
+| 2026-11-15 | T7 | Prueba en pantalla hecha por el usuario. Spec cerrada. |

@@ -1,6 +1,6 @@
 # Spec 035 — La sesión en el navegador: CSP ya, cookie `httpOnly` a decidir
 
-**Estado:** A (CSP) y B (cookie) implementadas (2026-10-31), sin probar con BD ni en Vercel
+**Estado:** cerrada (2026-11-15): A (CSP) y B (cookie) implementadas y probadas en local y en Vercel
 · **Rama:** `feat-bayrol` · **Toca la base compartida:** no · **Relacionadas:** 032 (despliegue), 001 (sesiones)
 
 ## Por qué

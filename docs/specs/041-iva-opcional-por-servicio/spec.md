@@ -1,6 +1,6 @@
 # Spec 041 — IVA opcional por servicio
 
-**Estado: implementada, sin aplicar la migración.** · **Toca la base compartida:** sí (migración chica, aditiva) ·
+**Estado: cerrada (2026-11-15), migración aplicada en local y producción.** · **Toca la base compartida:** sí (migración chica, aditiva) ·
 **Relacionadas:** 005 (IVA sobre la TA), 007 (cotizaciones reutilizan la validación de venta)
 
 ## Qué y por qué

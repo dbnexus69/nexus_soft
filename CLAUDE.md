@@ -7,7 +7,8 @@ Nexus Soft es un sistema multiempresa para agencias de viaje. Cada agencia (`emp
 - `backend/`: Express 5 + Prisma 6, CommonJS, JavaScript, PostgreSQL en Supabase.
 - `frontend/`: React 19 + Vite + TypeScript + Tailwind.
 - Son dos paquetes pnpm independientes; no hay workspace compartido.
-- Código, comentarios, documentación y textos de interfaz en español.
+- Comentarios, documentación y textos de interfaz en español.
+- Identificadores en inglés (desde 2026-11-16): toda función, variable, constante, tipo, componente o archivo nuevo se nombra en inglés. Los que ya están en español se renombran al inglés cuando se modifica el código donde viven, junto con todas sus referencias; no se hacen renombres masivos aparte. No se renombran por esta regla los nombres de tablas y columnas ni los campos Prisma (siguen en español), ni los campos del contrato de la API o de `localStorage`, porque cambiarlos exige migración o coordinación con el frontend.
 - Despliegue (spec 032): frontend en Vercel y backend en Render; nada se escribe en el disco local (los adjuntos van al bucket privado `adjuntos`, spec 031). Visión general en `docs/architecture/overview.md`.
 - Lee `README.md` para convenciones y mediciones existentes. Antes de tocar multitenencia, permisos o transacciones, lee la especificación y decisiones pertinentes en `docs/specs/` y `docs/decisions/`.
 

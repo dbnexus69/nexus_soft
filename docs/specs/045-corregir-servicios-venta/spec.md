@@ -1,6 +1,6 @@
 # 045 — Corregir los servicios de una venta
 
-Estado: diseño aprobado, plan escrito · 2026-11-17 · origen: brainstorming con el usuario.
+Estado: implementada (T1–T7) · 2026-11-17 · pendiente: revisión en navegador, suites de regresión con BD y aplicar las migraciones en producción (solo por orden expresa) · origen: brainstorming con el usuario.
 
 ## Por qué
 
@@ -81,7 +81,7 @@ Venta #1234 · Abonada                         [Historial de correcciones]
 ## Restricciones
 
 - Multitenencia: todo dentro de la transacción con `app.empresa_id` (RLS). La tabla nueva lleva `empresa_id` con el mismo default y las mismas políticas que las demás.
-- La lista de acciones con alcance es una sola (`utils/alcancePermisos.js`, `SCOPED_ACTIONS`), compartida por `authorize.js` y `roles.service.js`. El frontend la refleja (`PermissionsContext`, comprobada por `test:reglas-espejo`).
+- La lista de acciones con alcance es una sola (`utils/alcancePermisos.js`, `SCOPED_ACTIONS`), compartida por `authorize.js` y `roles.service.js`. El frontend la refleja a mano (`types/index.tsx`, `SCOPED_ACTIONS`); ningún test compara las dos copias (`test:reglas-espejo` solo compara `datosPersona`).
 - `MODULE_ACTIONS` es exactamente el conjunto de pares de `authorize(...)` en las rutas.
 - La fila del catálogo `permisos` se crea sola al guardar la matriz (`roles.service.js`). Los valores por defecto viven en el código (`ROLE_DEFAULT_PERMISSIONS`). No hace falta migrar datos de permisos.
 - Migraciones manuales; no se editan las aplicadas. Producción solo por orden expresa del usuario.

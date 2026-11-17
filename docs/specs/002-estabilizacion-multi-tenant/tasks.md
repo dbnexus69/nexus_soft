@@ -320,6 +320,8 @@ $0 y el botón queda deshabilitado. `tsc` limpio y el verificador por la API sig
 
 ## T8 · Los tramos de un tiquete no se pueden editar `[x]` — cerrada retirando la edición
 
+> **2026-11-17:** la decisión de cerrar la edición la reemplaza la spec 045 (`docs/specs/045-corregir-servicios-venta/`): los servicios de una venta se corrigen con `PUT /sales/:id/products/:lineId`, con su propio permiso (`sales.correct`) y por el mismo código que los crea, tramos incluidos.
+
 El `update` de `products.controller.js` nunca leía `legs` ni escribía en `tramos_vuelo`: un `PUT` con
 tramos modificados los ignoraba sin error.
 

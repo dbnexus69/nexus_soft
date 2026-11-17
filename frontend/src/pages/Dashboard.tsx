@@ -6,7 +6,11 @@ import {
 } from "recharts";
 import Datepicker from "react-tailwindcss-datepicker";
 import { Plane, BedDouble, ShieldCheck, Package } from "lucide-react";
-import { formatCurrency, getCurrentMonth } from "../utils/formatters";
+import { formatCurrency } from "../utils/formatters";
+import {
+  RANGE_STORAGE_KEY, LEGACY_RANGE_STORAGE_KEY, chooseRange, loadSelection, presetFromLabel, presetShortcuts,
+  refreshSelection, serializeSelection, toDay, type PresetKey, type RangeSelection,
+} from "../utils/dashboardRange";
 import { useData } from "../context/DataContext";
 import { useDashboardStats } from "../hooks/useDashboardStats";
 import { AttentionPanel } from "../components/dashboard/AttentionPanel";
@@ -121,17 +125,33 @@ export default function Dashboard() {
   const { dashboardData, dashboardLoading, fetchDashboard } = useData();
   const stats = useDashboardStats();
 
-  const [dateRange, setDateRange] = useState<any>(() => {
-    const guardado = localStorage.getItem("dashboard_date_range");
-    if (guardado) {
-      try {
-        const p = JSON.parse(guardado);
-        if (p?.startDate && p?.endDate) return p;
-      } catch { /* si está corrupto se usa el mes en curso */ }
-    }
-    const { start, end } = getCurrentMonth();
-    return { startDate: start, endDate: end };
+  // El rango y su intención (`utils/dashboardRange.ts`): un atajo se recalcula con la fecha de hoy, un rango
+  // a mano queda fijo. Lo guardado con el formato anterior (solo fechas) se descarta una vez.
+  const [selection, setSelection] = useState<RangeSelection>(() => {
+    let stored: string | null = null;
+    try {
+      stored = localStorage.getItem(RANGE_STORAGE_KEY);
+      localStorage.removeItem(LEGACY_RANGE_STORAGE_KEY);
+    } catch { /* sin almacenamiento se abre en el mes en curso */ }
+    return loadSelection(stored);
   });
+  const dateRange = selection.range;
+
+  // El atajo pulsado en el selector. El clic se escucha en fase de captura, antes de que el atajo llame a
+  // `onChange` (lo hace en el mismo clic); cualquier otro clic lo deja en `null`.
+  const atajoPulsado = useRef<PresetKey | null>(null);
+
+  /** Solo aquí se decide y se guarda la intención: cuando el usuario elige en el selector. */
+  const elegirRango = (value: { startDate?: unknown; endDate?: unknown } | null) => {
+    const next = chooseRange(value, atajoPulsado.current);
+    atajoPulsado.current = null;
+    setSelection(next);
+    try {
+      const stored = serializeSelection(next);
+      if (stored) localStorage.setItem(RANGE_STORAGE_KEY, stored);
+      else localStorage.removeItem(RANGE_STORAGE_KEY);
+    } catch { /* sin almacenamiento solo se pierde recordar el rango */ }
+  };
 
   const [desgloseAbierto, setDesgloseAbierto] = useState(false);
   const [ivaAbierto, setIvaAbierto] = useState(false);
@@ -145,37 +165,34 @@ export default function Dashboard() {
     const params: Record<string, unknown> = {};
     // El servidor espera días AAAA-MM-DD de Bogotá (ambos incluidos): se envía el día elegido
     // tal cual, sin pasar por instantes ni por la zona del navegador.
-    const aDia = (v: any): string | null => {
-      if (v instanceof Date) {
-        if (isNaN(v.getTime())) return null;
-        const mm = String(v.getMonth() + 1).padStart(2, "0");
-        const dd = String(v.getDate()).padStart(2, "0");
-        return `${v.getFullYear()}-${mm}-${dd}`;
-      }
-      const s = typeof v === "string" ? v.trim().slice(0, 10).replace(/\//g, "-") : "";
-      return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
-    };
-    const desde = aDia(dateRange?.startDate);
+    const desde = toDay(dateRange?.startDate);
     if (desde) params.dateFrom = desde;
-    const hasta = aDia(dateRange?.endDate);
+    const hasta = toDay(dateRange?.endDate);
     if (hasta) params.dateTo = hasta;
     return params;
   }, [dateRange]);
 
   useEffect(() => {
-    if (dateRange) localStorage.setItem("dashboard_date_range", JSON.stringify(dateRange));
-
     // En la primera carga con caché ya pintada, el refresco va en segundo plano
     // para no vaciar la pantalla.
     fetchDashboard(paramsDeFecha(), primeraCarga.current && dashboardData !== null);
     primeraCarga.current = false;
 
-    const t = setInterval(() => fetchDashboard(paramsDeFecha(), true), 300_000);
+    const t = setInterval(() => {
+      // Con un atajo, si cambió el día o el mes con la pestaña abierta, su rango pasa al de hoy (el
+      // cambio vuelve a correr este efecto y pide los datos).
+      const actual = refreshSelection(selection);
+      if (actual) {
+        setSelection(actual);
+        return;
+      }
+      fetchDashboard(paramsDeFecha(), true);
+    }, 300_000);
     return () => clearInterval(t);
     // `dashboardData` fuera de las dependencias a propósito: solo se consulta
     // para decidir si el primer refresco es en segundo plano, y ponerlo aquí
     // provocaría un bucle (el fetch lo cambia).
-  }, [dateRange, fetchDashboard, paramsDeFecha]);
+  }, [selection, fetchDashboard, paramsDeFecha]);
 
   /**
    * `attention` va en su propia petición, no dentro del dashboard.
@@ -236,11 +253,17 @@ export default function Dashboard() {
             />
           </div>
 
-          <div className="w-full sm:w-72 shrink-0">
+          <div
+            className="w-full sm:w-72 shrink-0"
+            onClickCapture={(e) => {
+              atajoPulsado.current = presetFromLabel((e.target as HTMLElement).closest("li")?.textContent);
+            }}
+          >
             <Datepicker
-              value={dateRange}
-              onChange={setDateRange}
+              value={dateRange ?? { startDate: null, endDate: null }}
+              onChange={elegirRango}
               showShortcuts
+              configs={{ shortcuts: presetShortcuts() }}
               primaryColor="teal"
               displayFormat="DD/MM/YYYY"
               inputClassName="w-full text-sm rounded-lg border border-gray-border dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-primary dark:text-white focus:outline-none focus:ring-2 focus:ring-highlight/40"

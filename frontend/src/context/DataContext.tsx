@@ -107,28 +107,30 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [dashboardData, setDashboardData] = useState<DashboardStats | null>(() => loadDashboardCache());
   const [dashboardLoading, setDashboardLoading] = useState<boolean>(() => !loadDashboardCache());
   const backgroundLoadingRef = useRef(false);
-  const fetchingDashboardRef = useRef(false);
+  // La última petición del dashboard. Antes una llamada con otra en curso se descartaba: si el rango cambiaba
+  // mientras cargaba el anterior, la pantalla se quedaba con los datos del rango viejo. Ahora todas salen y
+  // solo la más reciente pinta; una respuesta que llega tarde se ignora.
+  const dashboardRequestRef = useRef(0);
 
   const fetchDashboard = useCallback(async (params: Record<string, unknown> = {}, isBackgroundRefresh = false) => {
-    if (fetchingDashboardRef.current) return;
-    fetchingDashboardRef.current = true;
-    
+    const request = ++dashboardRequestRef.current;
+    const isLatest = () => request === dashboardRequestRef.current;
+
     if (!isBackgroundRefresh) {
       setDashboardLoading(true);
     }
     try {
       const result = await api.getDashboard(params);
+      if (!isLatest()) return;
       setDashboardData(result);
-      
+
       // Guardar en caché el dashboard consultado
       saveDashboardCache(result);
     } catch {
-      setDashboardData(null);
+      if (isLatest()) setDashboardData(null);
     } finally {
-      fetchingDashboardRef.current = false;
-      if (!isBackgroundRefresh) {
-        setDashboardLoading(false);
-      }
+      // La más reciente cierra la carga, aunque sea en segundo plano: la que la abrió pudo quedar superada.
+      if (isLatest()) setDashboardLoading(false);
     }
   }, []);
 

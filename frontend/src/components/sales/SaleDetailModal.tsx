@@ -1,12 +1,15 @@
 import { useState, useEffect, useCallback, useMemo, useRef, memo } from "react";
 import { SKELETON } from '../ui/Skeleton';
-import { AlertCircle, ChevronDown, Receipt } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronDown, History, Receipt } from "lucide-react";
 import * as api from "../../api";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
 import { formatCurrency, formatDate, formatDateTime, formatSaleId } from "../../utils/formatters";
-import { Sale } from "../../types";
+import { Sale, CorrectionEntry, CorrectionResult } from "../../types";
+import { usePermissions } from "../../context/PermissionsContext";
+import { useAuth } from "../../context/AuthContext";
+import CorrectServiceModal from "./CorrectServiceModal";
 import { ServiceRow } from "./detail/ServiceRow";
 import { formaDe } from "./detail/serviceShapes";
 
@@ -20,6 +23,18 @@ interface SaleDetailModalProps {
  * Un par etiqueta/valor de los metadatos. Fuera del componente y memoizado:
  * se pintan hasta doce y no dependen de nada más que de sus props.
  */
+// Un valor del historial de correcciones, legible: vacío es «—», un sí/no en palabras y un objeto
+// (un pasajero o un tramo agregado) en una línea.
+function valorLegible(v: unknown): string {
+  if (v === null || v === undefined || v === "") return "—";
+  if (typeof v === "boolean") return v ? "Sí" : "No";
+  if (typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    return String(o.name || (o.origin && o.destination ? `${o.origin} → ${o.destination}` : JSON.stringify(v)));
+  }
+  return String(v);
+}
+
 const Meta = memo(function Meta({ etiqueta, valor }: { etiqueta: string; valor: any }) {
   if (valor === null || valor === undefined || valor === "" ) return null;
   return (
@@ -53,11 +68,20 @@ export default function SaleDetailModal({ isOpen, onClose, selectedSale }: SaleD
   // La venta abierta ahora. Una categoría que llega tarde, de una venta ya
   // cerrada, no debe caer en el estado de la siguiente.
   const ventaAbierta = useRef<number | null>(null);
+  // Corregir un servicio (spec 045): la línea que se corrige, el resultado del último guardado y el historial.
+  const { scopeOf } = usePermissions();
+  const { user } = useAuth();
+  const [corrigiendo, setCorrigiendo] = useState<string | null>(null);
+  const [aviso, setAviso] = useState("");
+  const [historial, setHistorial] = useState<CorrectionEntry[] | null>(null);
+  const [verHistorial, setVerHistorial] = useState(false);
+  const [cargandoHistorial, setCargandoHistorial] = useState(false);
 
   useEffect(() => {
     ventaAbierta.current = isOpen && selectedSale ? selectedSale.id : null;
     if (!isOpen || !selectedSale) {
       setFullSale(null); setProductos({}); setCargando(null); setAbierta(null); setVerMeta(false);
+      setCorrigiendo(null); setAviso(""); setHistorial(null); setVerHistorial(false);
       return;
     }
     let vivo = true;
@@ -104,6 +128,49 @@ export default function SaleDetailModal({ isOpen, onClose, selectedSale }: SaleD
     }
   }, [productos, sale]);
 
+  /** El historial se pide al desplegarlo, y otra vez tras cada corrección. */
+  const alternarHistorial = useCallback(async () => {
+    const abrir = !verHistorial;
+    setVerHistorial(abrir);
+    if (!abrir || historial || !sale) return;
+    const id = sale.id;
+    setCargandoHistorial(true);
+    try {
+      const data = await api.listCorrections(id);
+      if (ventaAbierta.current === id) setHistorial(data);
+    } catch {
+      if (ventaAbierta.current === id) setError("No se pudo cargar el historial de correcciones");
+    } finally {
+      if (ventaAbierta.current === id) setCargandoHistorial(false);
+    }
+  }, [verHistorial, historial, sale]);
+
+  /** Tras corregir: la cabecera (total, estado, revisada) y la categoría abierta se vuelven a pedir. */
+  const alGuardarCorreccion = useCallback(async (result: CorrectionResult) => {
+    setCorrigiendo(null);
+    setAviso(!result.changed
+      ? "No había cambios que guardar."
+      : result.voucherSent
+        ? "Corrección guardada. El voucher ya se envió al cliente: reenvíalo si hace falta."
+        : "Corrección guardada.");
+    if (!result.changed || !sale) return;
+    const id = sale.id;
+    setHistorial(null);
+    setVerHistorial(false);
+    setProductos({});
+    try {
+      const [venta, data] = await Promise.all([
+        api.getSale(id),
+        abierta ? api.getSaleProductsByCategory(id, abierta) : Promise.resolve(null),
+      ]);
+      if (ventaAbierta.current !== id) return;
+      setFullSale(venta);
+      if (abierta && data) setProductos({ [abierta]: data });
+    } catch {
+      if (ventaAbierta.current === id) setError("La corrección se guardó, pero no se pudo recargar la venta");
+    }
+  }, [sale, abierta]);
+
   // Derivados durante el render, no en estado ni en efectos.
   const cifras = useMemo(() => {
     if (!sale) return null;
@@ -129,6 +196,10 @@ export default function SaleDetailModal({ isOpen, onClose, selectedSale }: SaleD
   if (!selectedSale || !sale || !cifras) return null;
 
   const inventario: { category: string; label: string; count: number }[] = (sale as any).products || [];
+  // El mismo alcance que aplica el servidor (`sales.correct`, ya acotado por ver): todas, o solo las propias.
+  const alcanceCorregir = scopeOf("sales", "correct");
+  const puedeCorregir = sale.status !== "anulado"
+    && (alcanceCorregir === "all" || (alcanceCorregir === "own" && user?.id != null && sale.asesorId === user.id));
   const conServicios = inventario.filter(p => p.count > 0);
 
   return (
@@ -179,6 +250,11 @@ export default function SaleDetailModal({ isOpen, onClose, selectedSale }: SaleD
               <AlertCircle size={14} /> {error}
             </p>
           ) : null}
+          {aviso ? (
+            <p role="status" className="mt-4 flex items-center gap-2 text-xs font-medium text-success">
+              <CheckCircle2 size={14} /> {aviso}
+            </p>
+          ) : null}
         </header>
 
         {/* ── Los servicios: el contenido real de la venta ──────────────── */}
@@ -221,6 +297,7 @@ export default function SaleDetailModal({ isOpen, onClose, selectedSale }: SaleD
                   abierta={abierta === p.category}
                   cargando={cargando === p.category}
                   onToggle={alternar}
+                  onCorrect={puedeCorregir ? (item) => { setAviso(""); setCorrigiendo(item.detalleId); } : undefined}
                 />
               ))}
             </ul>
@@ -249,6 +326,52 @@ export default function SaleDetailModal({ isOpen, onClose, selectedSale }: SaleD
             </ul>
           </section>
         ) : null}
+
+        {/* ── Historial de correcciones (spec 045): lo ve quien ve la venta ── */}
+        <section>
+          <button
+            type="button"
+            onClick={alternarHistorial}
+            aria-expanded={verHistorial}
+            className="w-full flex items-center justify-between px-4 sm:px-6 py-3.5 text-left hover:bg-gray-light dark:hover:bg-slate-800/60 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight/50 focus-visible:ring-inset"
+          >
+            <span className="flex items-center gap-2 font-heading text-sm font-semibold text-primary dark:text-white">
+              <History size={15} className="text-accent" aria-hidden /> Historial de correcciones
+            </span>
+            <ChevronDown size={16} className={`text-accent transition-transform motion-reduce:transition-none ${verHistorial ? "rotate-180" : ""}`} />
+          </button>
+          {verHistorial ? (
+            <div className="px-4 sm:px-6 pb-5">
+              {cargandoHistorial ? (
+                <p className="text-sm text-accent dark:text-slate-400">Cargando…</p>
+              ) : !historial || historial.length === 0 ? (
+                <p className="text-sm text-accent dark:text-slate-400">Esta venta no tiene correcciones.</p>
+              ) : (
+                <ol className="space-y-4">
+                  {historial.map(h => (
+                    <li key={h.id} className="border-l-2 border-highlight/40 pl-3">
+                      <p className="text-xs text-accent dark:text-slate-400">
+                        <span className="font-semibold text-primary dark:text-white">{h.author}</span>
+                        {" · "}{formatDateTime(h.at)}{" · "}{formaDe(h.category).label}
+                        {h.wasReviewed ? " · estaba revisada" : ""}
+                      </p>
+                      {h.changes.length ? (
+                        <ul className="mt-1.5 space-y-0.5 text-xs text-primary dark:text-slate-300">
+                          {h.changes.map((c, i) => (
+                            <li key={i} className="break-words">
+                              <span className="font-mono text-accent dark:text-slate-400">{c.campo}</span>
+                              {": "}{valorLegible(c.antes)} <span aria-hidden>→</span><span className="sr-only">cambió a</span> {valorLegible(c.despues)}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          ) : null}
+        </section>
 
         {/* ── Metadatos: plegados, porque casi nunca es lo que se busca ── */}
         <section>
@@ -296,6 +419,15 @@ export default function SaleDetailModal({ isOpen, onClose, selectedSale }: SaleD
           </section>
         ) : null}
       </div>
+      {corrigiendo ? (
+        <CorrectServiceModal
+          isOpen
+          saleId={sale.id}
+          lineId={corrigiendo}
+          onClose={() => setCorrigiendo(null)}
+          onSaved={alGuardarCorreccion}
+        />
+      ) : null}
     </Modal>
   );
 }

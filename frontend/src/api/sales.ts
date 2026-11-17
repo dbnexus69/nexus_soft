@@ -1,5 +1,5 @@
 import api from './client';
-import type { Sale, PaymentRecord } from '../types';
+import type { Sale, PaymentRecord, LineCorrection, CorrectionResult, CorrectionEntry } from '../types';
 import type { Pagina, Recurso } from './tipos';
 import type { ClienteEnCartera, Credito } from '../components/sales/credit/ClientCreditRow';
 import type { TotalesCartera } from '../components/sales/credit/aging';
@@ -112,5 +112,24 @@ export async function sendVoucher(saleId: number) {
 
 export async function updateReviewStatus(id: number, isReviewed: boolean) {
   const res = await api.patch(`/sales/${id}/review-status`, { isReviewed });
+  return res.data.data;
+}
+
+// ── Corregir un servicio (spec 045) ──────────────────────────────────────────
+// Los errores se relanzan crudos: el formulario lee `response.data.error` (409, 422 por campo).
+
+/** Un servicio de la venta en la forma de su formulario, con lo bloqueado y la versión de la venta. */
+export async function getLineForCorrection(saleId: number, lineId: string) {
+  const res = await api.get<Recurso<LineCorrection>>(`/sales/${saleId}/products/${lineId}/correction`);
+  return res.data.data;
+}
+
+export async function correctLine(saleId: number, lineId: string, version: number, item: Record<string, unknown>) {
+  const res = await api.put<Recurso<CorrectionResult>>(`/sales/${saleId}/products/${lineId}`, { version, item });
+  return res.data.data;
+}
+
+export async function listCorrections(saleId: number) {
+  const res = await api.get<Recurso<CorrectionEntry[]>>(`/sales/${saleId}/corrections`);
   return res.data.data;
 }

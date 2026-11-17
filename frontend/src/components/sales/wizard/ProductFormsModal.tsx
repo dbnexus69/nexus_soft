@@ -12,7 +12,7 @@ import {
   CarRentalForm, FincaForm, TourForm, CruiseForm, ConventionForm, RestaurantForm, VisaForm,
   PassportForm, PetServiceForm, TicketForm
 } from "../forms";
-import type { AppData } from "../../../types";
+import type { AppData, CorrectionLock } from "../../../types";
 
 interface ProductFormsModalProps {
   activeForm: SaleProductId | null;
@@ -33,6 +33,12 @@ interface ProductFormsModalProps {
   cotizando?: boolean;
   /** Spec 021: para que `ImagesField` sepa a dónde subir. Solo lo manda `Quotes.tsx`. */
   quoteId?: number;
+  /**
+   * Corregir un servicio de una venta ya creada (spec 045). Solo ese servicio: sin pestañas para agregar
+   * o quitar otros, sin vincularlo a un paquete ni agregarle servicios incluidos. «Guardar» llama a
+   * `onSave`; `notice` va arriba del formulario (avisos y errores del guardado).
+   */
+  correction?: { lock: CorrectionLock; onSave: () => void; saving: boolean; notice?: React.ReactNode };
 }
 
 const PRODUCT_ICONS: Record<SaleProductId, any> = {
@@ -84,6 +90,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
   triggerError,
   cotizando = false,
   quoteId,
+  correction,
 }) => {
   if (!activeForm || activeIdx === null) return null;
 
@@ -234,7 +241,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 capitalize">
                     {activeForm.replace("_", " ")}
                   </h3>
-                  <p className="text-xs text-slate-500 hidden sm:block">Diligencie o edite los detalles del servicio</p>
+                  <p className="text-xs text-slate-500 hidden sm:block">{correction ? "Corrige los datos de este servicio" : "Diligencie o edite los detalles del servicio"}</p>
                 </div>
               </div>
             );
@@ -243,7 +250,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
       </div>
 
       {/* Barra de Pestañas e Ítems Múltiples (Tiquete 1, Tiquete 2, + Añadir otro) */}
-      {currentConfig && (
+      {currentConfig && !correction && (
         <div className="px-4 sm:px-6 py-2.5 bg-slate-100 dark:bg-slate-800/90 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 overflow-x-auto shrink-0 custom-scrollbar">
           <div className="flex items-center gap-1.5 overflow-x-auto">
             <span className="text-xs font-bold text-slate-500 uppercase tracking-wider mr-1 shrink-0">
@@ -309,7 +316,8 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
 
 
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
-        {activeForm !== "plan" && form.plans.length > 0 && (
+        {correction?.notice}
+        {activeForm !== "plan" && form.plans.length > 0 && !correction && (
           <div className="bg-white dark:bg-slate-800 p-4 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm animate-fade-in mb-6">
             <div className="flex items-center gap-2 mb-3">
               <Link2 size={16} className="text-primary" />
@@ -353,6 +361,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   cotizando={cotizando}
                   quoteId={quoteId}
                   lineId={form.tickets[activeIdx]?.lineId}
+                  lock={correction?.lock}
                 />
               );
             case "hotel":
@@ -402,9 +411,10 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   data={data}
                   triggerError={triggerError}
                   mainClient={client}
-                  onAddLinkedService={handleAddLinkedService}
+                  onAddLinkedService={correction ? undefined : handleAddLinkedService}
                   planIndex={activeIdx}
-                  linkedServices={getLinkedServicesForPlan(activeIdx)}
+                  linkedServices={correction ? [] : getLinkedServicesForPlan(activeIdx)}
+                  lock={correction?.lock}
                   cotizando={cotizando}
                   quoteId={quoteId}
                   lineId={form.plans[activeIdx]?.lineId}
@@ -635,14 +645,14 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
 
       {/* Barra Inferior Sticky con Botones de Acción Completa (Volver, Cancelar, Guardar) */}
       <div className="px-4 sm:px-6 py-3 border-t border-slate-200 bg-slate-50 dark:bg-slate-900 flex items-center justify-between gap-3 shrink-0 sticky bottom-0 z-20 shadow-md">
-        <button
+        {correction ? <span /> : <button
           type="button"
           onClick={onCloseForm}
           className="px-3 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 dark:text-slate-300 dark:hover:bg-slate-800 rounded-xl transition-all flex items-center gap-1.5 border border-slate-200 dark:border-slate-700 shadow-sm"
         >
           <ArrowLeft size={16} />
           <span>Volver a Productos</span>
-        </button>
+        </button>}
 
         <div className="flex items-center gap-2">
           <Button
@@ -656,11 +666,12 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
           </Button>
           <Button
             type="button"
-            onClick={onCloseForm}
+            onClick={correction ? correction.onSave : onCloseForm}
+            disabled={correction?.saving}
             className="text-xs gap-1.5 bg-primary text-white hover:bg-primary/90 shadow-sm"
           >
             <Check size={15} />
-            <span>Guardar Servicio</span>
+            <span>{correction ? (correction.saving ? "Guardando…" : "Guardar corrección") : "Guardar Servicio"}</span>
           </Button>
         </div>
       </div>

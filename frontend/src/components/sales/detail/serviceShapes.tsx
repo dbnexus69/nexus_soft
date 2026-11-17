@@ -1,7 +1,7 @@
 import { memo, type ReactElement, type ReactNode } from "react";
 import {
   Plane, BedDouble, ShieldCheck, Package, BookCheck, FileText, Smartphone,
-  Car, Warehouse, Compass, Ship, Users, Utensils, Stamp, BookOpen, Dog,
+  Car, Warehouse, Compass, Ship, Users, Utensils, Stamp, BookOpen, Dog, PencilLine,
 } from "lucide-react";
 import { formatCurrency, formatDate, formatDateTime } from "../../../utils/formatters";
 
@@ -176,11 +176,25 @@ export interface Resumen {
   cuando: string | null;
 }
 
+/** «Corregir» un servicio de la venta (spec 045); lo comparten la fila del servicio y los incluidos de un paquete. */
+export function BotonCorregir({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-gray-border dark:border-slate-700 px-2.5 py-1.5 text-xs font-semibold text-primary dark:text-slate-200 hover:bg-gray-light dark:hover:bg-slate-800 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight/50"
+    >
+      <PencilLine size={14} aria-hidden /> Corregir
+    </button>
+  );
+}
+
 interface Forma {
   label: string;
   Icono: typeof Plane;
   resumen: (x: any) => Resumen;
-  Detalle: (props: { item: any }) => ReactElement;
+  /** `onCorrect` (spec 045): solo el paquete lo usa, para corregir cada servicio que incluye. */
+  Detalle: (props: { item: any; onCorrect?: (item: any) => void }) => ReactElement;
 }
 
 export const FORMAS: Record<string, Forma> = {
@@ -285,7 +299,7 @@ export const FORMAS: Record<string, Forma> = {
         cuando: rango(p.startDate, p.endDate),
       };
     },
-    Detalle: ({ item: p }) => {
+    Detalle: ({ item: p, onCorrect }) => {
       // Los hijos del paquete (tiquetes, hoteles, seguros…) se muestran dentro de él.
       const incluidos = Object.entries(p.includedProducts || {}) as [string, any[]][];
       const viajeros = p.travelersCount ?? ((Number(p.adultsCount) || 0) + (Number(p.childrenCount) || 0) || null);
@@ -323,6 +337,8 @@ export const FORMAS: Record<string, Forma> = {
                 <p className="text-xs text-accent dark:text-slate-400">Incluye: {forma.label}</p>
                 <p className="text-sm font-medium text-primary dark:text-white">{forma.resumen(item).titulo}</p>
                 <forma.Detalle item={item} />
+                {/* Un servicio incluido es su propia línea de la venta: se corrige por separado (spec 045). */}
+                {onCorrect && item.detalleId ? <BotonCorregir onClick={() => onCorrect(item)} /> : null}
               </div>
             ));
           })}

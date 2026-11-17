@@ -7,6 +7,7 @@ import { FormField, Input, Combobox, Select, CurrencyInput } from "../../ui/Form
 import { Button } from "../../ui/Button";
 import { ImagesField } from "./VoucherField";
 import { TicketData, FlightLeg } from "../../../types";
+import type { CorrectionLock } from "../../../types";
 import { DateTimePicker } from "./ticket/DateTimePicker";
 export { DateTimePicker };
 import { useData } from "../../../context/DataContext";
@@ -37,6 +38,18 @@ interface TicketFormProps {
   /** Spec 021: para las fotos del servicio, solo mientras se cotiza. */
   quoteId?: number;
   lineId?: string;
+  /** Al corregir una venta (spec 045): lo bloqueado por el check-in. */
+  lock?: CorrectionLock;
+}
+
+/** Un tramo con check-in hecho o cancelado no se corrige: hay que devolverlo a pendiente. */
+function AvisoBloqueo() {
+  return (
+    <p role="note" className="flex items-start gap-1.5 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-500/30 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-300">
+      <TriangleAlert size={14} className="shrink-0 mt-px" aria-hidden />
+      Check-in realizado: devuélvelo a pendiente para corregirlo
+    </p>
+  );
 }
 
 const FLIGHT_MODE_TABS = [
@@ -294,7 +307,10 @@ export function TicketForm({
   cotizando = false,
   quoteId,
   lineId,
+  lock,
 }: TicketFormProps & { mainClient?: ClienteDelFormulario }) {
+  const bloqueado = (leg?: FlightLeg) => Boolean(lock && leg?.id && lock.legIds.includes(leg.id));
+  const pasajerosBloqueados = Boolean(lock?.passengersLocked);
   // Un id por instancia: con dos servicios iguales en pantalla, un id fijo hacía que el texto del segundo marcara el primero.
   const idIva = useId();
   const { data } = useData();
@@ -338,10 +354,16 @@ export function TicketForm({
 
   /* ─── Legs ─────────────────────────────────────────────────── */
   // Los tramos en el orden en que los guarda el servidor (spec 012): un asiento se identifica por ese orden.
-  const tramosDelTiquete = [
+  const tramosEnOrden: FlightLeg[] = [
     ...(ticket.legs || []), ...(ticket.outboundStops || []),
     ...(ticket.returnLeg ? [ticket.returnLeg] : []), ...(ticket.returnStops || []),
-  ].map((l, k) => (l?.origin && l?.destination ? `${l.origin} → ${l.destination}` : `Tramo ${k + 1}`));
+  ];
+  const tramosDelTiquete = tramosEnOrden.map((l, k) => (l?.origin && l?.destination ? `${l.origin} → ${l.destination}` : `Tramo ${k + 1}`));
+  // Al corregir (spec 045) el asiento sigue a su tramo por `legId`: quitar un tramo anterior no lo corre de sitio.
+  const esDelTramo = (a: { tramo: number; legId?: string | null }, k: number) => {
+    const id = tramosEnOrden[k]?.id;
+    return id && a.legId ? a.legId === id : a.tramo === k + 1;
+  };
 
   const updateLeg = (idx: number, updates: Partial<FlightLeg>) => {
     const next = [...ticket.legs];
@@ -443,16 +465,17 @@ export function TicketForm({
                 </span>
               </div>
               
-              <button
+              {!bloqueado(stop) && <button
                 type="button"
                 onClick={() => removeStop(type, sIdx)}
                 className="absolute -top-2.5 right-3 bg-red-50 text-red-500 border border-red-100 rounded-full p-1 hover:bg-red-100 transition-colors shadow-sm"
                 title="Eliminar Escala"
               >
                 <Trash2 size={11} />
-              </button>
+              </button>}
 
-              <div className="space-y-3 pt-1">
+              <fieldset disabled={bloqueado(stop)} className="space-y-3 pt-1 min-w-0">
+                {bloqueado(stop) && <AvisoBloqueo />}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <FormField label={<span>Origen <span className="text-red-500">*</span></span>}>
                     <Combobox
@@ -561,7 +584,7 @@ export function TicketForm({
                   </FormField>
                   )}
                 </div>
-              </div>
+              </fieldset>
             </div>
           ))}
           {(stops || []).length === 0 && (
@@ -696,7 +719,7 @@ export function TicketForm({
               <div className="absolute -top-2.5 left-3 bg-white px-2 py-0.5 rounded-full border border-gray-200 shadow-sm">
                 <span className="text-xs font-extrabold uppercase tracking-wide text-primary">Tramo #{idx + 1}</span>
               </div>
-              {ticket.legs.length > 1 && (
+              {ticket.legs.length > 1 && !bloqueado(leg) && (
                 <button
                   type="button"
                   onClick={() => removeLeg(idx)}
@@ -706,7 +729,8 @@ export function TicketForm({
                   <Trash2 size={11} />
                 </button>
               )}
-              <div className="space-y-3 pt-1">
+              <fieldset disabled={bloqueado(leg)} className="space-y-3 pt-1 min-w-0">
+                {bloqueado(leg) && <AvisoBloqueo />}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <FormField label={<span>Origen <span className="text-red-500">*</span></span>}>
                     <Combobox
@@ -788,7 +812,7 @@ export function TicketForm({
                     />
                   </FormField>
                 </div>
-              </div>
+              </fieldset>
             </div>
           ))}
         </div>
@@ -811,7 +835,8 @@ export function TicketForm({
             <div className="absolute -top-2.5 left-3 bg-white px-2 py-0.5 rounded-full border border-blue-200 shadow-sm">
               <span className="text-xs font-extrabold uppercase tracking-wide text-blue-600">Retorno</span>
             </div>
-            <div className="space-y-3 pt-1">
+            <fieldset disabled={bloqueado(ticket.returnLeg)} className="space-y-3 pt-1 min-w-0">
+                {bloqueado(ticket.returnLeg) && <AvisoBloqueo />}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <FormField label={<span>Origen <span className="text-red-500">*</span></span>}>
                   <Combobox
@@ -890,7 +915,7 @@ export function TicketForm({
                   />
                 </FormField>
               </div>
-            </div>
+            </fieldset>
           </div>
 
           {/* ── Escalas de Vuelta ── */}
@@ -909,7 +934,7 @@ export function TicketForm({
           <h4 className="text-xs font-bold text-violet-700 dark:text-violet-400 uppercase tracking-widest flex items-center gap-2">
             <User size={14} /> Información de Pasajeros
           </h4>
-          <button
+          {!pasajerosBloqueados && <button
             type="button"
             onClick={() => {
               const currentPax = ticket.passengers || [];
@@ -920,7 +945,7 @@ export function TicketForm({
             className="flex items-center gap-1 text-xs font-bold text-violet-600 bg-violet-50 hover:bg-violet-100 px-2.5 py-1.5 rounded-lg transition-colors"
           >
             <PlusCircle size={12} /> Añadir Pasajero
-          </button>
+          </button>}
         </div>
         <div className="space-y-4">
           {(ticket.passengers || []).map((pax, pIdx: number) => (
@@ -933,7 +958,7 @@ export function TicketForm({
                   <span className="text-xs bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full font-bold">Titular</span>
                 )}
               </div>
-              {(ticket.passengers || []).length > 1 && (
+              {(ticket.passengers || []).length > 1 && !pasajerosBloqueados && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1073,12 +1098,15 @@ export function TicketForm({
                             maxLength={4}
                             placeholder="12A"
                             aria-label={`Asiento de ${pax.name || `pasajero ${pIdx + 1}`} en ${ruta}`}
-                            value={(pax.asientos || []).find(a => a.tramo === k + 1)?.asiento || ""}
+                            value={(pax.asientos || []).find(a => esDelTramo(a, k))?.asiento || ""}
+                            disabled={bloqueado(tramosEnOrden[k])}
                             onChange={(e) => {
                               const asiento = e.target.value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 4);
-                              const otros = (pax.asientos || []).filter(a => a.tramo !== k + 1);
+                              const otros = (pax.asientos || []).filter(a => !esDelTramo(a, k));
+                              const legId = tramosEnOrden[k]?.id;
+                              const nuevo = legId ? { tramo: k + 1, asiento, legId } : { tramo: k + 1, asiento };
                               const updatedPax = [...(ticket.passengers || [])];
-                              updatedPax[pIdx] = { ...updatedPax[pIdx], asientos: asiento ? [...otros, { tramo: k + 1, asiento }] : otros };
+                              updatedPax[pIdx] = { ...updatedPax[pIdx], asientos: asiento ? [...otros, nuevo] : otros };
                               onChange({ passengers: updatedPax });
                             }}
                           />

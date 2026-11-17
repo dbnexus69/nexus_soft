@@ -14,6 +14,7 @@ export {
   listSales, getSale, getCreditPortfolio, getClientCredits, getSaleProducts, getSaleProductsByCategory, createSale, updateSale, voidSale,
   registerPayment, deletePayment, getSalePayments, uploadProductVoucher,
   sendVoucher, getVoucherUrl, updateReviewStatus,
+  getLineForCorrection, correctLine, listCorrections,
 } from './sales';
 export {
   listFlights, listCheckins, updateCheckin, cancelCheckin, listCruisesCalendar,

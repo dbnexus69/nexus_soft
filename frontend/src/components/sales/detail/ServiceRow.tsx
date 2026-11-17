@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { ChevronRight, Loader2 } from "lucide-react";
 import { formatCurrency } from "../../../utils/formatters";
-import { formaDe } from "./serviceShapes";
+import { formaDe, BotonCorregir } from "./serviceShapes";
 
 /**
  * Precio de un producto. Misma regla que `precioProducto` del backend.
@@ -24,6 +24,8 @@ interface ServiceRowProps {
   abierta: boolean;
   cargando: boolean;
   onToggle: (categoria: string) => void;
+  /** Corregir un servicio de la venta (spec 045). Sin él, no hay botón. */
+  onCorrect?: (item: any) => void;
 }
 
 /**
@@ -38,7 +40,7 @@ interface ServiceRowProps {
  * re-renderiza cada vez que se abre o cierra cualquier otra.
  */
 export const ServiceRow = memo(function ServiceRow({
-  categoria, cantidad, items, abierta, cargando, onToggle,
+  categoria, cantidad, items, abierta, cargando, onToggle, onCorrect,
 }: ServiceRowProps) {
   const forma = formaDe(categoria);
   const { Icono, Detalle } = forma;
@@ -108,7 +110,7 @@ export const ServiceRow = memo(function ServiceRow({
                     {resumenes[i]?.titulo}
                   </p>
                 ) : null}
-                <Detalle item={item} />
+                <Detalle item={item} onCorrect={onCorrect} />
                 {Array.isArray(item.images) && item.images.length > 0 ? (
                   <div className="flex flex-wrap gap-2 mt-3">
                     {item.images.map((url: string, k: number) => (
@@ -123,6 +125,7 @@ export const ServiceRow = memo(function ServiceRow({
                     Proveedor: <span className="text-primary dark:text-slate-300">{item.supplier}</span>
                   </p>
                 ) : null}
+                {onCorrect && item.detalleId ? <div className="mt-3"><BotonCorregir onClick={() => onCorrect(item)} /></div> : null}
               </div>
             ))
           )}

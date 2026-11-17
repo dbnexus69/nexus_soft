@@ -6,7 +6,7 @@ import { Button } from "../../ui/Button";
 import { ImagesField } from "./VoucherField";
 import { PlanData, GuestInfo, SaleProductId } from "../../../types";
 import { DateTimePicker } from "./TicketForm";
-import type { AppData, TravelPackage } from "../../../types";
+import type { AppData, TravelPackage, CorrectionLock } from "../../../types";
 import type { ClienteDelFormulario } from "../wizardData";
 import { calcularIva } from "../../../utils/iva";
 
@@ -25,6 +25,8 @@ interface PlanFormProps {
   /** Spec 021: para las fotos del servicio, solo mientras se cotiza. */
   quoteId?: number;
   lineId?: string;
+  /** Al corregir una venta (spec 045): lo bloqueado por el check-in. */
+  lock?: CorrectionLock;
 }
 
 export function PlanForm({
@@ -40,7 +42,12 @@ export function PlanForm({
   cotizando = false,
   quoteId,
   lineId,
+  lock,
 }: PlanFormProps) {
+  // Un sentido con check-in hecho o cancelado no se corrige, y con él no se agregan ni quitan integrantes.
+  const idaBloqueada = Boolean(lock?.planDirections.includes('ida'));
+  const regresoBloqueado = Boolean(lock?.planDirections.includes('regreso'));
+  const integrantesBloqueados = Boolean(lock?.passengersLocked);
   // Un id por instancia: con dos servicios iguales en pantalla, un id fijo hacía que el texto del segundo marcara el primero.
   const idIva = useId();
   const minDateTime = (() => {
@@ -326,6 +333,7 @@ export function PlanForm({
                />
              </FormField>
             )}
+            <fieldset disabled={idaBloqueada} className="contents">
             <FormField label={<span>{plan.transportType === 'Terrestre' ? 'Salida Origen (Ida)' : 'Fecha Ida (Vuelo)'} <span className="text-red-500">*</span></span>}>
               <DateTimePicker
                 value={plan.flightDepartureDate || ""}
@@ -344,6 +352,8 @@ export function PlanForm({
                 fieldName={plan.transportType === 'Terrestre' ? 'Llegada a destino en bus' : 'Llegada de ida del vuelo'}
               />
             </FormField>
+            </fieldset>
+            <fieldset disabled={regresoBloqueado} className="contents">
             <FormField label={<span>{plan.transportType === 'Terrestre' ? 'Salida Destino (Regreso)' : 'Fecha Vuelta (Vuelo)'} <span className="text-red-500">*</span></span>}>
               <DateTimePicker
                 value={plan.flightReturnDate || ""}
@@ -362,6 +372,7 @@ export function PlanForm({
                 fieldName={plan.transportType === 'Terrestre' ? 'Llegada a origen en bus' : 'Llegada de vuelta del vuelo'}
               />
             </FormField>
+            </fieldset>
           </div>
         </div>
 
@@ -439,10 +450,10 @@ export function PlanForm({
             <Users size={14} />
             Integrantes del Plan
           </h4>
-          <Button type="button" variant="outline" size="sm" onClick={addGuest}>
+          {!integrantesBloqueados && <Button type="button" variant="outline" size="sm" onClick={addGuest}>
             <PlusCircle size={14} className="mr-1" />
             Agregar
-          </Button>
+          </Button>}
         </div>
         )}
         {!cotizando && (
@@ -496,7 +507,7 @@ export function PlanForm({
                   maxLength={20}
                 />
               </div>
-              {plan.guests.length > 1 && (
+              {plan.guests.length > 1 && !integrantesBloqueados && (
                 <Button type="button" variant="outline" size="sm" onClick={() => removeGuest(gIdx)}>
                   <Trash2 size={14} className="text-red-500" />
                 </Button>

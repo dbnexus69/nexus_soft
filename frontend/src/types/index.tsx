@@ -53,7 +53,8 @@ export type Alcance = "all" | "own" | "none";
  */
 export const SCOPED_ACTIONS: Record<string, string[]> = {
   dashboard: ['view'],
-  sales: ['view', 'edit', 'delete'],
+  // `correct`: corregir los servicios de una venta (spec 045).
+  sales: ['view', 'edit', 'delete', 'correct'],
   quotes: ['view', 'edit', 'delete'],
   clients: ['view', 'edit'],
   responsables: ['view', 'edit'],
@@ -66,7 +67,8 @@ export interface RolePermissions {
   // `delete` faltaba y `authorize('sales','delete')` sí la exige: sin ella en el
   // tipo, la pantalla de permisos no la conocía y la descartaba al guardar.
   // Editar y borrar con alcance (spec 020).
-  sales: { view: Alcance; create: boolean; edit: Alcance; delete: Alcance };
+  // `correct`: corregir los servicios de una venta (spec 045).
+  sales: { view: Alcance; create: boolean; edit: Alcance; delete: Alcance; correct: Alcance };
   quotes: { view: Alcance; create: boolean; edit: Alcance; delete: Alcance };
   clients: { view: Alcance; create: boolean; edit: Alcance };
   responsables: { view: Alcance; create: boolean; edit: Alcance };
@@ -86,7 +88,7 @@ export interface RolePermissions {
 
 export const DEFAULT_ASESOR_PERMISSIONS: RolePermissions = {
   dashboard: { view: "own" },
-  sales: { view: "own", create: true, edit: "own", delete: "none" },
+  sales: { view: "own", create: true, edit: "own", delete: "none", correct: "none" },
   quotes: { view: "own", create: true, edit: "own", delete: "none" },
   clients: { view: "own", create: true, edit: "own" },
   // El backend los niega por defecto; aquí concedían view/create/edit.
@@ -99,7 +101,7 @@ export const DEFAULT_ASESOR_PERMISSIONS: RolePermissions = {
 };
 export const DEFAULT_FREELANCER_PERMISSIONS: RolePermissions = {
   dashboard: { view: "own" },
-  sales: { view: "own", create: true, edit: "own", delete: "none" },
+  sales: { view: "own", create: true, edit: "own", delete: "none", correct: "none" },
   quotes: { view: "own", create: true, edit: "own", delete: "none" },
   clients: { view: "own", create: true, edit: "own" },
   // Los que creó (spec 026).
@@ -113,7 +115,7 @@ export const DEFAULT_FREELANCER_PERMISSIONS: RolePermissions = {
 
 export const ADMIN_PERMISSIONS: RolePermissions = {
   dashboard: { view: "all" },
-  sales: { view: "all", create: true, edit: "all", delete: "all" },
+  sales: { view: "all", create: true, edit: "all", delete: "all", correct: "all" },
   quotes: { view: "all", create: true, edit: "all", delete: "all" },
   clients: { view: "all", create: true, edit: "all" },
   responsables: { view: "all", create: true, edit: "all" },
@@ -313,6 +315,9 @@ export const SALE_PRODUCTS: SaleProductDef[] = [
 ];
 
 export interface FlightLeg {
+  /** Al corregir una venta (spec 045): el tramo guardado y su check-in. Un tramo nuevo no lo trae. */
+  id?: string;
+  checkinStatus?: string;
   origin: string;
   destination: string;
   flightNumber: string;
@@ -444,7 +449,8 @@ export interface TicketData {
     birthDate: string;
     esTitular?: boolean;
     /** Un asiento por tramo, por su orden en el tiquete (spec 012). `asiento` es de borradores viejos y se ignora. */
-    asientos?: { tramo: number; asiento: string }[];
+    /** `legId` (spec 045): al corregir, el tramo guardado al que pertenece el asiento. */
+    asientos?: { tramo: number; asiento: string; legId?: string | null }[];
     asiento?: string;
     nroReserva?: string;
     nroTiquete?: string;
@@ -879,6 +885,8 @@ export interface Sale {
   payments?: PaymentRecord[];
   servicesSummary?: Array<{ tipo: string; label: string; detail: string | null }>;
   isReviewed?: boolean;
+  /** Sube con cada cambio de la venta; corregir un servicio la envía para detectar ediciones simultáneas (spec 045). */
+  version?: number;
   /** El último envío del voucher al cliente (spec 011). */
   lastVoucherSent?: { to: string; at: string } | null;
 }
@@ -1224,4 +1232,44 @@ export interface AttentionSummary {
     next: { departure: string; origin: string | null; destination: string | null } | null;
   };
   unreviewedSales: { count: number; amount: number };
+}
+
+/** Lo bloqueado por el check-in al corregir un servicio (spec 045). */
+export interface CorrectionLock {
+  legIds: string[];
+  planDirections: string[];
+  passengersLocked: boolean;
+}
+
+/** `GET /sales/:id/products/:lineId/correction` (spec 045). */
+export interface LineCorrection {
+  saleId: number;
+  version: number;
+  status: Sale['status'];
+  category: SaleProductId;
+  item: Record<string, any>;
+  lock: CorrectionLock;
+  legsWithCheckinDocs: string[];
+  voucherSent: boolean;
+}
+
+/** Respuesta de `PUT /sales/:id/products/:lineId` (spec 045). */
+export interface CorrectionResult {
+  id: string;
+  saleId: number;
+  status: Sale['status'];
+  version: number;
+  changed: boolean;
+  voucherSent: boolean;
+}
+
+/** Una entrada del historial de correcciones de una venta (spec 045). */
+export interface CorrectionEntry {
+  id: number;
+  at: string;
+  author: string;
+  category: SaleProductId;
+  lineId: string;
+  wasReviewed: boolean;
+  changes: { campo: string; antes: unknown; despues: unknown }[];
 }

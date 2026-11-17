@@ -2,7 +2,7 @@
 
 Leyenda: `[x]` hecho · `[~]` hecho, con algo por confirmar · `[ ]` pendiente
 
-**Estado (2026-11-16).** Implementación T1–T6 terminada; comprobaciones sin BD correctas. Pendientes de permiso: integración con BD/alcance `own`, revisión visual en navegador y envío real de correo.
+**Estado (2026-11-16).** Cerrada. Implementación T1–T6 terminada y en commits; comprobaciones sin BD correctas; pruebas con BD (incluido el alcance `own`), revisión en navegador y envío real de correo hechas por el usuario. Queda solo aplicar en producción la migración `20261116120000_cruceros` (spec 042) al pasar a `main`.
 
 ## T1 · Documentación de 042 y 043 `[x]`
 
@@ -42,6 +42,7 @@ Las 6 plantillas salen a `utils/emailTemplates.js` con `escapeHtml`, cada una pr
 | 2026-11-16 | T5 | RED→GREEN: 264 comprobaciones correctas. Seis plantillas puras escapadas, bienvenida sin contraseña; destinatarios, asuntos y adjuntos conservados. |
 | 2026-11-16 | T6 | check:prisma correcto; test:validaciones 264 comprobaciones; test:voucher-plantilla correcto; test:reglas-espejo 785 comparaciones; build correcto (aviso de chunks > 500 kB). Sintaxis de 12 archivos, imports y diff --check correctos. Revisión propia sin subagentes; transporte conservado por comparación estática con el estado inicial. Sin BD, servidor, navegador, envíos reales ni migraciones. |
 | 2026-11-16 | Ajuste aprobado | Según criterios explícitos del usuario: noches vacías y claves extra de paradas → 422; cantidades de texto con trim y solo dígitos; parser de fecha compartido en utils/fechas.js (traslado ya presente, conservado). Pruebas primero: 34 fallos; después 337 comprobaciones correctas, Prisma y voucher correctos. Omitir noches sigue válido. Sin BD, servidor ni envíos. |
+| 2026-11-16 | Cierre | El usuario confirma hechas las pruebas que necesitaban permiso: suites con BD (alcance `own` del calendario de cruceros incluido), revisión en navegador y envío real de correo. Cambios en cuatro commits de `feat-bayrol`: auditoría y spec 044 (`367e82a`), CORS (`21d9c1d`), montaje local (`2c3420f`) y rango del dashboard (`e4dfb05`). Pendiente fuera de esta spec: la migración de cruceros en producción, que no se aplica sola (`render.yaml` solo corre `prisma generate`). |
 
 ## Decisiones de ejecución y límites
 

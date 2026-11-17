@@ -24,11 +24,16 @@
 
 Lo que la spec implica y ninguna prueba obvia cubre; cada punto tiene su prueba en la tarea indicada:
 
-1. **Ventas antiguas o incompletas** (pasajero sin documento, tramo sin aerolínea, tiquete de antes de la spec 012 con `asiento` y sin `asientos`). Abrir la corrección no revienta, y guardar sin tocar nada no cambia ninguna fila ni deja historial (`changed: false`). → T3 y T5.
+1. **Ventas antiguas o incompletas** (pasajero sin documento, tramo sin aerolínea, tiquete de antes de la spec 012 con `asiento` y sin `asientos`). Abrir la corrección no revienta. Guardar sin tocar nada una venta que cumple las reglas de hoy no cambia ninguna fila ni deja historial (`changed: false`); una a la que le falta algo que hoy se exige da 422 con el campo, aunque no se haya tocado (decisión del usuario: se completa al corregir). → T3 y T5.
 2. **Céntimos.** Con una venta de 100.00 pagada por completo, bajar la TA en 0.01 se rechaza; subirla deja la venta «abonado». Se compara con `aCentimos`, nunca con flotantes crudos. → T4.
 3. **Un servicio hijo de un paquete** conserva `parentDetalleId`, y corregir el paquete no toca sus hijos. → T5.
 4. **Un pago registrado entre abrir y guardar** da 409 por versión, aunque el pago no toque la línea. → T5.
 5. **Ver todas, corregir solo las propias:** un asesor con `sales.view = all` y `sales.correct = own` recibe 403 en la venta de otro, no 404. → T5.
+6. **El estado de check-in del tiquete no se pisa.** La `fila` del tiquete escribe `checkin_status: 'pendiente'` (es para la creación). Al actualizar `prod_tiqueteria` se quita esa clave y, tras tocar los tramos, se llama a `recalcularProducto`. Un tiquete con todos los tramos realizados sigue «realizado» tras corregir su número de vuelo. → T5.
+7. **Un tramo ajeno no se toca.** Un `id` de tramo de otra venta de la misma agencia (la RLS lo deja pasar) da 422 y no cambia nada; `update` y `deleteMany` filtran siempre por `prod_tiqueteria_id`. → T5.
+8. **El precio sale de la TA.** `lineToForm` no devuelve `total` ni `subtotal`: `precioProducto` tomaría ese valor en vez de costo + TA + IVA, y cambiar la TA no cambiaría el precio. → T3 y T5.
+9. **Los asientos siguen a su tramo.** Quitar el tramo 1 (pendiente) de un tiquete cuyo tramo 2 está realizado: el tramo 2 pasa a `orden = 1`, sus asientos pasan a `tramo: 1`, y no hay violación de bloqueo. → T3, T4 y T5.
+10. **Un check-in a la vez que la corrección.** La corrección bloquea `prod_tiqueteria` (`FOR UPDATE`, el mismo cerrojo que `recalcularProducto`) antes de calcular el bloqueo, para no leer un tramo como pendiente mientras otro lo marca realizado. → T5.
 
 ---
 
@@ -36,11 +41,11 @@ Lo que la spec implica y ninguna prueba obvia cubre; cada punto tiene su prueba 
 
 **Archivos:**
 - Modificar: `backend/src/utils/alcancePermisos.js` (`SCOPED_ACTIONS.sales`), `backend/src/services/roles.service.js` (`MODULE_ACTIONS.sales`, `ETIQUETAS_ACCION`, `ORDEN_ACCIONES`), `backend/src/middleware/authorize.js` (`ADMIN_PERMISSIONS.sales.correct = 'all'`; `ROLE_DEFAULT_PERMISSIONS.<asesor|freelancer|…>.sales.correct = 'none'` en todos los roles que lo declaren).
-- Modificar: `frontend/src/types/index.tsx` (`SCOPED_ACTIONS.sales`, `RolePermissions.sales.correct: Alcance`, `DEFAULT_*_PERMISSIONS`), `frontend/src/context/PermissionsContext.tsx` (sin envoltorio nuevo: se usa `scopeOf('sales', 'correct')`).
+- Modificar: `frontend/src/types/index.tsx` (`SCOPED_ACTIONS.sales`, `RolePermissions.sales.correct: Alcance`, `DEFAULT_*_PERMISSIONS`), `frontend/src/context/PermissionsContext.tsx` (sin envoltorio nuevo: se usa `scopeOf('sales', 'correct')`), `frontend/src/components/users/PermissionsGrid.tsx` (subfila de las acciones extra).
 - Crear: `backend/tests/sale-correction.js`, script `test:correccion-venta` en `backend/package.json` (suite sin BD, crece en T3 y T4).
 
 **Interfaces:**
-- Produce: la acción `correct` del módulo `sales` con alcance `all|own|none`; etiqueta «Corregir servicios»; columna nueva al final de `ORDEN_ACCIONES` (`['view','create','edit','delete','correct']`), que solo aparece en ventas.
+- Produce: la acción `correct` del módulo `sales` con alcance `all|own|none`; etiqueta «Corregir servicios». **No** entra en `ORDEN_ACCIONES`: esa lista son las columnas de la tabla, comunes a todos los módulos (`PermissionsGrid` pinta «—» donde un módulo no tiene la acción), y una quinta columna quedaría vacía en nueve módulos. En su lugar, `getSchema()` da a cada módulo, además de `actions`, una lista `extraActions: [{ key, label, type }]` con las acciones de `MODULE_ACTIONS[modulo]` que no están en `ORDEN_ACCIONES` (hoy solo `sales.correct`, `type: 'scope'`). `PermissionsGrid` pinta cada una como una subfila sangrada «↳ Corregir servicios» bajo su módulo, con el mismo selector `Alcance` y el mismo `maximo` (el alcance de «Ver»). El guardado no cambia: `PUT /roles/:rol/permissions` ya recorre `MODULE_ACTIONS` (`roles.service.js:241`); confírmalo, y que la pantalla manda el valor de `correct` dentro de `sales`.
 
 - [ ] **Paso 1: prueba que falla.** En `tests/sale-correction.js` (mismo estilo que `validaciones.js`: `comprobar(descripcion, condicion)`, sale con 1 si hay fallos):
   - `SCOPED_ACTIONS.sales` incluye `'correct'`.
@@ -52,7 +57,7 @@ Lo que la spec implica y ninguna prueba obvia cubre; cada punto tiene su prueba 
 - [ ] **Paso 2:** `cd backend && pnpm test:correccion-venta` → falla en los seis casos.
 - [ ] **Paso 3:** implementa los cambios del backend.
 - [ ] **Paso 4:** `pnpm test:correccion-venta` y `pnpm test:reglas-espejo` → pasan.
-- [ ] **Paso 5:** cambios del frontend; `cd frontend && pnpm build` → sin errores de tipos. La matriz de roles muestra la columna «Corregir servicios» solo en Ventas. Verifícalo leyendo cómo la pantalla pinta `GET /roles/meta` (o como se llame el endpoint de `roles.service.js:192`), sin abrir el navegador.
+- [ ] **Paso 5:** cambios del frontend; `cd frontend && pnpm build` → sin errores de tipos. Añade a la suite un caso sobre `getSchema()`: ningún módulo tiene `correct` en `actions`, `sales.extraActions` es `[{ key: 'correct', … type: 'scope' }]` y los demás módulos tienen `extraActions` vacío. La tabla sigue con cuatro columnas; la subfila se revisa en navegador en la T6 (con permiso).
 
 ### Tarea 2: Migración — versión de la venta e historial
 
@@ -91,7 +96,8 @@ Lo que la spec implica y ninguna prueba obvia cubre; cada punto tiene su prueba 
 **Interfaces:**
 - Produce, exportado de `saleProducts.js`:
   - `CATEGORY_BY_SLUG`: la entrada de `CATEGORIAS` por `categoria`.
-  - `lineRows(entry, item, ctx, { detalleId, ownId, tramoIds }) -> { line, own, legs, people }`. Es pura: es el cuerpo del bucle de `escribirProductos` sin ids aleatorios forzados (`tramoIds[i]` se usa si llega) y sin resolver personas (`people` = la salida de `entry.personas(item)`). `escribirProductos` pasa a usarla sin cambiar lo que escribe.
+  - `lineRows(entry, item, ctx, { detalleId, ownId }) -> { line, own, legs, people }`. Es pura: es el cuerpo del bucle de `escribirProductos` sin resolver personas (`people` = la salida de `entry.personas(item)`). Cada tramo toma su id de `leg.id` si lo trae, y uno nuevo si no; no se pasan ids por posición, porque `tramos()` se salta los tramos incompletos y la posición dejaría de coincidir. `escribirProductos` pasa a usarla sin cambiar lo que escribe (en la creación ningún tramo trae `id`).
+  - Asientos por tramo: `lineToForm` añade a cada asiento el `legId` de su tramo (`{ tramo, asiento, legId }`). `lineRows` convierte cada asiento con `legId` al `orden` que ese tramo tiene ahora (y descarta los de un tramo que ya no está); un asiento sin `legId` (creación, o un tramo nuevo) conserva su `tramo`. `asientosDe` deja pasar `legId` solo hasta esa conversión: nunca se guarda en `pasajeros_detalle.asientos`.
   - `lineToForm(slug, loaded) -> object`. `loaded` es la línea de `detalle_venta` cargada con el include de `catalog/products.js::PRODUCT_INCLUDES[slug]` más `pasajeros_detalle: { include: { personas: { include: { tipos_documento: true } } } }`, `proveedores` y `tarjetas_agencia`. Devuelve el mismo objeto que acepta `body[<campo>][i]` al crear, con estas claves extra:
     - `lineId` (id de `detalle_venta`).
     - Cada tramo lleva su `id` y su `checkinStatus`.
@@ -99,6 +105,7 @@ Lo que la spec implica y ninguna prueba obvia cubre; cada punto tiene su prueba 
     - `supplierPaymentMethod` = id de la tarjeta.
     - `supplier` / `supplierName` = nombre del proveedor, según `entry.proveedor`.
     - Fechas: los días como `AAAA-MM-DD` de Bogotá y las horas como `HH:mm` de Bogotá (usa `formatColombiaDate`/`formatColombiaTime` de `catalog/products.js`, exportándolas).
+    - Dinero: `ta`, `supplierCost` e `incluyeIva`; **nunca** `total` ni `subtotal` (foco 8).
   - Tiquetes. Los tramos se reparten como los arma el formulario, y su orden concatenado (`legs`, `outboundStops`, `returnLeg`, `returnStops`) es igual a `orden`:
     - `one_way`: `legs = [primero]` y `outboundStops = resto`.
     - `round_trip`: la ida (según `roundTripDirections`) va en `legs[0]` + `outboundStops`; el regreso, en `returnLeg` + `returnStops`.
@@ -114,6 +121,8 @@ Lo que la spec implica y ninguna prueba obvia cubre; cada punto tiene su prueba 
     - `one_way` con 2 escalas.
     - Un pasajero de antes de la spec 012 (`asiento` sin `asientos`) → `lineToForm` no lanza (foco 1).
     - Un pasajero sin documento → `docNumber: ''`, sin lanzar.
+    - Asientos (foco 9): tiquete de 3 tramos con asientos en los tres; quitar el tramo 1 del formulario de `lineToForm` → `lineRows` deja dos tramos con `orden` 1 y 2 y los asientos de los antiguos tramos 2 y 3 en `tramo` 1 y 2; ninguno queda con `legId`.
+    - `lineToForm` de cualquier categoría no tiene `total` ni `subtotal`, y `datosFinancieros` de su salida da el mismo `subtotal` que la fila cargada.
 - [ ] **Paso 2:** `pnpm test:correccion-venta` → fallan (no existen `lineRows` ni `lineToForm`).
 - [ ] **Paso 3:** implementa:
   - `lineRows`, y `escribirProductos` usándola.
@@ -137,9 +146,10 @@ Lo que la spec implica y ninguna prueba obvia cubre; cada punto tiene su prueba 
     - Plan: `checkin_status_ida` / `_regreso`.
     - `passengersLocked` vale si hay algo bloqueado.
   - `lockViolations(slug, before, after, lock) -> [{ field, message }]`:
-    - Un tramo bloqueado que falta o cambió en algún campo (`legs.1.date`: «El tramo 2 tiene el check-in realizado: devuélvelo a pendiente para corregirlo»).
+    - Un tramo bloqueado que falta o cambió en algún dato (`legs.1.date`: «El tramo 2 tiene el check-in realizado: devuélvelo a pendiente para corregirlo»). Los tramos se emparejan por `id`, no por posición: moverse de posición (porque se quitó o agregó otro tramo) no es un cambio.
     - Los vuelos de un sentido bloqueado de un plan (las fechas de ida o de regreso).
-    - Con `passengersLocked`: pasajeros agregados o quitados (por documento, o por posición si no hay documento), o un asiento cambiado de un tramo bloqueado.
+    - Con `passengersLocked`: pasajeros agregados o quitados (por documento, o por posición si no hay documento), o un asiento cambiado de un tramo bloqueado (comparado por `legId`, no por `tramo`).
+    - Un `id` de tramo que no está entre los tramos cargados de la línea (`legs.2.id`: «Ese tramo no pertenece a este tiquete»).
   - `moneyViolations({ total, paid, taTotal, grossCommission }) -> string[]` con céntimos (`aCentimos`): total < pagado y TA < bruto.
   - `formDiff(before, after) -> [{ campo, antes, despues }]`, con rutas legibles (`legs.0.date`, `passengers.1.docNumber`). Ignora `lineId`, `id` de tramo y `checkinStatus`.
 
@@ -151,6 +161,8 @@ Lo que la spec implica y ninguna prueba obvia cubre; cada punto tiene su prueba 
     - Cambiar el `nroTiquete` de un pasajero → ninguna.
     - Tramo `cancelado` → igual que `realizado`.
     - Plan con `checkin_status_ida = 'realizado'`: cambiar `flightDepartureDate` → violación; cambiar `flightReturnDate` → ninguna.
+    - Tramo 2 `realizado`; quitar el tramo 1 → ninguna violación (foco 9). Cambiar el asiento de un pasajero en el tramo 2 → violación.
+    - Un tramo con un `id` que no es de la línea → violación (foco 7).
   - Dinero:
     - `{ total: 99.99, paid: 100, taTotal: 50, grossCommission: 0 }` → una (foco 2).
     - `{ total: 100, paid: 100, … }` → ninguna.
@@ -187,13 +199,15 @@ Lo que la spec implica y ninguna prueba obvia cubre; cada punto tiene su prueba 
   2. Dentro de `prisma.transaccion`:
      - `bloquearVenta`.
      - Relee la venta: `version` distinta → 409 `SALE_VERSION_CONFLICT` («Esta venta cambió mientras la editabas, recárgala»); anulada → 400; `esDeOtro` → 403.
+     - En un tiquete, bloquea `prod_tiqueteria` con `FOR UPDATE` (el cerrojo de `recalcularProducto`) antes de leer los tramos (foco 10).
      - Carga la línea, calcula `before = lineToForm`, `lock = lockState` y aplica `lockViolations` → 422.
-     - Calcula `lineRows` con `ownId`, `detalleId` y los ids de los tramos que llegan.
-     - Si `formDiff(before, itemNormalizado)` está vacío, no escribe nada y devuelve `changed: false`.
+     - Calcula `rowsBefore = lineRows(before)` y `rowsAfter = lineRows(item)` con el mismo `ownId` y `detalleId`.
+     - **Si hubo cambios se decide comparando las filas** (`rowsBefore` frente a `rowsAfter`), no los formularios: el formulario de la pantalla trae `''` donde la base tiene `null`, claves propias de la interfaz y valores por defecto, y compararlo tal cual dejaría historial falso. Si las filas son iguales, no escribe nada y devuelve `changed: false`.
+     - El historial se calcula después de escribir: se relee la línea con el mismo include dentro de la transacción y se compara `formDiff(before, lineToForm(releída))`. Los dos lados salen de la base por la misma conversión, así que solo aparece lo que de verdad cambió.
      - Si no:
        - `detalle_venta.update` (financieros, `linea`, proveedor, tarjeta; nunca `parentDetalleId`).
-       - `<tabla>.update({ where: { detalle_venta_id } })` con `own`. No se borra: los tramos cuelgan de ella, y las columnas de check-in del plan quedan fuera de `fila`.
-       - Tramos: `update` por id, `create` para los nuevos y `deleteMany` de los que faltan y no están bloqueados.
+       - `<tabla>.update({ where: { detalle_venta_id } })` con `own`, **sin `checkin_status`** (foco 6). No se borra: los tramos cuelgan de ella, y las columnas de check-in del plan quedan fuera de `fila`.
+       - Tramos: `updateMany({ where: { id, prod_tiqueteria_id } })` por cada uno (nunca `update` solo por id; foco 7), `create` para los nuevos y `deleteMany({ where: { prod_tiqueteria_id, id: { notIn }, checkin_status: { notIn: LOCKED_CHECKIN } } })` de los que faltan. Luego `recalcularProducto`.
        - Pasajeros: `deleteMany` y vuelta a crear, resolviendo personas como `escribirProductos` (sin `personas.update`; extrae su bloque de personas a `resolvePeople(tx, people, catalogos, tipoDocumento)` y úsalo en los dos sitios).
        - `recalcularVenta`; con los totales nuevos, `moneyViolations` → 400 (deshace todo).
        - `is_reviewed = false`.
@@ -224,6 +238,11 @@ Lo que la spec implica y ninguna prueba obvia cubre; cada punto tiene su prueba 
   13. Venta anulada → 400.
   14. `GET /corrections` con un asesor que puede ver la venta → la lista.
   15. Una 2.ª agencia no ve ni corrige → 404.
+  16. Tiquete con todos los tramos `realizado`: corregir su `observations` → 200 y `prod_tiqueteria.checkin_status` sigue `realizado` (foco 6).
+  17. Un `id` de tramo de la otra venta de la agencia → 422, y ese tramo no cambia (foco 7).
+  18. Subir la TA en 100 → `subtotal` de la línea sube en 119 (con IVA) y el total de la venta igual (foco 8).
+  19. Tramo 2 `realizado`, quitar el tramo 1 → 200; el tramo 2 conserva id, check-in y documentos, queda con `orden = 1`, y los asientos de los pasajeros en ese tramo pasan a `tramo: 1` (foco 9).
+  20. Un tiquete sin reserva del titular (insertado a mano, como una venta antigua) guardado sin cambios → 422 con el campo (foco 1).
 - [ ] **Paso 2:** con permiso, `pnpm local:up`, `pnpm local:preparar` (con la T2 aplicada) y `pnpm test:correccion-venta-api` → fallan.
 - [ ] **Paso 3:** implementa el servicio, el schema, el controller y las rutas.
 - [ ] **Paso 4:** sin BD: `pnpm check:prisma` y `pnpm test:correccion-venta`. Con permiso: `pnpm test:correccion-venta-api`, `pnpm test:vuelos-api` (los tramos y el check-in no cambiaron), `pnpm test:iva-opcional` y `pnpm test:aislamiento-api` → pasan.
@@ -239,13 +258,16 @@ Lo que la spec implica y ninguna prueba obvia cubre; cada punto tiene su prueba 
     - `onCorrect` solo si `scopeOf('sales','correct')` es `all`, o `own` en venta propia, y la venta no está anulada.
     - Sección «Historial de correcciones» que carga `listCorrections` al desplegarse.
     - Recarga la venta y sus servicios tras guardar.
-  - `frontend/src/components/sales/wizard/ProductFormsModal.tsx`, `forms/TicketForm.tsx` y `forms/PlanForm.tsx`: prop opcional `lock?: { legIds: string[]; planDirections: string[]; passengersLocked: boolean }`. Los campos bloqueados quedan de solo lectura y aparece el aviso «Check-in realizado: devuélvelo a pendiente para corregirlo». Con `passengersLocked` se ocultan agregar y quitar pasajero, y los asientos de los tramos bloqueados.
+  - `frontend/src/components/sales/wizard/ProductFormsModal.tsx`, `forms/TicketForm.tsx` y `forms/PlanForm.tsx`: prop opcional `lock?: { legIds: string[]; planDirections: string[]; passengersLocked: boolean }`. Los campos bloqueados quedan de solo lectura y aparece el aviso «Check-in realizado: devuélvelo a pendiente para corregirlo». Con `passengersLocked` se ocultan agregar y quitar pasajero, y los asientos de los tramos bloqueados. Un tramo bloqueado no tiene botón de quitar.
+  - `ProductFormsModal`, con una prop `correcting?: boolean`: oculta el selector del paquete al que se liga el servicio (`linkedToPlanIndex`, líneas ~116–146), el «agregar servicio incluido» del paquete (~204) y el cambio a otro formulario (`onSwitchForm`).
+  - `forms/TicketForm.tsx`, asientos (foco 9): al escribir un asiento se guarda también el `legId` del tramo (si el tramo tiene `id`), y el valor mostrado se busca por `legId` cuando lo hay y por `tramo` si no. Así un asiento no salta de tramo al quitar uno anterior. En la creación ningún tramo tiene `id` y todo sigue como hoy.
 - Crear: `frontend/src/components/sales/CorrectServiceModal.tsx`:
   - Arma un `WizardFormData` con `INITIAL_FORM` y solo `[key]: [item]`, y renderiza `ProductFormsModal` con `activeIdx = 0` y `lock`.
   - «Guardar» llama a `correctLine` con `version`.
   - Si la respuesta es 409, muestra el aviso y el botón «Recargar».
   - Con `voucherSent`, muestra «El voucher ya se envió al cliente: reenvíalo si hace falta».
-  - Muestra los 422 por campo, como el asistente.
+  - Muestra los 422 por campo, como el asistente (incluye los de una venta antigua a la que le falta algo; foco 1).
+  - Antes de enviar, si algún tramo que traía `id` ya no está en el formulario y tenía documentos de check-in (`lock`/`item` lo dicen; agrégalo al GET si hace falta, p. ej. `hasCheckinDocs` por tramo), pide confirmación: «Se borrará el tramo X con sus documentos de check-in». Pasa al cambiar de «ida y vuelta» a «solo ida» (`TicketForm.tsx:384` borra `returnLeg`) o al quitar un tramo.
 
 - [ ] **Paso 1:** implementa. Los textos van tal como los fija la spec.
 - [ ] **Paso 2:** `cd frontend && pnpm build` → sin errores.
@@ -256,6 +278,9 @@ Lo que la spec implica y ninguna prueba obvia cubre; cada punto tiene su prueba 
   - 409 con dos pestañas.
   - Historial.
   - Asesor sin permiso, que no ve el botón.
+  - Matriz de permisos: la subfila «↳ Corregir servicios» bajo Ventas, limitada por «Ver», y que se guarda.
+  - Quitar un tramo anterior a otro con asientos: los asientos no saltan.
+  - Pasar a «solo ida» con un regreso que tiene documentos: aviso antes de guardar.
 
   Sin permiso, la tarea queda en `[~]`.
 

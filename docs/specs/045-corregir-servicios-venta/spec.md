@@ -11,7 +11,7 @@ A veces una venta se registra con un error pequeño en un servicio: la fecha o l
 ## Objetivos
 
 1. **Corregir los servicios que ya tiene una venta.** Datos de la categoría (fechas, horas, destinos, tramos…), importes (subtotal, TA, IVA, costo del proveedor, `incluye_iva`), proveedor y tarjeta con que se le pagó. No se agregan ni se quitan servicios.
-2. **Mismas validaciones que la creación.** El servicio corregido pasa por el esquema de su categoría (`products.schema.js`) y por la misma conversión a filas (`saleProducts.js`) que al crear la venta.
+2. **Mismas validaciones que la creación.** El servicio corregido pasa por el esquema de su categoría (`products.schema.js`) y por la misma conversión a filas (`saleProducts.js`) que al crear la venta. Una venta antigua a la que le falte algo que hoy se exige (por ejemplo, la reserva del titular) se abre sin problema, pero no se guarda hasta completarlo: la pantalla marca los campos que faltan.
 3. **Permiso nuevo «Ventas › Corregir servicios»,** con alcance todas/propias/ninguna, como `edit` y `delete`. El admin y el superadmin lo tienen siempre (`all`). Por defecto está en `none` para asesor y freelancer; cada agencia lo asigna a los roles que quiera desde la matriz. Con alcance «propias» solo se corrigen las ventas propias, y nunca más de lo que se puede ver (`masEstrecho`, como las demás acciones con alcance).
 4. **Cuándo se puede.** En una venta en crédito, abonada o pagada. Nunca en una anulada.
 5. **Dinero.**
@@ -24,7 +24,9 @@ A veces una venta se registra con un error pequeño en un servicio: la fecha o l
    - Un tramo con check-in `realizado` o `cancelado` no se corrige; los demás tramos del tiquete sí. Lo mismo vale para el vuelo de ida o de regreso de un plan (`checkin_status_ida` / `_regreso`).
    - Mientras algún tramo del tiquete (o algún sentido del plan) esté realizado o cancelado, no se agregan ni se quitan pasajeros, ni se cambian los asientos de ese tramo.
    - Para corregir algo bloqueado, primero se devuelve el tramo a «pendiente» con la acción de check-in que ya existe (no envía nada, conserva los documentos y borra el motivo de cancelación).
-   - Los tramos conservan su identidad (id, check-in, documentos, fecha de check-in) cuando se corrigen.
+   - Los tramos conservan su identidad (id, check-in, documentos, fecha de check-in) cuando se corrigen. Corregir nunca cambia el estado de check-in del tiquete: se recalcula desde sus tramos, como hoy.
+   - Se pueden agregar y quitar tramos no bloqueados, también antes de uno bloqueado. Cada asiento sigue a su tramo (por su id), no a su posición: si cambia el orden de los tramos, los asientos se reasignan y un tramo bloqueado no cuenta como cambiado solo por moverse de posición.
+   - Se puede cambiar entre «solo ida» e «ida y vuelta». Si al guardar se va a borrar un tramo que tiene documentos de check-in, la pantalla lo avisa antes de enviar; el servidor sigue rechazando borrar un tramo bloqueado.
 8. **Pasajeros.**
    - Se agregan y se quitan con las reglas de la creación (máximo 60 por servicio). En un tiquete siempre queda un titular si queda algún pasajero.
    - Cambiar un pasajero o su documento hace que el servicio apunte a la persona de ese documento, o a una nueva, igual que al crear la venta. La persona anterior no se modifica.
@@ -38,6 +40,10 @@ A veces una venta se registra con un error pequeño en un servicio: la fecha o l
 ## Interfaz
 
 Corrección servicio por servicio desde el detalle de la venta (`SaleDetailModal`). Cada fila de servicio (`ServiceRow`) muestra «Corregir» si quien mira tiene el permiso con alcance suficiente y la venta no está anulada. El botón abre el mismo formulario de la categoría que usan el asistente y las cotizaciones (`components/sales/forms/`), con los datos cargados.
+
+En la matriz de permisos, la acción no es una columna más (solo existe en Ventas): aparece como una subfila sangrada «↳ Corregir servicios» bajo Ventas, con su selector de alcance, limitado por el alcance de «Ver». Las cuatro columnas de la tabla no cambian.
+
+Al corregir, el formulario solo edita ese servicio: no deja cambiar el paquete del que cuelga ni agregarle servicios.
 
 Lo bloqueado se muestra bloqueado y dice por qué (un tramo con check-in hecho: «Devuélvelo a pendiente para corregirlo»), en lugar de fallar al guardar. El servidor aplica igualmente todas las reglas.
 
@@ -89,7 +95,7 @@ Venta #1234 · Abonada                         [Historial de correcciones]
 - Historial en una tabla nueva `correcciones_venta` (venta, línea, usuario, fecha, `estaba_revisada`, `cambios` JSON con `{ campo, antes, despues }`), con migración.
 - Concurrencia con una columna `version` entera en `ventas` que sube con cada escritura de la venta (corrección, cabecera, pagos, revisión, comisión), con migración. Alternativa equivalente: `updated_at`. Lo decide el plan tras revisar todos los puntos que escriben `ventas`.
 - La venta se bloquea con `FOR UPDATE` durante la corrección, como `recalcularProducto` con los tramos.
-- Un tramo se identifica por su id en el formulario. Un tramo bloqueado debe llegar idéntico, o se rechaza con 422 indicando el tramo. Un tramo sin id es nuevo; uno que falta se borra solo si no está bloqueado.
+- Un tramo se identifica por su id en el formulario. Un id que no sea de un tramo de ese mismo tiquete se rechaza con 422 (la RLS solo aísla por agencia, no por venta). Un tramo bloqueado debe llegar idéntico en sus datos, o se rechaza con 422 indicando el tramo. Un tramo sin id es nuevo; uno que falta se borra solo si no está bloqueado.
 - El aviso del voucher sale en la respuesta del guardado (`voucherSent: true`) y lo muestra la pantalla.
 
 ## Lo que queda al constructor

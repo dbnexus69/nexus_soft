@@ -151,6 +151,7 @@ model detalle_venta {
   prod_tiqueteria          prod_tiqueteria?
   prod_tours               prod_tours?
   prod_visas               prod_visas?
+  correcciones_venta       correcciones_venta[]
 
   empresa_id Int      @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
   empresas   empresas @relation(fields: [empresa_id], references: [id])
@@ -257,6 +258,7 @@ model empresas {
   cotizaciones              cotizaciones[]
   detalle_cotizacion        detalle_cotizacion[]
   cliente_destinos          cliente_destinos[]
+  correcciones_venta        correcciones_venta[]
 }
 
 enum EstadoEmpresa {
@@ -1123,7 +1125,8 @@ model usuarios {
 
   // Necesario para que otras tablas puedan apuntar a esta fila con su empresa
   // dentro: sin este único, la clave ajena compuesta no se puede crear.
-  vouchers_venta vouchers_venta[]
+  vouchers_venta     vouchers_venta[]
+  correcciones_venta correcciones_venta[]
 
   @@unique([id, empresa_id])
   @@unique([empresa_id, numero])
@@ -1158,6 +1161,8 @@ model ventas {
   fecha_vence_credito           DateTime?
   monto_pagado_credito          Float?               @default(0)
   is_reviewed                   Boolean?             @default(false)
+  /// Sube en todo UPDATE por el disparador `ventas_version` (spec 045): una corrección con una versión vieja es un 409.
+  version                       Int                  @default(1)
   observaciones                 String?
   creado_at                     DateTime             @default(now())
   deleted_at                    DateTime?
@@ -1173,8 +1178,9 @@ model ventas {
   empresa_id Int      @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
   empresas   empresas @relation(fields: [empresa_id], references: [id])
 
-  vouchers_venta vouchers_venta[]
-  cotizaciones   cotizaciones[]
+  vouchers_venta     vouchers_venta[]
+  cotizaciones       cotizaciones[]
+  correcciones_venta correcciones_venta[]
 
   @@unique([empresa_id, numero])
   // Necesario para que otras tablas puedan apuntar a esta fila con su empresa
@@ -1271,6 +1277,32 @@ model cliente_destinos {
   @@unique([cliente_id, orden])
   @@index([empresa_id])
   @@index([cliente_id])
+}
+
+/// Historial de correcciones de los servicios de una venta (spec 045): una fila por guardado.
+/// Solo se inserta y se lee (la base no da UPDATE ni DELETE a `app_nexus`).
+model correcciones_venta {
+  id               Int             @id @default(autoincrement())
+  venta_id         Int
+  detalle_venta_id String
+  /// Nulo durante una suplantación: el id de quien suplanta es de otra agencia.
+  usuario_id       Int?
+  /// El nombre de quien corrigió en ese momento.
+  autor_nombre     String
+  categoria        ProductCategory
+  estaba_revisada  Boolean
+  /// `[{ campo, antes, despues }]`, con rutas del formulario (`legs.0.date`).
+  cambios          Json
+  creado_at        DateTime        @default(now())
+  ventas           ventas          @relation(fields: [venta_id], references: [id])
+  detalle_venta    detalle_venta   @relation(fields: [detalle_venta_id], references: [id])
+  usuarios         usuarios?       @relation(fields: [usuario_id], references: [id])
+
+  empresa_id Int      @default(dbgenerated("NULLIF(current_setting('app.empresa_id', true), '')::integer"))
+  empresas   empresas @relation(fields: [empresa_id], references: [id])
+
+  @@index([venta_id])
+  @@index([empresa_id])
 }
 
 enum CotizacionEstado {

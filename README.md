@@ -120,7 +120,7 @@ Frontend en Vercel, backend en Render (plan free: duerme a los 15 min y el prime
 3. **Vercel** → New Project, Root Directory `frontend`, **sin** `VITE_API_URL`: el navegador llama a `/api` del propio
    sitio y `vercel.json` lo reenvía a Render, para que la cookie de sesión sea del mismo sitio (spec 035). Si la URL
    de Render no es `nexus-backend.onrender.com`, cambiarla en el rewrite de `frontend/vercel.json`.
-4. Copiar la URL de producción de Vercel a `FRONTEND_URL` en Render (sin barra final) y redeployar el backend.
+4. Copiar la URL de producción de Vercel a `FRONTEND_URL` en Render (sin barra final; si hay más de un dominio, separados por comas) y redeployar el backend. Es la única lista de orígenes que acepta CORS.
    Las URLs de vista previa de Vercel quedan fuera de CORS a propósito.
 
 Las migraciones siguen siendo manuales desde local (`migrate diff` → leer el SQL → `migrate deploy`), nunca en el build.

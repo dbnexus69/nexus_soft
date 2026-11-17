@@ -9,6 +9,7 @@ const cookieParser = require('cookie-parser');
 const env = require('./config/env');
 const prisma = require('./config/db');
 const errorHandler = require('./middleware/errorHandler');
+const { AppError } = require('./errors/AppError');
 const { error } = require('./utils/apiResponse');
 const routes = require('./routes');
 
@@ -23,15 +24,13 @@ app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
 // Seguridad
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 
-// Configuración dinámica de CORS para soportar producción y desarrollo local
-const allowedOrigins = [
-  env.frontendUrl,
-  'http://localhost:5173',
-  'http://localhost:5174',
-  'http://localhost:3000',
-  'http://127.0.0.1:5173',
-  'http://127.0.0.1:5174'
-].filter(Boolean);
+// CORS: solo los orígenes de FRONTEND_URL (una URL o varias separadas por comas). Antes había además
+// cinco localhost escritos aquí, que valían también en producción, y un `*` en la variable abría la API
+// a cualquier sitio con la sesión del usuario (`credentials: true`).
+if (!env.frontendOrigins.length || env.frontendOrigins.includes('*')) {
+  console.error('[INVALID_FRONTEND_URL] Refusing to start: FRONTEND_URL must list the allowed origins (comma-separated, no "*").');
+  process.exit(1);
+}
 
 app.use(cors({
   origin: (origin, callback) => {
@@ -40,21 +39,20 @@ app.use(cors({
     
     // Normalizar eliminando barras diagonales al final (trailing slashes)
     const cleanOrigin = origin.replace(/\/$/, '');
-    const cleanAllowedOrigins = allowedOrigins.map(url => url.replace(/\/$/, ''));
-    
+
     // Se retiró el comodín `.endsWith('.vercel.app')`.
     //
     // Con `credentials: true`, ese comodín dejaba que CUALQUIER sitio
     // alojado en vercel.app —no solo los nuestros— hiciera peticiones
     // autenticadas desde el navegador de un usuario con la sesión abierta.
     // Cuando haya un dominio de despliegue, va en FRONTEND_URL, explícito.
-    const isAllowed = cleanAllowedOrigins.includes(cleanOrigin) ||
-                      cleanAllowedOrigins.includes('*');
+    const isAllowed = env.frontendOrigins.includes(cleanOrigin);
     
     if (isAllowed) {
       callback(null, true);
     } else {
-      callback(new Error('No permitido por CORS. Origen: ' + origin));
+      // 403 previsto, no un 500: se registra como `[REQUEST_REJECTED]` sin traza.
+      callback(new AppError('Origen no permitido por CORS: ' + origin, 403, 'CORS_ORIGIN_DENIED'));
     }
   },
   credentials: true
@@ -160,7 +158,7 @@ async function comprobarAislamiento() {
 comprobarAislamiento().then(() => {
   app.listen(env.port, () => {
     console.log(`🚀 Servidor corriendo en puerto ${env.port}`);
-    console.log(`🌐 Frontend URL: ${env.frontendUrl}`);
+    console.log(`🌐 Orígenes CORS: ${env.frontendOrigins.join(', ')}`);
     console.log(`⚙️  Modo: ${env.nodeEnv}`);
   });
 });

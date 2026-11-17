@@ -19,7 +19,8 @@ const MODULE_ACTIONS = {
   // aplicaba en la ruta pero no se podía ni consultar ni delegar. Esta lista es
   // ahora exactamente el conjunto de pares (módulo, acción) que aparecen en
   // `authorize(...)` en src/routes.
-  sales: ['view', 'create', 'edit', 'delete'],
+  // `correct`: corregir los servicios de una venta (spec 045).
+  sales: ['view', 'create', 'edit', 'delete', 'correct'],
   quotes: ['view', 'create', 'edit', 'delete'],
   clients: ['view', 'create', 'edit'],
   responsables: ['view', 'create', 'edit'],
@@ -80,6 +81,7 @@ const ETIQUETAS_ACCION = {
   create: 'Crear',
   edit: 'Editar',
   delete: 'Eliminar',
+  correct: 'Corregir servicios',
 };
 
 /** Todas las acciones que puede tener un módulo, en el orden de la matriz. */
@@ -108,7 +110,7 @@ const ROLES_FIJOS = ROLES_ADMINISTRATIVOS;
 const DEFAULT_ROLE_VALUES = {
   asesor: {
     dashboard: { view: 'own' },
-    sales: { view: 'own', create: 'true', edit: 'own', delete: 'none' },
+    sales: { view: 'own', create: 'true', edit: 'own', delete: 'none', correct: 'none' },
     quotes: { view: 'own', create: 'true', edit: 'own', delete: 'none' },
     clients: { view: 'own', create: 'true', edit: 'own' },
     responsables: { view: 'none', create: 'false', edit: 'none' },
@@ -125,7 +127,7 @@ const DEFAULT_ROLE_VALUES = {
   // la lista de usuarios (025).
   freelancer: {
     dashboard: { view: 'own' },
-    sales: { view: 'own', create: 'true', edit: 'own', delete: 'none' },
+    sales: { view: 'own', create: 'true', edit: 'own', delete: 'none', correct: 'none' },
     quotes: { view: 'own', create: 'true', edit: 'own', delete: 'none' },
     clients: { view: 'own', create: 'true', edit: 'own' },
     responsables: { view: 'own', create: 'true', edit: 'own' },
@@ -137,7 +139,7 @@ const DEFAULT_ROLE_VALUES = {
   },
   admin: {
     dashboard: { view: 'all' },
-    sales: { view: 'all', create: 'true', edit: 'all', delete: 'all' },
+    sales: { view: 'all', create: 'true', edit: 'all', delete: 'all', correct: 'all' },
     quotes: { view: 'all', create: 'true', edit: 'all', delete: 'all' },
     clients: { view: 'all', create: 'true', edit: 'all' },
     responsables: { view: 'all', create: 'true', edit: 'all' },
@@ -149,7 +151,7 @@ const DEFAULT_ROLE_VALUES = {
   },
   superadmin: {
     dashboard: { view: 'all' },
-    sales: { view: 'all', create: 'true', edit: 'all', delete: 'all' },
+    sales: { view: 'all', create: 'true', edit: 'all', delete: 'all', correct: 'all' },
     quotes: { view: 'all', create: 'true', edit: 'all', delete: 'all' },
     clients: { view: 'all', create: 'true', edit: 'all' },
     responsables: { view: 'all', create: 'true', edit: 'all' },
@@ -189,14 +191,18 @@ class RolesService {
    * todas / solo las propias / ninguna.
    */
   getSchema() {
+    const accion = (clave) => (a) => ({
+      key: a,
+      label: ETIQUETAS_ACCION[a] || a,
+      type: (a === 'view' ? SCOPED_VIEW_MODULES.includes(clave) : tieneAlcance(clave, a)) ? 'scope' : 'boolean',
+    });
     const modules = Object.entries(MODULE_ACTIONS).map(([clave, acciones]) => ({
       key: clave,
       label: ETIQUETAS_MODULO[clave] || clave,
-      actions: ORDEN_ACCIONES.filter(a => acciones.includes(a)).map(a => ({
-        key: a,
-        label: ETIQUETAS_ACCION[a] || a,
-        type: (a === 'view' ? SCOPED_VIEW_MODULES.includes(clave) : tieneAlcance(clave, a)) ? 'scope' : 'boolean',
-      })),
+      actions: ORDEN_ACCIONES.filter(a => acciones.includes(a)).map(accion(clave)),
+      // Las acciones de un solo módulo (hoy `sales.correct`, spec 045) no son columnas de la
+      // matriz —quedarían vacías en todos los demás—: la pantalla las pinta como subfilas bajo él.
+      extraActions: acciones.filter(a => !ORDEN_ACCIONES.includes(a)).map(accion(clave)),
     }));
 
     return {

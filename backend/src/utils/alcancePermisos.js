@@ -5,7 +5,8 @@
 // `responsables` entró en la spec 026, cuando su tabla tuvo dueño (`creado_por_id`).
 const SCOPED_ACTIONS = {
   dashboard: ['view'],
-  sales: ['view', 'edit', 'delete'],
+  // `correct`: corregir los servicios de una venta (spec 045).
+  sales: ['view', 'edit', 'delete', 'correct'],
   quotes: ['view', 'edit', 'delete'],
   clients: ['view', 'edit'],
   responsables: ['view', 'edit'],

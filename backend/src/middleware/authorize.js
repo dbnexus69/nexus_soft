@@ -12,7 +12,8 @@ const { tieneAlcance, masEstrecho, leerValor } = require('../utils/alcancePermis
 const ADMIN_PERMISSIONS = {
   dashboard: { view: 'all' },
   // Editar y borrar con alcance (spec 020): 'all' | 'own' | 'none'.
-  sales: { view: 'all', create: true, edit: 'all', delete: 'all' },
+  // `correct` (spec 045): corregir los servicios de una venta. El admin siempre puede.
+  sales: { view: 'all', create: true, edit: 'all', delete: 'all', correct: 'all' },
   quotes: { view: 'all', create: true, edit: 'all', delete: 'all' },
   clients: { view: 'all', create: true, edit: 'all', delete: true },
   responsables: { view: 'all', create: true, edit: 'all' },
@@ -44,7 +45,8 @@ const ROLE_DEFAULT_PERMISSIONS = {
   asesor: {
     dashboard: { view: 'own' },
     // 'own' donde antes era `true` con `view: 'own'`: es lo mismo que ya valía (spec 020).
-    sales: { view: 'own', create: true, edit: 'own', delete: 'none' },
+    // `correct` (spec 045): nadie por defecto; cada agencia lo asigna desde la matriz.
+    sales: { view: 'own', create: true, edit: 'own', delete: 'none', correct: 'none' },
     quotes: { view: 'own', create: true, edit: 'own', delete: 'none' },
     clients: { view: 'own', create: true, edit: 'own' },
     // Por defecto los responsables son cosa de admin, como cuando esto se
@@ -65,7 +67,8 @@ const ROLE_DEFAULT_PERMISSIONS = {
   freelancer: {
     dashboard: { view: 'own' },
     // 'own' donde antes era `true` con `view: 'own'`: es lo mismo que ya valía (spec 020).
-    sales: { view: 'own', create: true, edit: 'own', delete: 'none' },
+    // `correct` (spec 045): nadie por defecto; cada agencia lo asigna desde la matriz.
+    sales: { view: 'own', create: true, edit: 'own', delete: 'none', correct: 'none' },
     quotes: { view: 'own', create: true, edit: 'own', delete: 'none' },
     clients: { view: 'own', create: true, edit: 'own' },
     // Los suyos: los que creó (spec 026). Borrar, no.

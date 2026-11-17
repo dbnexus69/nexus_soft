@@ -14,6 +14,8 @@ export interface ModuloEsquema {
   key: string;
   label: string;
   actions: AccionEsquema[];
+  /** Acciones de un solo módulo (spec 045, `sales.correct`): subfilas bajo él, no columnas. */
+  extraActions?: AccionEsquema[];
 }
 
 export interface EsquemaPermisos {
@@ -150,7 +152,10 @@ interface FilaProps {
 const Fila = memo(function Fila({
   modulo, columnas, valores, scopes, readOnly, onCambiar,
 }: FilaProps) {
+  // El tope de Ver solo existe si Ver tiene alcance en este módulo.
+  const topeDeVer = modulo.actions.some(a => a.key === 'view' && a.type === 'scope') ? comoAlcance(valores.view) : undefined;
   return (
+    <>
     <tr className="border-t border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-white/[0.03]">
       <th scope="row" className="px-3 py-2.5 text-left font-semibold text-primary dark:text-white">
         {modulo.label}
@@ -167,7 +172,7 @@ const Fila = memo(function Fila({
                 valor={comoAlcance(valor)}
                 opciones={scopes}
                 readOnly={readOnly}
-                maximo={col.key !== 'view' && modulo.actions.some(a => a.key === 'view' && a.type === 'scope') ? comoAlcance(valores.view) : undefined}
+                maximo={col.key !== 'view' ? topeDeVer : undefined}
                 etiqueta={`${modulo.label}: alcance de ${decl.label.toLowerCase()}`}
                 onChange={v => onCambiar(modulo.key, col.key, v)}
               />
@@ -183,6 +188,35 @@ const Fila = memo(function Fila({
         );
       })}
     </tr>
+    {(modulo.extraActions || []).map(extra => (
+      // Una acción que solo tiene este módulo: sangrada bajo él, con el control en la columna de Ver
+      // para que no parezca una columna más de la tabla.
+      <tr key={extra.key} className="hover:bg-slate-50 dark:hover:bg-white/[0.03]">
+        <th scope="row" className="py-2 pl-7 pr-3 text-left text-xs font-medium text-accent">
+          <span aria-hidden>↳ </span>{extra.label}
+        </th>
+        <td colSpan={columnas.length} className="px-3 py-2 text-left">
+          {extra.type === 'scope' ? (
+            <Alcance
+              valor={comoAlcance(valores[extra.key])}
+              opciones={scopes}
+              readOnly={readOnly}
+              maximo={topeDeVer}
+              etiqueta={`${modulo.label}: alcance de ${extra.label.toLowerCase()}`}
+              onChange={v => onCambiar(modulo.key, extra.key, v)}
+            />
+          ) : (
+            <Casilla
+              activo={valores[extra.key] === true}
+              readOnly={readOnly}
+              etiqueta={`${modulo.label}: ${extra.label.toLowerCase()}`}
+              onToggle={() => onCambiar(modulo.key, extra.key, !(valores[extra.key] === true))}
+            />
+          )}
+        </td>
+      </tr>
+    ))}
+    </>
   );
 });
 
@@ -203,7 +237,7 @@ export default function PermissionsGrid({ permissions, onChange, readOnly = fals
     // Bajar Ver baja también editar y borrar (spec 020): nunca más amplios que Ver.
     if (accion === 'view' && typeof valor === 'string' && esquema) {
       const decl = esquema.modules.find(m => m.key === modulo);
-      for (const a of decl?.actions || []) {
+      for (const a of [...(decl?.actions || []), ...(decl?.extraActions || [])]) {
         if (a.key !== 'view' && a.type === 'scope' && RANGO[comoAlcance(actual[a.key])] > RANGO[valor]) actual[a.key] = valor;
       }
     }

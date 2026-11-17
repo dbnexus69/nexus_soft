@@ -1,20 +1,21 @@
 const PdfPrinter = require('pdfmake');
 const vfsFuentes = require('pdfmake/build/vfs_fonts.js');
 const { META } = require('../../catalog/products');
-const { fecha, dinero, SECCIONES, titulo, tarjeta, rejilla, bloqueTiquete } = require('../voucher/secciones');
+const { fecha, dinero, SECCIONES, titulo, tarjeta, rejilla, bloqueTiquete } = require('../voucher/sections');
 
 /**
  * El PDF de una cotización (spec 007): cotización + configuración de la agencia → definición de
  * `pdfmake` → Buffer. Mismo mecanismo que el voucher de una venta (spec 011), y a partir de T13
- * las mismas secciones por categoría (`../voucher/secciones.js`): cada línea de la cotización
+ * las mismas secciones por categoría (`../voucher/sections.js`): cada línea de la cotización
  * guarda el mismo objeto por categoría que una venta (`TicketData`/`HotelData`...), así que se
  * describe con el mismo detalle completo — destino, fechas, aerolínea, hotel, tipo de trámite...—
  * nunca solo el resumen de una línea. Lo único que SIGUE sin mostrarse es lo que no se le enseña
  * al cliente en ningún documento: costo de proveedor, ganancia, método de pago al proveedor
  * (ninguna sección los incluye). La tabla de precios por servicio sí es propia de la cotización
- * (un voucher de venta no la tiene). Subir `PLANTILLA_VERSION` invalida la caché.
+ * (un voucher de venta no la tiene). Subir `TEMPLATE_VERSION` invalida la caché.
  */
-const PLANTILLA_VERSION = 3;
+// spec 044: cambia cómo se pinta el itinerario del crucero.
+const TEMPLATE_VERSION = 4;
 
 const vfs = (vfsFuentes.pdfMake && vfsFuentes.pdfMake.vfs) || vfsFuentes.vfs || vfsFuentes;
 const fuente = (archivo) => Buffer.from(vfs[archivo], 'base64');
@@ -198,4 +199,4 @@ function generar(cotizacion, config, extra) {
   });
 }
 
-module.exports = { PLANTILLA_VERSION, definicion, generar };
+module.exports = { TEMPLATE_VERSION, definicion, generar };

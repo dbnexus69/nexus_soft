@@ -46,7 +46,7 @@ export function useQuotes() {
     return created;
   };
 
-  const handleSendQuote = async (id: number, viaEmail: boolean = true) => {
+  const handleSendQuote = async (id: number, viaEmail: boolean) => {
     const updated = await api.sendQuote(id, viaEmail);
     await fetchQuotes({ page: quotesMeta.page, perPage: quotesMeta.perPage });
     return updated;

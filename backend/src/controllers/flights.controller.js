@@ -22,11 +22,14 @@ exports.list = async (req, res, next) => {
 /** Cruceros del calendario de Itinerarios, solo para verlos (spec 042) — sin paginar, sin check-in. */
 exports.cruisesCalendar = async (req, res, next) => {
   try {
-    const eventos = await flightsService.listarCrucerosDelCalendario({
+    const events = await flightsService.listCruiseCalendar({
       dateFrom: req.query.dateFrom,
       dateTo: req.query.dateTo,
+      permissionScope: req.permissionScope,
+      viewScope: req.viewScope,
+      user: req.user,
     });
-    success(res, eventos);
+    success(res, events);
   } catch (err) {
     next(err);
   }

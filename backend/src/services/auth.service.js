@@ -1,3 +1,4 @@
+const { resetCodeEmailHtml } = require('../utils/emailTemplates');
 const bcrypt = require('bcryptjs');
 const prisma = require('../config/db');
 const { generateToken, getExpiryTime } = require('../utils/tokenUtils');
@@ -195,12 +196,7 @@ class AuthService {
       return emailService.sendEmail({
         to: email,
         subject: `${agencia} · tu código para restablecer la contraseña: ${codigo}`,
-        html: `
-          <p>Hola ${usuario.personas?.nombres || ''},</p>
-          <p>Tu código para restablecer la contraseña en ${agencia} es:</p>
-          <p style="font-size:28px;font-weight:700;letter-spacing:6px">${codigo}</p>
-          <p>Caduca en ${CODIGO_VIGENCIA_MIN} minutos y solo se puede usar una vez.</p>
-          <p>Si no has pedido este cambio, ignora este correo: tu contraseña sigue siendo la misma.</p>`,
+        html: resetCodeEmailHtml({ agency: agencia, firstName: usuario.personas?.nombres || '', code: codigo, minutes: CODIGO_VIGENCIA_MIN }),
       });
     });
     // `sendEmail` no lanza, devuelve { success }. Si el correo falla se anota

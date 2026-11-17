@@ -102,4 +102,18 @@ function rangoDeDias(dateFrom, dateTo) {
   };
 }
 
-module.exports = { enHoraColombia, fechaEnColombia, diaDeColombia, rangoDeDias, OFFSET_COLOMBIA_H };
+/** Día real y hora local de Bogotá del itinerario, sin conversiones de zona (spec 044). */
+function parseCruiseStopDate(value) {
+  if (typeof value !== 'string') return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(value);
+  if (!match) return null;
+  const [, year, month, day, hour, minute, second] = match;
+  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  // setUTCFullYear evita la interpretación especial de Date.UTC para los años 00–99.
+  if (Number(year) < 100) date.setUTCFullYear(Number(year));
+  if (date.getUTCFullYear() !== Number(year) || date.getUTCMonth() !== Number(month) - 1 || date.getUTCDate() !== Number(day)) return null;
+  if (Number(hour || 0) > 23 || Number(minute || 0) > 59 || Number(second || 0) > 59) return null;
+  return { day: value.slice(0, 10), time: hour === undefined ? null : `${hour}:${minute}` };
+}
+
+module.exports = { parseCruiseStopDate, enHoraColombia, fechaEnColombia, diaDeColombia, rangoDeDias, OFFSET_COLOMBIA_H };

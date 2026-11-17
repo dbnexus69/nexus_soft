@@ -1,10 +1,11 @@
+const { voucherEmailHtml } = require('../../utils/emailTemplates');
 const crypto = require('crypto');
 const prisma = require('../../config/db');
 const { empresaActual } = require('../../config/tenant');
 const { AppError, BadRequestError, NotFoundError } = require('../../errors/AppError');
 const almacenamiento = require('../../utils/almacenamiento');
 const emailService = require('../../utils/emailService');
-const { PLANTILLA_VERSION, generar, soloUtilizable } = require('./plantilla');
+const { TEMPLATE_VERSION, generar, soloUtilizable } = require('./template');
 const VENTA_DE_EJEMPLO = require('./ventaDeEjemplo');
 
 /**
@@ -97,7 +98,7 @@ async function obtenerVoucher(ventaId, alcance) {
   // Fuera de la huella lo que no sale en el PDF y cambia solo (la revisión interna, la comisión).
   const { isReviewed, lastVoucherSent, commissionAgentAmount, commissionAgentNetPayment, isSettled, ...visible } = venta;
   const huella = crypto.createHash('sha256')
-    .update(JSON.stringify({ v: PLANTILLA_VERSION, venta: visible, ...agencia }))
+    .update(JSON.stringify({ v: TEMPLATE_VERSION, venta: visible, ...agencia }))
     .digest('hex');
   const nombre = `${venta.id}/${huella}.pdf`;
 
@@ -126,7 +127,7 @@ async function enviarVoucher(ventaId, alcance) {
   const res = await emailService.sendEmail({
     to: venta.clientEmail,
     subject: `${agencia} · Voucher de tu reserva #${numero}`,
-    html: `<p>Hola <strong>${venta.clientName}</strong>,</p><p>Adjunto encontrarás el voucher de tu reserva.</p><p>${agencia}</p>`,
+    html: voucherEmailHtml({ agency: agencia, clientName: venta.clientName }),
     attachments: [{ filename: `Voucher-${numero}.pdf`, content: pdf }],
   });
   if (!res.success) throw new AppError('No se pudo enviar el correo al cliente: vuelve a intentarlo', 502, 'EMAIL_SEND_FAILED');

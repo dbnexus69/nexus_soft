@@ -11,7 +11,7 @@ const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 
 const DAYS = ['Dom', 'Lun', 'Mar', 'Mie', 'Jue', 'Vie', 'Sab'];
 
 /** El calendario de vuelos del mes (ida o regreso), con su propia carga. `refresco` cambia cuando hay que releerlo. */
-export function CalendarioVuelos({ refresco }: { refresco: number }) {
+export function FlightCalendar({ refresco }: { refresco: number }) {
   const [isLoading, setIsLoading] = useState(true);
   // Reintentar tras un fallo de carga.
   const [reintento, setReintento] = useState(0);
@@ -25,6 +25,7 @@ export function CalendarioVuelos({ refresco }: { refresco: number }) {
   const [monthFlights, setMonthFlights] = useState<Flight[]>([]);
   // Cruceros del mismo mes, solo para verlos (spec 042) — carga aparte, sin check-in.
   const [monthCruises, setMonthCruises] = useState<CruiseCalendarEvent[]>([]);
+  const [cruisesError, setCruisesError] = useState(false);
   // Mes al que corresponden `monthFlights` y fallo de la última carga: sin ellos,
   // cambiar de mes dejaba los días vacíos "como si no hubiera vuelos" mientras
   // llegaba la respuesta, y un error de red se veía igual que un mes sin vuelos.
@@ -42,6 +43,7 @@ export function CalendarioVuelos({ refresco }: { refresco: number }) {
     const hasta = `${currentYear}-${pad(currentMonth + 1)}-${pad(ultimoDia)}`;
     let vivo = true;
     setErrorCalendario(null);
+    setCruisesError(false);
     // `fetchAllPages`, no `perPage: 100` a pelo: el backend topa perPage en 100
     // y aquí no se leía `meta.totalPages`, así que un mes con más de cien
     // tramos perdía el resto sin decir nada — los días afectados salían vacíos
@@ -51,9 +53,18 @@ export function CalendarioVuelos({ refresco }: { refresco: number }) {
       fetchAllPages<Flight>(api.listFlights, { dateFrom: desde, dateTo: hasta }),
       // Si los cruceros fallan (p. ej. la migración no está aplicada todavía), no tumba el
       // calendario de vuelos: se ven los vuelos igual, solo sin cruceros ese mes.
-      api.listCruisesCalendar({ dateFrom: desde, dateTo: hasta }).catch(() => []),
+      api.listCruisesCalendar({ dateFrom: desde, dateTo: hasta }).catch((err) => {
+        console.error('[CRUISE_CALENDAR_FAILED]', err?.message);
+        return null;
+      }),
     ])
-      .then(([vuelos, cruceros]) => { if (vivo) { setMonthFlights(vuelos.data); setMonthCruises(cruceros); setMesCargado(claveMes); } })
+      .then(([flights, cruises]) => {
+        if (!vivo) return;
+        setMonthFlights(flights.data);
+        setMonthCruises(cruises ?? []);
+        setCruisesError(cruises === null);
+        setMesCargado(claveMes);
+      })
       .catch((err: any) => {
         if (!vivo) return;
         setMonthFlights([]);
@@ -169,6 +180,13 @@ export function CalendarioVuelos({ refresco }: { refresco: number }) {
         </div>
       )}
 
+      {cruisesError && !errorCalendario && (
+        <div role="status" className="flex items-center justify-between gap-3 rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-3 text-sm text-cyan-800 dark:border-cyan-800 dark:bg-cyan-950/40 dark:text-cyan-200">
+          <span className="flex items-center gap-2"><AlertCircle size={16} /> No se pudieron cargar los cruceros de este mes.</span>
+          <button onClick={reintentar} className="font-bold underline underline-offset-2 hover:opacity-80">Reintentar</button>
+        </div>
+      )}
+
       {/* Controles del Calendario */}
       <Card className="overflow-hidden border-none shadow-lg">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-4 bg-white dark:bg-slate-800 border-b border-gray-border dark:border-slate-700">
@@ -241,7 +259,8 @@ export function CalendarioVuelos({ refresco }: { refresco: number }) {
                 const isExpanded = expandedDays.has(dayKey);
                 const isToday = dayKey === todayStr;
                 const dayFlights = item.flights;
-                const displayFlights = isExpanded ? dayFlights : dayFlights.slice(0, 3);
+                const dayItems = [...dayFlights, ...item.cruises];
+                const displayItems = isExpanded ? dayItems : dayItems.slice(0, 3);
                 
                 return (
                   <div
@@ -253,7 +272,21 @@ export function CalendarioVuelos({ refresco }: { refresco: number }) {
                     </div>
 
                     <div className="space-y-1">
-                      {displayFlights.map(flight => {
+                      {displayItems.map(dayItem => {
+                        if ('shipName' in dayItem) {
+                          const cruise = dayItem;
+                          return (
+                            <div
+                              key={cruise.id}
+                              title={`${cruise.cruiseLine || 'Crucero'} — ${cruise.shipName || ''}\n${cruise.type === 'ida' ? 'Embarque' : 'Desembarque'} en ${cruise.port || '—'}\nCliente: ${cruise.clientName || '—'}`}
+                              className="px-2 py-1 rounded-md text-xs font-semibold border flex items-center gap-1 shadow-sm transition-transform hover:scale-[1.02] bg-cyan-50 dark:bg-cyan-950/40 border-cyan-100 dark:border-cyan-800/50 text-cyan-700 dark:text-cyan-300"
+                            >
+                              <Ship size={10} className="shrink-0" />
+                              <span className="truncate flex-1">{cruise.shipName || cruise.cruiseLine || 'Crucero'}</span>
+                            </div>
+                          );
+                        }
+                        const flight = dayItem;
                         const docInfo = flight.passengerDocs ? `\n${flight.passengerDocs}` : '';
                         const isPlan = flight.source === 'plan';
                         return (
@@ -282,24 +315,14 @@ export function CalendarioVuelos({ refresco }: { refresco: number }) {
                         </div>
                         );
                       })}
-                      {item.cruises.map(cruise => (
-                        <div
-                          key={cruise.id}
-                          title={`${cruise.cruiseLine || 'Crucero'} — ${cruise.shipName || ''}\n${cruise.type === 'ida' ? 'Embarque' : 'Desembarque'} en ${cruise.port || '—'}\nCliente: ${cruise.clientName || '—'}`}
-                          className="px-2 py-1 rounded-md text-xs font-semibold border flex items-center gap-1 shadow-sm transition-transform hover:scale-[1.02] bg-cyan-50 dark:bg-cyan-950/40 border-cyan-100 dark:border-cyan-800/50 text-cyan-700 dark:text-cyan-300"
-                        >
-                          <Ship size={10} className="shrink-0" />
-                          <span className="truncate flex-1">{cruise.shipName || cruise.cruiseLine || 'Crucero'}</span>
-                        </div>
-                      ))}
                     </div>
 
-                    {dayFlights.length > 3 && (
+                    {dayItems.length > 3 && (
                       <button
                         onClick={() => toggleDay(dayKey)}
                         className="mt-2 w-full py-1 text-xs font-bold text-accent uppercase tracking-tighter hover:bg-accent/5 rounded transition-colors border border-accent/10"
                       >
-                        {isExpanded ? 'Ver menos' : `+${dayFlights.length - 3} más vuelos`}
+                        {isExpanded ? 'Ver menos' : `+${dayItems.length - 3} más`}
                       </button>
                     )}
                   </div>

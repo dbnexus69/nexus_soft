@@ -1,6 +1,7 @@
 const { z } = require('zod');
 const { Prisma } = require('@prisma/client');
 const { calcularIva } = require('../services/saleTotals');
+const { parseCruiseStopDate } = require('../utils/fechas');
 
 /**
  * Validación de los productos de una venta, en su única puerta: `POST /sales`.
@@ -19,7 +20,8 @@ const { calcularIva } = require('../services/saleTotals');
  * `createSale` escribe tal cual en columnas de Postgres.
  *
  * Las reglas comprueban y dejan pasar el original (`passthrough`, sin
- * transformar): `createSale` sigue leyendo el cuerpo tal como llegó.
+ * transformar cantidades); las paradas de crucero descartan campos ajenos.
+ * `createSale` recibe el cuerpo validado.
  */
 
 const VALORES_ENUM = Object.fromEntries(
@@ -52,6 +54,13 @@ const cantidad = dinero;
  */
 const fecha = z.union([z.string(), z.number(), z.date()]).nullable().optional()
   .refine(v => vacio(v) || !Number.isNaN(new Date(v).getTime()), 'no es una fecha válida');
+
+const cruiseStopDate = z.string().nullable().optional()
+  .refine(v => vacio(v) || parseCruiseStopDate(v) !== null, 'no es un día válido (AAAA-MM-DD, con hora opcional de Bogotá)');
+const integer = (min, max) => z.union([z.string().trim(), z.number()]).nullable().optional()
+  .refine(v => vacio(v) ||
+    ((typeof v !== 'string' || /^\d+$/.test(v)) && Number.isInteger(Number(v)) && Number(v) >= min && Number(v) <= max),
+    `debe ser un número entero entre ${min} y ${max}`);
 
 const texto = (max) => z.string().max(max, `no puede pasar de ${max} caracteres`).nullable().optional();
 
@@ -157,6 +166,10 @@ const EXTRAS = {
   car: { days: cantidad },
   finca: { nights: cantidad, guestCount: cantidad },
   tour: { people: cantidad },
+  cruise: {
+    itinerary: z.array(z.object({ port: texto(120), date: cruiseStopDate }).strict('solo se permiten port y date en una parada')).max(30, 'demasiadas paradas').nullable().optional(),
+    nights: integer(0, 365).refine(v => v === undefined || (v !== null && v !== ''), 'omite las noches si no están informadas'), adultsCount: integer(1, 20), childrenCount: integer(0, 20),
+  },
   convention: { attendees: cantidad },
   restaurant: { people: cantidad },
 };
@@ -217,4 +230,4 @@ function esquemaDeCategoria(slug, { relajado = false } = {}) {
   return esquema;
 }
 
-module.exports = { esquemaDeCategoria };
+module.exports = { esquemaDeCategoria, cruiseStopDate };

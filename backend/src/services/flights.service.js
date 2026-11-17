@@ -1,3 +1,4 @@
+const { checkinEmailHtml } = require('../utils/emailTemplates');
 const prisma = require('../config/db');
 const { buildMeta } = require('../utils/paginationHelper');
 const { NotFoundError, BadRequestError, ForbiddenError } = require('../errors/AppError');
@@ -10,7 +11,7 @@ const MOTIVO_SIN_ENVIO = {
 const emailService = require('../utils/emailService');
 const almacenamiento = require('../utils/almacenamiento');
 const { nombreUnico } = require('../middleware/upload');
-const { enHoraColombia, fechaEnColombia, rangoDeDias } = require('../utils/fechas');
+const { enHoraColombia, fechaEnColombia, diaDeColombia, rangoDeDias, parseCruiseStopDate } = require('../utils/fechas');
 const { alcanceDeEscritura } = require('../utils/alcancePermisos');
 
 // El check-in con el alcance de EDITAR (spec 020), con el tope de ver: no el de ver solo.
@@ -1135,16 +1136,7 @@ class FlightsService {
     const res = await emailService.sendEmail({
       to: destino,
       subject: `${agencia} · check-in realizado${vuelo ? ` para el vuelo ${vuelo}` : ''}`,
-      html: `
-        <p>Hola <strong>${nombre}</strong>,</p>
-        <p>Hemos realizado el check-in de tu vuelo:</p>
-        <ul>
-          ${vuelo ? `<li><strong>Vuelo:</strong> ${vuelo}</li>` : ''}
-          ${fecha ? `<li><strong>Fecha:</strong> ${fecha} ${hora || ''}</li>` : ''}
-          ${pnr ? `<li><strong>Reserva:</strong> ${pnr}</li>` : ''}
-        </ul>
-        ${adjuntos.length ? '<p>Adjuntamos tus documentos de check-in.</p>' : ''}
-      `,
+      html: checkinEmailHtml({ travelerName: nombre, flight: vuelo, date: fecha, time: hora || '', pnr, hasAttachments: adjuntos.length > 0 }),
       attachments: adjuntos,
     });
 
@@ -1161,41 +1153,54 @@ class FlightsService {
    * check-in en el sistema, así que esto no pasa por `predicadoEstado`/`getFlightStatus` ni nada de
    * eso. La primera parada del itinerario es el embarque ("ida"); la última, el desembarque
    * ("regreso") — mismo criterio que ya usa el voucher (spec 042, decisión 3). El filtro de fechas se
-   * hace en memoria: `prod_cruceros` es chica y el itinerario es JSON, no una columna indexable.
+   * hace en memoria porque el itinerario es JSON, no una columna indexable.
+   *
+   * Con alcance `own` un asesor solo ve los cruceros de sus propias ventas, igual que los vuelos.
+   * Cada parada es `{ port, date }` con `date` = día 'AAAA-MM-DD' (así lo guarda el formulario): se
+   * compara como día de Bogotá, nunca como instante — `new Date('AAAA-MM-DD')` es medianoche UTC, que
+   * en Bogotá aún es el día anterior, y sacaba del mes los cruceros del día 1.
    */
-  async listarCrucerosDelCalendario({ dateFrom, dateTo }) {
-    const { desde, hasta } = rangoDeDias(dateFrom, dateTo);
-    const cruceros = await prisma.prod_cruceros.findMany({
-      where: { detalle_venta: { ventas: VENTA_VIGENTE } },
-      include: { detalle_venta: { include: { ventas: { include: { clientes: { include: { personas: true } } } } } } },
+  async listCruiseCalendar({ dateFrom, dateTo, permissionScope, viewScope, user }) {
+    const ventas = { ...VENTA_VIGENTE };
+    if (soloLasSuyas({ permissionScope, viewScope, user })) ventas.usuario_id = user.id;
+    const firstDay = diaDeColombia(dateFrom);
+    const lastDay = diaDeColombia(dateTo);
+
+    const cruises = await prisma.prod_cruceros.findMany({
+      where: { detalle_venta: { ventas } },
+      select: {
+        id: true, nombre_barco: true, naviera: true, itinerario: true,
+        detalle_venta: { select: { ventas: { select: { clientes: { select: { personas: { select: { nombres: true, apellidos: true } } } } } } } },
+      },
     });
 
-    const eventos = [];
-    for (const c of cruceros) {
-      const paradas = Array.isArray(c.itinerario) ? c.itinerario : [];
-      if (!paradas.length) continue;
-      const persona = c.detalle_venta?.ventas?.clientes?.personas;
-      const clientName = persona ? `${persona.nombres} ${persona.apellidos}` : null;
-      const base = { shipName: c.nombre_barco, cruiseLine: c.naviera, clientName };
-      const candidatos = [
-        { tipo: 'ida', parada: paradas[0] },
-        { tipo: 'regreso', parada: paradas[paradas.length - 1] },
-      ];
-      for (const { tipo, parada } of candidatos) {
-        const fecha = parada?.fecha ? new Date(parada.fecha) : null;
-        if (!fecha || Number.isNaN(fecha.getTime())) continue;
-        if (desde && fecha < desde) continue;
-        if (hasta && fecha >= hasta) continue;
-        eventos.push({
-          id: `${c.id}-${tipo}`, type: tipo, date: fecha.toISOString().slice(0, 10),
-          port: parada.puerto || null, ...base,
-        });
-      }
-    }
-    return eventos;
+    return cruises.flatMap(cruise => cruiseCalendarEvents(cruise, { firstDay, lastDay }));
   }
 }
 
 module.exports = new FlightsService();
 // Para el panel "requiere atención" (stats.service.js): los check-ins críticos de los paquetes.
 module.exports.vuelosDePlan = vuelosDePlan;
+
+/** Eventos de los extremos del itinerario; las fechas ya son días locales de Bogotá. */
+function cruiseCalendarEvents(cruise, { firstDay, lastDay }) {
+  const stops = Array.isArray(cruise.itinerario) ? cruise.itinerario : [];
+  if (!stops.length) return [];
+  const person = cruise.detalle_venta?.ventas?.clientes?.personas;
+  const clientName = person ? `${person.nombres} ${person.apellidos}` : null;
+  const base = { shipName: cruise.nombre_barco, cruiseLine: cruise.naviera, clientName };
+  const candidates = [
+    { type: 'ida', stop: stops[0] },
+    ...(stops.length > 1 ? [{ type: 'regreso', stop: stops[stops.length - 1] }] : []),
+  ];
+  const events = [];
+  for (const { type, stop } of candidates) {
+    const day = parseCruiseStopDate(stop?.date)?.day;
+    if (!day) continue;
+    if (firstDay && day < firstDay) continue;
+    if (lastDay && day > lastDay) continue;
+    events.push({ id: `${cruise.id}-${type}`, type, date: day, port: stop.port || null, ...base });
+  }
+  return events;
+}
+module.exports.cruiseCalendarEvents = cruiseCalendarEvents;

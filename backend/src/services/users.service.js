@@ -1,3 +1,4 @@
+const { welcomeEmailHtml, passwordChangedEmailHtml } = require('../utils/emailTemplates');
 const bcrypt = require('bcryptjs');
 const prisma = require('../config/db');
 const { empresaActual } = require('../config/tenant');
@@ -349,23 +350,7 @@ class UsersService {
       await emailService.sendEmail({
         to: data.email,
         subject: `Tu cuenta de ${agencia} ya está creada`,
-        html: `
-          <div style="font-family: Arial, sans-serif; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #eaeaec; border-radius: 8px; overflow: hidden;">
-            <div style="background-color: #0f172a; padding: 20px; text-align: center;">
-              <h1 style="color: #ffffff; margin: 0; font-size: 24px;">Bienvenido a ${agencia}</h1>
-            </div>
-            <div style="padding: 30px;">
-              <p style="font-size: 16px;">Hola <strong>${persona.nombres}</strong>,</p>
-              <p style="font-size: 16px;">Tu cuenta ha sido creada exitosamente en nuestro sistema.</p>
-              <p style="font-size: 16px;"><strong>Tus credenciales de acceso temporal son:</strong></p>
-              <ul style="font-size: 16px; background: #f8fafc; padding: 15px 30px; border-radius: 6px;">
-                <li><strong>Correo:</strong> ${data.email}</li>
-                <li><strong>Contraseña:</strong> ${data.password}</li>
-              </ul>
-              <p style="font-size: 16px; margin-top: 20px;">Te recomendamos cambiar tu contraseña una vez inicies sesión por motivos de seguridad.</p>
-            </div>
-          </div>
-        `
+        html: welcomeEmailHtml({ agency: agencia, firstName: persona.nombres, email: data.email })
       });
     } catch (emailErr) {
       console.error('[WELCOME_EMAIL_FAILED]', emailErr.message);
@@ -514,10 +499,7 @@ class UsersService {
     const envio = await emailService.sendEmail({
       to: usuario.email,
       subject: `${agencia} · se cambió la contraseña de tu cuenta`,
-      html: `
-        <p>Hola ${usuario.personas?.nombres || ''},</p>
-        <p>Un administrador cambió la contraseña de tu cuenta en ${agencia}, y las sesiones que tenías abiertas se cerraron.</p>
-        <p>Si no lo esperabas, comunícate con tu agencia.</p>`,
+      html: passwordChangedEmailHtml({ agency: agencia, firstName: usuario.personas?.nombres || '' }),
     });
     if (!envio.success) console.error('[PASSWORD_NOTICE_FAILED]', 'usuario', usuario.id);
   }

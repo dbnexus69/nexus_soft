@@ -171,6 +171,154 @@ const limpiar = prov({ docTypeId: null, docNumber: null });
 comprobar('proveedor: null en los dos limpia el documento', limpiar.data?.docTypeId === null && limpiar.data?.docNumber === null);
 comprobar('proveedor: null en uno solo → error', campoDe(prov({ docTypeId: null })) === 'docNumber');
 
+// Cruceros: validación común a venta y cotización (spec 044).
+const cruise = (extra, options) => esquemaDeCategoria('cruise', options).safeParse({ ta: 1000, supplierCost: 5000, ...extra });
+for (const data of [{}, { itinerary: [] }, { itinerary: [{ port: 'Miami', date: '2026-12-01' }, { port: '', date: '' }, {}] }, { adultsCount: '' }, { adultsCount: 1, childrenCount: 0, nights: 0 }, { adultsCount: '2' }, { nights: 365, adultsCount: 20, childrenCount: 20 }]) {
+  comprobar(`crucero acepta ${JSON.stringify(data)}`, cruise(data).success);
+}
+for (const date of ['2028-02-29', '2026-12-01T00:30', '2026-12-01T23:59:59']) {
+  comprobar(`crucero acepta fecha ${date}`, cruise({ itinerary: [{ date }] }).success);
+}
+for (const [data, field] of [
+  ...[0, 21, '21', 1.5].map(adultsCount => [{ adultsCount }, 'adultsCount']),
+  ...[-1, 21].map(childrenCount => [{ childrenCount }, 'childrenCount']),
+  ...[366, '2147483648', 'abc'].map(nights => [{ nights }, 'nights']),
+  ...['2026-02-29', '2026-02-30', '2026-13-01', '2026-12-01T24:00', '2026-12-01T10:60', '2026-12-01T10:00:60', '2026-12-01T10:00Z', '2026-12-01T10:00-05:00', 'basura', 1].map(date => [{ itinerary: [{ date }] }, 'itinerary.0.date']),
+  [{ itinerary: [{ port: 'x'.repeat(121) }] }, 'itinerary.0.port'],
+  [{ itinerary: Array(31).fill({}) }, 'itinerary'], [{ itinerary: 'Miami' }, 'itinerary'],
+]) {
+  comprobar(`crucero rechaza ${JSON.stringify(data)} en ${field}`, campoDe(cruise(data)) === field);
+}
+for (const data of [{ adultsCount: 0 }, { itinerary: [{ date: '2026-02-30' }] }]) {
+  comprobar('cotizar no relaja la corrección del crucero', !cruise(data, { relajado: true }).success);
+}
+comprobar('las fechas de otras categorías conservan su contrato', esquemaDeCategoria('tour').safeParse({ ta: 1000, supplierCost: 5000, startDate: '2026-12-01T10:00:00Z' }).success);
+const { productArrays } = require('../src/schemas/productArrays');
+const { z } = require('zod');
+const cruiseBody = z.object(productArrays()).safeParse({ cruiseData: [{ itinerary: [{}, {}, { date: '2026-02-30' }] }] });
+comprobar('el error de crucero conserva la ruta completa del producto', campoDe(cruiseBody) === 'cruiseData.0.itinerary.2.date');
+const { cruiseRow } = require('../src/services/saleProducts');
+comprobar('la fila del crucero es comprobable sin base', typeof cruiseRow === 'function');
+if (typeof cruiseRow === 'function') {
+  for (const data of [{}, { adultsCount: null }, { adultsCount: '' }]) {
+    const row = cruiseRow(data);
+    comprobar('fila: dos adultos y cero menores por defecto', row.adultos_count === 2 && row.menores_count === 0);
+  }
+  comprobar('fila: un adulto explícito se conserva', cruiseRow({ adultsCount: 1 }).adultos_count === 1);
+  const row = cruiseRow({ adultsCount: '2', childrenCount: '3' });
+  comprobar('fila: cantidades de texto se escriben como números', row.adultos_count === 2 && row.menores_count === 3);
+}
+
+// Criterios acordados: vacíos explícitos de noches y campos ajenos dan 422; cantidades con trim.
+const { validate } = require('../src/middleware/validate');
+for (const options of [undefined, { relajado: true }]) {
+  for (const field of ['nights', 'adultsCount', 'childrenCount']) {
+    for (const value of ['1e1', '2.0', '+2', '0x10', '1 0']) {
+      comprobar(`crucero: ${field} rechaza texto no decimal ${JSON.stringify(value)}`, campoDe(cruise({ [field]: value }, options)) === field);
+    }
+    for (const value of [' 2 ', '2\n', '\t02\n']) {
+      const parsed = cruise({ [field]: value }, options);
+      comprobar(`crucero: ${field} recorta espacios antes de validar dígitos`, parsed.success && parsed.data[field] === value.trim());
+    }
+  }
+  for (const nights of ['', ' ', '\t\n', null]) {
+    comprobar('crucero: noches explícitamente vacías se rechazan', campoDe(cruise({ nights }, options)) === 'nights');
+  }
+  const omitted = cruise({}, options);
+  comprobar('crucero: omitir noches sigue permitido', omitted.success && cruiseRow(omitted.data).noches === null);
+  const extraStop = { itinerary: [{ port: 'Miami', date: '2026-12-01', invented: 'x'.repeat(100000) }] };
+  const rejected = cruise(extraStop, options);
+  comprobar('crucero: campos ajenos en una parada se rechazan', !rejected.success && rejected.error.issues.some(issue => issue.code === 'unrecognized_keys' && issue.path.join('.') === 'itinerary.0'));
+  const parsed = cruise({ nights: ' 0 ', adultsCount: ' 02 ', childrenCount: '0', itinerary: [{ port: 'Miami', date: '2026-12-01' }] }, options);
+  comprobar('crucero: conserva cero noches explícito y cantidades recortadas', parsed.success && cruiseRow(parsed.data).noches === 0 && cruiseRow(parsed.data).adultos_count === 2 && cruiseRow(parsed.data).menores_count === 0);
+  const bodySchema = z.object(productArrays(options));
+  for (const [body, field] of [[{ cruiseData: [{ nights: '' }] }, 'cruiseData.0.nights'], [{ cruiseData: [extraStop] }, 'cruiseData.0.itinerary.0']]) {
+    let status, response, continued = false;
+    const res = { status(code) { status = code; return this; }, json(body) { response = body; return this; } };
+    validate(bodySchema)({ body }, res, () => { continued = true; });
+    comprobar(`API: 422 de validación en ${field}`, status === 422 && !continued && response?.error?.code === 'VALIDATION_ERROR' && response.error.details.some(detail => detail.field === field));
+  }
+}
+for (const value of ['', ' ', null, undefined]) {
+  const row = cruiseRow({ nights: value, adultsCount: value, childrenCount: value });
+  comprobar('fila: vacío conserva noches null, dos adultos y cero menores', row.noches === null && row.adultos_count === 2 && row.menores_count === 0);
+}
+const cruiseDateUtils = require('../src/utils/fechas');
+comprobar('la fecha de crucero vive en las utilidades compartidas', typeof cruiseDateUtils.parseCruiseStopDate === 'function');
+if (typeof cruiseDateUtils.parseCruiseStopDate === 'function') {
+  comprobar('utilidad de fecha conserva el día y hora escritos', JSON.stringify(cruiseDateUtils.parseCruiseStopDate('2026-12-01T00:30')) === JSON.stringify({ day: '2026-12-01', time: '00:30' }));
+  comprobar('utilidad de fecha rechaza días inexistentes', cruiseDateUtils.parseCruiseStopDate('2026-02-30') === null);
+}
+
+// Calendario y voucher de cruceros: días escritos, sin depender de la zona del proceso.
+const { cruiseCalendarEvents } = require('../src/services/flights.service');
+const { cruiseItinerary } = require('../src/services/voucher/sections');
+comprobar('el calendario de cruceros es comprobable sin base', typeof cruiseCalendarEvents === 'function');
+comprobar('el itinerario del voucher es comprobable sin base', typeof cruiseItinerary === 'function');
+if (typeof cruiseCalendarEvents === 'function' && typeof cruiseItinerary === 'function') {
+  const row = { id: 'c1', nombre_barco: 'Wonder', naviera: 'RCL', itinerario: [{ port: 'Miami', date: '2026-12-01' }, { port: 'Miami', date: '2026-12-08' }], detalle_venta: { ventas: { clientes: { personas: { nombres: 'Ana', apellidos: 'Ruiz' } } } } };
+  const range = { firstDay: '2026-12-01', lastDay: '2026-12-31' };
+  const events = cruiseCalendarEvents(row, range);
+  comprobar('calendario: embarque y desembarque con cliente', events.length === 2 && events[0].type === 'ida' && events[0].date === '2026-12-01' && events[1].type === 'regreso' && events[1].date === '2026-12-08' && events.every(e => e.clientName === 'Ana Ruiz'));
+  comprobar('calendario: el día 1 no se cuela en noviembre', cruiseCalendarEvents(row, { firstDay: '2026-11-01', lastDay: '2026-11-30' }).length === 0);
+  const single = cruiseCalendarEvents({ ...row, itinerario: [row.itinerario[0]] }, range);
+  comprobar('una parada produce solo un embarque', single.length === 1 && single[0].type === 'ida');
+  for (const itinerary of [[], null, 'Miami', [{}], [{ date: 'basura' }], [{ date: '2026-02-30' }]]) {
+    comprobar('calendario omite itinerarios o fechas inutilizables', cruiseCalendarEvents({ ...row, itinerario: itinerary }, range).length === 0);
+  }
+  const originalTZ = process.env.TZ;
+  try {
+    for (const zone of ['UTC', 'America/Bogota']) {
+      process.env.TZ = zone;
+      for (const [date, day, printed] of [['2026-12-01T00:30', '2026-12-01', '01/12/2026 00:30'], ['2026-11-30T23:59', '2026-11-30', '30/11/2026 23:59']]) {
+        const itinerary = [{ port: 'Miami', date }];
+        comprobar(`${zone}: calendario conserva ${date}`, cruiseCalendarEvents({ ...row, itinerario: itinerary }, { firstDay: null, lastDay: null })[0]?.date === day);
+        comprobar(`${zone}: voucher conserva ${date}`, cruiseItinerary(itinerary) === `Miami (${printed})`);
+      }
+      comprobar(`${zone}: voucher muestra el día sin hora`, cruiseItinerary([{ port: 'Miami', date: '2026-12-01' }]) === 'Miami (01/12/2026)');
+    }
+  } finally {
+    if (originalTZ === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTZ;
+  }
+}
+
+// Cada plantilla protege todos sus campos de texto, sin transporte ni base (spec 044).
+const emailTemplatesExist = require('fs').existsSync(require('path').join(__dirname, '../src/utils/emailTemplates.js'));
+comprobar('las seis plantillas de correo son comprobables sin servicios', emailTemplatesExist);
+if (emailTemplatesExist) {
+  const templates = require('../src/utils/emailTemplates');
+  const unusual = `O'Brien & Hijos <SAS> "x"`;
+  const escaped = 'O&#39;Brien &amp; Hijos &lt;SAS&gt; &quot;x&quot;';
+  comprobar('correo: escape de los cinco caracteres de HTML', templates.escapeHtml(unusual) === escaped);
+  comprobar('correo: null y undefined producen vacío', templates.escapeHtml(null) === '' && templates.escapeHtml(undefined) === '');
+  comprobar('correo: los números se convierten a texto', templates.escapeHtml(5) === '5');
+  for (const [name, fields] of [
+    ['voucherEmailHtml', ['agency', 'clientName']],
+    ['quoteEmailHtml', ['agency', 'clientName']],
+    ['welcomeEmailHtml', ['agency', 'firstName', 'email']],
+    ['passwordChangedEmailHtml', ['agency', 'firstName']],
+    ['resetCodeEmailHtml', ['agency', 'firstName', 'code', 'minutes']],
+    ['checkinEmailHtml', ['travelerName', 'flight', 'date', 'time', 'pnr']],
+  ]) {
+    const params = Object.fromEntries(fields.map(field => [field, unusual]));
+    const html = templates[name](params);
+    comprobar(`${name}: texto escapado, sin etiquetas inyectadas`, html.includes(escaped) && !html.includes('<SAS>'));
+    for (const field of fields) {
+      const value = `${field} ${unusual}`;
+      const individualHtml = templates[name]({ ...params, [field]: value });
+      comprobar(`${name}: conserva y escapa ${field}`, individualHtml.includes(`${field} ${escaped}`));
+    }
+  }
+  const welcome = templates.welcomeEmailHtml({ agency: 'Moon', firstName: 'Ana', email: 'ana@x.co', password: 'SECRET_PASSWORD_SENTINEL' });
+  comprobar('bienvenida: correo y recuperación, nunca contraseña', welcome.includes('ana@x.co') && welcome.includes('¿Olvidaste tu contraseña?') && !welcome.includes('Contraseña:') && !welcome.includes('SECRET_PASSWORD_SENTINEL'));
+  const recovery = templates.resetCodeEmailHtml({ agency: 'Moon', firstName: 'Ana', code: '123456', minutes: 15 });
+  comprobar('recuperación: conserva código y vigencia', recovery.includes('123456') && recovery.includes('15 minutos'));
+  const checkin = templates.checkinEmailHtml({ travelerName: 'Ana' });
+  comprobar('check-in: sin vuelo ni PNR no agrega esas filas', !checkin.includes('<strong>Vuelo:</strong>') && !checkin.includes('<strong>Reserva:</strong>'));
+  comprobar('check-in: anuncia los adjuntos solo cuando existen', templates.checkinEmailHtml({ hasAttachments: true }).includes('Adjuntamos tus documentos') && !checkin.includes('Adjuntamos tus documentos'));
+}
+
 // Columnas del documento de un proveedor (sin tocar la base en estos casos).
 const { columnasDeDocumento } = require('../src/utils/tipoDocumento');
 

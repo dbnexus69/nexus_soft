@@ -8,10 +8,10 @@ patrón: PDF cacheado por huella, correo con el PDF adjunto, error claro si no h
 
 | Archivo | Responsabilidad |
 |---|---|
-| `backend/src/services/quotes.service.js` | `mapCotizacion` suma `clientEmail`; `sendQuote(id, alcance, { viaEmail })` — con `viaEmail` (default `true`) manda el PDF por correo antes de marcar "enviada" (usa `clientEmail` de la cotización completa, `obtenerPdf` de `services/quotes/index.js` para el buffer, y `emailService.sendEmail`); con `viaEmail: false` hace solo lo de antes (cambiar el estado) |
-| `backend/src/controllers/quotes.controller.js` | `send` lee `req.body.viaEmail` (`!== false`) y se lo pasa a `sendQuote` |
-| `frontend/src/api/quotes.ts` | `sendQuote(id, viaEmail = true)` manda `{ viaEmail }` en el cuerpo |
-| `frontend/src/hooks/useQuotes.ts` | `handleSendQuote(id, viaEmail = true)` |
+| `backend/src/services/quotes.service.js` | `mapCotizacion` suma `clientEmail`; `sendQuote(id, alcance, { viaEmail })` — con `viaEmail` (default `false`; solo `true` envía correo) manda el PDF por correo antes de marcar "enviada" (usa `clientEmail` de la cotización completa, `obtenerPdf` de `services/quotes/index.js` para el buffer, y `emailService.sendEmail`); con `viaEmail: false` hace solo lo de antes (cambiar el estado) |
+| `backend/src/controllers/quotes.controller.js` | `send`, tras `validate(sendQuoteSchema)`, lee `req.validatedBody?.viaEmail === true` y se lo pasa a `sendQuote` |
+| `frontend/src/api/quotes.ts` | `sendQuote(id, viaEmail)` manda `{ viaEmail }` en el cuerpo |
+| `frontend/src/hooks/useQuotes.ts` | `handleSendQuote(id, viaEmail)` |
 | `frontend/src/pages/Quotes.tsx` | el ícono "Enviar" ya no llama `handleSendQuote` directo: abre un modal ("Enviar cotización") con dos botones, "Por correo" / "Por otro medio"; cada uno llama `confirmarEnvio(viaEmail)` |
 
 ## Fuera de código (configuración externa)

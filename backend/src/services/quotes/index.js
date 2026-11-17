@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const almacenamiento = require('../../utils/almacenamiento');
-const { PLANTILLA_VERSION, generar } = require('./plantilla');
-const { soloUtilizable } = require('../voucher/plantilla');
+const { TEMPLATE_VERSION, generar } = require('./template');
+const { soloUtilizable } = require('../voucher/template');
 const { empresaYConfig, ciudades } = require('../voucher');
 const quotesService = require('../quotes.service');
 
@@ -40,7 +40,7 @@ async function obtenerPdf(quoteId, alcance) {
   const cotizacion = await quotesService.getQuoteById(quoteId, alcance, { resolverImagenes: false });
   const agencia = await empresaYConfig();
   const huella = crypto.createHash('sha256')
-    .update(JSON.stringify({ v: PLANTILLA_VERSION, cotizacion, ...agencia }))
+    .update(JSON.stringify({ v: TEMPLATE_VERSION, cotizacion, ...agencia }))
     .digest('hex');
   const nombre = `${cotizacion.id}/${huella}.pdf`;
 

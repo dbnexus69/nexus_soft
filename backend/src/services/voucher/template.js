@@ -1,7 +1,7 @@
 const PdfPrinter = require('pdfmake');
 const vfsFuentes = require('pdfmake/build/vfs_fonts.js');
 const TERMINOS_POR_DEFECTO = require('./terminosPorDefecto');
-const { fecha, dinero, SECCIONES, titulo, tarjeta, rejilla, bloqueTiquete, bloquesDeHijos } = require('./secciones');
+const { fecha, dinero, SECCIONES, titulo, tarjeta, rejilla, bloqueTiquete, bloquesDeHijos } = require('./sections');
 const { dimensiones } = require('./dimensionesImagen');
 const { imagenSana } = require('./imagenSegura');
 
@@ -9,11 +9,12 @@ const { imagenSana } = require('./imagenSegura');
  * El voucher en PDF (spec 011): venta + configuración de la agencia → definición de `pdfmake` → Buffer.
  *
  * Reproduce lo que mostraba `VoucherPDF.tsx` en el navegador, con la marca de la agencia (logo, colores, datos de
- * contacto, términos y pie). Cada categoría de producto es una entrada de `SECCIONES` (`./secciones.js`, compartida
+ * contacto, términos y pie). Cada categoría de producto es una entrada de `SECCIONES` (`./sections.js`, compartida
  * con el PDF de la cotización): título y pares etiqueta/valor; un valor vacío no se pinta. Subir
- * `PLANTILLA_VERSION` cuando cambie el diseño invalida la caché.
+ * `TEMPLATE_VERSION` cuando cambie el diseño invalida la caché.
  */
-const PLANTILLA_VERSION = 6;
+// spec 044: cambia cómo se pinta el itinerario del crucero.
+const TEMPLATE_VERSION = 7;
 
 const vfs = (vfsFuentes.pdfMake && vfsFuentes.pdfMake.vfs) || vfsFuentes.vfs || vfsFuentes;
 const fuente = (archivo) => Buffer.from(vfs[archivo], 'base64');
@@ -197,4 +198,4 @@ function generar(venta, config, extra) {
   });
 }
 
-module.exports = { PLANTILLA_VERSION, definicion, generar, imagenUtilizable, soloUtilizable, SECCIONES };
+module.exports = { TEMPLATE_VERSION, definicion, generar, imagenUtilizable, soloUtilizable, SECCIONES };

@@ -15,7 +15,7 @@ const paginate = require('../middleware/paginate');
 const { validate, validateQuery } = require('../middleware/validate');
 const { uploadQuoteImage } = require('../middleware/uploadQuoteImage');
 const {
-  createQuoteSchema, updateQuoteSchema, respondSchema, listQuotesQuerySchema,
+  createQuoteSchema, updateQuoteSchema, respondSchema, sendQuoteSchema, listQuotesQuerySchema,
 } = require('../schemas/quotes.schema');
 
 router.use(auth);
@@ -28,7 +28,7 @@ router.delete('/:id', authorize('quotes', 'delete'), controller.remove);
 
 // Duplicar crea una cotización, por eso pide el mismo permiso que crear.
 router.post('/:id/duplicate', authorize('quotes', 'create'), controller.duplicate);
-router.post('/:id/send', authorize('quotes', 'edit'), controller.send);
+router.post('/:id/send', authorize('quotes', 'edit'), validate(sendQuoteSchema), controller.send);
 router.post('/:id/respond', authorize('quotes', 'edit'), validate(respondSchema), controller.respond);
 router.post('/:id/convert-to-sale', authorize('quotes', 'edit'), controller.convertToSale);
 router.get('/:id/pdf', authorize('quotes', 'view'), controller.pdfUrl);

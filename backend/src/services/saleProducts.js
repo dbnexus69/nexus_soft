@@ -3,6 +3,20 @@ const { enHoraColombia } = require('../utils/fechas');
 const { datosFinancieros } = require('./saleTotals');
 const { normalizarDocumento } = require('../utils/datosPersona');
 
+function cruiseRow(cruise) {
+  const quantity = (value, fallback) => value == null || String(value).trim() === '' ? fallback : Number(value);
+  return {
+    naviera: cruise.cruiseLine || null, nombre_barco: cruise.shipName || null,
+    numero_reserva: cruise.reservationNumber || null, categoria_camarote: cruise.cabinCategory || null,
+    numero_camarote: cruise.cabinNumber || null, noches: quantity(cruise.nights, null),
+    itinerario: Array.isArray(cruise.itinerary) ? cruise.itinerary : null,
+    plan_comidas: cruise.diningPlan || null, incluye_propinas: cruise.gratuitiesIncluded ?? false,
+    adultos_count: quantity(cruise.adultsCount, 2),
+    menores_count: quantity(cruise.childrenCount, 0),
+    telefono_contacto: cruise.phone || null, observaciones: cruise.observations || null,
+  };
+}
+
 // Lo que `createSale` escribe de los productos de una venta, agrupado por tabla.
 //
 // Antes cada línea, cada detalle, cada tramo y cada pasajero era su propio `create`: una ida y vuelta al
@@ -201,15 +215,7 @@ const CATEGORIAS = [
   },
   {
     campo: 'cruiseData', categoria: 'cruise', tabla: 'prod_cruceros',
-    fila: (c) => ({
-      naviera: c.cruiseLine || null, nombre_barco: c.shipName || null,
-      numero_reserva: c.reservationNumber || null, categoria_camarote: c.cabinCategory || null,
-      numero_camarote: c.cabinNumber || null, noches: c.nights != null ? Number(c.nights) : null,
-      itinerario: Array.isArray(c.itinerary) ? c.itinerary : null,
-      plan_comidas: c.diningPlan || null, incluye_propinas: c.gratuitiesIncluded ?? false,
-      adultos_count: Number(c.adultsCount || 1), menores_count: Number(c.childrenCount || 0),
-      telefono_contacto: c.phone || null, observaciones: c.observations || null,
-    }),
+    fila: cruiseRow,
     personas: (c) => invitados(c.guests),
   },
   {
@@ -372,4 +378,4 @@ async function escribirProductos(tx, { ventaId, body, catalogos, tarjetaDe, plan
   }
 }
 
-module.exports = { escribirProductos };
+module.exports = { escribirProductos, cruiseRow };

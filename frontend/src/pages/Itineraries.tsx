@@ -4,7 +4,7 @@ import { useData } from '../context/DataContext';
 import { usePermissions } from '../context/PermissionsContext';
 import type { CheckinCounts } from '../types';
 import { COUNTS_VACIOS } from '../components/itineraries/checkinUi';
-import { CalendarioVuelos } from '../components/itineraries/CalendarioVuelos';
+import { FlightCalendar } from '../components/itineraries/FlightCalendar';
 import { ListaCheckin } from '../components/itineraries/ListaCheckin';
 
 export default function Itineraries() {
@@ -106,7 +106,7 @@ export default function Itineraries() {
       {/* Las dos pestañas se quedan montadas (solo se ocultan): cambiar de una a otra no pierde el mes
           elegido ni la página de la lista, igual que cuando todo vivía en este componente. */}
       <div className={activeTab === 'calendar' ? '' : 'hidden'}>
-        <CalendarioVuelos refresco={refresco} />
+        <FlightCalendar refresco={refresco} />
       </div>
       <div className={activeTab === 'checkin' ? '' : 'hidden'}>
         <ListaCheckin refresco={refresco} onCambio={releer} onContadores={setCounts} avisar={avisar} />

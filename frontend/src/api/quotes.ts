@@ -31,7 +31,7 @@ export async function duplicateQuote(id: number) {
   return res.data.data;
 }
 
-export async function sendQuote(id: number, viaEmail: boolean = true) {
+export async function sendQuote(id: number, viaEmail: boolean) {
   const res = await api.post<Recurso<Quote>>(`/quotes/${id}/send`, { viaEmail });
   return res.data.data;
 }

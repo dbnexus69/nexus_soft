@@ -17,7 +17,7 @@ const { soloLasSuyas, esDeOtro, ventaVisible } = require('./ventasAlcance');
 const { alcanceDeEscritura, aAlcance } = require('../utils/alcancePermisos');
 const { listSales } = require('./ventasListado');
 const { getCreditPortfolio, getClientCredits } = require('./ventasCartera');
-const { escribirProductos } = require('./ventaProductos');
+const { escribirProductos } = require('./saleProducts');
 const { idPorNombre } = require('../utils/idPorNombre');
 
 /**
@@ -370,7 +370,7 @@ class SalesService {
         }
       }
 
-      // Los productos y sus personas, a razón de una inserción por tabla (ventaProductos.js).
+      // Los productos y sus personas, a razón de una inserción por tabla (saleProducts.js).
       await escribirProductos(tx, {
         ventaId, body, catalogos, tarjetaDe,
         planEquipajeId: (v) => productValidation.planEquipajeId(v, catalogos),

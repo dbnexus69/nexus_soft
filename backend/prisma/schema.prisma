@@ -870,7 +870,7 @@ model prod_cruceros {
   /// de la fecha de viaje.
   numero_camarote    String?
   noches             Int?
-  /// `[{ puerto, fecha }]`, en orden: la primera parada es el embarque, la última el desembarque.
+  /// `[{ port, date }]` (date = día 'AAAA-MM-DD'), en orden: la primera parada es el embarque, la última el desembarque.
   itinerario         Json?
   plan_comidas       String?
   incluye_propinas   Boolean?      @default(false)

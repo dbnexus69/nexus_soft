@@ -4,7 +4,7 @@ const prisma = require('../config/db');
 const { conEmpresa, empresaActual } = require('../config/tenant');
 const { NotFoundError, AppError } = require('../errors/AppError');
 const almacenamiento = require('../utils/almacenamiento');
-const { imagenUtilizable } = require('./voucher/plantilla');
+const { imagenUtilizable } = require('./voucher/template');
 
 /**
  * El perfil de la agencia y su logo (spec 011).

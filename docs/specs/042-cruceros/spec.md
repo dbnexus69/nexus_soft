@@ -22,10 +22,11 @@ propio de un crucero encima.
    líneas de crucero, igual que hoy cualquier otro servicio que se repite se cotiza en líneas separadas.
    Se descartó modelar varios camarotes dentro de una sola línea (crucero → camarotes → pasajeros) por
    ser un nivel de anidamiento que ninguna categoría tiene hoy, sin necesidad clara de tenerlo.
-3. **El itinerario es una lista de paradas con fecha, en orden** (`[{ puerto, fecha }]`), igual de real
+3. **El itinerario es una lista de paradas con fecha, en orden** (`[{ port, date }]`), igual de real
    que el folleto de una naviera (confirmado buscando cómo lo modelan GDS/agencias: Sabre, Travelport).
    La primera parada es el embarque y la última el desembarque — implícito por su posición en la lista,
    igual que el primer/último tramo de un tiquete, sin repetir el dato en un campo aparte.
+   Corrección de la spec 044: son los nombres que guarda el formulario; `date` es un día real `AAAA-MM-DD` o día y hora `AAAA-MM-DDTHH:mm[:ss]` de Bogotá, sin zona ni desfase.
 4. **El itinerario se guarda como JSON, no como tabla aparte.** Nada en el sistema necesita consultar
    una parada suelta (a diferencia de los tramos de vuelo, que sí los usa el asiento por pasajero) — una
    tabla aparte sería trabajo sin beneficio hoy. Si en el futuro hiciera falta algo por parada, se separa
@@ -50,7 +51,7 @@ propio de un crucero encima.
 | `categoria_camarote` | texto | Interior / Exterior / Balcón / Suite — selector de texto libre, sin enum de Postgres (como `vehicleCategory` de autos) |
 | `numero_camarote` | texto, opcional | vacío = garantizado, sin asignar todavía |
 | `noches` | número, opcional | dato de venta, aunque se pueda inferir del itinerario |
-| `itinerario` | JSON `[{ puerto, fecha }]` | ver decisión 3 |
+| `itinerario` | JSON `[{ port, date }]` | ver decisión 3 |
 | `plan_comidas` | texto, opcional | Todo incluido / Básico / Ninguno |
 | `incluye_propinas` | booleano, opcional | línea real y frecuente en una reserva de crucero |
 | `adultos_count` / `menores_count` | número | mismo patrón que `tour`/`finca` |

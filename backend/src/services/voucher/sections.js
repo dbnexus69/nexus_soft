@@ -5,6 +5,7 @@
  * solo lugar. Añadir una categoría se hace aquí una vez, para los dos documentos a la vez.
  */
 const { META } = require('../../catalog/products');
+const { parseCruiseStopDate } = require('../../utils/fechas');
 
 // ── Formatos (hora de Bogotá, como el resto de la aplicación)
 const ZONA = 'America/Bogota';
@@ -37,15 +38,19 @@ const campoTour = (t) => [
   ['Idioma guía', t.guideLanguage], ['Transporte', t.needsTransport ? 'Incluido' : 'No requiere'], ['Observaciones', t.observations],
 ];
 
-// El itinerario es [{ puerto, fecha }] en orden: la primera parada es el embarque, la última el
-// desembarque — igual de implícito que el primer/último tramo de un tiquete, sin repetirlo aparte.
-const itinerarioCrucero = (paradas) => (Array.isArray(paradas) ? paradas : [])
-  .map(p => `${p.puerto || '—'}${p.fecha ? ` (${fecha(p.fecha)})` : ''}`).join('  →  ');
+// El itinerario es [{ port, date }] en orden (así lo guarda el formulario): la primera parada es el
+// embarque, la última el desembarque — igual de implícito que el primer/último tramo de un tiquete.
+const cruiseItinerary = (stops) => (Array.isArray(stops) ? stops : [])
+  .map(stop => {
+    const parsed = parseCruiseStopDate(stop?.date);
+    const day = parsed?.day.split('-').reverse().join('/');
+    return `${stop?.port || '—'}${parsed ? ` (${day}${parsed.time ? ` ${parsed.time}` : ''})` : ''}`;
+  }).join('  →  ');
 
 const campoCrucero = (c) => [
   ['Naviera', c.cruiseLine], ['Barco', c.shipName], ['N° reserva', c.reservationNumber || 'Pendiente'],
   ['Camarote', [c.cabinCategory, c.cabinNumber ? `N° ${c.cabinNumber}` : 'por asignar'].filter(Boolean).join(' — ')],
-  ['Noches', c.nights], ['Itinerario', itinerarioCrucero(c.itinerary)],
+  ['Noches', c.nights], ['Itinerario', cruiseItinerary(c.itinerary)],
   ['Plan de comidas', c.diningPlan], ['Propinas', c.gratuitiesIncluded ? 'Incluidas' : null],
   ['Pasajeros', nombres(c.guests)],
   ['Adultos', c.adultsCount], ['Niños', c.childrenCount], ['Observaciones', c.observations],
@@ -213,7 +218,7 @@ function bloqueTiquete(t, aeropuertos, c) {
       return lineas.length ? { stack: lineas } : '—';
     };
     // La reserva es de cada pasajero; sin la suya (ventas anteriores), la del titular o la del tiquete,
-    // igual que al guardar (`ventaProductos.js`).
+    // igual que al guardar (`saleProducts.js`).
     const titular = t.passengers.find(p => p.esTitular) || t.passengers[0];
     const reservaDe = (p) => p.nroReserva || titular?.nroReserva || t.reservationNumber || '—';
     contenido.push({
@@ -246,5 +251,5 @@ function bloquesDeHijos(plan, aeropuertos, c) {
 
 module.exports = {
   fecha, fechaHora, dinero, nombres, hora12,
-  SECCIONES, vacio, rejilla, titulo, tarjeta, ruta, bloqueTiquete, bloquesDeHijos,
+  SECCIONES, vacio, rejilla, titulo, tarjeta, ruta, bloqueTiquete, bloquesDeHijos, cruiseItinerary,
 };

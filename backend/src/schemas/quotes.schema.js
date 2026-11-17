@@ -28,6 +28,11 @@ const updateQuoteSchema = createQuoteSchema.omit({ asesorId: true });
 
 const respondSchema = z.object({ accepted: z.boolean() });
 
+// "Enviar": `viaEmail: true` manda el PDF al correo del cliente; sin él (o `false`) solo cambia el
+// estado. Un correo a un cliente no se deshace, así que nunca es lo que pasa por omisión. El cuerpo
+// entero es opcional: un POST sin cuerpo es "por otro medio".
+const sendQuoteSchema = z.object({ viaEmail: z.boolean().optional() }).optional();
+
 
 // `.passthrough()`: `page`/`perPage`/`search`/`sortBy`/`sortOrder` los valida `paginate`,
 // no este esquema (ver middleware/validate.js).
@@ -35,4 +40,4 @@ const listQuotesQuerySchema = z.object({
   status: z.enum(['borrador', 'enviada', 'aceptada', 'rechazada']).optional(),
 }).passthrough();
 
-module.exports = { createQuoteSchema, updateQuoteSchema, respondSchema, listQuotesQuerySchema };
+module.exports = { createQuoteSchema, updateQuoteSchema, respondSchema, sendQuoteSchema, listQuotesQuerySchema };

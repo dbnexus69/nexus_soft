@@ -9,13 +9,16 @@
 const zlib = require('zlib');
 const PdfPrinter = require('pdfmake');
 const vfsFuentes = require('pdfmake/build/vfs_fonts.js');
-const { definicion, generar, imagenUtilizable, soloUtilizable } = require('../src/services/voucher/plantilla');
+const { definicion, generar, imagenUtilizable, soloUtilizable } = require('../src/services/voucher/template');
 
 let fallos = 0;
 function comprobar(descripcion, condicion, detalle = '') {
   if (!condicion) fallos++;
   console.log(`  ${condicion ? '✓' : '✗'} ${descripcion}${detalle ? `  → ${detalle}` : ''}`);
 }
+
+comprobar('voucher invalida los PDF anteriores a la spec 044', require('../src/services/voucher/template').TEMPLATE_VERSION >= 7);
+comprobar('cotización invalida los PDF anteriores a la spec 044', require('../src/services/quotes/template').TEMPLATE_VERSION >= 4);
 
 function chunk(tipo, datos) {
   const largo = Buffer.alloc(4);

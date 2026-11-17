@@ -1,8 +1,9 @@
+const { quoteEmailHtml } = require('../utils/emailTemplates');
 const { randomUUID: uuidv4 } = require('crypto');
 const prisma = require('../config/db');
 const { AppError, BadRequestError, ForbiddenError, NotFoundError } = require('../errors/AppError');
 const almacenamiento = require('../utils/almacenamiento');
-const { imagenUtilizable } = require('./voucher/plantilla');
+const { imagenUtilizable } = require('./voucher/template');
 const { datosFinancieros } = require('./saleTotals');
 const { soloLasSuyas, cotizacionVisible } = require('./quotesAlcance');
 const clientsService = require('./clients.service');
@@ -358,7 +359,7 @@ class QuotesService {
    * además le manda el PDF al cliente por correo, antes del cambio de estado: si el correo falla,
    * la cotización se queda en su estado real en vez de decir "enviada" sin serlo.
    */
-  async sendQuote(id, alcance = {}, { viaEmail = true } = {}) {
+  async sendQuote(id, alcance = {}, { viaEmail = false } = {}) {
     const cotizacion = await cotizacionVisible(id, alcance, { paraEscribir: true });
     if (ESTADOS_CERRADOS.includes(cotizacion.estado)) {
       throw new BadRequestError('No se puede enviar una cotización aceptada o rechazada');
@@ -387,7 +388,7 @@ class QuotesService {
     const envio = await emailService.sendEmail({
       to: completa.clientEmail,
       subject: `${agencia} · Tu cotización #${numero}`,
-      html: `<p>Hola <strong>${completa.clientName}</strong>,</p><p>Adjunto encontrarás tu cotización.</p><p>${agencia}</p>`,
+      html: quoteEmailHtml({ agency: agencia, clientName: completa.clientName }),
       attachments: [{ filename: `Cotizacion-${numero}.pdf`, content: pdf }],
     });
     if (!envio.success) throw new AppError('No se pudo enviar el correo al cliente: vuelve a intentarlo', 502, 'EMAIL_SEND_FAILED');

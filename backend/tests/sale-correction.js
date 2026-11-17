@@ -1,0 +1,465 @@
+#!/usr/bin/env node
+/**
+ * Corregir los servicios de una venta (spec 045). `pnpm test:correccion-venta`
+ *
+ * No toca la base ni levanta el servidor: prueba el permiso, las conversiones y las reglas puras.
+ * Sin marco de pruebas, como `validaciones.js`.
+ */
+const { SCOPED_ACTIONS, leerValor } = require('../src/utils/alcancePermisos');
+const { ADMIN_PERMISSIONS, SUPERADMIN_PERMISSIONS, ROLE_DEFAULT_PERMISSIONS, getEffectivePermissions } = require('../src/middleware/authorize');
+const rolesService = require('../src/services/roles.service');
+
+let fallos = 0;
+let total = 0;
+function comprobar(descripcion, condicion, detalle = '') {
+  total++;
+  if (!condicion) fallos++;
+  if (!condicion) console.log(`  ✗ ${descripcion}${detalle ? `  → ${detalle}` : ''}`);
+}
+
+console.log('\nCorregir servicios de una venta\n');
+
+// ── T1: permiso `sales.correct`
+comprobar('SCOPED_ACTIONS.sales incluye correct', SCOPED_ACTIONS.sales.includes('correct'));
+comprobar('MODULE_ACTIONS.sales incluye correct', rolesService.MODULE_ACTIONS.sales.includes('correct'));
+comprobar('admin: sales.correct = all', ADMIN_PERMISSIONS.sales.correct === 'all');
+comprobar('superadmin: sales.correct = all', SUPERADMIN_PERMISSIONS.sales.correct === 'all');
+for (const rol of ['asesor', 'freelancer']) {
+  comprobar(`${rol}: sales.correct = none por defecto`, ROLE_DEFAULT_PERMISSIONS[rol].sales.correct === 'none');
+  comprobar(`${rol}: el panel muestra sales.correct = none`, rolesService.DEFAULT_ROLE_VALUES[rol].sales.correct === 'none');
+}
+for (const rol of ['admin', 'superadmin']) {
+  comprobar(`${rol}: el panel muestra sales.correct = all`, rolesService.DEFAULT_ROLE_VALUES[rol].sales.correct === 'all');
+}
+comprobar("leerValor('true') es all", leerValor('sales', 'correct', 'true') === 'all');
+comprobar("leerValor('xyz') es none", leerValor('sales', 'correct', 'xyz') === 'none');
+
+const sinFilas = getEffectivePermissions({ role: 'asesor', permisos_rol: [] }).permissions.sales.correct;
+comprobar('asesor sin filas en la base: none', sinFilas === 'none', String(sinFilas));
+// La superposición de la base solo aplica una acción que exista en la plantilla.
+const conFila = getEffectivePermissions({
+  role: 'asesor', permisos_rol: [{ modulo: 'sales', accion: 'correct', valor: 'own' }],
+}).permissions.sales.correct;
+comprobar('asesor con fila own en la base: own', conFila === 'own', String(conFila));
+
+// La matriz: `correct` no es una columna (solo existe en Ventas), sino una subfila bajo su módulo.
+const esquema = rolesService.getSchema();
+comprobar('la matriz conserva sus cuatro columnas', esquema.actions.map(a => a.key).join() === 'view,create,edit,delete');
+comprobar('ningún módulo tiene correct como columna', esquema.modules.every(m => !m.actions.some(a => a.key === 'correct')));
+const ventas = esquema.modules.find(m => m.key === 'sales');
+const extra = ventas?.extraActions || [];
+comprobar('Ventas tiene la subfila correct con alcance',
+  extra.length === 1 && extra[0].key === 'correct' && extra[0].label === 'Corregir servicios' && extra[0].type === 'scope',
+  JSON.stringify(extra));
+comprobar('los demás módulos no tienen subfilas',
+  esquema.modules.filter(m => m.key !== 'sales').every(m => Array.isArray(m.extraActions) && m.extraActions.length === 0));
+
+// ── T3: conversión ida y vuelta de un servicio (formulario → filas → línea cargada → formulario → filas)
+const { isDeepStrictEqual } = require('util');
+const saleProducts = require('../src/services/saleProducts');
+const { lineRows, lineToForm, CATEGORY_BY_SLUG } = saleProducts;
+const { datosFinancieros } = require('../src/services/saleTotals');
+
+// Catálogos falsos, con la misma forma de búsqueda que `escribirProductos`.
+const AEROPUERTOS = { BOG: 1, MDE: 2, MAD: 3, MIA: 4, PTY: 5 };
+const AEROLINEAS = { 10: 'Avianca', 11: 'LATAM' };
+const PLANES = { 20: { tipo_tarifa: 'Basic', aerolinea: 'Avianca' }, 21: { tipo_tarifa: 'Plus', aerolinea: 'LATAM' } };
+const PROVEEDORES = { 30: 'Mayorista Uno', 31: 'Operador Dos' };
+const TIPOS_DOC = { CC: { id: 1, abreviatura: 'CC' }, PA: { id: 2, abreviatura: 'PA' } };
+const porNombre = (mapa, nombre) => {
+  if (!nombre) return null;
+  const hallado = Object.entries(mapa).find(([, v]) => v.toLowerCase() === String(nombre).toLowerCase());
+  return hallado ? Number(hallado[0]) : null;
+};
+const ctx = {
+  aeropuertoId: (c) => AEROPUERTOS[String(c).trim().toUpperCase()],
+  aerolineaId: (n) => porNombre(AEROLINEAS, n),
+  planEquipajeId: (v) => {
+    if (v === undefined || v === null || String(v).trim() === '') return null;
+    const hallado = Object.entries(PLANES).find(([, p]) => `${p.aerolinea} - ${p.tipo_tarifa}`.toLowerCase() === String(v).toLowerCase());
+    return hallado ? Number(hallado[0]) : null;
+  },
+  proveedorId: (n) => porNombre(PROVEEDORES, n),
+  tarjetaDe: (x) => (x.supplierPaymentMethod ? Number(x.supplierPaymentMethod) : null),
+};
+
+// La línea tal como la traería Prisma con el include de la corrección, armada desde las filas.
+function loadedFromRows(slug, { line, own, legs, people }) {
+  const cat = CATEGORY_BY_SLUG[slug];
+  const plan = (id) => (id ? { id, tipo_tarifa: PLANES[id].tipo_tarifa, aerolineas: { nombre: PLANES[id].aerolinea } } : null);
+  const aerolinea = (id) => (id ? { id, nombre: AEROLINEAS[id] } : null);
+  const codigo = (id) => Object.keys(AEROPUERTOS).find(k => AEROPUERTOS[k] === id);
+  const ownCargada = { ...own };
+  if (slug === 'ticket') {
+    Object.assign(ownCargada, {
+      aerolineas: aerolinea(own.aerolineaId),
+      politicas_equipaje: plan(own.planEquipajeId),
+      tramos_vuelo: legs.map(l => ({
+        ...l, checkin_status: 'pendiente',
+        aeropuertos_tramos_vuelo_aeropuerto_origen_idToaeropuertos: { codigo_iata: codigo(l.aeropuerto_origen_id) },
+        aeropuertos_tramos_vuelo_aeropuerto_destino_idToaeropuertos: { codigo_iata: codigo(l.aeropuerto_destino_id) },
+        aerolineas: aerolinea(l.aerolinea_id),
+        politicas_equipaje: plan(l.plan_equipaje_id),
+      })),
+    });
+  }
+  if (slug === 'plan') ownCargada.aerolineas = aerolinea(own.aerolineaId);
+  return {
+    ...line,
+    proveedores: line.proveedor_id ? { id: line.proveedor_id, nombre: PROVEEDORES[line.proveedor_id] } : null,
+    [cat.tabla]: ownCargada,
+    pasajeros_detalle: people.map((p, i) => {
+      const partes = (p.name || '').trim().split(' ');
+      const mitad = Math.ceil(partes.length / 2);
+      return {
+        id: `P${i}`, ...p.extra,
+        personas: {
+          nombres: partes.slice(0, mitad).join(' '), apellidos: partes.slice(mitad).join(' '),
+          documento: p.docNumber || null, tipos_documento: TIPOS_DOC[p.docType] || null,
+        },
+      };
+    }),
+  };
+}
+
+const ids = { detalleId: 'D1', ownId: 'O1', keepLegIds: true };
+function idaYVuelta(slug, form) {
+  const cat = CATEGORY_BY_SLUG[slug];
+  const rows1 = lineRows(cat, form, ctx, ids);
+  const formulario = lineToForm(slug, loadedFromRows(slug, rows1));
+  const rows2 = lineRows(cat, formulario, ctx, ids);
+  return { rows1, rows2, formulario };
+}
+
+const dinero = { ta: 150000, supplierCost: 850000, incluyeIva: true, supplierPaymentMethod: '7' };
+const huesped = (name, doc) => ({ name, docType: 'CC', docNumber: doc });
+const h = (dia, hora) => `2026-12-${String(dia).padStart(2, '0')}T${hora}:00-05:00`; // como lo emite el DateTimePicker
+const tramo = (origin, destination, salida, llegada, extra = {}) => ({
+  origin, destination, date: salida, arrivalDate: llegada, flightNumber: 'AV10', ticketNumber: '', airline: 'Avianca', baggagePlan: '', ...extra,
+});
+
+const EJEMPLOS = {
+  plan: {
+    ...dinero, supplier: 'Mayorista Uno', planName: 'Caribe', hotelName: 'Hotel Sol', airline: 'LATAM', flightNumber: 'LA20',
+    reservationNumber: 'R1', ticketNumber: 'T1', startDate: h(10, '00:00'), endDate: h(15, '00:00'),
+    flightDepartureDate: h(10, '06:00'), flightDepartureArrivalDate: h(10, '08:00'),
+    flightReturnDate: h(15, '18:00'), flightReturnArrivalDate: h(15, '20:00'),
+    packageRateId: '4', packageId: '5', confirmationNumber: 'C1', packageType: 'own', transportType: 'Aereo',
+    adultsCount: 2, childrenCount: 1, observations: 'Con traslados', guests: [huesped('Ana Ruiz', '1234567')],
+  },
+  ticket: {
+    ...dinero, supplier: 'Operador Dos', airline: 'Avianca', flightNumber: 'AV10', flightMode: 'one_way', baggagePlan: 'Avianca - Basic',
+    observations: 'Ventana', legs: [tramo('BOG', 'MDE', h(1, '06:40'), h(1, '07:40'))], outboundStops: [], returnStops: [],
+    passengers: [
+      { ...huesped('Ana Ruiz', '1234567'), esTitular: true, nroReserva: 'ABC123', nroTiquete: '134-1', asientos: [{ tramo: 1, asiento: '12A' }] },
+      { ...huesped('Luis Gil', '7654321'), esTitular: false, nroReserva: 'ABC123', nroTiquete: '134-2' },
+    ],
+  },
+  hotel: {
+    ...dinero, supplier: 'Mayorista Uno', hotelName: 'Hotel Sol', hotelType: 'finca', destination: 'Santa Marta', reservationNumber: 'H1',
+    startDate: h(12, '15:00'), endDate: h(16, '12:00'), observations: 'Vista al mar', guests: [huesped('Ana Ruiz', '1234567')],
+  },
+  insurance: {
+    ...dinero, supplier: 'Mayorista Uno', insuranceType: 'Viaje', coverage: 60000, coverageDays: 10,
+    startDate: '2026-12-01', endDate: '2026-12-10', phone: '3001234567', members: [huesped('Ana Ruiz', '1234567')],
+  },
+  checkin: {
+    ...dinero, flightOrReservation: 'ABC123', travelDate: h(1, '06:40'), seat: '12A', baggage: '2', phone: '3001234567',
+    specialNeeds: 'Silla de ruedas', passengerName: 'Ana Ruiz', docType: 'CC', docNumber: '1234567',
+  },
+  migration: {
+    ...dinero, requestedDocType: 'ETA', nationality: 'Colombiana', docType: 'Pasaporte', docNumber: 'AB123456',
+    passportExpiry: '2030-05-01', destinationCountry: 'Canadá',
+  },
+  simcard: { ...dinero, destinationCountry: 'España', arrivalDate: h(2, '09:00'), tripDuration: '10', dataPlan: '20GB', simType: 'eSIM', deliveryMethod: 'Correo' },
+  car: {
+    ...dinero, mainDriver: 'Ana Ruiz', licenseNumber: 'L1', pickupDate: h(2, '10:00'), returnDate: h(9, '10:00'), pickupLocation: 'MIA',
+    vehicleCategory: 'SUV', additionalDrivers: 1, insuranceType: 'Total', guaranteeCreditCard: 'Visa 1234',
+  },
+  finca: {
+    ...dinero, fincaName: 'La Esperanza', fincaCity: 'Anapoima', fincaAddress: 'Km 3', responsibleName: 'Ana Ruiz', docNumber: '1234567',
+    checkInDate: h(20, '14:00'), checkOutDate: h(23, '11:00'), adultsCount: 4, childrenCount: 2, hasPets: true, petType: 'Perro', observations: 'Piscina',
+  },
+  tour: {
+    ...dinero, selectedTour: 'Ciudad amurallada', preferredDate: h(3, '08:00'), adultsCount: 2, childrenCount: 1, childrenAges: '7',
+    guideLanguage: 'Español', needsTransport: true, pickupPoint: 'Hotel', medicalConditions: '', observations: '', phone: '3001234567',
+    guests: [huesped('Ana Ruiz', '1234567')],
+  },
+  cruise: {
+    ...dinero, cruiseLine: 'Royal', shipName: 'Wonder', reservationNumber: 'CR1', cabinCategory: 'Balcón', cabinNumber: '8123', nights: 7,
+    itinerary: [{ port: 'Miami', date: '2026-12-05' }, { port: 'Cozumel', date: '2026-12-07' }], diningPlan: 'Completo',
+    gratuitiesIncluded: true, adultsCount: 2, childrenCount: 0, phone: '3001234567', observations: '', guests: [huesped('Ana Ruiz', '1234567')],
+  },
+  convention: {
+    ...dinero, organization: 'ACME', contactName: 'Ana Ruiz', email: 'ana@example.com', startDate: h(5, '08:00'), endDate: h(6, '18:00'),
+    estimatedAttendance: 120, requiredSpace: 'Salón', eventType: 'Congreso', avEquipment: ['Proyector', 'Sonido'], hasCatering: true,
+    cateringNotes: 'Vegetariano', venueName: 'Centro', city: 'Cartagena', address: 'Calle 1',
+  },
+  restaurant: {
+    ...dinero, reservationName: 'Ana Ruiz', dateTime: h(5, '19:30'), peopleCount: 4, tablePreference: 'Terraza', menuType: 'Degustación',
+    dietaryRestrictions: ['Sin gluten', 'Vegano'], specialOccasion: 'Aniversario', phone: '3001234567',
+  },
+  visa: {
+    ...dinero, fullName: 'Ana Ruiz', nationality: 'Colombiana', docType: 'Pasaporte', docNumber: 'AB123456', passportExpiration: '2030-05-01',
+    countryApplying: 'Estados Unidos', visaType: 'B1/B2', estimatedTravelDate: '2027-02-01', email: 'ana@example.com',
+  },
+  passport: {
+    ...dinero, fullName: 'Ana Ruiz', idNumber: '1234567', residenceCity: 'Bogotá', processType: 'Primera vez',
+    birthDate: '1990-03-04', estimatedTravelDate: '2027-02-01', phone: '3001234567',
+  },
+  pet: {
+    ...dinero, petName: 'Toby', species: 'Perro', breed: 'Beagle', weight: 12, size: 'pequeño', travelType: 'cabina',
+    transportCompany: 'Avianca', travelDate: '2026-12-01', destinationCountry: 'España', medicalConditions: '', observations: '', phone: '3001234567',
+  },
+};
+
+const fallaEn = (fn) => { try { fn(); return null; } catch (e) { return e; } };
+comprobar('hay un ejemplo por cada una de las 16 categorías', Object.keys(EJEMPLOS).length === 16 && Object.keys(EJEMPLOS).every(s => CATEGORY_BY_SLUG?.[s]));
+for (const [slug, form] of Object.entries(EJEMPLOS)) {
+  const error = fallaEn(() => {
+    const { rows1, rows2, formulario } = idaYVuelta(slug, form);
+    comprobar(`${slug}: ida y vuelta da las mismas filas`, isDeepStrictEqual(rows1, rows2), JSON.stringify({ rows1, rows2 }).slice(0, 400));
+    // Foco 8: el precio sale de la TA; un `total`/`subtotal` en el formulario lo pisaría.
+    comprobar(`${slug}: el formulario no trae total ni subtotal`, !('total' in formulario) && !('subtotal' in formulario));
+    comprobar(`${slug}: el formulario da el mismo subtotal`, datosFinancieros(formulario).subtotal === rows1.line.subtotal);
+  });
+  if (error) comprobar(`${slug}: ida y vuelta sin lanzar`, false, error.message);
+}
+
+// Tiquetes: cómo se reparten los tramos entre ida, escalas y regreso.
+{
+  const error = fallaEn(() => {
+    const ida3vuelta1 = {
+      ...EJEMPLOS.ticket, flightMode: 'round_trip',
+      legs: [tramo('BOG', 'PTY', h(1, '06:00'), h(1, '08:00'))],
+      outboundStops: [tramo('PTY', 'MIA', h(1, '09:00'), h(1, '12:00')), tramo('MIA', 'MAD', h(1, '14:00'), h(1, '23:00'))],
+      returnLeg: tramo('MAD', 'BOG', h(10, '12:00'), h(10, '18:00')), returnStops: [],
+    };
+    const { rows1, rows2, formulario } = idaYVuelta('ticket', ida3vuelta1);
+    comprobar('round_trip 3+1: ida y vuelta da las mismas filas', isDeepStrictEqual(rows1, rows2));
+    comprobar('round_trip 3+1: el regreso es el cuarto tramo', formulario.returnLeg?.id === rows1.legs[3].id && formulario.outboundStops?.length === 2,
+      JSON.stringify({ returnLeg: formulario.returnLeg?.id, stops: formulario.outboundStops?.length }));
+
+    const conEscalas = { ...EJEMPLOS.ticket, outboundStops: [tramo('MDE', 'PTY', h(1, '09:00'), h(1, '10:00')), tramo('PTY', 'MIA', h(1, '11:00'), h(1, '14:00'))] };
+    const r = idaYVuelta('ticket', conEscalas);
+    comprobar('one_way con 2 escalas: ida y vuelta da las mismas filas', isDeepStrictEqual(r.rows1, r.rows2));
+    comprobar('one_way con 2 escalas: un tramo en legs y dos en outboundStops', r.formulario.legs.length === 1 && r.formulario.outboundStops.length === 2);
+    comprobar('cada tramo lleva su id y su check-in', r.formulario.legs[0].id === r.rows1.legs[0].id && r.formulario.legs[0].checkinStatus === 'pendiente');
+  });
+  if (error) comprobar('tiquetes: reparto de tramos sin lanzar', false, error.message);
+}
+
+// Ventas antiguas o incompletas (foco 1): abrir la corrección no revienta.
+{
+  const rows = lineRows(CATEGORY_BY_SLUG.ticket, EJEMPLOS.ticket, ctx, ids);
+  const loaded = loadedFromRows('ticket', rows);
+  loaded.pasajeros_detalle[0].asientos = null; // de antes de la spec 012: `asiento` sin `asientos`
+  loaded.pasajeros_detalle[0].asiento = '12A';
+  loaded.pasajeros_detalle[1].personas.documento = null; // un pasajero sin documento
+  loaded.pasajeros_detalle[1].personas.tipos_documento = null;
+  loaded.prod_tiqueteria.tramos_vuelo[0].aerolineas = null; // un tramo sin aerolínea
+  let form = null;
+  const error = fallaEn(() => { form = lineToForm('ticket', loaded); });
+  comprobar('venta antigua: lineToForm no lanza', !error, error?.message);
+  const sinDoc = form?.passengers?.find(p => p.name === 'Luis Gil');
+  comprobar('pasajero sin documento: docNumber vacío', sinDoc?.docNumber === '' && sinDoc?.docType === '', JSON.stringify(sinDoc));
+}
+
+// Los asientos siguen a su tramo (foco 9): quitar el tramo 1 no los corre de tramo.
+{
+  const error = fallaEn(() => {
+    const tres = {
+      ...EJEMPLOS.ticket,
+      legs: [tramo('BOG', 'MDE', h(1, '06:00'), h(1, '07:00'))],
+      outboundStops: [tramo('MDE', 'PTY', h(1, '09:00'), h(1, '10:00')), tramo('PTY', 'MIA', h(1, '11:00'), h(1, '14:00'))],
+      passengers: [{ ...EJEMPLOS.ticket.passengers[0], asientos: [{ tramo: 1, asiento: '1A' }, { tramo: 2, asiento: '2B' }, { tramo: 3, asiento: '3C' }] }],
+    };
+    const rows = lineRows(CATEGORY_BY_SLUG.ticket, tres, ctx, ids);
+    const form = lineToForm('ticket', loadedFromRows('ticket', rows));
+    comprobar('cada asiento lleva el legId de su tramo', form.passengers[0].asientos.every(a => a.legId === rows.legs[a.tramo - 1].id));
+    // Quitar el tramo 1 como lo haría la pantalla: el segundo pasa a ser `legs[0]`.
+    const sinPrimero = { ...form, legs: [form.outboundStops[0]], outboundStops: [form.outboundStops[1]] };
+    const despues = lineRows(CATEGORY_BY_SLUG.ticket, sinPrimero, ctx, ids);
+    const asientos = despues.people[0].extra.asientos;
+    comprobar('quitar el tramo 1: quedan dos tramos con orden 1 y 2', despues.legs.map(l => l.orden).join() === '1,2' && despues.legs[0].id === rows.legs[1].id);
+    comprobar('quitar el tramo 1: los asientos pasan a los tramos 1 y 2',
+      JSON.stringify(asientos) === JSON.stringify([{ tramo: 1, asiento: '2B' }, { tramo: 2, asiento: '3C' }]), JSON.stringify(asientos));
+  });
+  if (error) comprobar('asientos por tramo sin lanzar', false, error.message);
+}
+
+// ── T4: reglas puras de la corrección
+{
+  const error = fallaEn(() => {
+    const { LOCKED_CHECKIN, lockState, lockViolations, moneyViolations, formDiff } = require('../src/services/saleCorrection/rules');
+    comprobar('LOCKED_CHECKIN es realizado y cancelado', LOCKED_CHECKIN.join() === 'realizado,cancelado');
+    const clon = (o) => JSON.parse(JSON.stringify(o));
+    const campos = (v) => v.map(x => x.field).join();
+
+    // Un tiquete ida y vuelta: tramo 1 de ida, tramo 2 de regreso.
+    const idaYRegreso = { ...EJEMPLOS.ticket, flightMode: 'round_trip', returnLeg: tramo('MDE', 'BOG', h(9, '09:00'), h(9, '10:00')), returnStops: [] };
+    const cargarTiquete = (estado1) => {
+      const loaded = loadedFromRows('ticket', lineRows(CATEGORY_BY_SLUG.ticket, idaYRegreso, ctx, ids));
+      loaded.prod_tiqueteria.tramos_vuelo[0].checkin_status = estado1;
+      return loaded;
+    };
+    for (const estado of ['realizado', 'cancelado']) {
+      const loaded = cargarTiquete(estado);
+      const before = lineToForm('ticket', loaded);
+      const lock = lockState('ticket', loaded);
+      comprobar(`tramo 1 ${estado}: bloqueado y pasajeros bloqueados`, lock.legIds.length === 1 && lock.legIds[0] === before.legs[0].id && lock.passengersLocked);
+
+      const fecha = clon(before); fecha.legs[0].date = h(2, '06:40');
+      const v1 = lockViolations('ticket', before, fecha, lock);
+      comprobar(`tramo 1 ${estado}: cambiar su fecha es una violación en legs.0.date`, campos(v1) === 'legs.0.date' && v1[0].message.includes(estado), JSON.stringify(v1));
+
+      const regreso = clon(before); regreso.returnLeg.date = h(10, '09:00');
+      comprobar(`tramo 1 ${estado}: cambiar el regreso no es violación`, lockViolations('ticket', before, regreso, lock).length === 0);
+
+      const otroPax = clon(before); otroPax.passengers.push({ ...huesped('Eva Paz', '5555555'), esTitular: false, nroReserva: 'ABC123', nroTiquete: '', asientos: [] });
+      comprobar(`tramo 1 ${estado}: agregar un pasajero es violación`, lockViolations('ticket', before, otroPax, lock).length === 1);
+
+      const quitaPax = clon(before); quitaPax.passengers.pop();
+      comprobar(`tramo 1 ${estado}: quitar un pasajero es violación`, lockViolations('ticket', before, quitaPax, lock).length === 1);
+
+      const tiquete = clon(before); tiquete.passengers[0].nroTiquete = '134-9';
+      comprobar(`tramo 1 ${estado}: cambiar el número de tiquete no es violación`, lockViolations('ticket', before, tiquete, lock).length === 0);
+
+      const sinTramo = clon(before); sinTramo.legs = [];
+      comprobar(`tramo 1 ${estado}: quitarlo es violación`, lockViolations('ticket', before, sinTramo, lock).length === 1);
+    }
+
+    // Tramo 2 bloqueado: quitar el tramo 1 lo mueve de posición, y eso no es un cambio (foco 9).
+    {
+      const dos = { ...EJEMPLOS.ticket, outboundStops: [tramo('MDE', 'PTY', h(1, '09:00'), h(1, '10:00'))],
+        passengers: [{ ...EJEMPLOS.ticket.passengers[0], asientos: [{ tramo: 1, asiento: '1A' }, { tramo: 2, asiento: '2B' }] }] };
+      const loaded = loadedFromRows('ticket', lineRows(CATEGORY_BY_SLUG.ticket, dos, ctx, ids));
+      loaded.prod_tiqueteria.tramos_vuelo[1].checkin_status = 'realizado';
+      const before = lineToForm('ticket', loaded);
+      const lock = lockState('ticket', loaded);
+      const sinPrimero = clon(before); sinPrimero.legs = [sinPrimero.outboundStops[0]]; sinPrimero.outboundStops = [];
+      comprobar('tramo 2 realizado: quitar el tramo 1 no es violación', lockViolations('ticket', before, sinPrimero, lock).length === 0,
+        JSON.stringify(lockViolations('ticket', before, sinPrimero, lock)));
+      const asiento = clon(before); asiento.passengers[0].asientos = asiento.passengers[0].asientos.map(a => (a.tramo === 2 ? { ...a, asiento: '9F' } : a));
+      comprobar('tramo 2 realizado: cambiar su asiento es violación', lockViolations('ticket', before, asiento, lock).length === 1);
+      const asientoLibre = clon(before); asientoLibre.passengers[0].asientos = asientoLibre.passengers[0].asientos.map(a => (a.tramo === 1 ? { ...a, asiento: '9F' } : a));
+      comprobar('tramo 2 realizado: cambiar el asiento del tramo 1 no es violación', lockViolations('ticket', before, asientoLibre, lock).length === 0);
+      const ajeno = clon(before); ajeno.outboundStops[0].id = 'tramo-de-otra-venta';
+      const vAjeno = lockViolations('ticket', before, ajeno, lock);
+      comprobar('un tramo con un id ajeno es violación (foco 7)', vAjeno.some(v => v.field === 'outboundStops.0.id'), JSON.stringify(vAjeno));
+    }
+
+    // Plan con la ida realizada.
+    {
+      const loaded = loadedFromRows('plan', lineRows(CATEGORY_BY_SLUG.plan, EJEMPLOS.plan, ctx, ids));
+      loaded.prod_planes.checkin_status_ida = 'realizado';
+      const before = lineToForm('plan', loaded);
+      const lock = lockState('plan', loaded);
+      comprobar('plan con la ida realizada: sentido bloqueado', lock.planDirections.join() === 'ida' && lock.passengersLocked);
+      const ida = clon(before); ida.flightDepartureDate = h(11, '06:00');
+      comprobar('plan: cambiar la fecha de ida es violación', campos(lockViolations('plan', before, ida, lock)) === 'flightDepartureDate');
+      const vuelta = clon(before); vuelta.flightReturnDate = h(16, '18:00');
+      comprobar('plan: cambiar la fecha de regreso no es violación', lockViolations('plan', before, vuelta, lock).length === 0);
+      const huespedes = clon(before); huespedes.guests.push(huesped('Eva Paz', '5555555'));
+      comprobar('plan: agregar un huésped es violación', lockViolations('plan', before, huespedes, lock).length === 1);
+    }
+
+    // Un servicio sin check-in no tiene nada bloqueado.
+    {
+      const loaded = loadedFromRows('hotel', lineRows(CATEGORY_BY_SLUG.hotel, EJEMPLOS.hotel, ctx, ids));
+      const lock = lockState('hotel', loaded);
+      comprobar('hotel: nada bloqueado', lock.legIds.length === 0 && lock.planDirections.length === 0 && !lock.passengersLocked);
+    }
+
+    // Dinero, en céntimos (foco 2).
+    comprobar('total 99,99 con 100 pagado: una violación', moneyViolations({ total: 99.99, paid: 100, taTotal: 50, grossCommission: 0 }).length === 1);
+    comprobar('total igual a lo pagado: ninguna', moneyViolations({ total: 100, paid: 100, taTotal: 50, grossCommission: 0 }).length === 0);
+    comprobar('flotantes: 0,1 + 0,2 frente a 0,3 pagado: ninguna', moneyViolations({ total: 0.1 + 0.2, paid: 0.3, taTotal: 1, grossCommission: 0 }).length === 0);
+    comprobar('TA 9,99 con comisión 10: una violación', moneyViolations({ total: 100, paid: 0, taTotal: 9.99, grossCommission: 10 }).length === 1);
+    comprobar('comisión nula: ninguna', moneyViolations({ total: 100, paid: 0, taTotal: 0, grossCommission: null }).length === 0);
+
+    // Diferencias campo por campo.
+    const base = lineToForm('ticket', loadedFromRows('ticket', lineRows(CATEGORY_BY_SLUG.ticket, EJEMPLOS.ticket, ctx, ids)));
+    comprobar('formDiff de un objeto consigo mismo: vacío', formDiff(base, clon(base)).length === 0);
+    const cambiado = clon(base); cambiado.legs[0].date = h(2, '06:40'); cambiado.ta = 160000;
+    const diff = formDiff(base, cambiado);
+    comprobar('formDiff: fecha y TA, con antes y después',
+      diff.length === 2 && diff.some(d => d.campo === 'legs.0.date' && d.antes === base.legs[0].date && d.despues === h(2, '06:40'))
+        && diff.some(d => d.campo === 'ta' && d.antes === 150000 && d.despues === 160000), JSON.stringify(diff));
+    const ruido = clon(base); ruido.lineId = 'otro'; ruido.legs[0].checkinStatus = 'realizado'; ruido.legs[0].id = 'x';
+    ruido.passengers[0].asientos[0].legId = 'y'; ruido.observations = base.observations;
+    comprobar('formDiff ignora lineId, ids, checkinStatus y legId', formDiff(base, ruido).length === 0, JSON.stringify(formDiff(base, ruido)));
+    const vacios = clon(base); vacios.flightNumber = base.flightNumber; vacios.ticketNumber = null;
+    comprobar("formDiff: null, undefined y '' son lo mismo", formDiff({ ...base, ticketNumber: '' }, vacios).length === 0);
+    const mismoInstante = clon(base); mismoInstante.legs[0].date = new Date(base.legs[0].date).toISOString();
+    comprobar('formDiff: la misma hora en otra zona no es un cambio', formDiff(base, mismoInstante).length === 0, JSON.stringify(formDiff(base, mismoInstante)));
+    const otroPax = clon(base); otroPax.passengers.push({ ...huesped('Eva Paz', '5555555') });
+    const dPax = formDiff(base, otroPax);
+    comprobar('formDiff: un pasajero agregado es una entrada', dPax.length === 1 && dPax[0].campo === 'passengers.2' && dPax[0].antes === null, JSON.stringify(dPax));
+  });
+  if (error) comprobar('reglas de la corrección sin lanzar', false, error.message);
+}
+
+// La aerolínea por su nombre: la exacta antes que una que la contenga (spec 045).
+{
+  const { rowsContext } = saleProducts;
+  const c = rowsContext({ aerolineas: [{ id: 1, nombre: 'Avianca Express' }, { id: 2, nombre: 'Avianca' }], aeropuertos: new Map(), proveedores: [] }, {});
+  comprobar('aerolínea: «Avianca» es Avianca, no Avianca Express', c.aerolineaId('avianca') === 2, String(c.aerolineaId('avianca')));
+  comprobar('aerolínea: sin exacta, la que la contiene', c.aerolineaId('Express') === 1);
+  comprobar('aerolínea: vacía es null', c.aerolineaId('') === null);
+}
+
+// `escribirProductos` (la creación) escribe con `lineRows`: lo guardado es lo que ella da, salvo los ids.
+(async () => {
+  const body = {};
+  for (const [slug, form] of Object.entries(EJEMPLOS)) body[CATEGORY_BY_SLUG[slug].campo] = [JSON.parse(JSON.stringify(form))];
+  body.ticketData.push({ ...JSON.parse(JSON.stringify(EJEMPLOS.ticket)), flightMode: 'round_trip',
+    returnLeg: tramo('MDE', 'BOG', h(9, '09:00'), h(9, '10:00')), returnStops: [] });
+  body.hotelData.push({ ...JSON.parse(JSON.stringify(EJEMPLOS.hotel)), linkedToPlanIndex: 0 });
+  const escrito = {};
+  const tx = new Proxy({}, { get: (_, t) => ({
+    createMany: async ({ data }) => { (escrito[t] ||= []).push(...data); },
+    findMany: async ({ where }) => where.documento.in.map((d, i) => ({ id: 900 + i, documento: d })),
+    createManyAndReturn: async ({ data }) => data.map((_, i) => ({ id: 950 + i })),
+  }) });
+  const catalogos = {
+    aeropuertos: new Map(Object.entries(AEROPUERTOS)),
+    aerolineas: Object.entries(AEROLINEAS).map(([id, nombre]) => ({ id: Number(id), nombre })),
+    proveedores: Object.entries(PROVEEDORES).map(([id, nombre]) => ({ id: Number(id), nombre })),
+    personas: new Map(),
+  };
+  const error = await (async () => {
+    try {
+      await saleProducts.escribirProductos(tx, {
+        ventaId: 99, body: JSON.parse(JSON.stringify(body)), catalogos, tarjetaDe: ctx.tarjetaDe,
+        planEquipajeId: ctx.planEquipajeId, tipoDocumento: (v) => TIPOS_DOC[v] || null,
+      });
+      return null;
+    } catch (e) { return e; }
+  })();
+  comprobar('escribirProductos con las 16 categorías no lanza', !error, error?.message);
+  if (!error) {
+    const sinIds = ({ id, detalle_venta_id, prod_tiqueteria_id, venta_id, parentDetalleId, ...resto }) => resto;
+    const lineas = escrito.detalle_venta;
+    let coinciden = true;
+    for (const linea of lineas) {
+      const cat = CATEGORY_BY_SLUG[linea.categoria];
+      const hermanas = lineas.filter(l => l.categoria === linea.categoria);
+      const item = body[cat.campo][hermanas.indexOf(linea)];
+      const own = escrito[cat.tabla].find(f => f.detalle_venta_id === linea.id);
+      const rows = lineRows(cat, item, ctx, { detalleId: linea.id, ownId: own.id });
+      const legs = (escrito.tramos_vuelo || []).filter(t => t.prod_tiqueteria_id === own.id);
+      if (!isDeepStrictEqual(sinIds(linea), sinIds(rows.line)) || !isDeepStrictEqual(sinIds(own), sinIds(rows.own))
+        || !isDeepStrictEqual(legs.map(sinIds), rows.legs.map(sinIds))) {
+        coinciden = false;
+        console.log(`    distinto en ${linea.categoria}`);
+      }
+    }
+    comprobar('escribirProductos guarda lo mismo que lineRows en cada línea', coinciden && lineas.length === 18);
+    const plan = lineas.find(l => l.categoria === 'plan');
+    const hijo = lineas.filter(l => l.categoria === 'hotel')[1];
+    comprobar('el hotel hijo cuelga del plan', hijo?.parentDetalleId === plan?.id);
+  }
+  console.log(fallos === 0 ? `\nTodo en orden (${total} comprobaciones).\n` : `\n${fallos} de ${total} comprobación(es) en rojo.\n`);
+  process.exit(fallos === 0 ? 0 : 1);
+})();

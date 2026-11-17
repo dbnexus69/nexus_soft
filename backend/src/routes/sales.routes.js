@@ -7,7 +7,7 @@ const router = Router();
 paramsNumericos(router, 'id', 'saleId', 'clientId');
 // Los productos y los pagos tienen id uuid. Con nombres distintos de `id`, que
 // es lo que hace que las dos comprobaciones puedan convivir en un router.
-paramsUuid(router, 'detalleId', 'paymentId');
+paramsUuid(router, 'detalleId', 'paymentId', 'lineId');
 const salesController = require('../controllers/sales.controller');
 const productsController = require('../controllers/products.controller');
 const auth = require('../middleware/auth');
@@ -17,7 +17,7 @@ const upload = require('../middleware/upload');
 const { validate, validateQuery } = require('../middleware/validate');
 const {
   createSaleSchema, updateSaleSchema, registerPaymentSchema,
-  voidSaleSchema, reviewStatusSchema, listSalesQuerySchema, creditQuerySchema
+  voidSaleSchema, reviewStatusSchema, listSalesQuerySchema, creditQuerySchema, correctLineSchema
 } = require('../schemas/sales.schema');
 
 router.use(auth);
@@ -38,6 +38,13 @@ router.post('/:id/payments', authorize('sales', 'edit'), validate(registerPaymen
 router.delete('/:saleId/payments/:paymentId', authorize('sales', 'edit'), salesController.deletePayment);
 router.get('/:id/payments', authorize('sales', 'view'), salesController.listPayments);
 
+// Corregir un servicio (spec 045): su propio permiso (`sales.correct`), no `sales.edit`. Antes que
+// `/:id/products/:category`, aunque no chocan: las dos de la línea tienen otro número de segmentos o
+// otro método.
+router.get('/:id/products/:lineId/correction', authorize('sales', 'correct'), salesController.getLineForCorrection);
+router.put('/:id/products/:lineId', authorize('sales', 'correct'), validate(correctLineSchema), salesController.correctLine);
+router.get('/:id/corrections', authorize('sales', 'view'), salesController.listCorrections);
+
 // Lectura de productos: la colección completa (la usa el voucher) y una categoría suelta.
 router.get('/:id/products', authorize('sales', 'view'), salesController.getProducts);
 router.get('/:id/products/:category', authorize('sales', 'view'), salesController.getProductsByCategory);
@@ -45,9 +52,9 @@ router.get('/:id/products/:category', authorize('sales', 'view'), salesControlle
 router.get('/:id/voucher', authorize('sales', 'view'), salesController.voucherUrl);
 router.post('/:id/send-voucher', authorize('sales', 'view'), salesController.sendVoucher);
 
-// Los productos se crean con la venta (POST /sales) y no se editan ni se borran
+// Los productos se crean con la venta (POST /sales) y no se agregan ni se borran
 // sueltos: los POST, PUT, PATCH y DELETE de producto no los usaba ninguna
-// pantalla y se retiraron (T8, spec 002).
+// pantalla y se retiraron (T8, spec 002). Se corrigen con PUT /:id/products/:lineId (spec 045).
 //
 // El voucher de un producto es un archivo y no viaja en el JSON de la venta: el
 // navegador lo sube tras el 201, a la línea (`detalleId`) que devuelve POST

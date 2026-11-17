@@ -145,6 +145,14 @@ const reviewStatusSchema = z.object({
   isReviewed: z.boolean(),
 });
 
+// Corregir un servicio (spec 045): la versión de la venta al abrir el formulario y el servicio en la forma
+// del formulario de su categoría. `item` se valida después con el esquema de su categoría, que depende de la
+// línea guardada, así que aquí solo se exige que sea un objeto.
+const correctLineSchema = z.object({
+  version: z.coerce.number().int().min(1),
+  item: z.object({}).passthrough(),
+});
+
 // ── Filtros por query del listado y de la cartera ──────────────────────────
 // Un parámetro vacío (`?status=`) es lo mismo que no mandarlo.
 const opcional = (esquema) => z.preprocess(v => (v === '' ? undefined : v), esquema.optional());
@@ -177,6 +185,7 @@ const listSalesQuerySchema = z.object({
 const creditQuerySchema = z.object({ search: busqueda }).passthrough();
 
 module.exports = {
+  correctLineSchema,
   listSalesQuerySchema,
   creditQuerySchema,
   createSaleSchema,

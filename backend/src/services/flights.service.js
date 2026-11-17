@@ -13,6 +13,7 @@ const almacenamiento = require('../utils/almacenamiento');
 const { nombreUnico } = require('../middleware/upload');
 const { enHoraColombia, fechaEnColombia, diaDeColombia, rangoDeDias, parseCruiseStopDate } = require('../utils/fechas');
 const { alcanceDeEscritura } = require('../utils/alcancePermisos');
+const { roundTripDirections } = require('../utils/flightDirections');
 
 // El check-in con el alcance de EDITAR (spec 020), con el tope de ver: no el de ver solo.
 const escribeSoloLasSuyas = (alcance = {}) => alcanceDeEscritura(alcance) === 'own' && Boolean(alcance.user);
@@ -191,7 +192,7 @@ async function resolverTipos(tramos) {
   const tipos = {};
   for (const [pid, grupo] of porProducto) {
     if (modos.get(pid) === 'round_trip') {
-      Object.assign(tipos, direccionesDeUnIdaYVuelta(grupo));
+      Object.assign(tipos, roundTripDirections(grupo));
     } else {
       grupo.forEach(h => { tipos[h.id] = 'ida'; });
     }
@@ -199,33 +200,6 @@ async function resolverTipos(tramos) {
   return tipos;
 }
 
-/**
- * Dónde termina la ida de un ida y vuelta.
- *
- * La base no guarda la dirección de un tramo, así que se deduce: la ida acaba en
- * el MAYOR hueco entre el final de un tramo y la salida del siguiente, que es la
- * estadía en el destino (días) frente a las horas de una escala. Partir los
- * tramos por la mitad, como se hacía, falla en cuanto la ida y la vuelta no
- * tienen el mismo número de tramos: con 3 de ida y 1 de vuelta, el tercero de la
- * ida salía como regreso.
- *
- * Límite conocido: si una escala de la ida dura más que la estadía en destino,
- * la deducción se equivoca. Guardar la dirección en `tramos_vuelo` lo resolvería.
- */
-function direccionesDeUnIdaYVuelta(tramos) {
-  const t = [...tramos].sort((a, b) => a.salida - b.salida || a.orden - b.orden);
-  const tipos = {};
-  if (t.length < 2) { t.forEach(h => { tipos[h.id] = 'ida'; }); return tipos; }
-
-  let corte = 1;
-  let mayor = -Infinity;
-  for (let i = 1; i < t.length; i++) {
-    const hueco = t[i].salida - (t[i - 1].llegada || t[i - 1].salida);
-    if (hueco > mayor) { mayor = hueco; corte = i; }
-  }
-  t.forEach((h, i) => { tipos[h.id] = i < corte ? 'ida' : 'regreso'; });
-  return tipos;
-}
 
 /** Fila de la respuesta. Varias claves están duplicadas por compatibilidad. */
 function mapearTramo(t, tipo) {
@@ -1181,6 +1155,8 @@ class FlightsService {
 module.exports = new FlightsService();
 // Para el panel "requiere atención" (stats.service.js): los check-ins críticos de los paquetes.
 module.exports.vuelosDePlan = vuelosDePlan;
+// El estado de check-in de un tiquete desde sus tramos; lo usa también la corrección de servicios (spec 045).
+module.exports.recalcularProducto = recalcularProducto;
 
 /** Eventos de los extremos del itinerario; las fechas ya son días locales de Bogotá. */
 function cruiseCalendarEvents(cruise, { firstDay, lastDay }) {

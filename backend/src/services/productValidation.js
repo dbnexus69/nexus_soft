@@ -1,5 +1,5 @@
 const prisma = require('../config/db');
-const { AppError } = require('../errors/AppError');
+const { AppError, BadRequestError } = require('../errors/AppError');
 const { normalizarDocumento, mensajeDocumento } = require('../utils/datosPersona');
 const { CATALOG, SLUGS } = require('../catalog/products');
 
@@ -186,6 +186,24 @@ function validarTiquetes(ticketData, catalogos, { exigirReserva = true } = {}) {
   }
 }
 
+/**
+ * La tarjeta con la que se le paga al proveedor de un producto. Llega por id; por nombre en los
+ * borradores guardados antes de que el formulario mandara el id. Una que no existe —o es de otra
+ * agencia, que con la RLS es lo mismo— es un 400, no un null callado. La comparten la creación de
+ * la venta y la corrección de un servicio (spec 045).
+ */
+function supplierCardId(item, catalogos) {
+  const valor = item?.supplierPaymentMethod;
+  if (valor === undefined || valor === null || valor === '') return null;
+  const id = Number(valor);
+  const tarjeta = Number.isInteger(id) && id > 0
+    ? catalogos.tarjetas.find(t => t.id === id)
+    : catalogos.tarjetas.find(t => t.nombre === String(valor))
+      || catalogos.tarjetas.find(t => t.nombre.toLowerCase() === String(valor).toLowerCase());
+  if (!tarjeta) throw new BadRequestError(`La tarjeta de pago al proveedor no existe: "${valor}"`);
+  return tarjeta.id;
+}
+
 module.exports = {
-  CAMPOS_DE_PRODUCTO, precargarCatalogos, tipoDocumento, validarPersonas, planEquipajeId, validarTiquetes,
+  CAMPOS_DE_PRODUCTO, precargarCatalogos, tipoDocumento, validarPersonas, planEquipajeId, validarTiquetes, supplierCardId,
 };

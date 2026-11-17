@@ -2,6 +2,7 @@ const { randomUUID: uuidv4 } = require('crypto');
 const { enHoraColombia } = require('../utils/fechas');
 const { datosFinancieros } = require('./saleTotals');
 const { normalizarDocumento } = require('../utils/datosPersona');
+const { roundTripDirections } = require('../utils/flightDirections');
 
 function cruiseRow(cruise) {
   const quantity = (value, fallback) => value == null || String(value).trim() === '' ? fallback : Number(value);
@@ -42,11 +43,24 @@ const reservaDelTitular = (t) => titularDe(t)?.nroReserva || t.reservationNumber
 const asientosDe = (p) => {
   const lista = (Array.isArray(p?.asientos) ? p.asientos : [])
     .filter(a => a && String(a.asiento || '').trim())
-    .map(a => ({ tramo: Number(a.tramo), asiento: String(a.asiento).trim().toUpperCase() }));
+    // `legId` (spec 045) solo viaja hasta `lineRows`, que lo cambia por el orden actual del tramo.
+    .map(a => ({ tramo: Number(a.tramo), asiento: String(a.asiento).trim().toUpperCase(), ...(a.legId ? { legId: String(a.legId) } : {}) }));
   return lista.length ? lista : null;
 };
 const unaPersona = (name, docType, docNumber, extra = {}) => ({ name, docType, docNumber, extra });
 const invitados = (lista) => (lista || []).map(g => unaPersona(g.name, g.docType, g.docNumber, { es_titular: false }));
+
+// ── De la base al formulario (spec 045): la inversa de cada `fila`, para corregir un servicio.
+// Cada formato es el que emite el campo de la pantalla, para que volver a guardar dé las mismas filas.
+const txt = (v) => v ?? '';
+const num = (v) => v ?? '';
+// Un día del `DatePicker` ('AAAA-MM-DD'): `fecha()` lo guarda a medianoche UTC, así que se lee en UTC.
+const dia = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '');
+// Un instante del `DateTimePicker`: hora de Bogotá con su zona. Colombia no cambia de horario.
+const instante = (d) => (d ? `${new Date(new Date(d).getTime() - 5 * 3600000).toISOString().slice(0, 16)}:00-05:00` : '');
+const lista = (v) => (v ? String(v).split(', ') : []);
+const invitadosDe = (people) => people.map(({ name, docType, docNumber }) => ({ name, docType, docNumber }));
+const nombrePlan = (pe) => (pe ? `${pe.aerolineas?.nombre ?? ''} - ${pe.tipo_tarifa}` : '');
 
 // Una entrada por categoría, en el orden en que se escriben (los planes primero: sus hijos se cuelgan de ellos).
 //  - `proveedor`: el campo del cuerpo que trae el nombre del proveedor (tiquete, hotel, seguro y plan usan `supplier`).
@@ -79,6 +93,17 @@ const CATEGORIAS = [
       menores_count: Number(p.childrenCount || 0),
       observaciones: p.observations || null,
     }),
+    form: (p, d, people) => ({
+      planName: txt(p.nombre_plan), hotelName: txt(p.nombre_hotel), airline: p.aerolineas?.nombre || '',
+      flightNumber: txt(p.nro_vuelo), reservationNumber: txt(p.nro_reserva), ticketNumber: txt(p.nro_tiquete),
+      startDate: instante(p.fecha_viaje_inicio), endDate: instante(p.fecha_viaje_fin),
+      flightDepartureDate: instante(p.fecha_salida_vuelo), flightDepartureArrivalDate: instante(p.fecha_llegada_vuelo),
+      flightReturnDate: instante(p.fecha_regreso_vuelo), flightReturnArrivalDate: instante(p.fecha_llegada_regreso_vuelo),
+      packageRateId: p.paquete_tarifa_id ? String(p.paquete_tarifa_id) : '', packageId: p.paqueteId ? String(p.paqueteId) : '',
+      confirmationNumber: txt(p.numero_confirmacion), packageType: p.tipo_paquete || 'own', transportType: p.tipo_transporte || 'Aereo',
+      adultsCount: num(p.adultos_count), childrenCount: num(p.menores_count), observations: txt(p.observaciones),
+      guests: invitadosDe(people),
+    }),
     personas: (p) => invitados(p.guests),
   },
   {
@@ -104,7 +129,7 @@ const CATEGORIAS = [
       nro_tiquete: pax.nroTiquete || null,
       asientos: asientosDe(pax) ?? undefined,
     })),
-    tramos: (t, ticketId, c) => {
+    tramos: (t, ticketId, c, keepLegIds = false) => {
       const todos = [...(t.legs || []), ...(t.outboundStops || []), ...(t.returnLeg ? [t.returnLeg] : []), ...(t.returnStops || [])];
       const aerolineaDelTiquete = c.aerolineaId(t.airline);
       const filas = [];
@@ -117,7 +142,8 @@ const CATEGORIAS = [
         // Sin hora de llegada se asume una hora de vuelo, como antes.
         const llegada = enHoraColombia(leg.arrivalDate, leg.arrivalTime) || new Date(salida.getTime() + 3600000);
         filas.push({
-          id: uuidv4(), prod_tiqueteria_id: ticketId,
+          // Al corregir (spec 045) un tramo conserva su id; al crear, nunca se acepta uno del cliente.
+          id: keepLegIds && leg.id ? String(leg.id) : uuidv4(), prod_tiqueteria_id: ticketId,
           // Del mapa precargado; que existan ya se comprobó en `_validarTiquetes`.
           aeropuerto_origen_id: c.aeropuertoId(leg.origin),
           aeropuerto_destino_id: c.aeropuertoId(leg.destination),
@@ -132,6 +158,39 @@ const CATEGORIAS = [
       });
       return filas;
     },
+    // Los tramos se reparten como los arma el formulario, y su orden concatenado es `orden`.
+    form: (t, d, people) => {
+      const tramos = [...(t.tramos_vuelo || [])].sort((a, b) => (a.orden || 0) - (b.orden || 0));
+      let ida = tramos;
+      let regreso = [];
+      if (t.modo_vuelo === 'round_trip') {
+        const sentido = roundTripDirections(tramos);
+        ida = tramos.filter(l => sentido[l.id] !== 'regreso');
+        regreso = tramos.filter(l => sentido[l.id] === 'regreso');
+      }
+      const aTramo = (l) => ({
+        id: l.id, checkinStatus: l.checkin_status || 'pendiente',
+        origin: l.aeropuertos_tramos_vuelo_aeropuerto_origen_idToaeropuertos?.codigo_iata || '',
+        destination: l.aeropuertos_tramos_vuelo_aeropuerto_destino_idToaeropuertos?.codigo_iata || '',
+        date: instante(l.salida), arrivalDate: instante(l.llegada),
+        flightNumber: txt(l.nro_vuelo_tramo), ticketNumber: txt(l.nro_tiquete), seat: '',
+        airline: l.aerolineas?.nombre || '', baggagePlan: nombrePlan(l.politicas_equipaje),
+      });
+      const idPorOrden = new Map(tramos.map(l => [l.orden, l.id]));
+      return {
+        airline: t.aerolineas?.nombre || '', flightNumber: txt(t.nro_vuelo), reservationNumber: txt(t.nro_reserva),
+        ticketNumber: txt(t.nro_tiquete), flightMode: t.modo_vuelo || 'one_way', baggagePlan: nombrePlan(t.politicas_equipaje),
+        observations: txt(d.observaciones),
+        legs: ida.slice(0, 1).map(aTramo), outboundStops: ida.slice(1).map(aTramo), hasStops: ida.length > 1,
+        returnLeg: regreso.length ? aTramo(regreso[0]) : undefined, returnStops: regreso.slice(1).map(aTramo), returnHasStops: regreso.length > 1,
+        passengers: people.map(p => ({
+          name: p.name, docType: p.docType, docNumber: p.docNumber, esTitular: Boolean(p.es_titular),
+          nroReserva: txt(p.nro_reserva), nroTiquete: txt(p.nro_tiquete),
+          // Cada asiento con el id de su tramo: así sigue a su tramo aunque cambie el orden (spec 045).
+          asientos: (Array.isArray(p.asientos) ? p.asientos : []).map(a => ({ tramo: a.tramo, asiento: a.asiento, legId: idPorOrden.get(Number(a.tramo)) ?? null })),
+        })),
+      };
+    },
   },
   {
     campo: 'hotelData', categoria: 'hotel', tabla: 'prod_hoteleria', proveedor: 'supplier',
@@ -141,6 +200,12 @@ const CATEGORIAS = [
       destino: h.destination || null, nro_reserva: h.reservationNumber || null,
       fecha_entrada: fecha(h.startDate), fecha_salida: fecha(h.endDate),
       observaciones: h.observations || null,
+    }),
+    form: (h, d, people) => ({
+      hotelName: txt(h.hotel_nombre), hotelType: h.tipo_hotel === 'fincas' ? 'finca' : (h.tipo_hotel || 'hotel'),
+      destination: txt(h.destino), reservationNumber: txt(h.nro_reserva),
+      startDate: instante(h.fecha_entrada), endDate: instante(h.fecha_salida), observations: txt(h.observaciones),
+      guests: invitadosDe(people),
     }),
     personas: (h) => invitados(h.guests),
   },
@@ -153,6 +218,11 @@ const CATEGORIAS = [
       fecha_inicio_vigencia: fecha(s.startDate), fecha_fin_vigencia: fecha(s.endDate),
       telefono_contacto: s.phone || null,
     }),
+    form: (s, d, people) => ({
+      insuranceType: txt(s.tipo_seguro), coverage: num(s.cobertura_usd), coverageDays: num(s.dias_cobertura),
+      startDate: dia(s.fecha_inicio_vigencia), endDate: dia(s.fecha_fin_vigencia), phone: txt(s.telefono_contacto),
+      members: invitadosDe(people),
+    }),
     personas: (s) => invitados(s.members),
   },
   {
@@ -161,6 +231,11 @@ const CATEGORIAS = [
       nro_vuelo_reserva: c.flightOrReservation || null, fecha_viaje: fecha(c.travelDate),
       asiento: c.seat || null, maletas_contadas: c.baggage || null,
       telefono_contacto: c.phone || null, necesidades_especiales: c.specialNeeds || null,
+    }),
+    form: (c, d, people) => ({
+      flightOrReservation: txt(c.nro_vuelo_reserva), travelDate: instante(c.fecha_viaje), seat: txt(c.asiento),
+      baggage: txt(c.maletas_contadas), phone: txt(c.telefono_contacto), specialNeeds: txt(c.necesidades_especiales),
+      passengerName: people[0]?.name ?? '', docType: people[0]?.docType ?? '', docNumber: people[0]?.docNumber ?? '',
     }),
     personas: (c) => (c.passengerName ? [unaPersona(c.passengerName, c.docType, c.docNumber, { es_titular: true })] : []),
   },
@@ -171,6 +246,10 @@ const CATEGORIAS = [
       tipo_documento: m.docType || 'Pasaporte', pasaporte_nro: m.docNumber || null,
       pasaporte_vence: fecha(m.passportExpiry), pais_destino: m.destinationCountry || null,
     }),
+    form: (m) => ({
+      requestedDocType: txt(m.tipo_tramite_migratorio), nationality: txt(m.nacionalidad), docType: m.tipo_documento || 'Pasaporte',
+      docNumber: txt(m.pasaporte_nro), passportExpiry: dia(m.pasaporte_vence), destinationCountry: txt(m.pais_destino),
+    }),
   },
   {
     campo: 'simCardData', categoria: 'simcard', tabla: 'prod_simcards',
@@ -178,6 +257,10 @@ const CATEGORIAS = [
       pais_destino: s.destinationCountry || null, fecha_llegada: fecha(s.arrivalDate),
       duracion_viaje: s.tripDuration ? String(s.tripDuration) : null,
       plan_datos: s.dataPlan || null, tipo_sim: s.simType || null, metodo_entrega: s.deliveryMethod || null,
+    }),
+    form: (s) => ({
+      destinationCountry: txt(s.pais_destino), arrivalDate: instante(s.fecha_llegada), tripDuration: txt(s.duracion_viaje),
+      dataPlan: txt(s.plan_datos), simType: txt(s.tipo_sim), deliveryMethod: txt(s.metodo_entrega),
     }),
   },
   {
@@ -188,6 +271,11 @@ const CATEGORIAS = [
       lugar_recogida: c.pickupLocation || null, categoria_auto: c.vehicleCategory || null,
       conductores_adicionales: Number(c.additionalDrivers || 0),
       tipo_seguro: c.insuranceType || null, tarjeta_garantia_info: c.guaranteeCreditCard || null,
+    }),
+    form: (c) => ({
+      mainDriver: txt(c.conductor_nombre), licenseNumber: txt(c.licencia_nro), pickupDate: instante(c.fecha_recogida),
+      returnDate: instante(c.fecha_devolucion), pickupLocation: txt(c.lugar_recogida), vehicleCategory: txt(c.categoria_auto),
+      additionalDrivers: num(c.conductores_adicionales), insuranceType: txt(c.tipo_seguro), guaranteeCreditCard: txt(c.tarjeta_garantia_info),
     }),
   },
   {
@@ -200,6 +288,13 @@ const CATEGORIAS = [
       tiene_mascotas: Boolean(f.hasPets), tipo_mascota: f.petType || null,
       observaciones: f.observations || null,
     }),
+    form: (f) => ({
+      fincaName: txt(f.nombre_finca), fincaCity: txt(f.ciudad_pueblo), fincaAddress: txt(f.direccion_finca),
+      responsibleName: txt(f.responsable_nombre), docNumber: txt(f.documento_responsable),
+      checkInDate: instante(f.fecha_entrada), checkOutDate: instante(f.fecha_salida),
+      adultsCount: num(f.adultos_count), childrenCount: num(f.ninos_count), hasPets: Boolean(f.tiene_mascotas),
+      petType: txt(f.tipo_mascota), observations: txt(f.observaciones),
+    }),
   },
   {
     campo: 'tourData', categoria: 'tour', tabla: 'prod_tours',
@@ -211,11 +306,25 @@ const CATEGORIAS = [
       condiciones_medicas: t.medicalConditions || null, observaciones: t.observations || null,
       telefono_contacto: t.phone || null,
     }),
+    form: (t, d, people) => ({
+      selectedTour: txt(t.tour_nombre), preferredDate: instante(t.fecha_preferida),
+      adultsCount: num(t.adultos_count), childrenCount: num(t.menores_count), childrenAges: txt(t.edades_menores),
+      guideLanguage: txt(t.idioma_guia), needsTransport: Boolean(t.requiere_transporte), pickupPoint: txt(t.punto_encuentro),
+      medicalConditions: txt(t.condiciones_medicas), observations: txt(t.observaciones), phone: txt(t.telefono_contacto),
+      guests: invitadosDe(people),
+    }),
     personas: (t) => invitados(t.guests),
   },
   {
     campo: 'cruiseData', categoria: 'cruise', tabla: 'prod_cruceros',
     fila: cruiseRow,
+    form: (c, d, people) => ({
+      cruiseLine: txt(c.naviera), shipName: txt(c.nombre_barco), reservationNumber: txt(c.numero_reserva),
+      cabinCategory: txt(c.categoria_camarote), cabinNumber: txt(c.numero_camarote), nights: num(c.noches),
+      itinerary: Array.isArray(c.itinerario) ? c.itinerario : [], diningPlan: txt(c.plan_comidas),
+      gratuitiesIncluded: Boolean(c.incluye_propinas), adultsCount: num(c.adultos_count), childrenCount: num(c.menores_count),
+      phone: txt(c.telefono_contacto), observations: txt(c.observaciones), guests: invitadosDe(people),
+    }),
     personas: (c) => invitados(c.guests),
   },
   {
@@ -230,6 +339,13 @@ const CATEGORIAS = [
       requiere_catering: c.hasCatering || false, notas_catering: c.cateringNotes || null,
       nombre_lugar: c.venueName || null, ciudad: c.city || null, direccion: c.address || null,
     }),
+    form: (c) => ({
+      organization: txt(c.organizacion), contactName: txt(c.nombre_contacto), email: txt(c.email_contacto),
+      startDate: instante(c.fechaInicio), endDate: instante(c.fechaFin), estimatedAttendance: num(c.asistencia_estimada),
+      requiredSpace: txt(c.espacio_requerido), eventType: txt(c.tipo_evento), avEquipment: lista(c.equipos_av),
+      hasCatering: Boolean(c.requiere_catering), cateringNotes: txt(c.notas_catering),
+      venueName: txt(c.nombre_lugar), city: txt(c.ciudad), address: txt(c.direccion),
+    }),
   },
   {
     campo: 'restaurantData', categoria: 'restaurant', tabla: 'prod_restaurantes',
@@ -238,6 +354,11 @@ const CATEGORIAS = [
       personas_count: Number(r.peopleCount || 1), preferencia_mesa: r.tablePreference || null,
       tipo_menu: r.menuType || null, restricciones_dieta: r.dietaryRestrictions?.join(', ') || null,
       ocasion_especial: r.specialOccasion || null, telefono_contacto: r.phone || null,
+    }),
+    form: (r) => ({
+      reservationName: txt(r.nombre_reserva), dateTime: instante(r.fecha_hora_reserva), peopleCount: num(r.personas_count),
+      tablePreference: txt(r.preferencia_mesa), menuType: txt(r.tipo_menu), dietaryRestrictions: lista(r.restricciones_dieta),
+      specialOccasion: txt(r.ocasion_especial), phone: txt(r.telefono_contacto),
     }),
   },
   {
@@ -248,6 +369,11 @@ const CATEGORIAS = [
       vencimiento_pasaporte: fecha(v.passportExpiration),
       pais_aplicacion: v.countryApplying || null, tipo_visa: v.visaType || null,
       fecha_estimada_viaje: fecha(v.estimatedTravelDate), email_contacto: v.email || null,
+    }),
+    form: (v) => ({
+      fullName: txt(v.nombre_completo), nationality: txt(v.nacionalidad), docType: v.tipo_documento || 'Pasaporte',
+      docNumber: txt(v.nro_pasaporte), passportExpiration: dia(v.vencimiento_pasaporte), countryApplying: txt(v.pais_aplicacion),
+      visaType: txt(v.tipo_visa), estimatedTravelDate: dia(v.fecha_estimada_viaje), email: txt(v.email_contacto),
     }),
   },
   {
@@ -260,6 +386,11 @@ const CATEGORIAS = [
       tipo_tramite: p.processType || p.tramiteType || null,
       fecha_nacimiento: fecha(p.birthDate), fecha_estimada_viaje: fecha(p.estimatedTravelDate),
       telefono_contacto: p.phone || null,
+    }),
+    form: (p) => ({
+      fullName: txt(p.nombre_completo), idNumber: txt(p.nro_documento), residenceCity: txt(p.ciudad_residencia),
+      processType: txt(p.tipo_tramite), birthDate: dia(p.fecha_nacimiento), estimatedTravelDate: dia(p.fecha_estimada_viaje),
+      phone: txt(p.telefono_contacto),
     }),
   },
   {
@@ -275,39 +406,116 @@ const CATEGORIAS = [
       condiciones_medicas: m.medicalConditions || null, observaciones: m.observations || null,
       telefono_contacto: m.phone || null,
     }),
+    form: (m) => ({
+      petName: txt(m.mascota_nombre), species: txt(m.especie), breed: txt(m.raza), weight: num(m.peso_kg),
+      size: txt(m.tamanoMascota), travelType: txt(m.transporte_tipo), transportCompany: txt(m.empresa_transporte),
+      travelDate: dia(m.fecha_viaje), destinationCountry: txt(m.pais_destino),
+      medicalConditions: txt(m.condiciones_medicas), observations: txt(m.observaciones), phone: txt(m.telefono_contacto),
+    }),
   },
 ];
 
+/** La entrada de `CATEGORIAS` de cada categoría (`ticket`, `hotel`…). */
+const CATEGORY_BY_SLUG = Object.fromEntries(CATEGORIAS.map(c => [c.categoria, c]));
+
 /**
- * Escribe todos los productos de la venta, a razón de una inserción por tabla.
- * Pone en cada producto del cuerpo su `_generatedId` (la línea de `detalle_venta`), que la respuesta devuelve
- * para subir los vouchers. Dentro de la transacción de `createSale`.
+ * Las filas de UN servicio, sin escribir nada: la línea de `detalle_venta` (sin `venta_id` ni
+ * `parentDetalleId`, que pone quien llama), la fila de su categoría, sus tramos y sus personas
+ * (sin resolver: `people` es la salida de `personas`). Es el cuerpo de `escribirProductos`, y la
+ * corrección de un servicio (spec 045) escribe con ella, así que los dos caminos dan las mismas filas.
+ *
+ * `ctx`: `aeropuertoId`, `aerolineaId`, `planEquipajeId`, `proveedorId` y `tarjetaDe`.
+ * `keepLegIds`: solo al corregir; cada tramo conserva el `id` que trae.
  */
-async function escribirProductos(tx, { ventaId, body, catalogos, tarjetaDe, planEquipajeId, tipoDocumento }) {
+function lineRows(cat, x, ctx, { detalleId, ownId, keepLegIds = false }) {
+  const line = {
+    id: detalleId, categoria: cat.categoria, tarjeta_proveedor_id: ctx.tarjetaDe(x),
+    ...datosFinancieros(x),
+    ...(cat.linea ? cat.linea(x) : {}),
+    proveedor_id: ctx.proveedorId(x[cat.proveedor || 'supplierName']),
+  };
+  const own = { id: ownId, detalle_venta_id: detalleId, ...cat.fila(x, ctx) };
+  const legs = cat.tramos ? cat.tramos(x, ownId, ctx, keepLegIds) : [];
+  // Un asiento con `legId` sigue a su tramo: toma el orden que el tramo tiene ahora, y se pierde con él.
+  const ordenPorId = new Map(legs.map(l => [l.id, l.orden]));
+  const people = (cat.personas ? cat.personas(x) : []).map(p => {
+    if (!p.extra.asientos) return p;
+    const asientos = p.extra.asientos
+      .filter(a => !a.legId || ordenPorId.has(a.legId))
+      .map(({ legId, tramo, asiento }) => ({ tramo: legId ? ordenPorId.get(legId) : tramo, asiento }));
+    return { ...p, extra: { ...p.extra, asientos: asientos.length ? asientos : undefined } };
+  });
+  return { line, own, legs, people };
+}
+
+const nombreDePersona = (pd) => (pd.personas ? `${pd.personas.nombres || ''} ${pd.personas.apellidos || ''}`.trim() : '');
+
+/**
+ * Un servicio guardado, en la forma del formulario con que se creó (spec 045): lo que acepta
+ * `body[<campo>][i]` al crear, más `lineId`, el `id` y `checkinStatus` de cada tramo y el `legId`
+ * de cada asiento. Nunca `total` ni `subtotal`: `precioProducto` los tomaría en vez de costo + TA + IVA.
+ *
+ * `loaded`: la línea de `detalle_venta` con el include de `PRODUCT_INCLUDES[slug]` (en un tiquete,
+ * con `aerolineas` en `politicas_equipaje`), `proveedores` y `pasajeros_detalle` con `personas` y
+ * su `tipos_documento`. Los pasajeros no guardan orden: el titular primero y luego por nombre.
+ */
+function lineToForm(slug, loaded) {
+  const cat = CATEGORY_BY_SLUG[slug];
+  const people = [...(loaded.pasajeros_detalle || [])]
+    .sort((a, b) => Number(Boolean(b.es_titular)) - Number(Boolean(a.es_titular))
+      || nombreDePersona(a).localeCompare(nombreDePersona(b)) || String(a.id).localeCompare(String(b.id)))
+    .map(pd => ({
+      ...pd, name: nombreDePersona(pd),
+      docType: pd.personas?.tipos_documento?.abreviatura || '', docNumber: pd.personas?.documento || '',
+    }));
+  return {
+    lineId: loaded.id,
+    ta: loaded.ta ?? 0, supplierCost: loaded.costo_proveedor ?? 0, incluyeIva: loaded.incluye_iva !== false,
+    supplierPaymentMethod: loaded.tarjeta_proveedor_id ? String(loaded.tarjeta_proveedor_id) : '',
+    [cat.proveedor || 'supplierName']: loaded.proveedores?.nombre || '',
+    ...cat.form(loaded[cat.tabla] || {}, loaded, people),
+  };
+}
+
+/**
+ * Cómo `lineRows` resuelve nombres y códigos a ids, desde los catálogos precargados
+ * (`productValidation.precargarCatalogos`). Lo comparten la creación y la corrección (spec 045).
+ */
+function rowsContext(catalogos, { tarjetaDe, planEquipajeId }) {
   const norm = (v) => String(v).trim().toUpperCase();
-  const ctx = {
+  return {
     planEquipajeId,
+    tarjetaDe,
     aeropuertoId: (codigo) => catalogos.aeropuertos.get(norm(codigo)),
-    // Del catálogo precargado: igualdad de nombre sin distinguir mayúsculas.
+    // Del catálogo precargado, sin distinguir mayúsculas: el nombre exacto primero y, si no hay, uno que lo
+    // contenga (lo de siempre, para borradores viejos). Solo con `includes`, «Avianca» podía caer en «Avianca
+    // Express» y volver a guardar un servicio le cambiaba la aerolínea (spec 045).
     aerolineaId: (nombre) => {
       if (!nombre) return null;
+      const buscado = String(nombre).trim().toLowerCase();
+      const de = (x) => (x.nombre || '').trim().toLowerCase();
+      return (catalogos.aerolineas.find(x => de(x) === buscado) || catalogos.aerolineas.find(x => de(x).includes(buscado)))?.id ?? null;
+    },
+    proveedorId: (nombre) => {
+      if (!nombre) return null;
       const buscado = String(nombre).toLowerCase();
-      return catalogos.aerolineas.find(x => (x.nombre || '').toLowerCase().includes(buscado))?.id ?? null;
+      return catalogos.proveedores.find(x => (x.nombre || '').toLowerCase() === buscado)?.id ?? null;
     },
   };
-  const proveedorId = (nombre) => {
-    if (!nombre) return null;
-    const buscado = String(nombre).toLowerCase();
-    return catalogos.proveedores.find(x => (x.nombre || '').toLowerCase() === buscado)?.id ?? null;
-  };
+}
 
-  const filas = { detalle_venta: [], tramos_vuelo: [], pasajeros_detalle: [] };
+/**
+ * El id de `personas` de cada persona de la lista (la salida de `personas`), en el mismo orden;
+ * `null` para una sin nombre ni documento, que no se guarda. Crea las que faltan, sin tocar las
+ * que ya existen: el nombre de una persona existente no cambia desde una venta (spec 045).
+ *
+ * La clave de una persona es su documento, o una única si no tiene: dos pasajeros con el mismo
+ * documento comparten la persona en vez de duplicarla.
+ */
+async function resolvePeople(tx, people, catalogos, tipoDocumento) {
   const personas = new Map(); // clave -> persona por crear; las ya conocidas están en `ids`
   const ids = new Map([...catalogos.personas].map(([doc, id]) => [`d:${doc}`, id]));
-
-  // La clave de una persona: su documento, o una única si no tiene. Dos pasajeros con el mismo documento en la
-  // misma venta comparten la persona en vez de duplicarla.
-  const clavePersona = (name, docType, docNumber) => {
+  const claves = people.map(({ name, docType, docNumber }) => {
     if (!name && !docNumber) return null;
     const doc = docNumber ? normalizarDocumento(docNumber) : null;
     const clave = doc ? `d:${doc}` : `n:${personas.size}`;
@@ -321,32 +529,7 @@ async function escribirProductos(tx, { ventaId, body, catalogos, tarjetaDe, plan
       });
     }
     return clave;
-  };
-
-  for (const cat of CATEGORIAS) {
-    const lista = Array.isArray(body[cat.campo]) ? body[cat.campo] : [];
-    if (cat.tabla) filas[cat.tabla] = [];
-    for (const x of lista) {
-      const detalleId = uuidv4();
-      x._generatedId = detalleId;
-      // Los hijos de un plan (`linkedToPlanIndex`) se cuelgan de su línea; los planes se escriben antes.
-      const padre = cat.sinPadre ? undefined : body.planData?.[x?.linkedToPlanIndex]?._generatedId;
-      filas.detalle_venta.push({
-        id: detalleId, venta_id: ventaId, categoria: cat.categoria, tarjeta_proveedor_id: tarjetaDe(x),
-        ...(cat.sinPadre ? {} : { parentDetalleId: padre ?? null }),
-        ...datosFinancieros(x),
-        ...(cat.linea ? cat.linea(x) : {}),
-        proveedor_id: proveedorId(x[cat.proveedor || 'supplierName']),
-      });
-      const propioId = uuidv4();
-      filas[cat.tabla].push({ id: propioId, detalle_venta_id: detalleId, ...cat.fila(x, ctx) });
-      if (cat.tramos) filas.tramos_vuelo.push(...cat.tramos(x, propioId, ctx));
-      for (const p of (cat.personas ? cat.personas(x) : [])) {
-        const clave = clavePersona(p.name, p.docType, p.docNumber);
-        if (clave) filas.pasajeros_detalle.push({ id: uuidv4(), detalle_venta_id: detalleId, _persona: clave, ...p.extra });
-      }
-    }
-  }
+  });
 
   // Las personas nuevas. Con documento: `skipDuplicates` (ON CONFLICT DO NOTHING) y una lectura después, que es
   // lo que hacía el `upsert` —si alguien la creó entre la precarga y aquí, se reutiliza en vez de reventar la
@@ -366,10 +549,39 @@ async function escribirProductos(tx, { ventaId, body, catalogos, tarjetaDe, plan
     const creadas = await tx.personas.createManyAndReturn({ data: sinDoc.map(([, p]) => p), select: { id: true } });
     sinDoc.forEach(([clave], i) => ids.set(clave, creadas[i].id));
   }
-  for (const f of filas.pasajeros_detalle) {
-    f.persona_id = ids.get(f._persona);
-    delete f._persona;
+  return claves.map(c => (c ? ids.get(c) : null));
+}
+
+/**
+ * Escribe todos los productos de la venta, a razón de una inserción por tabla.
+ * Pone en cada producto del cuerpo su `_generatedId` (la línea de `detalle_venta`), que la respuesta devuelve
+ * para subir los vouchers. Dentro de la transacción de `createSale`.
+ */
+async function escribirProductos(tx, { ventaId, body, catalogos, tarjetaDe, planEquipajeId, tipoDocumento }) {
+  const ctx = rowsContext(catalogos, { tarjetaDe, planEquipajeId });
+  const filas = { detalle_venta: [], tramos_vuelo: [], pasajeros_detalle: [] };
+  const pendientes = []; // [persona, fila de pasajeros_detalle]
+
+  for (const cat of CATEGORIAS) {
+    const lista = Array.isArray(body[cat.campo]) ? body[cat.campo] : [];
+    if (cat.tabla) filas[cat.tabla] = [];
+    for (const x of lista) {
+      const detalleId = uuidv4();
+      x._generatedId = detalleId;
+      // Los hijos de un plan (`linkedToPlanIndex`) se cuelgan de su línea; los planes se escriben antes.
+      const padre = cat.sinPadre ? undefined : body.planData?.[x?.linkedToPlanIndex]?._generatedId;
+      const { line, own, legs, people } = lineRows(cat, x, ctx, { detalleId, ownId: uuidv4() });
+      filas.detalle_venta.push({ ...line, venta_id: ventaId, ...(cat.sinPadre ? {} : { parentDetalleId: padre ?? null }) });
+      filas[cat.tabla].push(own);
+      filas.tramos_vuelo.push(...legs);
+      for (const p of people) pendientes.push([p, { detalle_venta_id: detalleId, ...p.extra }]);
+    }
   }
+
+  const personaIds = await resolvePeople(tx, pendientes.map(([p]) => p), catalogos, tipoDocumento);
+  pendientes.forEach(([, fila], i) => {
+    if (personaIds[i]) filas.pasajeros_detalle.push({ id: uuidv4(), persona_id: personaIds[i], ...fila });
+  });
 
   // En el orden de las claves ajenas: la línea, luego lo que cuelga de ella.
   const orden = ['detalle_venta', ...CATEGORIAS.map(c => c.tabla), 'tramos_vuelo', 'pasajeros_detalle'];
@@ -378,4 +590,4 @@ async function escribirProductos(tx, { ventaId, body, catalogos, tarjetaDe, plan
   }
 }
 
-module.exports = { escribirProductos, cruiseRow };
+module.exports = { escribirProductos, cruiseRow, lineRows, lineToForm, CATEGORY_BY_SLUG, rowsContext, resolvePeople };

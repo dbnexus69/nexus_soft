@@ -1,4 +1,5 @@
 const salesService = require('../services/sales.service');
+const saleCorrection = require('../services/saleCorrection');
 const voucher = require('../services/voucher');
 const { success, noContent } = require('../utils/apiResponse');
 const { getEffectivePermissions } = require('../middleware/authorize');
@@ -211,4 +212,23 @@ exports.update = async (req, res, next) => {
   } catch (err) {
     next(err);
   }
+};
+
+// Corregir un servicio de una venta (spec 045).
+exports.getLineForCorrection = async (req, res, next) => {
+  try {
+    success(res, await saleCorrection.getLineForCorrection(parseInt(req.params.id), req.params.lineId, alcanceDe(req)));
+  } catch (err) { next(err); }
+};
+
+exports.correctLine = async (req, res, next) => {
+  try {
+    success(res, await saleCorrection.correctLine(parseInt(req.params.id), req.params.lineId, req.validatedBody, alcanceDe(req)));
+  } catch (err) { next(err); }
+};
+
+exports.listCorrections = async (req, res, next) => {
+  try {
+    success(res, await saleCorrection.listCorrections(parseInt(req.params.id), alcanceDe(req)));
+  } catch (err) { next(err); }
 };

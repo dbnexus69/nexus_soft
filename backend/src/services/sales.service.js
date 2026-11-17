@@ -298,20 +298,7 @@ class SalesService {
 
     // La tarjeta con la que se le paga al proveedor de cada producto. Antes no
     // se leía: el asistente la pedía (en los paquetes, obligatoria) y se perdía.
-    // Llega por id; por nombre en los borradores guardados antes de que el
-    // formulario mandara el id. Una que no existe —o es de otra agencia, que
-    // con la RLS es lo mismo— es un 400, no un null callado.
-    const tarjetaDe = (item) => {
-      const valor = item?.supplierPaymentMethod;
-      if (valor === undefined || valor === null || valor === '') return null;
-      const id = Number(valor);
-      const tarjeta = Number.isInteger(id) && id > 0
-        ? catalogos.tarjetas.find(t => t.id === id)
-        : catalogos.tarjetas.find(t => t.nombre === String(valor))
-          || catalogos.tarjetas.find(t => t.nombre.toLowerCase() === String(valor).toLowerCase());
-      if (!tarjeta) throw new BadRequestError(`La tarjeta de pago al proveedor no existe: "${valor}"`);
-      return tarjeta.id;
-    };
+    const tarjetaDe = (item) => productValidation.supplierCardId(item, catalogos);
     for (const slug of SLUGS) {
       for (const item of body[CATALOG[slug].responseKey] || []) tarjetaDe(item);
     }
@@ -495,6 +482,8 @@ class SalesService {
       creditDueDate: venta.fecha_vence_credito,
       creditPaidAmount: venta.monto_pagado_credito,
       isReviewed: venta.is_reviewed,
+      // Para corregir un servicio (spec 045): sube con cada cambio de la venta.
+      version: venta.version,
       commissionAgentId: venta.comisionista_id,
       commissionAgentName: venta.comisionistas ? `${venta.comisionistas.personas.nombres} ${venta.comisionistas.personas.apellidos}` : null,
       commissionAgentAmount: venta.monto_comision_bruto,

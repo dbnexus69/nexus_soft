@@ -50,4 +50,7 @@ pids
 *.pid.lock
 
 test_email.js
-scripts/
+scripts/*
+!scripts/check-prisma-fields.js
+!scripts/localOnly.js
+!scripts/setupBuckets.js

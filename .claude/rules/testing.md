@@ -11,7 +11,7 @@ paths:
 No ejecutar pruebas por rutina. Elige la comprobación más pequeña que cubra el cambio. No repitas una comprobación ya realizada sin motivo y no afirmes resultados que no observaste.
 
 ## Permisos
-- Las pruebas que acceden a la BD, levantan servidores o escriben datos requieren permiso expreso del usuario. Corren contra la base local en Docker (spec 038): `pnpm local:up` y `pnpm local:preparar`, y se niegan si la base o Storage no son locales (`scripts/solo-local.js`).
+- Las pruebas que acceden a la BD, levantan servidores o escriben datos requieren permiso expreso del usuario. Corren contra la base local en Docker (spec 038): `pnpm local:up` y `pnpm local:preparar`, y se niegan si la base o Storage no son locales (`scripts/localOnly.js`).
 - No ejecutes pruebas en navegador ni levantes servidores sin permiso.
 - Sin permiso, las comprobaciones habituales que no levantan servicios ni tocan la BD son `pnpm check:prisma`, `pnpm test:validaciones`, `pnpm test:voucher-plantilla` y `pnpm test:reglas-espejo` en `backend/`, y `pnpm build` en `frontend/`. Verifica el alcance real del script antes de ejecutarlo si hay dudas.
 

@@ -36,7 +36,7 @@ Entra con `admin@nexus.local` (contraseña `Admin123*`) o `super@nexus.local` co
 
 - **Consumo:** unos 165–230 MB de memoria entre los tres contenedores (medido con `docker stats`, sin carga), más lo que use Docker Desktop. Las imágenes ocupan unos 1,9 GB de disco.
 - **Producción no cambia:** Supabase, Render y Vercel. `.env.produ` no se versiona y solo lo usa `db:migrate:produ`; Render tiene sus variables en su panel.
-- **Protecciones:** las suites y `local:preparar` se niegan si la base o Storage no son locales (`scripts/solo-local.js`), y fuera de producción el servidor no arranca contra un Storage real sin `ALMACENAMIENTO_PREFIJO`.
+- **Protecciones:** las suites y `local:preparar` se niegan si la base o Storage no son locales (`scripts/localOnly.js`), y fuera de producción el servidor no arranca contra un Storage real sin `ALMACENAMIENTO_PREFIJO`.
 - **En qué se diferencia de producción:**
   - No hay pooler: un fallo propio del pooler no se ve en local.
   - Una migración que olvide su `GRANT` a `app_nexus` no falla en local, porque ahí los permisos se dan por defecto (`docker/postgres/init/01-roles.sql`). Hay que revisarlo a mano.
@@ -101,8 +101,7 @@ El voucher del proveedor y los documentos de check-in van al bucket privado `adj
 `/uploads/<fichero>` y `GET /uploads/:fichero` responde con una URL firmada de 5 minutos si la venta o el vuelo se pueden ver.
 El servidor no escribe nada en disco.
 
-Los buckets se crean a mano en Supabase Storage (`pnpm storage:buckets` apunta a `scripts/crear-buckets.js`, que no está en el
-repo: `scripts/` está en `.gitignore`). El navegador nunca recibe la ruta de un objeto: recibe una URL
+En local, `pnpm storage:buckets` ejecuta `scripts/setupBuckets.js` (versionado): crea los buckets ausentes y ajusta privacidad, tamaño y tipos desde `BUCKETS`, sin borrar objetos. Comprueba antes que BD y Storage apunten a localhost. `pnpm local:preparar` incluye este paso. En producción, los buckets se configuran por separado con autorización expresa. El navegador nunca recibe la ruta de un objeto: recibe una URL
 firmada que caduca (1 h el logo, 5 min un voucher).
 
 El **voucher** se genera en el servidor con `pdfmake` (`src/services/voucher/`), con la marca de la agencia: logo, colores,

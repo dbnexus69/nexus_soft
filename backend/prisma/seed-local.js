@@ -7,7 +7,7 @@
  * Solo corre contra el docker-compose. Idempotente: lo que ya existe no se toca. Lo llama `pnpm local:preparar`.
  */
 require('dotenv').config();
-const { exigirLocal } = require('../scripts/solo-local');
+const { assertLocal } = require('../scripts/localOnly');
 const bcrypt = require('bcryptjs');
 const { PrismaClient } = require('@prisma/client');
 const companiesService = require('../src/services/companies.service');
@@ -35,7 +35,7 @@ async function asegurarAgencia(admin, slug, nombre, correo) {
 }
 
 async function main() {
-  exigirLocal();
+  assertLocal();
   const admin = new PrismaClient({ datasourceUrl: process.env.DIRECT_URL });
   try {
     // Catálogo global, sin `empresa_id`. Ninguna migración lo llena: en producción lo sembró el seed antiguo.

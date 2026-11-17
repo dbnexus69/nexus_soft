@@ -79,3 +79,7 @@ Agencia Demo.
 | Fecha | Tarea | Qué pasó |
 |---|---|---|
 | 2026-11-02 | T1–T7 | Base y Storage locales en Docker; `.env` separados; protecciones; todas las suites en verde contra local; corregido el token repetido. |
+
+## Reparación del montaje local · 2026-11-16
+
+El Storage local respondía, pero no tenía ninguno de los cinco buckets. El intento de guardar el voucher de la venta de prueba n.º 1 fallaba con `Bucket not found`, traducido por el backend a 502 `STORAGE_UNAVAILABLE`. Los scripts de preparación no estaban en el repositorio porque `backend/.gitignore` excluía `scripts/`. Se recuperan como `scripts/localOnly.js` y `scripts/setupBuckets.js`, con excepciones concretas al ignore y referencias actualizadas en comandos, seed y suites. La preparación solo admite conexiones locales, crea los buckets ausentes y ajusta privacidad, tamaño y tipos desde `BUCKETS` sin borrar objetos. Pruebas sin servicios en `pnpm test:local-setup`: protección contra destinos remotos, configuración, idempotencia y propagación de errores. Verificado contra Storage local: cinco buckets correctos; segunda ejecución sin cambios; voucher de venta 1 con API 200 y descarga PDF 200 (25.347 bytes), segunda petición 200. No se ejecutó `local:preparar` completo ni se cambiaron producción, migraciones o semillas.

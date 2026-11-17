@@ -14,7 +14,7 @@ const net = require('net');
 const path = require('path');
 const bcrypt = require('bcryptjs');
 const { PrismaClient, Prisma } = require('@prisma/client');
-const { exigirLocal } = require('../scripts/solo-local');
+const { assertLocal } = require('../scripts/localOnly');
 const companiesService = require('../src/services/companies.service');
 const { sinEmpresa } = require('../src/config/tenant');
 
@@ -215,7 +215,7 @@ async function limpiarAlmacenamiento(ids) {
 function ejecutar(titulo, prefijo, prueba) {
   (async () => {
     console.log(`\n${titulo}\n`);
-    exigirLocal(); // estas pruebas crean y borran agencias: nunca contra producción (spec 038)
+    assertLocal(); // estas pruebas crean y borran agencias: nunca contra producción (spec 038)
     const [app] = await new PrismaClient({ datasourceUrl: process.env.DATABASE_URL })
       .$queryRawUnsafe(`SELECT current_user AS usuario, (SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user) AS salta`);
     comprobar('DATABASE_URL conecta con un rol que no salta la RLS', app.salta === false, `rol "${app.usuario}"`);

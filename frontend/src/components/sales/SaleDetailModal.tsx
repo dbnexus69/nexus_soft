@@ -9,6 +9,8 @@ import { formatCurrency, formatDate, formatDateTime, formatSaleId } from "../../
 import { Sale, CorrectionEntry, CorrectionResult } from "../../types";
 import { usePermissions } from "../../context/PermissionsContext";
 import { useAuth } from "../../context/AuthContext";
+import { useData } from "../../context/DataContext";
+import { describeCorrection } from "../../utils/correctionLabels";
 import CorrectServiceModal from "./CorrectServiceModal";
 import { ServiceRow } from "./detail/ServiceRow";
 import { formaDe } from "./detail/serviceShapes";
@@ -23,18 +25,6 @@ interface SaleDetailModalProps {
  * Un par etiqueta/valor de los metadatos. Fuera del componente y memoizado:
  * se pintan hasta doce y no dependen de nada más que de sus props.
  */
-// Un valor del historial de correcciones, legible: vacío es «—», un sí/no en palabras y un objeto
-// (un pasajero o un tramo agregado) en una línea.
-function valorLegible(v: unknown): string {
-  if (v === null || v === undefined || v === "") return "—";
-  if (typeof v === "boolean") return v ? "Sí" : "No";
-  if (typeof v === "object") {
-    const o = v as Record<string, unknown>;
-    return String(o.name || (o.origin && o.destination ? `${o.origin} → ${o.destination}` : JSON.stringify(v)));
-  }
-  return String(v);
-}
-
 const Meta = memo(function Meta({ etiqueta, valor }: { etiqueta: string; valor: any }) {
   if (valor === null || valor === undefined || valor === "" ) return null;
   return (
@@ -71,6 +61,12 @@ export default function SaleDetailModal({ isOpen, onClose, selectedSale }: SaleD
   // Corregir un servicio (spec 045): la línea que se corrige, el resultado del último guardado y el historial.
   const { scopeOf } = usePermissions();
   const { user } = useAuth();
+  const { data } = useData();
+  // El historial guarda el id del método de pago al proveedor; se muestra su nombre.
+  const nombreDeTarjeta = useCallback((id: string) => {
+    const t = data.config?.cards?.find(c => String(c.id) === id);
+    return t ? (t.lastFourDigits ? `${t.name} (**${t.lastFourDigits})` : t.name) : undefined;
+  }, [data.config]);
   const [corrigiendo, setCorrigiendo] = useState<string | null>(null);
   const [aviso, setAviso] = useState("");
   const [historial, setHistorial] = useState<CorrectionEntry[] | null>(null);
@@ -358,10 +354,7 @@ export default function SaleDetailModal({ isOpen, onClose, selectedSale }: SaleD
                       {h.changes.length ? (
                         <ul className="mt-1.5 space-y-0.5 text-xs text-primary dark:text-slate-300">
                           {h.changes.map((c, i) => (
-                            <li key={i} className="break-words">
-                              <span className="font-mono text-accent dark:text-slate-400">{c.campo}</span>
-                              {": "}{valorLegible(c.antes)} <span aria-hidden>→</span><span className="sr-only">cambió a</span> {valorLegible(c.despues)}
-                            </li>
+                            <li key={i} className="break-words">{describeCorrection(c, nombreDeTarjeta)}</li>
                           ))}
                         </ul>
                       ) : null}

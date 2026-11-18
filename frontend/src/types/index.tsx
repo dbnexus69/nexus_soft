@@ -1271,5 +1271,6 @@ export interface CorrectionEntry {
   category: SaleProductId;
   lineId: string;
   wasReviewed: boolean;
-  changes: { campo: string; antes: unknown; despues: unknown }[];
+  /** Con `contexto` (nombre del pasajero y ruta del tramo) desde que el servidor lo guarda; las anteriores no lo traen. */
+  changes: { campo: string; antes: unknown; despues: unknown; contexto?: { pasajero?: string; tramo?: string } }[];
 }

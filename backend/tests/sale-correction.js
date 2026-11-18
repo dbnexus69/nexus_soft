@@ -386,9 +386,9 @@ for (const [slug, form] of Object.entries(EJEMPLOS)) {
     comprobar('formDiff: fecha y TA, con antes y después',
       diff.length === 2 && diff.some(d => d.campo === 'legs.0.date' && d.antes === base.legs[0].date && d.despues === h(2, '06:40'))
         && diff.some(d => d.campo === 'ta' && d.antes === 150000 && d.despues === 160000), JSON.stringify(diff));
-    const ruido = clon(base); ruido.lineId = 'otro'; ruido.legs[0].checkinStatus = 'realizado'; ruido.legs[0].id = 'x';
+    const ruido = clon(base); ruido.lineId = 'otro'; ruido.legs[0].checkinStatus = 'realizado'; delete ruido.legs[0].id;
     ruido.passengers[0].asientos[0].legId = 'y'; ruido.observations = base.observations;
-    comprobar('formDiff ignora lineId, ids, checkinStatus y legId', formDiff(base, ruido).length === 0, JSON.stringify(formDiff(base, ruido)));
+    comprobar('formDiff ignora lineId, checkinStatus y legId; un tramo sin id se empareja por su lugar', formDiff(base, ruido).length === 0, JSON.stringify(formDiff(base, ruido)));
     const vacios = clon(base); vacios.flightNumber = base.flightNumber; vacios.ticketNumber = null;
     comprobar("formDiff: null, undefined y '' son lo mismo", formDiff({ ...base, ticketNumber: '' }, vacios).length === 0);
     const mismoInstante = clon(base); mismoInstante.legs[0].date = new Date(base.legs[0].date).toISOString();
@@ -396,6 +396,67 @@ for (const [slug, form] of Object.entries(EJEMPLOS)) {
     const otroPax = clon(base); otroPax.passengers.push({ ...huesped('Eva Paz', '5555555') });
     const dPax = formDiff(base, otroPax);
     comprobar('formDiff: un pasajero agregado es una entrada', dPax.length === 1 && dPax[0].campo === 'passengers.2' && dPax[0].antes === null, JSON.stringify(dPax));
+
+    // Pasajeros por documento, tramos por id y asientos por su tramo; con el contexto para leer el historial.
+    const conEscala = { ...EJEMPLOS.ticket, outboundStops: [tramo('MDE', 'PTY', h(1, '09:00'), h(1, '10:00'))],
+      passengers: EJEMPLOS.ticket.passengers.map((p, i) => ({ ...p, asientos: [{ tramo: 1, asiento: `1${'AB'[i]}` }, { tramo: 2, asiento: `2${'AB'[i]}` }] })) };
+    const base2 = lineToForm('ticket', loadedFromRows('ticket', lineRows(CATEGORY_BY_SLUG.ticket, conEscala, ctx, ids)));
+    const ana = base2.passengers.findIndex(p => p.name === 'Ana Ruiz');
+    const luis = base2.passengers.findIndex(p => p.name === 'Luis Gil');
+
+    const delante = clon(base2); delante.passengers.splice(0, 0, { ...huesped('Alberto Paz', '5555555'), esTitular: false, nroReserva: 'ABC123', nroTiquete: '', asientos: [] });
+    const dDelante = formDiff(base2, delante);
+    comprobar('formDiff: un pasajero agregado delante no cambia a los demás', dDelante.length === 1 && dDelante[0].campo === 'passengers.0' && dDelante[0].antes === null, JSON.stringify(dDelante));
+
+    const asiento = clon(base2); asiento.passengers[ana].asientos.find(s => s.tramo === 2).asiento = '3C';
+    const dAsiento = formDiff(base2, asiento);
+    comprobar('formDiff: asiento cambiado con pasajero y ruta del tramo',
+      dAsiento.length === 1 && dAsiento[0].antes === '2A' && dAsiento[0].despues === '3C'
+        && dAsiento[0].contexto?.pasajero === 'Ana Ruiz' && dAsiento[0].contexto?.tramo === 'MDE → PTY', JSON.stringify(dAsiento));
+
+    const sinPrimero = clon(base2); sinPrimero.passengers[ana].asientos = sinPrimero.passengers[ana].asientos.filter(s => s.tramo === 2);
+    const dSinPrimero = formDiff(base2, sinPrimero);
+    comprobar('formDiff: quitar el asiento del tramo 1 no toca el del tramo 2',
+      dSinPrimero.length === 1 && dSinPrimero[0].antes === '1A' && dSinPrimero[0].despues === null && dSinPrimero[0].contexto?.tramo === 'BOG → MDE', JSON.stringify(dSinPrimero));
+
+    const sinTramo1 = clon(base2); sinTramo1.legs = [];
+    for (const p of sinTramo1.passengers) p.asientos = p.asientos.filter(s => s.legId === base2.outboundStops[0].id).map(s => ({ ...s, tramo: 1 }));
+    const dSinTramo1 = formDiff(base2, sinTramo1);
+    comprobar('formDiff: quitar el tramo 1 no cambia los asientos del tramo que se corre',
+      !dSinTramo1.some(c => c.contexto?.tramo === 'MDE → PTY') && dSinTramo1.some(c => c.campo === 'legs.0' && c.despues === null), JSON.stringify(dSinTramo1));
+
+    const tiq = clon(base2); tiq.passengers[luis].nroTiquete = '134-9'; tiq.outboundStops[0].flightNumber = 'AV99';
+    const dTiq = formDiff(base2, tiq);
+    comprobar('formDiff: el contexto lleva el nombre del pasajero y la ruta del tramo',
+      dTiq.some(c => c.campo.endsWith('nroTiquete') && c.contexto?.pasajero === 'Luis Gil')
+        && dTiq.some(c => c.campo === 'outboundStops.0.flightNumber' && c.contexto?.tramo === 'MDE → PTY'), JSON.stringify(dTiq));
+    comprobar('formDiff: sin contexto en un campo del servicio', diff.every(c => c.campo !== 'ta' || !c.contexto));
+
+    // Por el camino de `correctLine`: lo guardado se vuelve a leer con `lineToForm`, que reparte los tramos otra vez.
+    const guardar = (form) => lineToForm('ticket', loadedFromRows('ticket', lineRows(CATEGORY_BY_SLUG.ticket, form, ctx, ids)));
+    const sinPrimeroReal = clon(base2);
+    sinPrimeroReal.legs = sinPrimeroReal.outboundStops; sinPrimeroReal.outboundStops = [];
+    for (const p of sinPrimeroReal.passengers) p.asientos = p.asientos.filter(x => x.legId === base2.outboundStops[0].id);
+    const dQuitado = formDiff(base2, guardar(sinPrimeroReal));
+    comprobar('formDiff real: quitar el primer tramo es una baja, y el que pasa a legs no se agrega ni se quita',
+      dQuitado.filter(c => c.campo.match(/^(legs|outboundStops)\.\d+$/)).length === 1
+        && dQuitado.some(c => c.campo === 'legs.0' && c.despues === null && c.contexto?.tramo === 'BOG → MDE')
+        && !dQuitado.some(c => c.contexto?.tramo === 'MDE → PTY'), JSON.stringify(dQuitado));
+
+    const reemplazo = clon(base2);
+    reemplazo.outboundStops = [tramo('MDE', 'MIA', h(1, '11:00'), h(1, '15:00'))];
+    for (const p of reemplazo.passengers) p.asientos = p.asientos.map(x => (x.legId === base2.outboundStops[0].id ? { tramo: 2, asiento: '3C' } : x));
+    const dReemplazo = formDiff(base2, guardar(reemplazo));
+    const deAna = dReemplazo.filter(c => c.contexto?.pasajero === 'Ana Ruiz');
+    comprobar('formDiff real: reemplazar un tramo es baja y alta, no un cambio del mismo',
+      dReemplazo.some(c => c.campo === 'outboundStops.0' && c.antes === null && c.contexto?.tramo === 'MDE → MIA')
+        && dReemplazo.some(c => c.campo === 'outboundStops.0' && c.despues === null && c.contexto?.tramo === 'MDE → PTY')
+        && !dReemplazo.some(c => c.campo.startsWith('outboundStops.0.')), JSON.stringify(dReemplazo));
+    comprobar('formDiff real: el asiento viejo se quita de su tramo y el nuevo se agrega en el otro',
+      deAna.length === 2 && deAna.some(c => c.antes === '2A' && c.despues === null && c.contexto.tramo === 'MDE → PTY')
+        && deAna.some(c => c.antes === null && c.despues === '3C' && c.contexto.tramo === 'MDE → MIA'), JSON.stringify(deAna));
+
+    comprobar('formDiff real: guardar sin cambios no deja entradas', formDiff(base2, guardar(clon(base2))).length === 0, JSON.stringify(formDiff(base2, guardar(clon(base2)))));
   });
   if (error) comprobar('reglas de la corrección sin lanzar', false, error.message);
 }

@@ -156,36 +156,147 @@ function limpio(v) {
   return v ?? null;
 }
 
+// Las listas de personas: se emparejan por documento, no por posición (`lineToForm` las ordena por nombre,
+// así que agregar a alguien corre a los demás).
+const LISTAS_DE_PERSONAS = new Set(['passengers', 'guests', 'members']);
+const GRUPOS_DE_TRAMOS = new Set(GRUPOS);
+const rutaDeTramo = (leg) => (leg?.origin && leg?.destination ? `${leg.origin} → ${leg.destination}` : null);
+const nombreDe = (p) => String(p?.name || p?.fullName || '').trim() || null;
+
 /**
- * Los cambios entre dos formularios, campo por campo: `[{ campo, antes, despues }]`, con rutas
- * legibles (`legs.0.date`, `passengers.1.docNumber`). Un elemento de lista agregado o quitado es
- * una sola entrada con `antes` o `despues` en `null`.
+ * La identidad de cada tramo de los dos formularios, para emparejarlos: el de antes con el mismo id,
+ * esté en el grupo que esté (al guardar, `lineToForm` reparte otra vez: quitar el primer tramo pasa la
+ * escala a `legs`). Dos ids distintos son dos tramos distintos, aunque ocupen el mismo lugar: uno se
+ * quitó y otro se agregó. La posición solo empareja un tramo sin id, que en `correctLine` no hay
+ * (los dos formularios salen de la base).
  */
-function formDiff(before, after, ruta = '') {
+function identidadDeTramos(before, after) {
+  const antes = tramosDe(before);
+  const despues = tramosDe(after);
+  const canon = { antes: new Map(), despues: new Map() };
+  antes.forEach((t, i) => canon.antes.set(t.leg, `t:${i}`));
+  const libres = new Set(antes.map((_, i) => i));
+  const porId = new Map();
+  antes.forEach((t, i) => { if (t.leg.id) porId.set(t.leg.id, i); });
+  const sinId = [];
+  despues.forEach((t, j) => {
+    if (!t.leg.id) { sinId.push(t); return; }
+    const i = porId.get(t.leg.id);
+    if (i !== undefined && libres.has(i)) { canon.despues.set(t.leg, `t:${i}`); libres.delete(i); } else canon.despues.set(t.leg, `nuevo:${j}`);
+  });
+  for (const t of sinId) {
+    const i = antes.findIndex((a, k) => libres.has(k) && a.ruta === t.ruta);
+    if (i >= 0) { canon.despues.set(t.leg, `t:${i}`); libres.delete(i); } else canon.despues.set(t.leg, `nuevo:${t.ruta}`);
+  }
+  return { canon, antes, despues };
+}
+
+// Los tramos de las dos versiones como una sola lista: un tramo emparejado se compara campo por campo
+// con la ruta que tiene ahora; moverse de grupo no es un cambio. Sin pareja, una alta o una baja.
+function diferenciasDeTramos(ident, ctx) {
+  const cambios = [];
+  const { antes, despues, canon } = ident;
+  const pares = emparejar(antes, despues, (t, i) => canon.antes.get(t.leg) || `p:${i}`, (t, j) => canon.despues.get(t.leg) || `n:${j}`);
+  for (const [i, j] of pares) {
+    const ta = i === null ? null : antes[i];
+    const td = j === null ? null : despues[j];
+    const ctxTramo = { ...ctx, tramo: rutaDeTramo(td?.leg) || rutaDeTramo(ta?.leg) };
+    if (!ta) cambios.push(cambio(td.ruta, null, limpio(td.leg), ctxTramo));
+    else if (!td) cambios.push(cambio(ta.ruta, limpio(ta.leg), null, ctxTramo));
+    else cambios.push(...diferencias(ta.leg, td.leg, td.ruta, ctxTramo, ident));
+  }
+  return cambios;
+}
+
+// El tramo de un asiento: por su `legId` si es de ese formulario, si no por su número de tramo.
+function tramoDeAsiento(asiento, lado, ident) {
+  const lista = ident[lado];
+  return (asiento?.legId && lista.find(t => t.leg.id === asiento.legId)?.leg) || lista[Number(asiento?.tramo) - 1]?.leg || null;
+}
+
+// Pares `[i, j]` de dos listas con la misma clave; `null` del lado donde no está (agregado o quitado).
+function emparejar(a, d, claveA, claveD) {
+  const ka = a.map(claveA);
+  const usados = new Set();
+  const pares = d.map((x, j) => {
+    const k = claveD(x, j);
+    const i = ka.findIndex((y, n) => y === k && !usados.has(n));
+    if (i < 0) return [null, j];
+    usados.add(i);
+    return [i, j];
+  });
+  ka.forEach((_, i) => { if (!usados.has(i)) pares.push([i, null]); });
+  return pares;
+}
+
+// Un cambio, con el nombre del pasajero y la ruta del tramo de ese momento si los hay: lo que se lee
+// después en el historial, aunque la venta cambie otra vez.
+function cambio(campo, antes, despues, ctx) {
+  const contexto = Object.fromEntries(Object.entries(ctx).filter(([, v]) => v));
+  return { campo, antes, despues, ...(Object.keys(contexto).length ? { contexto } : {}) };
+}
+
+function diferencias(before, after, ruta, ctx, ident) {
   const cambios = [];
   const esObjeto = (v) => v && typeof v === 'object';
+  const nombre = ruta.split('.').filter(p => !/^\d+$/.test(p)).pop() || '';
+
   if (Array.isArray(before) || Array.isArray(after)) {
     const a = Array.isArray(before) ? before : [];
     const d = Array.isArray(after) ? after : [];
-    for (let i = 0; i < Math.max(a.length, d.length); i++) {
-      const sub = `${ruta}.${i}`;
-      if (i >= a.length) cambios.push({ campo: sub, antes: null, despues: limpio(d[i]) });
-      else if (i >= d.length) cambios.push({ campo: sub, antes: limpio(a[i]), despues: null });
-      else cambios.push(...formDiff(a[i], d[i], sub));
+
+    // Los asientos se comparan por tramo y solo por el asiento: su número de tramo cambia si se corre el tramo.
+    if (nombre === 'asientos') {
+      const clave = (lado) => (s, i) => (tramoDeAsiento(s, lado, ident) ? ident.canon[lado].get(tramoDeAsiento(s, lado, ident)) : `p:${i}`);
+      for (const [i, j] of emparejar(a, d, clave('antes'), clave('despues'))) {
+        const sa = i === null ? null : a[i];
+        const sd = j === null ? null : d[j];
+        if (igual(sa?.asiento, sd?.asiento)) continue;
+        const leg = (sd && tramoDeAsiento(sd, 'despues', ident)) || (sa && tramoDeAsiento(sa, 'antes', ident));
+        cambios.push(cambio(`${ruta}.${j ?? i}.asiento`, sa?.asiento ?? null, sd?.asiento ?? null, { ...ctx, tramo: rutaDeTramo(leg) }));
+      }
+      return cambios;
+    }
+
+    const personas = LISTAS_DE_PERSONAS.has(nombre);
+    const clave = personas ? claveDe : (_, i) => `p:${i}`;
+    for (const [i, j] of emparejar(a, d, clave, clave)) {
+      const ea = i === null ? undefined : a[i];
+      const ed = j === null ? undefined : d[j];
+      const sub = `${ruta}.${j ?? i}`;
+      const ctxElemento = personas ? { ...ctx, pasajero: nombreDe(ed) || nombreDe(ea) } : ctx;
+      if (i === null) cambios.push(cambio(sub, null, limpio(ed), ctxElemento));
+      else if (j === null) cambios.push(cambio(sub, limpio(ea), null, ctxElemento));
+      else cambios.push(...diferencias(ea, ed, sub, ctxElemento, ident));
     }
     return cambios;
   }
+
   if (esObjeto(before) || esObjeto(after)) {
     const a = esObjeto(before) ? before : {};
     const d = esObjeto(after) ? after : {};
+    // Los tramos de un tiquete, todos juntos (`diferenciasDeTramos`), no grupo por grupo.
+    const conTramos = ruta === '' && GRUPOS.some(g => a[g] || d[g]);
     for (const k of new Set([...Object.keys(a), ...Object.keys(d)])) {
-      if (IGNORADAS.has(k)) continue;
-      cambios.push(...formDiff(a[k], d[k], ruta ? `${ruta}.${k}` : k));
+      if (IGNORADAS.has(k) || (conTramos && GRUPOS_DE_TRAMOS.has(k))) continue;
+      cambios.push(...diferencias(a[k], d[k], ruta ? `${ruta}.${k}` : k, ctx, ident));
     }
+    if (conTramos) cambios.push(...diferenciasDeTramos(ident, ctx));
     return cambios;
   }
-  if (!igual(before, after)) cambios.push({ campo: ruta, antes: before ?? null, despues: after ?? null });
+  if (!igual(before, after)) cambios.push(cambio(ruta, before ?? null, after ?? null, ctx));
   return cambios;
+}
+
+/**
+ * Los cambios entre dos formularios, campo por campo: `[{ campo, antes, despues, contexto? }]`, con
+ * rutas del formulario (`legs.0.date`, `passengers.1.docNumber`). Un elemento de lista agregado o
+ * quitado es una sola entrada con `antes` o `despues` en `null`. Las personas se emparejan por
+ * documento, los tramos por id (todos los grupos juntos) y los asientos por su tramo, no por posición; `contexto` lleva el
+ * nombre del pasajero y la ruta del tramo («MDE → CTG») para leer el historial.
+ */
+function formDiff(before, after) {
+  return diferencias(before, after, '', {}, identidadDeTramos(before, after));
 }
 
 module.exports = { LOCKED_CHECKIN, lockState, lockViolations, moneyViolations, formDiff };

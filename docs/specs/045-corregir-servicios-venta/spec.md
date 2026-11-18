@@ -1,6 +1,6 @@
 # 045 — Corregir los servicios de una venta
 
-Estado: implementada (T1–T7) · 2026-11-17 · pendiente: revisión en navegador, suites de regresión con BD y aplicar las migraciones en producción (solo por orden expresa) · origen: brainstorming con el usuario.
+Estado: implementada (T1–T7), suites con BD en verde y migraciones aplicadas en producción (2026-11-18) · pendiente: revisión en navegador · origen: brainstorming con el usuario.
 
 ## Por qué
 

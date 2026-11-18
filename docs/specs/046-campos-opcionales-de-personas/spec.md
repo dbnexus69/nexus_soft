@@ -1,6 +1,6 @@
 # Spec 046 — Campos opcionales y obligatorios de clientes y usuarios
 
-**Estado:** implementada (2026-11-18) · **Rama:** `feat-bayrol` · **Toca la base compartida:** no (sin migración) ·
+**Estado:** cerrada (2026-11-18): implementada, probada por la API y revisada en pantalla · **Rama:** `feat-bayrol` · **Toca la base compartida:** no (sin migración) ·
 **Relacionadas:** 003 (validación de datos de personas), 024 (persona compartida), 043 (correo por agencia)
 
 ## Por qué

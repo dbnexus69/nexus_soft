@@ -1,6 +1,6 @@
 # 045 — Corregir los servicios de una venta
 
-Estado: implementada (T1–T7), suites con BD en verde y migraciones aplicadas en producción (2026-11-18) · pendiente: revisión en navegador · origen: brainstorming con el usuario.
+Estado: cerrada (2026-11-18): implementada, suites con BD en verde, migraciones aplicadas en producción y revisada en navegador · origen: brainstorming con el usuario.
 
 ## Por qué
 

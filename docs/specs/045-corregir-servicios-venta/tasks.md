@@ -2,11 +2,11 @@
 
 Leyenda: `[x]` hecho · `[~]` hecho, con algo por confirmar · `[ ]` pendiente
 
-**Estado (2026-11-18).** T1–T7 hechas, migraciones aplicadas en producción y `main` actualizado. Pendiente: revisión en navegador (T6, y la subfila de la matriz de la T1).
+**Estado (2026-11-18).** T1–T7 hechas, migraciones aplicadas en producción y `main` actualizado. Revisión en navegador hecha por el usuario: spec cerrada.
 
-## T1 · Permiso `correct` en ventas `[~]`
+## T1 · Permiso `correct` en ventas `[x]`
 
-Acción con alcance en backend y frontend; admin `all`, el resto `none` por defecto; suite sin BD `test:correccion-venta`. La matriz lo muestra como subfila «↳ Corregir servicios» bajo Ventas (`getSchema().modules[].extraActions`). Por confirmar: la subfila en navegador (T6).
+Acción con alcance en backend y frontend; admin `all`, el resto `none` por defecto; suite sin BD `test:correccion-venta`. La matriz lo muestra como subfila «↳ Corregir servicios» bajo Ventas (`getSchema().modules[].extraActions`). Subfila revisada en navegador (2026-11-18).
 
 ## T2 · Migración: versión de la venta e historial `[x]`
 
@@ -24,7 +24,7 @@ Acción con alcance en backend y frontend; admin `all`, el resto `none` por defe
 
 `GET /sales/:id/products/:lineId/correction`, `PUT /sales/:id/products/:lineId`, `GET /sales/:id/corrections`; suite `test:correccion-venta-api` (con permiso).
 
-## T6 · Pantalla de corrección e historial `[~]`
+## T6 · Pantalla de corrección e historial `[x]`
 
 «Corregir» en cada servicio, modal con el formulario del asistente, bloqueos visibles, 409, aviso de voucher, historial.
 
@@ -36,7 +36,7 @@ Acción con alcance en backend y frontend; admin `all`, el resto `none` por defe
 
 El código de la 045 lee `ventas.version` y escribe en `correcciones_venta`: en producción, las dos migraciones (`20261117120000_correcciones_venta` y `20261117130000_correcciones_venta_solo_lectura_e_insercion`) tienen que estar aplicadas antes de que el backend con este código llegue a Render. Se aplican desde local con `pnpm db:migrate:produ` en `backend/`, solo por orden expresa del usuario, después de leer el SQL. Sin ellas, `GET /sales/:id` y la corrección fallan con un error de columna o tabla inexistente. **Hecho el 2026-11-18**, antes de pasar `feat-bayrol` a `main`.
 
-Pendiente de revisar en navegador (con permiso): corregir la fecha de un tramo, un tramo bloqueado, el aviso del voucher, el 409 con dos pestañas, el historial, un asesor sin permiso (sin botón), la subfila «↳ Corregir servicios» de la matriz de permisos, que los asientos no salten de tramo, el aviso al pasar a «solo ida» y el botón en un servicio incluido en un paquete.
+Revisado en navegador por el usuario (2026-11-18): corregir la fecha de un tramo, un tramo bloqueado, el aviso del voucher, el 409 con dos pestañas, el historial, un asesor sin permiso (sin botón), la subfila «↳ Corregir servicios» de la matriz de permisos, que los asientos no salten de tramo, el aviso al pasar a «solo ida» y el botón en un servicio incluido en un paquete.
 
 ## Registro
 
@@ -59,3 +59,4 @@ Pendiente de revisar en navegador (con permiso): corregir la fecha de un tramo, 
 | 2026-11-17 | T4, T6 | Historial legible, a pedido del usuario. `formDiff` empareja pasajeros por documento, tramos por id y asientos por su tramo (antes, por posición: agregar a alguien o un asiento corría a los demás y registraba cambios que no hubo), y guarda en cada cambio un `contexto` opcional con el nombre del pasajero y la ruta del tramo de ese momento (en el mismo JSON de `cambios`, sin migración). La pantalla traduce la ruta a la etiqueta del formulario (`frontend/src/utils/correctionLabels.ts`): «Asiento (Ana Ruiz, MDE → CTG): cambió de 2A a 3C»; las correcciones anteriores se leen por posición. Corrido: `test:correccion-venta` (124, seis casos nuevos) y `pnpm build`. Sin commit. |
 | 2026-11-17 | T4, T6 | Revisión del historial legible, tres arreglos: (1) los tramos se comparan como una sola lista, todos los grupos juntos: al quitar el primero, `lineToForm` pasa la escala a `legs` y el historial la daba por quitada y agregada; (2) los tramos se emparejan solo por id: dos ids distintos son una baja y un alta, y el asiento viejo ya no se presenta como cambio en el vuelo nuevo (la posición solo empareja un tramo sin id, que en `correctLine` no hay); (3) la pantalla lee las fechas por su forma y no por `T00:00:00`: un instante con zona lleva siempre la hora (una salida a medianoche la perdía), un día solo no tiene hora y la hora sin zona del crucero se muestra como se escribió. Pruebas por el camino de `correctLine` (formulario → `lineRows` → `lineToForm` → `formDiff`). Corrido: `test:correccion-venta` (128) y `pnpm build`. Sin commit. |
 | 2026-11-18 | T2 | Por orden del usuario: `pnpm db:migrate:produ` aplicó `20261117120000_correcciones_venta` y `20261117130000_correcciones_venta_solo_lectura_e_insercion` en producción; `migrate status` al día. Después, `main` avanzó a `feat-bayrol` (`162571f`, specs 045 y 046). Hallazgo: producción tiene además `20261104120000_tope_de_busquedas_de_vuelos` (tabla `busquedas_vuelos_contador`, de `feat-dbmoon`), que no está en `main`; no choca con esta spec y no se tocó. |
+| 2026-11-18 | T1, T6 | Revisión en navegador hecha por el usuario (corrección, bloqueos, voucher, 409, historial, permisos y la subfila de la matriz). Spec cerrada. |

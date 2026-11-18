@@ -42,30 +42,11 @@ Nexus Soft es un sistema multiempresa para agencias de viaje. Cada agencia (`emp
 - Si el usuario no autoriza la delegación, resuelve la tarea sin subagentes.
 - Una autorización para utilizar un subagente en una tarea no constituye autorización permanente para tareas futuras.
 
-### Distribución de responsabilidades cuando el usuario autorice la delegación
+### Cuando el usuario autorice la delegación
 
-- Opus puede investigar, analizar alternativas, identificar riesgos y elaborar planes de implementación.
-- Sonnet debe implementar el código siguiendo los requisitos y las decisiones aprobadas.
-- Opus puede revisar cambios existentes cuando el usuario solicite una revisión independiente.
+- Antes de delegar, carga la skill `delegar-subagentes` (reparto Opus/Sonnet, control del contexto y responsabilidad del agente principal) y síguela.
 - El agente investigador o revisor no debe modificar código, salvo autorización explícita del usuario.
-- No ejecutes simultáneamente investigaciones redundantes sobre el mismo problema.
 - No permitas que los subagentes deleguen trabajo a otros agentes, salvo autorización explícita.
-
-### Control del contexto y consumo
-
-- Antes de delegar, define un objetivo concreto, un alcance limitado y un resultado esperado.
-- Proporciona únicamente el contexto necesario para realizar la tarea.
-- No compartas el historial completo de la conversación si basta con un resumen de requisitos y decisiones.
-- Solicita resultados concisos, verificables y accionables.
-- No solicites informes extensos cuando una lista de hallazgos o un plan breve sea suficiente.
-- No repitas investigaciones ya realizadas.
-- No confundas reducir tokens con omitir verificaciones necesarias.
-
-### Responsabilidad del agente principal
-
-El agente principal conserva la responsabilidad de integrar los resultados, verificar su coherencia con el proyecto y comunicar las limitaciones.
-
-La delegación no sustituye la validación del código ni autoriza a dar por ciertos los resultados de un subagente sin comprobarlos.
 
 ## Comandos y pruebas
 - Puesta en marcha local: `README.md` › «Puesta en marcha» (`pnpm local:up` y `pnpm local:preparar` en `backend/`, `pnpm dev` en cada paquete; todos requieren permiso).

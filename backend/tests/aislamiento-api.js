@@ -21,7 +21,7 @@
  */
 const {
   admin, BASE, API, CLAVE, comprobar, pedir, entrar, una,
-  levantarServidor, montarAgencia, montarSuperadmin, ventaMinima, ejecutar,
+  levantarServidor, montarAgencia, montarSuperadmin, ventaMinima, ejecutar, uniqueDoc,
 } = require('./montaje');
 
 const PREFIJO = 'prueba-api-';
@@ -47,7 +47,7 @@ async function main() {
   // Un asesor de A, creado por su admin como lo haría la pantalla de Usuarios.
   const correoAsesor = `${A.slug}-asesor@prueba.local`;
   const asesorCreado = await pedir('POST', '/users', tokA, {
-    firstName: 'Asesor', lastName: 'Prueba', email: correoAsesor, password: CLAVE, role: 'asesor',
+    firstName: 'Asesor', lastName: 'Prueba', email: correoAsesor, password: CLAVE, role: 'asesor', ...uniqueDoc(),
   });
   comprobar('el admin de A crea un asesor', asesorCreado.status === 201, `HTTP ${asesorCreado.status}`);
   const tokAsesor = await entrar(correoAsesor);
@@ -55,7 +55,7 @@ async function main() {
   // Quién puede tocar qué cuenta (spec 039, H1 y corrección de la 040).
   console.log('\n  Cuentas protegidas');
   const crearEnA = (sufijo, role) => pedir('POST', '/users', tokA, {
-    firstName: 'Cuenta', lastName: 'Prueba', email: `${A.slug}-${sufijo}@prueba.local`, password: CLAVE, role,
+    firstName: 'Cuenta', lastName: 'Prueba', email: `${A.slug}-${sufijo}@prueba.local`, password: CLAVE, role, ...uniqueDoc(),
   });
   const correoOtroAdmin = `${A.slug}-admin2@prueba.local`;
   const correoOtroAsesor = `${A.slug}-asesor2@prueba.local`;
@@ -66,7 +66,7 @@ async function main() {
   const estadoAdmin = async (metodo, ruta, cuerpo) => (await pedir(metodo, ruta, tokA, cuerpo)).status;
 
   comprobar('un admin no crea un superadmin: 403',
-    (await pedir('POST', '/users', tokA, { firstName: 'Nuevo', lastName: 'Super', email: `${A.slug}-nsuper@prueba.local`, password: CLAVE, role: 'superadmin' })).status === 403);
+    (await pedir('POST', '/users', tokA, { firstName: 'Nuevo', lastName: 'Super', email: `${A.slug}-nsuper@prueba.local`, password: CLAVE, role: 'superadmin', ...uniqueDoc() })).status === 403);
   comprobar('un admin no asciende a superadmin: 403', (await estadoAdmin('PUT', `/users/${otroAsesor.id}`, { role: 'superadmin' })) === 403);
   comprobar('un admin no se asciende a sí mismo: 403',
     (await estadoAdmin('PUT', `/users/${(await admin.usuarios.findFirst({ where: { email: A.correo }, select: { id: true } })).id}`, { role: 'superadmin' })) === 403);
@@ -84,7 +84,7 @@ async function main() {
     (await estadoAdmin('PUT', `/users/${otroAdmin.id}`, { firstName: 'Antiguo', email: correoOtroAdmin.toUpperCase(), role: 'admin' })) === 200
     && (await admin.usuarios.findUnique({ where: { id: otroAdmin.id } })).email === correoOtroAdmin);
   const correoMayus = `${A.slug}-mayus@prueba.local`;
-  await pedir('POST', '/users', tokA, { firstName: 'Con', lastName: 'Mayusculas', email: correoMayus.toUpperCase(), password: CLAVE, role: 'asesor' });
+  await pedir('POST', '/users', tokA, { firstName: 'Con', lastName: 'Mayusculas', email: correoMayus.toUpperCase(), password: CLAVE, role: 'asesor', ...uniqueDoc() });
   comprobar('quien se da de alta con mayúsculas puede entrar', (await pedir('POST', '/auth/login', null, { email: correoMayus, password: CLAVE })).status === 200);
   comprobar('su nombre sí, aunque el formulario reenvíe correo y rol: 200',
     (await estadoAdmin('PUT', `/users/${otroAdmin.id}`, { firstName: 'Renombrado', email: correoOtroAdmin, role: 'admin' })) === 200);
@@ -258,7 +258,7 @@ async function main() {
   // siembran al crear la agencia desde ROLE_DEFAULT_PERMISSIONS (companies.service.js), así
   // que el nuevo default (users.view false) ya está en la base de esta agencia de prueba.
   const correoFree = `${A.slug}-freelancer@prueba.local`;
-  const free = await pedir('POST', '/users', tokA, { firstName: 'Free', lastName: 'Lancer', email: correoFree, password: CLAVE, role: 'freelancer' });
+  const free = await pedir('POST', '/users', tokA, { firstName: 'Free', lastName: 'Lancer', email: correoFree, password: CLAVE, role: 'freelancer', ...uniqueDoc() });
   comprobar('el admin crea un freelancer', free.status === 201, `HTTP ${free.status}`);
   const tokFree = await entrar(correoFree);
   comprobar('freelancer: GET /users: 403', (await pedir('GET', '/users', tokFree)).status === 403);
@@ -453,6 +453,33 @@ async function main() {
   comprobar('usuario: por abreviatura (lo de antes) sigue valiendo', uAbr.status === 201, `HTTP ${uAbr.status}`);
   const uEdita = await pedir('PUT', `/users/${uOk.json?.data?.id}`, tokA, { docTypeId: cc.id, docNumber: 'ABC1234' });
   comprobar('usuario: editar con un número inválido: 422', uEdita.status === 422 && campoDe(uEdita).includes('docNumber'), `HTTP ${uEdita.status}`);
+
+  // Spec 046: el documento de un usuario es obligatorio; al editar, un opcional vacío se borra.
+  const uSinDoc = await pedir('POST', '/users', tokA, usuario({ email: correo() }));
+  comprobar('usuario: sin documento: 422 en docNumber y docTypeId',
+    uSinDoc.status === 422 && campoDe(uSinDoc).includes('docNumber') && campoDe(uSinDoc).includes('docTypeId'), `HTTP ${uSinDoc.status} ${campoDe(uSinDoc)}`);
+  const personaDeUsuario = async (id) => (await admin.usuarios.findUnique({ where: { id }, include: { personas: true } })).personas;
+  const uConTel = await pedir('PUT', `/users/${uOk.json?.data?.id}`, tokA, { phone: '3001234567', birthDate: '1990-05-20' });
+  const uBorra = await pedir('PUT', `/users/${uOk.json?.data?.id}`, tokA, { phone: '', birthDate: '' });
+  const pUsuario = await personaDeUsuario(uOk.json?.data?.id);
+  comprobar('usuario: editar teléfono y nacimiento a vacío los borra',
+    uConTel.status === 200 && uBorra.status === 200 && pUsuario.telefono === null && pUsuario.birth_date === null,
+    `HTTP ${uConTel.status}/${uBorra.status} ${pUsuario.telefono} ${pUsuario.birth_date}`);
+
+  const cliSinContacto = await pedir('POST', '/clients', tokA, { firstName: 'Sin', lastName: 'Contacto', docType: 'CC', docNumber: '1020304060' });
+  comprobar('cliente: sin correo ni teléfono: 201', cliSinContacto.status === 201, `HTTP ${cliSinContacto.status} ${JSON.stringify(cliSinContacto.json?.error)}`);
+  const cliId = cliSinContacto.json?.data?.id;
+  const personaDeCliente = async () => (await admin.clientes.findUnique({ where: { id: cliId }, include: { personas: true } })).personas;
+  await pedir('PUT', `/clients/${cliId}`, tokA, { email: 'sin@prueba.local', phone: '3001234567', birthDate: '1985-02-03' });
+  const conDatos = await personaDeCliente();
+  const cBorra = await pedir('PUT', `/clients/${cliId}`, tokA, { firstName: 'Sin', email: '', phone: '', birthDate: '' });
+  const sinDatos = await personaDeCliente();
+  comprobar('cliente: editar correo, teléfono y nacimiento a vacío los borra',
+    conDatos.email === 'sin@prueba.local' && cBorra.status === 200 && sinDatos.email === null && sinDatos.telefono === null && sinDatos.birth_date === null,
+    `HTTP ${cBorra.status} ${JSON.stringify([conDatos.email, sinDatos.email, sinDatos.telefono, sinDatos.birth_date])}`);
+  await pedir('PUT', `/clients/${cliId}`, tokA, { email: 'otra@prueba.local' });
+  await pedir('PUT', `/clients/${cliId}`, tokA, { firstName: 'Sin' });
+  comprobar('cliente: editar sin el campo no lo toca', (await personaDeCliente()).email === 'otra@prueba.local');
 
   // Spec 034: crear y editar responden el id (y el número, al crear) y solo lo que se mandó.
   const claves = (r) => JSON.stringify(Object.keys(r.json?.data || {}).sort());

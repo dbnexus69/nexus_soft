@@ -19,11 +19,15 @@ const nombre = z
   .transform(normalizarNombre)
   .superRefine(validar(mensajeNombre));
 
+// Un número de solo espacios queda vacío al normalizarlo: no es un documento (spec 046).
 const numeroDocumento = z
   .string({ required_error: 'El número de documento es obligatorio', invalid_type_error: 'El número de documento es obligatorio' })
-  .transform(normalizarDocumento);
+  .transform(normalizarDocumento)
+  .refine((v) => v !== '', 'El número de documento es obligatorio');
 
-const numeroDocumentoOpcional = z.preprocess(vacioAUndefined, numeroDocumento.optional());
+// Opcional: vacío o de solo espacios es «no puesto».
+const blankToUndefined = (v) => (v === null || (typeof v === 'string' && !v.trim()) ? undefined : v);
+const numeroDocumentoOpcional = z.preprocess(blankToUndefined, numeroDocumento.optional());
 
 // La abreviatura o el nombre del tipo, de las rutas anteriores a `docTypeId`.
 // Recortado antes de mirar si está vacío: un tipo de solo espacios es "sin tipo", no un tipo.
@@ -40,7 +44,23 @@ const idTipoDocumento = z.preprocess(
 
 const email = z.preprocess(vacioAUndefined, z.string().trim().toLowerCase().max(180, 'Máximo 180 caracteres').email('Email inválido').optional());
 const telefono = z.preprocess(vacioAUndefined, z.string().trim().superRefine(validar(mensajeTelefono)).optional());
-const nacimiento = z.preprocess(vacioAUndefined, z.string().superRefine(validar(mensajeNacimiento)).optional());
+// La fecha entera, no solo su comienzo (spec 046): `mensajeNacimiento` mira el prefijo `AAAA-MM-DD`, así que
+// «1990-05-20xyz» pasaba y llegaba a Prisma como Invalid Date. Vale el día o el instante ISO completo, que es lo
+// que devuelve la API y reenvía el formulario al editar.
+const FULL_DATE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/;
+const isFullDate = (v) => FULL_DATE.test(v) && !Number.isNaN(new Date(v).getTime());
+const birthDateRule = z.string().superRefine((v, ctx) => {
+  const m = mensajeNacimiento(v) || (isFullDate(v) ? null : 'Fecha inválida');
+  if (m) ctx.addIssue({ code: z.ZodIssueCode.custom, message: m });
+});
+const nacimiento = z.preprocess(vacioAUndefined, birthDateRule.optional());
+
+// Al editar (spec 046): un opcional vacío borra el dato (`null`); el campo que no viene no se toca (`undefined`).
+// Al crear se sigue usando la versión de arriba, donde el vacío es «no puesto».
+const emptyToNull = (v) => (v === '' ? null : v);
+const clearableEmail = z.preprocess(emptyToNull, z.string().trim().toLowerCase().max(180, 'Máximo 180 caracteres').email('Email inválido').nullable().optional());
+const clearablePhone = z.preprocess(emptyToNull, z.string().trim().superRefine(validar(mensajeTelefono)).nullable().optional());
+const clearableBirthDate = z.preprocess(emptyToNull, birthDateRule.nullable().optional());
 
 /** El tipo y el número se juzgan juntos: el número solo vale para un tipo. Basta con que venga `docTypeId` o `docType`. */
 function tipoYNumeroJuntos(d, ctx) {
@@ -65,4 +85,7 @@ const avatar = z.string().trim().max(300, 'El avatar es demasiado largo')
     'El avatar tiene que ser uno del selector')
   .nullable().optional();
 
-module.exports = { validar, vacioAUndefined, nombre, numeroDocumento, numeroDocumentoOpcional, tipoDocumentoPorTexto, idTipoDocumento, email, telefono, nacimiento, tipoYNumeroJuntos, avatar };
+module.exports = {
+  validar, vacioAUndefined, nombre, numeroDocumento, numeroDocumentoOpcional, tipoDocumentoPorTexto, idTipoDocumento, email, telefono,
+  nacimiento, tipoYNumeroJuntos, avatar, clearableEmail, clearablePhone, clearableBirthDate,
+};

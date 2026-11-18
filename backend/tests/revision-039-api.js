@@ -12,7 +12,7 @@
 const { PrismaClient } = require('@prisma/client');
 const {
   admin, CLAVE, comprobar, pedir, entrar,
-  levantarServidor, montarAgencia, montarSuperadmin, ventaMinima, ejecutar,
+  levantarServidor, montarAgencia, montarSuperadmin, ventaMinima, ejecutar, uniqueDoc,
 } = require('./montaje');
 
 const PREFIJO = 'prueba-rev039-';
@@ -37,7 +37,7 @@ async function main() {
   await pedir('PATCH', `/companies/${A.id}`, tokS, { limiteUsuarios: null });
 
   const crearUsuario = (tok, slug, sufijo, role = 'asesor') => pedir('POST', '/users', tok, {
-    firstName: 'Usuario', lastName: 'Prueba', email: `${slug}-${sufijo}@prueba.local`, password: CLAVE, role,
+    firstName: 'Usuario', lastName: 'Prueba', email: `${slug}-${sufijo}@prueba.local`, password: CLAVE, role, ...uniqueDoc(),
   });
 
   console.log('  H21 · alta de agencia con la sesión del superadministrador');

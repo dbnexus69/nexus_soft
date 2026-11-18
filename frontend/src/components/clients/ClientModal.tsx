@@ -91,13 +91,12 @@ export const ClientModal: React.FC<ClientModalProps> = ({
       case "docNumber":
         errorMsg = mensajeDocumento(tipoDoc, normalizarDocumento(value)) || "";
         break;
+      // Correo y teléfono son opcionales (spec 046): vacíos no son error; escritos, se valida su formato.
       case "email":
-        if (!value.trim()) errorMsg = "Obligatorio";
-        else errorMsg = mensajeEmail(value.trim()) || "";
+        errorMsg = value.trim() ? mensajeEmail(value.trim()) || "" : "";
         break;
       case "phone":
-        if (!value.trim()) errorMsg = "Obligatorio";
-        else errorMsg = mensajeTelefono(value.trim()) || "";
+        errorMsg = value.trim() ? mensajeTelefono(value.trim()) || "" : "";
         break;
       case "birthDate":
         errorMsg = mensajeNacimiento(value) || "";
@@ -274,22 +273,24 @@ export const ClientModal: React.FC<ClientModalProps> = ({
                 </h3>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                <FormField label="Email" required error={errors.email}>
+                <FormField label="Email" error={errors.email}>
                   <Input
                     type="email"
-                    value={formData.email}
+                    value={formData.email || ""}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                     onBlur={(e) => validateField("email", e.target.value)}
+                    placeholder="Ej: cliente@correo.com"
                     className="bg-gray-50/50"
                   />
                 </FormField>
-                <FormField label="Teléfono" required error={errors.phone}>
+                <FormField label="Teléfono" error={errors.phone}>
                   <Input
-                    value={formData.phone}
+                    value={formData.phone || ""}
                     onChange={(e) => setFormData({ ...formData, phone: limpiarTelefono(e.target.value) })}
                     onBlur={(e) => validateField("phone", e.target.value)}
                     inputMode="tel"
                     maxLength={20}
+                    placeholder="Ej: 300 123 4567"
                     className="bg-gray-50/50"
                   />
                 </FormField>

@@ -9,6 +9,7 @@ const {
   normalizarDocumento, mensajeDocumento, normalizarNombre, mensajeNombre, mensajeTelefono, mensajeNacimiento,
 } = require('../src/utils/datosPersona');
 const { createClientSchema, updateClientSchema } = require('../src/schemas/clients.schema');
+const { createUserSchema, updateUserSchema } = require('../src/schemas/users.schema');
 
 let fallos = 0;
 let total = 0;
@@ -98,6 +99,43 @@ comprobar('editar solo el tipo, sin el número, se rechaza', camposConError({ do
 comprobar('editar tipo y número juntos valida el número contra el tipo nuevo', camposConError({ docType: 'CC', docNumber: 'AB123456' }, updateClientSchema).join() === 'docNumber');
 comprobar('editar un nombre a algo con números falla', camposConError({ lastName: 'G0mez' }, updateClientSchema).join() === 'lastName');
 comprobar('editar sin campos pasa (no hay nada que validar)', camposConError({}, updateClientSchema).length === 0);
+
+// ── Spec 046: correo y teléfono opcionales; al editar, vacío borra y ausente no toca
+const editado = updateClientSchema.safeParse({ email: '', phone: '', birthDate: '' });
+comprobar('editar cliente: correo, teléfono y nacimiento vacíos llegan como null (borrar)',
+  editado.success && editado.data.email === null && editado.data.phone === null && editado.data.birthDate === null, JSON.stringify(editado.data));
+const sinTocar = updateClientSchema.safeParse({ firstName: 'Ana' });
+comprobar('editar cliente: sin el campo, no se toca (undefined)',
+  sinTocar.success && !('email' in sinTocar.data && sinTocar.data.email !== undefined) && sinTocar.data.phone === undefined);
+comprobar('editar cliente: un correo escrito se sigue validando', camposConError({ email: 'no-es-email' }, updateClientSchema).join() === 'email');
+comprobar('editar cliente: un teléfono escrito se sigue validando', camposConError({ phone: 'abc' }, updateClientSchema).join() === 'phone');
+const altaSinContacto = createClientSchema.safeParse({ firstName: 'Ana', lastName: 'Gómez', docType: 'CC', docNumber: '1234567', email: '', phone: '' });
+comprobar('crear cliente sin correo ni teléfono pasa, y no los manda', altaSinContacto.success && altaSinContacto.data.email === undefined && altaSinContacto.data.phone === undefined);
+
+const usuarioBase = { firstName: 'Ana', lastName: 'Gómez', email: 'ana@prueba.co', password: 'Prueba-api-1!', role: 'asesor' };
+comprobar('crear usuario sin documento: fallan tipo y número', camposConError(usuarioBase, createUserSchema).join() === 'docNumber,docTypeId',
+  camposConError(usuarioBase, createUserSchema).join());
+comprobar('crear usuario con solo el número: falla el tipo', camposConError({ ...usuarioBase, docNumber: '1234567' }, createUserSchema).join() === 'docTypeId');
+comprobar('crear usuario con documento pasa', camposConError({ ...usuarioBase, docType: 'CC', docNumber: '1234567' }, createUserSchema).length === 0,
+  camposConError({ ...usuarioBase, docType: 'CC', docNumber: '1234567' }, createUserSchema).join());
+comprobar('crear usuario sin correo: falla (es el login)', camposConError({ ...usuarioBase, email: undefined, docType: 'CC', docNumber: '1234567' }, createUserSchema).join() === 'email');
+const usuarioEditado = updateUserSchema.safeParse({ phone: '', birthDate: '' });
+comprobar('editar usuario: teléfono y nacimiento vacíos llegan como null (borrar)',
+  usuarioEditado.success && usuarioEditado.data.phone === null && usuarioEditado.data.birthDate === null, JSON.stringify(usuarioEditado.data));
+comprobar('editar usuario: el correo vacío no se acepta (no se borra el login)', camposConError({ email: '' }, updateUserSchema).join() === 'email');
+
+// Revisión de la spec 046: un documento de solo espacios no es documento; la fecha se valida entera.
+comprobar('crear usuario con documento de solo espacios: falla el número',
+  camposConError({ ...usuarioBase, docTypeId: 1, docNumber: '   ' }, createUserSchema).join() === 'docNumber',
+  camposConError({ ...usuarioBase, docTypeId: 1, docNumber: '   ' }, createUserSchema).join());
+comprobar('crear cliente con documento de solo espacios: falla el número',
+  camposConError({ firstName: 'Ana', lastName: 'Gómez', docTypeId: 1, docNumber: '   ' }).join() === 'docNumber');
+comprobar('editar usuario con documento de solo espacios: falla (no se borra el documento)',
+  camposConError({ docTypeId: 1, docNumber: '   ' }, updateUserSchema).join() === 'docNumber');
+comprobar('editar cliente con fecha seguida de basura: falla', camposConError({ birthDate: '1990-05-20invalid' }, updateClientSchema).join() === 'birthDate');
+comprobar('crear cliente con fecha seguida de basura: falla', camposConError({ ...valido, birthDate: '1990-05-20xyz' }).join() === 'birthDate');
+comprobar('crear usuario con fecha seguida de basura: falla', camposConError({ ...usuarioBase, docType: 'CC', docNumber: '1234567', birthDate: '1990-05-20T99' }, createUserSchema).join() === 'birthDate');
+comprobar('editar cliente con la fecha ISO completa que devuelve la API: pasa', camposConError({ birthDate: '1990-05-20T00:00:00.000Z' }, updateClientSchema).length === 0);
 
 // ── Contraseñas: una sola política (schemas/contrasena.js)
 const { contrasena } = require('../src/schemas/contrasena');

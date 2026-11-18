@@ -235,7 +235,11 @@ function ejecutar(titulo, prefijo, prueba) {
     });
 }
 
+// Un usuario nuevo lleva documento (spec 046): una cédula distinta en cada alta de la corrida.
+let docCounter = 0;
+const uniqueDoc = () => ({ docType: 'CC', docNumber: `8${String(Date.now()).slice(-7)}${String(++docCounter % 100).padStart(2, '0')}` });
+
 module.exports = {
-  admin, BASE, API, CLAVE, comprobar, pedir, entrar, una,
+  admin, BASE, API, CLAVE, comprobar, pedir, entrar, una, uniqueDoc,
   levantarServidor, montarAgencia, montarSuperadmin, ventaMinima, ejecutar, WEBP, PNG_DANADO,
 };

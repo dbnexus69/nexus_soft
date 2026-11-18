@@ -5,7 +5,7 @@
  * el reciente y, con `destinationAll`, por cualquiera; las sugerencias son de toda la agencia
  * aunque el asesor solo vea sus clientes.
  */
-const { admin, comprobar, pedir, entrar, levantarServidor, montarAgencia, ejecutar, CLAVE } = require('./montaje');
+const { admin, comprobar, pedir, entrar, levantarServidor, montarAgencia, ejecutar, CLAVE, uniqueDoc } = require('./montaje');
 
 const PREFIJO = 'prueba-destinos-';
 
@@ -69,7 +69,7 @@ ejecutar('Destinos de preferencia del cliente', PREFIJO, async () => {
   comprobar('"c" sugiere Cusco (el más usado) primero', sug.status === 200 && sug.json?.data?.[0] === 'Cusco', JSON.stringify(sug.json?.data));
 
   const correoAsesor = `${A.slug}-asesor@prueba.local`;
-  await pedir('POST', '/users', token, { firstName: 'Asesor', lastName: 'Prueba', email: correoAsesor, password: CLAVE, role: 'asesor' });
+  await pedir('POST', '/users', token, { firstName: 'Asesor', lastName: 'Prueba', email: correoAsesor, password: CLAVE, role: 'asesor', ...uniqueDoc() });
   const tokAsesor = await entrar(correoAsesor);
   comprobar('el asesor no ve los clientes del admin', (await total('destination=cusco&destinationAll=true', tokAsesor)) === 0);
   const sugAsesor = await pedir('GET', '/clients/destinations?search=madr', tokAsesor);

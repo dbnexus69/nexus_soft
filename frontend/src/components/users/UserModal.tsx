@@ -323,7 +323,7 @@ export const UserModal: React.FC<UserModalProps> = ({
                 </Select>
               </FormField>
 
-              <FormField label="Tipo de Documento" error={errors.docTypeId}>
+              <FormField label="Tipo de Documento" error={errors.docTypeId} required>
                 <Select
                   className="h-12 rounded-xl bg-white dark:bg-slate-900 focus:bg-gray-50 dark:focus:bg-slate-800 transition-colors"
                   value={formData.docTypeId}

@@ -1,10 +1,12 @@
 const { z } = require('zod');
 const {
-  normalizarDocumento, mensajeDocumento,
+  mensajeDocumento,
   normalizarNombre, mensajeNombre,
-  mensajeTelefono, mensajeNacimiento,
+  mensajeTelefono,
 } = require('../utils/datosPersona');
-const { idTipoDocumento, tipoDocumentoPorTexto, avatar } = require('./personaCampos');
+const {
+  idTipoDocumento, tipoDocumentoPorTexto, avatar, numeroDocumento, nacimiento, clearableEmail, clearablePhone, clearableBirthDate,
+} = require('./personaCampos');
 const { normalizarDestinos, MAX_LARGO } = require('../utils/destinos');
 
 // Las reglas viven en utils/datosPersona.js; aquí solo se cablean. El servicio recibe `req.validatedBody`, ya normalizado.
@@ -22,10 +24,6 @@ const nombre = z
   .transform(normalizarNombre)
   .superRefine(validar(mensajeNombre));
 
-const numeroDocumento = z
-  .string({ required_error: 'El número de documento es obligatorio', invalid_type_error: 'El número de documento es obligatorio' })
-  .transform(normalizarDocumento);
-
 const campos = {
   firstName: nombre,
   lastName: nombre,
@@ -35,7 +33,7 @@ const campos = {
   docNumber: numeroDocumento,
   email: z.preprocess(vacioAUndefined, z.string().trim().toLowerCase().max(180, 'Máximo 180 caracteres').email('Email inválido').optional()),
   phone: z.preprocess(vacioAUndefined, z.string().trim().superRefine(validar(mensajeTelefono)).optional()),
-  birthDate: z.preprocess(vacioAUndefined, z.string().superRefine(validar(mensajeNacimiento)).optional()),
+  birthDate: nacimiento,
   avatar,
   // Destinos de preferencia (spec 017), del más viejo al más nuevo: el último es el
   // reciente. Sale ya normalizado (recortado, sin repetidos); en PUT reemplaza la lista.
@@ -84,7 +82,9 @@ function conDocumento(d, ctx) {
 
 const createClientSchema = z.object({ ...campos, docNumber: numeroDocumento.optional() }).superRefine(conDocumento);
 
-const updateClientSchema = z.object(campos).partial().superRefine(tipoYNumeroJuntos);
+// Al editar, correo, teléfono y nacimiento vacíos se borran (spec 046); el documento sigue siendo obligatorio.
+const updateClientSchema = z.object({ ...campos, email: clearableEmail, phone: clearablePhone, birthDate: clearableBirthDate })
+  .partial().superRefine(tipoYNumeroJuntos);
 
 // `destination` filtra por el destino reciente; con `destinationAll=true`, por
 // cualquiera de los del cliente (spec 017). El resto de la query lo valida `paginate`.

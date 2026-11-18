@@ -339,10 +339,11 @@ class ClientsService {
       personaData.documento = data.docNumber;
     }
 
-    if (data.email) personaData.email = data.email;
-    if (data.phone) personaData.telefono = data.phone;
+    // `null` borra el dato (el formulario lo dejó vacío, spec 046); sin el campo, no se toca.
+    if (data.email !== undefined) personaData.email = data.email;
+    if (data.phone !== undefined) personaData.telefono = data.phone;
     if (data.avatar) personaData.avatar_url = data.avatar;
-    if (data.birthDate && !isNaN(new Date(data.birthDate).getTime())) personaData.birth_date = new Date(data.birthDate);
+    if (data.birthDate !== undefined) personaData.birth_date = data.birthDate ? new Date(data.birthDate) : null;
 
     if (Object.keys(personaData).length > 0) {
       personaData.updated_at = new Date();

@@ -399,7 +399,8 @@ class UsersService {
     // La comprobación de documento duplicado va dentro de la transacción, tras el control de cupo.
     if (data.docNumber !== undefined) personaUpdate.documento = data.docNumber;
 
-    if (data.birthDate) personaUpdate.birth_date = new Date(data.birthDate);
+    // `null` borra la fecha (el formulario la dejó vacía, spec 046); sin el campo, no se toca.
+    if (data.birthDate !== undefined) personaUpdate.birth_date = data.birthDate ? new Date(data.birthDate) : null;
     if (data.avatar !== undefined) personaUpdate.avatar_url = data.avatar;
     if (data.email) personaUpdate.email = data.email;
 

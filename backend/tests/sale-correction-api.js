@@ -9,7 +9,7 @@
  *
  * Levanta su propio servidor y solo toca agencias cuyo slug empieza por `prueba-corr045-`.
  */
-const { admin, CLAVE, comprobar, pedir, entrar, levantarServidor, montarAgencia, montarSuperadmin, ejecutar } = require('./montaje');
+const { admin, CLAVE, comprobar, pedir, entrar, levantarServidor, montarAgencia, montarSuperadmin, ejecutar, uniqueDoc } = require('./montaje');
 
 const PREFIJO = 'prueba-corr045-';
 const h = (dia, hora) => `2027-03-${String(dia).padStart(2, '0')}T${hora}:00-05:00`;
@@ -34,7 +34,7 @@ async function main() {
 
   // Asesor A: ver todas, corregir las suyas. Freelancer F: sin corregir (por defecto).
   for (const [correo, role] of [[`${A.slug}-asesor@prueba.local`, 'asesor'], [`${A.slug}-free@prueba.local`, 'freelancer']]) {
-    const r = await pedir('POST', '/users', tokAdmin, { firstName: role, lastName: 'Prueba', email: correo, password: CLAVE, role });
+    const r = await pedir('POST', '/users', tokAdmin, { firstName: role, lastName: 'Prueba', email: correo, password: CLAVE, role, ...uniqueDoc() });
     if (r.status !== 201) throw new Error(`alta de ${role}: ${r.status} ${JSON.stringify(r.json?.error)}`);
   }
   const tokSuper = await entrar(correoSuper);

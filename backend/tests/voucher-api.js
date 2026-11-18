@@ -7,7 +7,7 @@
  */
 const {
   comprobar, pedir, entrar, CLAVE,
-  levantarServidor, montarAgencia, montarSuperadmin, ejecutar, WEBP, PNG_DANADO,
+  levantarServidor, montarAgencia, montarSuperadmin, ejecutar, WEBP, PNG_DANADO, uniqueDoc,
 } = require('./montaje');
 
 const { isDeepStrictEqual } = require('util');
@@ -37,7 +37,7 @@ async function main() {
   const tokA = await entrar(A.correo);
   const tokB = await entrar(B.correo);
   const correoAsesor = `${A.slug}-asesor@prueba.local`;
-  await pedir('POST', '/users', tokA, { firstName: 'Asesor', lastName: 'Prueba', email: correoAsesor, password: CLAVE, role: 'asesor' });
+  await pedir('POST', '/users', tokA, { firstName: 'Asesor', lastName: 'Prueba', email: correoAsesor, password: CLAVE, role: 'asesor', ...uniqueDoc() });
   const tokAsesor = await entrar(correoAsesor);
 
   // ── 1. Leer y editar el perfil (T3)

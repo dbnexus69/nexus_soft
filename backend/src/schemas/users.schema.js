@@ -2,7 +2,17 @@ const { z } = require('zod');
 const { contrasena } = require('./contrasena');
 const {
   nombre, numeroDocumentoOpcional, tipoDocumentoPorTexto, idTipoDocumento, telefono, nacimiento, tipoYNumeroJuntos, avatar,
+  clearablePhone, clearableBirthDate,
 } = require('./personaCampos');
+
+// Un usuario nuevo lleva siempre documento (spec 046), como un cliente: si falta el tipo, el número o los dos, se dice cada uno.
+function requireDocument(d, ctx) {
+  const missingNumber = d.docNumber === undefined;
+  const missingType = d.docType === undefined && d.docTypeId === undefined;
+  if (missingNumber) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['docNumber'], message: 'El número de documento es obligatorio' });
+  if (missingType) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['docTypeId'], message: 'Seleccione el tipo de documento' });
+  if (!missingNumber && !missingType) tipoYNumeroJuntos(d, ctx);
+}
 
 const createUserSchema = z.object({
   name: z.string().optional(),
@@ -20,7 +30,7 @@ const createUserSchema = z.object({
   birthDate: nacimiento, // el que lee el servicio; birth_date queda por compatibilidad
   avatar,
   status: z.enum(['active', 'inactive']).optional()
-}).superRefine(tipoYNumeroJuntos);
+}).superRefine(requireDocument);
 
 const updateUserSchema = z.object({
   name: z.string().optional(),
@@ -29,12 +39,13 @@ const updateUserSchema = z.object({
   email: z.string().trim().toLowerCase().email('Email inválido').optional(),
   password: contrasena.optional(),
   role: z.string().optional(),
-  phone: telefono,
+  // Al editar, teléfono y nacimiento vacíos se borran (spec 046).
+  phone: clearablePhone,
   docTypeId: idTipoDocumento,
   docType: tipoDocumentoPorTexto,
   docNumber: numeroDocumentoOpcional,
-  birth_date: nacimiento,
-  birthDate: nacimiento, // el que lee el servicio; birth_date queda por compatibilidad
+  birth_date: clearableBirthDate,
+  birthDate: clearableBirthDate, // el que lee el servicio; birth_date queda por compatibilidad
   avatar,
   status: z.enum(['active', 'inactive']).optional()
 }).superRefine(tipoYNumeroJuntos);

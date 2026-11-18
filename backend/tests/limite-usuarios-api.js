@@ -13,7 +13,7 @@
  */
 const {
   admin, CLAVE, comprobar, pedir, entrar,
-  levantarServidor, montarAgencia, montarSuperadmin, ejecutar,
+  levantarServidor, montarAgencia, montarSuperadmin, ejecutar, uniqueDoc,
 } = require('./montaje');
 
 const PREFIJO = 'prueba-limite-';
@@ -34,7 +34,7 @@ async function main() {
   comprobar('nace a 300000', empresaA.precio_plan === 300000, String(empresaA.precio_plan));
 
   const crearUsuario = (sufijo) => pedir('POST', '/users', tokA, {
-    firstName: 'Usuario', lastName: 'Prueba', email: `${A.slug}-${sufijo}@prueba.local`, password: CLAVE, role: 'asesor',
+    firstName: 'Usuario', lastName: 'Prueba', email: `${A.slug}-${sufijo}@prueba.local`, password: CLAVE, role: 'asesor', ...uniqueDoc(),
   });
   const campos = (r) => (r.json?.error?.details || []).map(d => d.field);
 

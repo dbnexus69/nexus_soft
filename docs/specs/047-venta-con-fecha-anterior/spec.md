@@ -1,6 +1,6 @@
 # 047 — Registrar una venta con fecha anterior
 
-Estado: implementada; pendientes la revisión en navegador y la migración en producción · 2026-11-20 · origen: brainstorming con el usuario.
+Estado: cerrada (2026-11-20): implementada y comprobada por el usuario; la migración se aplica en producción al pasar `feat-bayrol` a `main` · 2026-11-20 · origen: brainstorming con el usuario.
 
 ## Por qué
 

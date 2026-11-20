@@ -1,0 +1,57 @@
+# Índice de specs
+
+Las specs son el **historial**: registran un cambio, por qué se hizo y cómo se decidió. Lo que el sistema hace **hoy** se describe en los documentos vivos (`docs/architecture/` y `docs/decisions/`); para saber cómo funciona algo, empieza por ahí y entra a la spec solo si necesitas el detalle o la historia. Separación definida en la [spec 049](049-documentos-vivos/spec.md).
+
+El estado de cada spec se copia literal de la primera línea de su `spec.md`; si una spec avanza, se actualiza aquí también. El área agrupa las specs por el documento vivo que las resume.
+
+| Spec | Título | Estado (según su `spec.md`) | Área |
+|---|---|---|---|
+| [001](001-multi-tenant/spec.md) | Varias agencias independientes en el mismo software | completada (2026-09-12) | Multitenencia y permisos |
+| [002](002-estabilizacion-multi-tenant/spec.md) | Estabilización tras la migración a multi-tenant | en ejecución | Multitenencia y permisos |
+| [003](003-validacion-de-datos-de-personas/spec.md) | Validación de los datos de una persona | completada (2026-10-03) | Personas y clientes |
+| [004](004-vuelos-y-checkin/spec.md) | Vuelos y check-in | completada (2026-10-03) | Ventas |
+| [005](005-iva-sobre-ta/spec.md) | IVA sobre la Tarifa Administrativa (TA) | completada (2026-10-03) | Dinero e IVA |
+| [006](006-calendario-y-modales/spec.md) | El calendario de fecha y el diseño de tres modales | completada (2026-10-03) | Interfaz |
+| [007](007-cotizaciones/spec.md) | Cotizaciones | implementada | Cotizaciones y voucher |
+| [008](008-accesibilidad-ui/spec.md) | Accesibilidad e interacción de la interfaz | completada (2026-10-21), confirmada en pantalla por el usuario (2026-10-21, spec 022 T2) | Interfaz |
+| [009](009-sin-tabla-personas/spec.md) | Quitar la tabla `personas` | archivada (2026-10-21) por decisión del usuario: no se implementa | Personas y clientes |
+| [010](010-calidad-y-rendimiento/spec.md) | Calidad y rendimiento (auditoría del 2026-10-03) | completada (2026-10-21, CI activada en la spec 022 T3) | Infraestructura y calidad |
+| [011](011-perfil-y-voucher-de-la-empresa/spec.md) | Perfil de la empresa y voucher personalizable | completada (2026-10-21), confirmada en pantalla por el usuario (2026-10-21, spec 022 T2) | Cotizaciones y voucher |
+| [012](012-tiquete-por-pasajero/spec.md) | Tiquete ordenado por pasajero: reserva y asientos | completada (T5 confirmada en pantalla el 2026-10-08) | Ventas |
+| [013](013-iva-en-dashboard/spec.md) | IVA del periodo en el dashboard | completada (2026-10-30), aprobada por el usuario | Dinero e IVA |
+| [014](014-ajustes-del-asistente-de-venta/spec.md) | Ajustes del asistente de venta | completada (2026-10-30), aprobada por el usuario | Ventas |
+| [015](015-servicios-dentro-del-paquete/spec.md) | Servicios dentro del paquete en el voucher | completada (2026-10-30), aprobada por el usuario | Cotizaciones y voucher |
+| [016](016-filtros-de-ventas-sin-siigo/spec.md) | Filtros del módulo de ventas, sin Siigo | implementada | Ventas |
+| [017](017-destinos-de-preferencia/spec.md) | Destinos de preferencia del cliente | completada (2026-10-21), confirmada en pantalla por el usuario (2026-10-21, spec 022 T2) | Personas y clientes |
+| [018](018-cartera-asesor-y-contacto/spec.md) | Crédito y cobro: asesor, último abono y contacto | implementada (2026-10-17), confirmada en pantalla por el usuario | Dinero e IVA |
+| [019](019-alcance-al-escribir-clientes/spec.md) | El alcance "solo los suyos" también al leer y escribir un cliente por id | implementada (2026-10-17) | Multitenencia y permisos |
+| [020](020-alcance-de-editar-y-borrar/spec.md) | Editar y borrar con alcance propio (Todos · Solo los suyos · Ninguno) | completada (2026-10-21), confirmada en pantalla por el usuario (2026-10-21, spec 022 T2) | Multitenencia y permisos |
+| [021](021-imagenes-en-cotizaciones/spec.md) | Imágenes en los servicios de una cotización | completada (2026-10-28): bucket, prueba de API y pantalla cerrados en la 023 | Cotizaciones y voucher |
+| [022](022-cierre-de-pendientes/spec.md) | Cierre de pendientes tras el análisis del 2026-10-21 | completada (2026-10-28; T6 resuelta en la spec 024) | Transversal |
+| [023](023-cerrar-imagenes-en-cotizaciones/spec.md) | Dejar funcionando las imágenes de las cotizaciones | completada (2026-10-28), confirmada en pantalla por el usuario | Cotizaciones y voucher |
+| [024](024-persona-compartida-sin-sobrescribir/spec.md) | Un alta no sobrescribe a la persona que ya existe | completada (2026-10-28), probada por la API y confirmada en pantalla por el usuario (2026-10-28) | Personas y clientes |
+| [025](025-auditoria-de-permisos/spec.md) | Auditoría de permisos por rol: huecos y pruebas que faltaban | completada (2026-10-28), probada por la API y confirmada en pantalla por el usuario (2026-10-28) | Multitenencia y permisos |
+| [026](026-rol-freelancer/spec.md) | El rol freelancer: lo suyo, su ganancia y sus responsables | completada (2026-10-22) | Multitenencia y permisos |
+| [027](027-permisos-coherentes/spec.md) | Permisos coherentes: lo que ves es lo que se aplica | completada (2026-10-22) | Multitenencia y permisos |
+| [028](028-costos-de-proveedor-y-freelancer/spec.md) | El freelancer y los costos de proveedor | completada (2026-10-22): sin código nuevo; se cerró con una prueba | Multitenencia y permisos |
+| [029](029-limite-de-usuarios-por-plan/spec.md) | Límite de usuarios por plan | completada (2026-10-24), migración aplicada y `test:limite-usuarios` en verde | Multitenencia y permisos |
+| [030](030-proveedores-iniciales-por-agencia/spec.md) | Proveedores iniciales por agencia | implementada | Multitenencia y permisos |
+| [031](031-adjuntos-en-storage/spec.md) | Adjuntos en Supabase Storage, no en el disco | completada (2026-10-28) | Infraestructura y calidad |
+| [032](032-despliegue-vercel-render/spec.md) | Despliegue: frontend en Vercel, backend en Render | cerrada (2026-11-15): desplegada y comprobada | Infraestructura y calidad |
+| [033](033-revision-de-la-rama/spec.md) | Correcciones de la revisión de `feat-bayrol` contra `main` | completada (2026-10-30), probada por la API y confirmada en pantalla por el usuario | Transversal |
+| [034](034-respuestas-minimas/spec.md) | Respuestas mínimas: una escritura devuelve lo que se pidió | completada (2026-10-30), probada con base y confirmada en pantalla por el usuario | Infraestructura y calidad |
+| [035](035-sesion-en-el-navegador/spec.md) | La sesión en el navegador: CSP ya, cookie `httpOnly` a decidir | cerrada (2026-11-15): A (CSP) y B (cookie) implementadas y probadas en local y en Vercel | Infraestructura y calidad |
+| [036](036-deuda-tecnica-de-la-revision/spec.md) | Deuda técnica de la revisión del 2026-11-01 | completada (2026-11-01), probada con base y confirmada en pantalla por el usuario | Transversal |
+| [037](037-facturacion-electronica/spec.md) | Facturación electrónica por agencia con su software contable | plan bloqueado (2026-11-15): fase 0 hecha, el resto sin integrar hasta nueva decisión | Dinero e IVA |
+| [038](038-base-local-en-docker/spec.md) | Base de datos y Storage locales en Docker | en ejecución | Infraestructura y calidad |
+| [039](039-revision-de-logica-y-permisos/spec.md) | Revisión de lógica, permisos y dinero (2026-11-07) | completada (2026-11-08), probada con la base local y aprobada en pantalla por el usuario; migración de T13 aplicada en producción por el usuario | Multitenencia y permisos |
+| [040](040-imagenes-de-encabezado-y-pie-del-voucher/spec.md) | Imágenes propias de encabezado y pie del voucher | implementada, sin commit | Cotizaciones y voucher |
+| [041](041-iva-opcional-por-servicio/spec.md) | IVA opcional por servicio | cerrada (2026-11-15), migración aplicada en local y producción | Dinero e IVA |
+| [042](042-cruceros/spec.md) | Cruceros, categoría de producto nueva | implementada, sin aplicar la migración | Ventas |
+| [043](043-correo-transaccional/spec.md) | Correo transaccional real (Resend) y envío de cotizaciones por correo | implementada y probada en pantalla | Cotizaciones y voucher |
+| [044](044-correcciones-auditoria-042-043/spec.md) | Correcciones de la auditoría de cruceros y correo (specs 042 y 043) | implementada; comprobaciones sin BD correctas, integración y revisión visual pendientes | Transversal |
+| [045](045-corregir-servicios-venta/spec.md) | Corregir los servicios de una venta | cerrada (2026-11-18): implementada, suites con BD en verde, migraciones aplicadas en producción y revisada en navegador | Ventas |
+| [046](046-campos-opcionales-de-personas/spec.md) | Campos opcionales y obligatorios de clientes y usuarios | cerrada (2026-11-18): implementada, probada por la API y revisada en pantalla | Personas y clientes |
+| [047](047-venta-con-fecha-anterior/spec.md) | Registrar una venta con fecha anterior | diseño aprobado | Ventas |
+| [048](048-fechas-dia-y-hora/spec.md) | Fechas con día y hora por separado | plan aprobado, fase 1 en curso | Fechas |
+| [049](049-documentos-vivos/spec.md) | Separar los documentos vivos del historial | en curso | Transversal |

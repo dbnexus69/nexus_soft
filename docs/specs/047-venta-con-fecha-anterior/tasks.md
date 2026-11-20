@@ -5,7 +5,7 @@ Leyenda: `[x]` hecho · `[~]` hecho, con algo por confirmar · `[ ]` pendiente
 - [x] T1 Permiso `sales.backdate` (sí/no) en backend y frontend, subfila en la matriz.
 - [x] T2 Migración: `ventas.registrada_at` y `ventas.fecha_ajustada_por_id`.
 - [x] T3 Backend: `saleDate` y `payments[].date` en `POST /sales`; `registeredAt` y `backdatedBy` en la cabecera.
-- [~] T4 Frontend: «Fecha de la venta» y fecha por abono en el asistente; «Cargada el … por …» en el detalle.
+- [x] T4 Frontend: «Fecha de la venta» y fecha por abono en el asistente; «Cargada el … por …» en el detalle.
 - [x] T5 Pruebas: sin BD y, con permiso, `test:venta-fecha-anterior` y regresión.
 - [x] T6 Documentación: `backend/CLAUDE.md` y `.claude/rules/testing.md`.
 

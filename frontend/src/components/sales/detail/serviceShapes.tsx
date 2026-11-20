@@ -517,7 +517,7 @@ export const FORMAS: Record<string, Forma> = {
           ["Camarote", unir([c.cabinCategory, c.cabinNumber ? `N° ${c.cabinNumber}` : "por asignar"], " — ")],
           ["Noches", c.nights],
           // La primera parada es el embarque y la última el desembarque — por el orden, sin un campo aparte.
-          ["Itinerario", (c.itinerary || []).map((p: { port?: string; date?: string }) => `${p.port || "—"}${p.date ? ` (${formatDate(p.date)})` : ""}`).join("  →  ")],
+          ["Itinerario", (c.itinerary || []).map((p: { port?: string; date?: string }) => `${p.port || "—"}${p.date ? ` (${formatDate(p.date.slice(0, 10))})` : ""}`).join("  →  ")],
           ["Plan de comidas", c.diningPlan],
           ["Propinas", c.gratuitiesIncluded ? "Incluidas" : null],
           ["Adultos", c.adultsCount], ["Niños", c.childrenCount],

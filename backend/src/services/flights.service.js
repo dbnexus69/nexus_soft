@@ -11,7 +11,7 @@ const MOTIVO_SIN_ENVIO = {
 const emailService = require('../utils/emailService');
 const almacenamiento = require('../utils/almacenamiento');
 const { nombreUnico } = require('../middleware/upload');
-const { enHoraColombia, fechaEnColombia, diaDeColombia, rangoDeDias, parseCruiseStopDate } = require('../utils/fechas');
+const { enHoraColombia, fechaEnColombia, diaDeColombia, rangoDeDias, parseCruiseStopDate, momentFields } = require('../utils/fechas');
 const { alcanceDeEscritura } = require('../utils/alcancePermisos');
 const { roundTripDirections } = require('../utils/flightDirections');
 
@@ -263,9 +263,9 @@ function mapearTramo(t, tipo) {
     arrivalTime: formatLocalTime(t.llegada),
     checkinStatus: estado,
     checkin: estado,
-    checkinAt: t.checkin_at ? t.checkin_at.toISOString() : null,
+    ...momentFields('checkinDate', t.checkin_at),
     checkinDocs: t.checkin_docs || null,
-    canceledAt: t.canceled_at ? t.canceled_at.toISOString() : null,
+    ...momentFields('canceledDate', t.canceled_at),
     reasonCanceled: t.reason_canceled || null,
     passengerName: nombrePax,
     passenger: nombrePax,
@@ -520,9 +520,9 @@ function expandirPlan(plan) {
       // añadir. Se devuelven en null en vez de omitirlas, para que la fila
       // tenga la misma forma que la de un tramo y la pantalla no tenga que
       // distinguir.
-      checkinAt: null,
+      checkinDate: null, checkinTime: null,
       checkinDocs: null,
-      canceledAt: plan[col.canceladoEn] ? plan[col.canceladoEn].toISOString() : null,
+      ...momentFields('canceledDate', plan[col.canceladoEn]),
       reasonCanceled: plan[col.motivo] || null,
       passengerName: nombrePax,
       passenger: nombrePax,
@@ -904,7 +904,7 @@ class FlightsService {
       // por simetría con las filas del listado.
       checkinStatus: actualizado.checkin_status || 'pendiente',
       checkin: actualizado.checkin_status || 'pendiente',
-      checkinAt: actualizado.checkin_at ? actualizado.checkin_at.toISOString() : null,
+      ...momentFields('checkinDate', actualizado.checkin_at),
       docs: actualizado.checkin_docs || [],
       productCheckinStatus: productStatus,
       ...correo,
@@ -972,7 +972,7 @@ class FlightsService {
       source: 'plan',
       checkinStatus: pedido,
       checkin: pedido,
-      checkinAt: null,
+      checkinDate: null, checkinTime: null,
       attachments: [],
       emailSent: false,
       emailStatus: 'no_aplica',
@@ -1015,9 +1015,9 @@ class FlightsService {
       source: 'plan',
       checkinStatus: 'cancelado',
       checkin: 'cancelado',
-      canceledAt: actualizado[col.canceladoEn].toISOString(),
+      ...momentFields('canceledDate', actualizado[col.canceladoEn]),
       reasonCanceled: actualizado[col.motivo],
-      checkinAt: null,
+      checkinDate: null, checkinTime: null,
       productCheckinStatus: 'cancelado',
     };
   }
@@ -1075,9 +1075,9 @@ class FlightsService {
       // que lee DataContext.updateFlight.
       checkinStatus: actualizado.checkin_status,
       checkin: actualizado.checkin_status,
-      canceledAt: actualizado.canceled_at ? actualizado.canceled_at.toISOString() : null,
+      ...momentFields('canceledDate', actualizado.canceled_at),
       reasonCanceled: actualizado.reason_canceled,
-      checkinAt: null,
+      checkinDate: null, checkinTime: null,
       productCheckinStatus: productStatus,
     };
   }

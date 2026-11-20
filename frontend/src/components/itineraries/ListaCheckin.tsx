@@ -7,7 +7,7 @@ import { Pagination } from '../ui/Pagination';
 import { useData } from '../../context/DataContext';
 import { usePermissions } from '../../context/PermissionsContext';
 import { useAuth } from '../../context/AuthContext';
-import { formatDate, formatDateTime } from '../../utils/formatters';
+import { formatDate, formatDayTime } from '../../utils/formatters';
 import * as api from '../../api';
 import type { Flight, CheckinCounts, CheckinStatusFilter } from '../../types';
 import { ModalEnviarCheckin, ModalCancelarCheckin, MOTIVO_MIN } from './CheckinModals';
@@ -405,7 +405,7 @@ export function ListaCheckin({ refresco, onCambio, onContadores, avisar }: Props
                           {flight.checkin === 'cancelado' ? (
                             <span className="flex items-center gap-1.5 text-xs font-semibold text-red-600 dark:text-red-400 whitespace-nowrap">
                               <XCircle size={14} />
-                              {flight.canceledAt ? formatDateTime(flight.canceledAt) : 'Cancelado'}
+                              {flight.canceledDate ? formatDayTime(flight.canceledDate, flight.canceledTime) : 'Cancelado'}
                             </span>
                           ) : (
                             <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -413,7 +413,7 @@ export function ListaCheckin({ refresco, onCambio, onContadores, avisar }: Props
                                 <>
                                   <span className="flex items-center gap-1.5 text-xs font-semibold text-green-600 dark:text-green-400 whitespace-nowrap">
                                     <CheckCircle2 size={14} />
-                                    {flight.checkinAt ? formatDateTime(flight.checkinAt) : 'Realizado'}
+                                    {flight.checkinDate ? formatDayTime(flight.checkinDate, flight.checkinTime) : 'Realizado'}
                                   </span>
                                   {/* Deshacer un check-in marcado por error. */}
                                   {puedeEditarVuelo(flight) ? (

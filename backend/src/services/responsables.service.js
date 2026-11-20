@@ -1,4 +1,5 @@
 const prisma = require('../config/db');
+const { storedDay, momentFields } = require('../utils/fechas');
 const { NotFoundError, BadRequestError, ForbiddenError } = require('../errors/AppError');
 const { buildMeta } = require('../utils/paginationHelper');
 const { validarDocumento } = require('../utils/tipoDocumento');
@@ -149,9 +150,9 @@ class ResponsablesService {
       docNumber: r.docNumber,
       phone: r.phone,
       email: r.email,
-      birthDate: r.birthDate,
+      birthDate: storedDay(r.birthDate),
       status: r.status,
-      creadoAt: r.creadoAt,
+      ...momentFields('creadoAt', r.creadoAt),
       createdBy: r.createdBy,
       deudaTotal: parseFloat(r.deudaTotal)
     }));
@@ -208,9 +209,9 @@ class ResponsablesService {
       docNumber: responsable.personas.documento,
       phone: responsable.personas.telefono,
       email: responsable.personas.email,
-      birthDate: responsable.personas.birth_date,
+      birthDate: storedDay(responsable.personas.birth_date),
       status: responsable.status,
-      creadoAt: responsable.creado_at,
+      ...momentFields('creadoAt', responsable.creado_at),
       createdBy: responsable.creado_por_id,
       deudaTotal,
       salesCount: resumen ? resumen._count._all : undefined,

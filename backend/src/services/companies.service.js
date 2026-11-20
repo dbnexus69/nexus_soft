@@ -1,4 +1,5 @@
 const bcrypt = require('bcryptjs');
+const { momentFields } = require('../utils/fechas');
 const crypto = require('crypto');
 const { randomUUID } = require('crypto');
 const { generateTokenConCaducidad } = require('../utils/tokenUtils');
@@ -136,7 +137,7 @@ const aFicha = async (e) => ({
   nombrePlan: e.nombre_plan,
   precioPlan: e.precio_plan,
   estado: e.estado,
-  creadoAt: e.creado_at,
+  ...momentFields('creadoAt', e.creado_at),
 });
 
 class CompaniesService {
@@ -378,7 +379,7 @@ class CompaniesService {
     // El id va en la respuesta además de dentro del token: es lo que hace falta
     // para volver a salir, y quien entra no debería tener que pedir otra cosa
     // para poder deshacerlo.
-    return { suplantacionId: id, token, empresa: await aFicha(empresa), expiraAt: expira, motivo };
+    return { suplantacionId: id, token, empresa: await aFicha(empresa), ...momentFields('expiraAt', expira), motivo };
   }
 
   /** Salir. Cierra la sesión suplantada y cierra la fila de auditoría. */
@@ -422,10 +423,10 @@ class CompaniesService {
         empresa: f.empresas?.nombre,
         empresaSlug: f.empresas?.slug,
         motivo: f.motivo,
-        iniciadaAt: f.iniciada_at,
-        expiraAt: f.expira_at,
+        ...momentFields('iniciadaAt', f.iniciada_at),
+        ...momentFields('expiraAt', f.expira_at),
         // Una suplantación caducada sin pulsar salir no se cierra en la base: se muestra como terminada al vencer.
-        terminadaAt: f.terminada_at ?? (f.expira_at < new Date() ? f.expira_at : null),
+        ...momentFields('terminadaAt', f.terminada_at ?? (f.expira_at < new Date() ? f.expira_at : null)),
         ip: f.ip,
       })),
       meta: buildMeta(total, page, perPage),

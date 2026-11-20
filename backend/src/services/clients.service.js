@@ -1,4 +1,5 @@
 const prisma = require('../config/db');
+const { storedDay, momentFields } = require('../utils/fechas');
 const { transaccion } = require('../config/db');
 const { claveDestino, limpiarDestino } = require('../utils/destinos');
 const { alcanceDeEscritura } = require('../utils/alcancePermisos');
@@ -163,10 +164,10 @@ class ClientsService {
       docNumber: c.personas.documento,
       phone: c.personas.telefono,
       email: c.personas.email,
-      birthDate: c.personas.birth_date,
+      birthDate: storedDay(c.personas.birth_date),
       status: c.personas.status,
       avatar: c.personas.avatar_url,
-      registrationDate: c.fecha_registro,
+      ...momentFields('registrationDate', c.fecha_registro),
       createdBy: c.creado_por_id,
       destinations: destinosDe(c),
       recentDestination: c.destino_reciente,
@@ -219,10 +220,10 @@ class ClientsService {
       docNumber: cliente.personas.documento,
       phone: cliente.personas.telefono,
       email: cliente.personas.email,
-      birthDate: cliente.personas.birth_date,
+      birthDate: storedDay(cliente.personas.birth_date),
       status: cliente.personas.status,
       avatar: cliente.personas.avatar_url,
-      registrationDate: cliente.fecha_registro,
+      ...momentFields('registrationDate', cliente.fecha_registro),
       createdBy: cliente.creado_por_id,
       destinations: destinosDe(cliente),
       recentDestination: cliente.destino_reciente,
@@ -299,10 +300,10 @@ class ClientsService {
       // Lo guardado, no lo del formulario: con una persona compartida se conservan sus datos (spec 024).
       phone: persona.telefono,
       email: persona.email,
-      birthDate: persona.birth_date,
+      birthDate: storedDay(persona.birth_date),
       avatar: persona.avatar_url,
       status: persona.status,
-      registrationDate: cliente.fecha_registro,
+      ...momentFields('registrationDate', cliente.fecha_registro),
       createdBy: cliente.creado_por_id,
       destinations: destinos,
       recentDestination: destinos.at(-1) ?? null,

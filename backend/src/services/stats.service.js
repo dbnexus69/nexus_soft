@@ -5,7 +5,10 @@ const prisma = require('../config/db');
 const { dashboardAggregates } = require('@prisma/client/sql');
 const { vuelosDePlan } = require('./flights.service');
 const { buildMeta } = require('../utils/paginationHelper');
-const { rangoDeDias, bogotaParts, storedDay } = require('../utils/fechas');
+const { rangoDeDias, bogotaParts, storedDay, momentFields, fechaEnColombia } = require('../utils/fechas');
+
+// `creado_at` es `timestamp` sin zona con la hora UTC: se lee como UTC y se pasa a la hora de Bogotá.
+const CREADO_EN_BOGOTA = `((creado_at AT TIME ZONE 'UTC') AT TIME ZONE 'America/Bogota')`;
 
 // `limit` llega de la URL. Sin el piso de 1, `?limit=-5` acababa en un
 // `LIMIT -5` que Postgres rechaza con un 500.
@@ -23,7 +26,9 @@ function limitesDeDias(dateFrom, dateTo) {
 
 class StatsService {
   async getDashboardStats({ dateFrom, dateTo, permissionScope, user }) {
-    const currentYear = new Date().getFullYear();
+    // El año y los meses de la tendencia son los de Bogotá (spec 048): en UTC, una venta del 31 de enero a las
+    // 20:00 contaba en febrero, y el año dependía de la zona del servidor.
+    const currentYear = Number(fechaEnColombia(new Date()).slice(0, 4));
     const scopeUserId = permissionScope === 'own' ? user.id : null;
     const { desde, hasta, findo } = limitesDeDias(dateFrom, dateTo);
 
@@ -81,13 +86,13 @@ class StatsService {
 
     const monthlyTrendSql = `
       SELECT 
-        EXTRACT(MONTH FROM creado_at)::int as month,
-        SUM(CASE WHEN EXTRACT(YEAR FROM creado_at) = ${currentYear} THEN monto_total ELSE 0 END)::float as "currentYear",
-        SUM(CASE WHEN EXTRACT(YEAR FROM creado_at) = ${currentYear - 1} THEN monto_total ELSE 0 END)::float as "previousYear"
+        EXTRACT(MONTH FROM ${CREADO_EN_BOGOTA})::int as month,
+        SUM(CASE WHEN EXTRACT(YEAR FROM ${CREADO_EN_BOGOTA}) = ${currentYear} THEN monto_total ELSE 0 END)::float as "currentYear",
+        SUM(CASE WHEN EXTRACT(YEAR FROM ${CREADO_EN_BOGOTA}) = ${currentYear - 1} THEN monto_total ELSE 0 END)::float as "previousYear"
       FROM ventas
       -- La tendencia compara dos años completos: no lleva el filtro de fechas.
       WHERE deleted_at IS NULL AND status <> 'anulado' ${cTendencia.sql}
-      GROUP BY EXTRACT(MONTH FROM creado_at)
+      GROUP BY 1
       ORDER BY month ASC
     `;
 
@@ -470,7 +475,7 @@ class StatsService {
       },
       criticalCheckins: {
         count: checkinsCount + planesCriticos.length,
-        next: proximo ? { ...proximo, departure: new Date(proximo.departure).toISOString() } : null,
+        next: proximo ? { origin: proximo.origin, destination: proximo.destination, ...momentFields('departure', proximo.departure) } : null,
       },
       unreviewedSales: {
         count: sinRevisar._count._all,

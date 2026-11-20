@@ -1,4 +1,5 @@
 const { welcomeEmailHtml, passwordChangedEmailHtml } = require('../utils/emailTemplates');
+const { storedDay, momentFields } = require('../utils/fechas');
 const bcrypt = require('bcryptjs');
 const prisma = require('../config/db');
 const { empresaActual } = require('../config/tenant');
@@ -96,7 +97,6 @@ class UsersService {
           email: true,
           status: true,
           ultimo_login: true,
-          creado_at: true,
           empresa_id: true,
           personas: {
             select: {
@@ -125,9 +125,8 @@ class UsersService {
       docNumber: u.personas.documento,
       status: u.status,
       avatar: u.personas.avatar_url,
-      birthDate: u.personas.birth_date,
-      lastLogin: u.ultimo_login,
-      creado_at: u.creado_at,
+      birthDate: storedDay(u.personas.birth_date),
+      ...momentFields('lastLogin', u.ultimo_login),
       // La agencia del usuario. Van el id y el nombre, no solo el id: quien lo
       // recibe no tiene forma de traducirlo —`/companies/:id` es solo del
       // superadministrador— así que un id suelto sería un número y nada más.
@@ -187,9 +186,8 @@ class UsersService {
       docNumber: usuario.personas.documento,
       status: usuario.status,
       avatar: usuario.personas.avatar_url,
-      birthDate: usuario.personas.birth_date,
-      lastLogin: usuario.ultimo_login,
-      creado_at: usuario.creadoAt,
+      birthDate: storedDay(usuario.personas.birth_date),
+      ...momentFields('lastLogin', usuario.ultimo_login),
       empresaId: usuario.empresa_id,
       empresaNombre: usuario.empresas?.nombre_comercial || usuario.empresas?.nombre || null,
     };
@@ -369,7 +367,7 @@ class UsersService {
       docType: usuario.personas.tipos_documento?.abreviatura || null,
       docNumber: usuario.personas.documento,
       status: usuario.status,
-      birth_date: usuario.personas.birth_date,
+      birth_date: storedDay(usuario.personas.birth_date),
       avatar: usuario.personas.avatar_url,
     };
     return { ...soloLoPedido(ficha, data, CAMPOS_DE_RESPUESTA), numero: ficha.numero, aviso };
@@ -474,7 +472,7 @@ class UsersService {
       docType: updated.personas.tipos_documento?.abreviatura || null,
       docNumber: updated.personas.documento,
       status: updated.status,
-      birth_date: updated.personas.birth_date,
+      birth_date: storedDay(updated.personas.birth_date),
       avatar: updated.personas.avatar_url,
     }, data, CAMPOS_DE_RESPUESTA);
   }

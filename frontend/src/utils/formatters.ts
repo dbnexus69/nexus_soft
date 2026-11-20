@@ -6,55 +6,25 @@ export function formatCurrency(amount: number): string {
   }).format(amount);
 }
 
+const DAY_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
 /**
- * Una fecha para mostrar. Un día sin hora (`AAAA-MM-DD`) o a medianoche (`T00:00:00`) se muestra tal cual: así
- * llegan los campos de solo día (fecha límite del crédito, vigencias, vencimientos, nacimiento), que el backend
- * guarda con `new Date('AAAA-MM-DD')`, a medianoche UTC; convertirlos a Bogotá los mostraría un día antes.
- * Cualquier otro instante se muestra en el día de Bogotá. Única colisión: un instante real que caiga justo a las
- * 00:00:00 UTC (las 19:00:00.000 de Bogotá) se toma como día; para fechas de venta y pago no ocurre en la práctica.
- * Decisión del 2026-11-20 (spec 047): se resolvería del todo si el backend enviara los días como `AAAA-MM-DD`.
+ * Un día para mostrar. El servidor envía los días como `AAAA-MM-DD` (spec 048), que se muestran tal cual, sin
+ * cuenta de zona. Cualquier otro valor es un instante del formato anterior (un borrador guardado antes) y se
+ * muestra en el día de Bogotá.
  */
 export function formatDate(dateStr: string): string {
   if (!dateStr) return '-';
-  
-  const dateOnlyMatch = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (dateOnlyMatch) {
-    const hasMidnightTime = !dateStr.includes('T') || dateStr.includes('T00:00:00');
-    if (hasMidnightTime) {
-      const y = parseInt(dateOnlyMatch[1], 10);
-      const m = parseInt(dateOnlyMatch[2], 10);
-      const d = parseInt(dateOnlyMatch[3], 10);
-      return new Date(y, m - 1, d).toLocaleDateString('es-CO');
-    }
-  }
-
-  // Un instante se muestra en el día de Bogotá, el mismo con que filtra el servidor: con la zona del navegador,
-  // una venta del 15/03 a las 12:00 de Bogotá salía el 16 en Tokio (spec 047).
-  const date = new Date(dateStr);
-  return date.toLocaleDateString('es-CO', { timeZone: 'America/Bogota' });
+  const day = DAY_ONLY.exec(dateStr);
+  if (day) return new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])).toLocaleDateString('es-CO');
+  return new Date(dateStr).toLocaleDateString('es-CO', { timeZone: 'America/Bogota' });
 }
 
-/** Fecha y hora para mostrar, con el mismo criterio que `formatDate` (día a medianoche tal cual; el resto en Bogotá). */
+/** Fecha y hora de un instante del formato anterior, en hora de Bogotá. Un momento nuevo va por `formatDayTime`. */
 export function formatDateTime(dateStr: string): string {
   if (!dateStr) return '-';
-  
-  const dateOnlyMatch = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (dateOnlyMatch) {
-    const hasMidnightTime = !dateStr.includes('T') || dateStr.includes('T00:00:00');
-    if (hasMidnightTime) {
-      const y = parseInt(dateOnlyMatch[1], 10);
-      const m = parseInt(dateOnlyMatch[2], 10);
-      const d = parseInt(dateOnlyMatch[3], 10);
-      return new Date(y, m - 1, d).toLocaleString('es-CO', {
-        year: 'numeric', month: '2-digit', day: '2-digit',
-        hour: '2-digit', minute: '2-digit', hour12: true
-      });
-    }
-  }
-
-  // En hora de Bogotá, como `formatDate` (spec 047).
-  const date = new Date(dateStr);
-  return date.toLocaleString('es-CO', {
+  if (DAY_ONLY.test(dateStr)) return formatDate(dateStr);
+  return new Date(dateStr).toLocaleString('es-CO', {
     timeZone: 'America/Bogota',
     year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', hour12: true

@@ -53,5 +53,5 @@ El estado de cada spec se copia literal de la primera línea de su `spec.md`; si
 | [045](045-corregir-servicios-venta/spec.md) | Corregir los servicios de una venta | cerrada (2026-11-18): implementada, suites con BD en verde, migraciones aplicadas en producción y revisada en navegador | Ventas |
 | [046](046-campos-opcionales-de-personas/spec.md) | Campos opcionales y obligatorios de clientes y usuarios | cerrada (2026-11-18): implementada, probada por la API y revisada en pantalla | Personas y clientes |
 | [047](047-venta-con-fecha-anterior/spec.md) | Registrar una venta con fecha anterior | cerrada (2026-11-20): implementada y comprobada por el usuario; la migración se aplica en producción al pasar `feat-bayrol` a `main` | Ventas |
-| [048](048-fechas-dia-y-hora/spec.md) | Fechas con día y hora por separado | plan aprobado, fase 1 en curso | Fechas |
+| [048](048-fechas-dia-y-hora/spec.md) | Fechas con día y hora por separado | cerrada (2026-11-20): fases 1 y 2 implementadas y comprobadas por el usuario | Fechas |
 | [049](049-documentos-vivos/spec.md) | Separar los documentos vivos del historial | completada (2026-11-20) | Transversal |

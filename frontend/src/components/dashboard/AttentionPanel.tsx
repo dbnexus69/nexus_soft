@@ -2,7 +2,7 @@ import { memo } from "react";
 import { SKELETON } from '../ui/Skeleton';
 import { Link } from "react-router-dom";
 import { AlertTriangle, PlaneTakeoff, FileSearch, Check, ArrowRight } from "lucide-react";
-import { formatCurrency, formatDateTime } from "../../utils/formatters";
+import { formatCurrency, formatDayTime, todayInBogota } from "../../utils/formatters";
 import { AttentionSummary } from "../../types";
 
 /**
@@ -16,9 +16,12 @@ import { AttentionSummary } from "../../types";
  * pantalla. Cada línea lleva al sitio donde el asunto se resuelve.
  */
 
-/** Cuántos días hace de una fecha, para decir "hace 21 días" sin librerías. */
-function diasDesde(iso: string) {
-  const dias = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
+/**
+ * Cuántos días hace de un día `AAAA-MM-DD`, contra el hoy de Bogotá, para decir "hace 21 días" sin librerías.
+ * Restar desde la medianoche UTC del día sumaba uno de más desde las 19:00 de Bogotá (spec 048).
+ */
+function diasDesde(day: string) {
+  const dias = Math.round((Date.parse(todayInBogota()) - Date.parse(day)) / 86_400_000);
   if (dias <= 0) return "hoy";
   if (dias === 1) return "hace 1 día";
   return `hace ${dias} días`;
@@ -113,7 +116,7 @@ export const AttentionPanel = memo(function AttentionPanel({
         urgente: true,
         titulo: k.count === 1 ? "1 check-in en 48 horas" : `${k.count} check-ins en 48 horas`,
         detalle: n
-          ? `${n.origin || "???"} → ${n.destination || "???"}, ${formatDateTime(n.departure)}`
+          ? `${n.origin || "???"} → ${n.destination || "???"}, ${formatDayTime(n.departure, n.departureTime)}`
           : null,
         a: "/flights",
       });

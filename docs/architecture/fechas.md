@@ -19,9 +19,10 @@ Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/plan.md) (plan, de
 
 ## Estado de la migración a día y hora (spec 048)
 
-- **Fase 1, hecha y en revisión en navegador** (hasta ahora cumple, según el usuario, 2026-11-20): ventas y cotizaciones, que comparten los formularios, con sus PDF. Los 27 campos de los servicios (18 momentos y 9 días), la cabecera, los pagos, el listado, la cartera, el desglose de IVA y el historial de correcciones salen ya como día y hora. `DateTimePicker` tiene dos campos; al elegir un día sin hora previa toma las 12:00, y conserva una hora explícita, también las 00:00 (048).
-- **Fase 2, pendiente:** vuelos, comisiones, clientes, usuarios, responsables, estadísticas y empresas. Al terminarla se quita del frontend la regla `T00:00:00`, y se unifica cómo se guarda un día sin hora: hoy los días de los servicios van a medianoche UTC y la fecha de una liquidación, a medianoche de Bogotá (048; decisión del usuario, 2026-11-20).
-- **Mientras tanto, en el frontend**, `formatDate`/`formatDateTime` muestran un instante en hora de Bogotá, salvo un `AAAA-MM-DD` suelto o un valor a medianoche UTC (`T00:00:00`), que se muestran como el día escrito porque son días guardados a medianoche UTC. Por decisión del usuario se deja así hasta la fase 2: ningún momento real de una venta o un pago cae a esa hora (047, T4).
+- **Fase 1, hecha y comprobada** (también en navegador, por el usuario, 2026-11-20): ventas y cotizaciones, que comparten los formularios, con sus PDF. Los 27 campos de los servicios (18 momentos y 9 días), la cabecera, los pagos, el listado, la cartera, el desglose de IVA y el historial de correcciones salen ya como día y hora. `DateTimePicker` tiene dos campos; al elegir un día sin hora previa toma las 12:00, y conserva una hora explícita, también las 00:00 (048).
+- **Fase 2, hecha y comprobada** (pruebas con BD y navegador, 2026-11-20): check-ins (`checkinDate`/`checkinTime`, `canceledDate`/`canceledTime`), clientes, usuarios, sesión y responsables (`birthDate` como día; `registrationDate`, `lastLogin` y `creadoAt` con su hora), cabecera de la cotización, empresas y suplantaciones, y el dashboard (`departure`/`departureTime`) (048).
+- **En el frontend**, `formatDate` muestra un `AAAA-MM-DD` tal cual y cualquier otro valor, un instante del formato anterior, en el día de Bogotá; la regla de medianoche (`T00:00:00`) se quitó al cerrar la fase 2. Un momento se muestra con `formatDayTime(día, hora)` (048).
+- **Fuera de alcance** (decisión del usuario, 2026-11-20): unificar cómo se guarda un día sin hora. Los de los servicios y los nacimientos van a medianoche UTC y la fecha de una liquidación, a medianoche de Bogotá; cada uno se lee con su ayudante (`storedDay` o `fechaEnColombia`) (048).
 
 ## Filtros por fecha
 
@@ -32,8 +33,10 @@ Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/plan.md) (plan, de
 ## Casos propios
 
 - **Fecha de una venta con fecha anterior:** a las 12:00 de Bogotá del día elegido, para que no cruce a otro día; lo mismo sus abonos (047).
-- **Fecha de una liquidación de comisiones:** se guarda a medianoche de Bogotá (`enHoraColombia`) y se lee con `fechaEnColombia` (002 T7). Es distinta de los días de los servicios (medianoche UTC); las dos formas se unifican en la fase 2 de la 048 (decisión del usuario, 2026-11-20).
+- **Fecha de una liquidación de comisiones:** se guarda a medianoche de Bogotá (`enHoraColombia`) y se lee con `fechaEnColombia` (002 T7). Es distinta de los días de los servicios (medianoche UTC); unificarlas quedó fuera de alcance (048, decisión del usuario, 2026-11-20).
 - **Paradas de un crucero:** `date` es un día real `AAAA-MM-DD` o un día y hora `AAAA-MM-DDTHH:mm[:ss]` que se entiende siempre como hora de Bogotá, sin zona; una fecha inexistente o con zona da 422. El calendario usa la parte del día tal cual, y el voucher muestra la hora como se escribió (044; `parseCruiseStopDate`).
+- **Vencimiento de una cotización:** día a medianoche UTC; se lee con `storedDay` (con `fechaEnColombia` salía vencida en su último día). Al duplicarla, el nuevo vencimiento se cuenta desde hoy en Bogotá (048).
+- **Tendencia mensual del dashboard:** meses y año de Bogotá, con `creado_at` pasado a hora de Bogotá en el SQL (048).
 - **Vuelos:** el día de hoy y el estado vencido o urgente del check-in se calculan en hora de Bogotá (004).
 - **Mínimo «hoy»:** las fechas de los servicios no admiten días pasados, salvo en una venta con fecha anterior y con permiso. Seis campos lo conservan siempre (047; detalle en [ventas](ventas.md)).
 

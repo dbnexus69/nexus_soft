@@ -1,6 +1,6 @@
 # 048 — Fechas con día y hora por separado
 
-Estado: plan aprobado, fase 1 en curso · 2026-11-20 · origen: conversación tras la revisión de zonas horarias de la spec 047.
+Estado: cerrada (2026-11-20): fases 1 y 2 implementadas y comprobadas por el usuario · origen: conversación tras la revisión de zonas horarias de la spec 047.
 
 ## Por qué
 

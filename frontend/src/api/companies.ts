@@ -17,6 +17,7 @@ export interface Empresa {
   precioPlan: number | null;
   estado: 'activa' | 'suspendida';
   creadoAt: string;
+  creadoAtTime?: string | null;
   uso?: { usuarios: number; usuariosActivos: number; clientes: number; ventas: number };
 }
 
@@ -66,7 +67,7 @@ export async function getBranding() {
 
 export async function startImpersonation(id: number, motivo: string) {
   const res = await api.post(`/companies/${id}/impersonations`, { motivo });
-  return res.data.data as { suplantacionId: string; empresa: Empresa; expiraAt: string; motivo: string };
+  return res.data.data as { suplantacionId: string; empresa: Empresa; expiraAt: string; expiraAtTime: string; motivo: string };
 }
 
 export async function stopImpersonation(companyId: number, impersonationId: string) {

@@ -12,7 +12,7 @@ const productValidation = require('./productValidation');
 const { resumenDe } = require('../catalog/resumenProducto');
 const { CATALOG, SLUGS } = require('../catalog/products');
 const { buildMeta } = require('../utils/paginationHelper');
-const { fechaEnColombia } = require('../utils/fechas');
+const { fechaEnColombia, storedDay, momentFields } = require('../utils/fechas');
 
 const ESTADOS_CERRADOS = ['aceptada', 'rechazada'];
 
@@ -90,11 +90,13 @@ function totalesDe(lineas) {
 
 /**
  * `vencida` no es una columna: se compara `fecha_vencimiento` con hoy en Bogotá al leer,
- * igual que `critico` en vuelos (spec 004). Una cerrada (aceptada/rechazada) no vence.
+ * igual que `critico` en vuelos (spec 004). Una cerrada (aceptada/rechazada) no vence. Es un día sin hora, guardado a
+ * medianoche UTC: su día se lee con `storedDay`; con `fechaEnColombia` daba el anterior y la cotización salía vencida
+ * en su último día válido (spec 048).
  */
 function estadoEfectivo(cotizacion) {
   if (cotizacion.estado === 'enviada' && cotizacion.fecha_vencimiento) {
-    if (fechaEnColombia(cotizacion.fecha_vencimiento) < fechaEnColombia(new Date())) return 'vencida';
+    if (storedDay(cotizacion.fecha_vencimiento) < fechaEnColombia(new Date())) return 'vencida';
   }
   return cotizacion.estado;
 }
@@ -111,10 +113,10 @@ function mapCotizacion(cotizacion, lineas) {
     clientEmail: cotizacion.clientes?.personas?.email || undefined,
     asesorId: cotizacion.usuario_id,
     estado: estadoEfectivo(cotizacion),
-    fechaVencimiento: cotizacion.fecha_vencimiento ? cotizacion.fecha_vencimiento.toISOString() : null,
+    fechaVencimiento: storedDay(cotizacion.fecha_vencimiento),
     observations: cotizacion.observaciones,
     ventaId: cotizacion.venta_id,
-    creadoAt: cotizacion.creado_at.toISOString(),
+    ...momentFields('creadoAt', cotizacion.creado_at),
     lines: lineas.map(l => ({
       id: l.id,
       categoria: l.categoria,
@@ -308,7 +310,8 @@ class QuotesService {
     let fechaVencimiento = null;
     if (original.fecha_vencimiento) {
       const dias = Math.round((original.fecha_vencimiento.getTime() - original.creado_at.getTime()) / 86400000);
-      fechaVencimiento = new Date(Date.now() + dias * 86400000);
+      // Contados desde hoy en Bogotá y guardados como el resto de los días: a medianoche UTC (spec 048).
+      fechaVencimiento = new Date(new Date(fechaEnColombia(new Date())).getTime() + dias * 86400000);
     }
 
     const copia = await prisma.transaccion(async (tx) => {

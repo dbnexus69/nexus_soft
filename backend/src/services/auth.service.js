@@ -1,4 +1,5 @@
 const { resetCodeEmailHtml } = require('../utils/emailTemplates');
+const { storedDay } = require('../utils/fechas');
 const bcrypt = require('bcryptjs');
 const prisma = require('../config/db');
 const { generateToken, getExpiryTime } = require('../utils/tokenUtils');
@@ -122,7 +123,7 @@ class AuthService {
         phone: usuario.personas.telefono,
         status: usuario.status,
         avatar: usuario.personas.avatar_url,
-        birth_date: usuario.personas.birth_date,
+        birth_date: storedDay(usuario.personas.birth_date),
         empresaId: usuario.empresa_id,
         // El identificador que va en la URL del navegador. Se manda aquí para
         // que la interfaz componga la dirección sin una segunda llamada.
@@ -317,7 +318,7 @@ class AuthService {
         phone: usuario.personas.telefono,
         status: usuario.status,
         avatar: usuario.personas.avatar_url,
-        birth_date: usuario.personas.birth_date
+        birth_date: storedDay(usuario.personas.birth_date)
       }
     };
   }

@@ -148,7 +148,7 @@ export function AgentDetailsModal({ agent, isOpen, onClose }: AgentDetailsModalP
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2 text-gray-500">
                         <Calendar size={12} />
-                        <span className="text-xs font-bold font-mono">{formatDate(sale.date || sale.creadoAt)}</span>
+                        <span className="text-xs font-bold font-mono">{formatDate(sale.date)}</span>
                       </div>
                     </td>
                     <td className="px-4 py-3">

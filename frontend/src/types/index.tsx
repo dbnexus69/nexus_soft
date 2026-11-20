@@ -33,6 +33,7 @@ export interface User {
   status: "active" | "inactive";
   createdAt?: string;
   lastLogin?: string | null;
+  lastLoginTime?: string | null;
   avatar?: string | null;
   permisos?: { modulo: string; accion: string }[];
 }
@@ -204,6 +205,7 @@ export interface Client {
   /** El último añadido: el que se muestra y por el que se filtra. */
   recentDestination?: string | null;
   registrationDate: string;
+  registrationTime?: string | null;
   createdBy?: number;
 }
 
@@ -223,6 +225,7 @@ export interface Responsable {
   email: string;
   status: "active" | "inactive";
   creadoAt: string;
+  creadoAtTime?: string | null;
   /** Quien lo creó (spec 026); vacío en los anteriores y en los creados suplantando. */
   createdBy?: number | null;
   deudaTotal: number;
@@ -863,6 +866,7 @@ export interface Quote {
   observations?: string | null;
   ventaId?: number | null;
   creadoAt: string;
+  creadoAtTime?: string | null;
   lines: QuoteLine[];
   totals: { costoProveedor: number; ta: number; iva: number; total: number };
 }
@@ -967,9 +971,11 @@ export interface Flight {
   // "CC 1020304050, PA AB123456": el de cada pasajero (o el del cliente si no hay pasajeros).
   passengerDocs?: string | null;
   checkinStatus?: "pendiente" | "realizado" | "critico" | "cancelado";
-  checkinAt?: string | null;
+  checkinDate?: string | null;
+  checkinTime?: string | null;
   checkinDocs?: { url: string; filename: string }[] | null;
-  canceledAt?: string | null;
+  canceledDate?: string | null;
+  canceledTime?: string | null;
   reasonCanceled?: string | null;
 }
 
@@ -1273,7 +1279,7 @@ export interface AttentionSummary {
   overdueCredit: { count: number; amount: number; oldestDueDate: string | null };
   criticalCheckins: {
     count: number;
-    next: { departure: string; origin: string | null; destination: string | null } | null;
+    next: { departure: string; departureTime: string; origin: string | null; destination: string | null } | null;
   };
   unreviewedSales: { count: number; amount: number };
 }

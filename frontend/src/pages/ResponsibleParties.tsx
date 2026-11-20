@@ -1,6 +1,7 @@
+import { PageHeader } from '../components/ui/PageHeader';
 import { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Plus, Eye, Pencil, UserCheck, UserX, Search, CheckCircle, TrendingUp, Users as UsersIcon, X } from 'lucide-react';
+import { Plus, Eye, Pencil, UserCheck, UserX, Search, CheckCircle, TrendingUp, HandCoins, X } from 'lucide-react';
 import { Card, CardHeader } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
@@ -10,7 +11,7 @@ import { Table, TableRow, TableCell } from '../components/ui/Table';
 import { Pagination } from '../components/ui/Pagination';
 import StatCard from '../components/ui/StatCard';
 import SortIcon from '../components/ui/SortIcon';
-import ResponsableDetailModal from '../components/responsables/ResponsableDetailModal';
+import DebtorDetailModal from '../components/responsables/DebtorDetailModal';
 import { useData } from '../context/DataContext';
 import * as api from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -24,7 +25,7 @@ import {
 import AvatarPicker, { AVATARS } from '../components/ui/AvatarPicker';
 import { DatePicker } from '../components/sales/forms/TicketForm';
 
-export default function Responsables() {
+export default function ResponsibleParties() {
   const { data, addResponsable, updateResponsable, setResponsableStatus, fetchResponsables } = useData();
   const { user } = useAuth();
   const { permissions, canCreate, scopeOf } = usePermissions();
@@ -212,10 +213,10 @@ export default function Responsables() {
 
       if (editingResponsable) {
         await updateResponsable(editingResponsable.id, responsableData);
-        setSuccessMessage('Responsable actualizado exitosamente');
+        setSuccessMessage('Deudor actualizado exitosamente');
       } else {
         await addResponsable(responsableData);
-        setSuccessMessage('Nuevo responsable registrado correctamente');
+        setSuccessMessage('Nuevo deudor registrado correctamente');
         setShowConfetti(true);
         setTimeout(() => setShowConfetti(false), 3000);
       }
@@ -228,7 +229,7 @@ export default function Responsables() {
       const porCampo: Record<string, string> = {};
       for (const d of detalles) if (['firstName', 'lastName', 'docTypeId', 'docNumber', 'phone', 'email'].includes(d.field)) porCampo[d.field] = d.message;
       if (Object.keys(porCampo).length > 0) setErrors(porCampo);
-      const msg = err?.response?.data?.error?.message || err?.message || 'Error al guardar el responsable';
+      const msg = err?.response?.data?.error?.message || err?.message || 'Error al guardar el deudor';
       setErrorMessage(msg);
       setShowError(true);
       setTimeout(() => setShowError(false), 5000);
@@ -254,7 +255,7 @@ export default function Responsables() {
       // Solo el estado (spec 033): reenviar la ficha rehecha desde `name` partía mal los nombres
       // compuestos y los escribía en la persona, que comparten el cliente o el usuario con ese documento.
       await setResponsableStatus(id, newStatus as Responsable['status']);
-      setSuccessMessage(`Responsable ${newStatus === 'active' ? 'activado' : 'desactivado'} exitosamente`);
+      setSuccessMessage(`Deudor ${newStatus === 'active' ? 'activado' : 'desactivado'} exitosamente`);
       setShowSuccess(true);
       setToggledResponsableId(id);
       setToggleAction(newStatus === 'active' ? 'activated' : 'deactivated');
@@ -377,7 +378,7 @@ export default function Responsables() {
             {toggleAction === 'activated' ? <UserCheck size={18} /> : toggleAction === 'deactivated' ? <UserX size={18} /> : <CheckCircle size={18} />}
           </div>
           <div>
-            <p className="font-bold text-sm">{toggleAction === 'activated' ? 'Responsable Activado' : toggleAction === 'deactivated' ? 'Responsable Desactivado' : 'Operación Exitosa'}</p>
+            <p className="font-bold text-sm">{toggleAction === 'activated' ? 'Deudor activado' : toggleAction === 'deactivated' ? 'Deudor desactivado' : 'Operación Exitosa'}</p>
             <p className="text-xs opacity-90">{successMessage}</p>
           </div>
         </div>,
@@ -401,7 +402,7 @@ export default function Responsables() {
       <Modal
         isOpen={!!confirmToggle}
         onClose={handleCancelToggle}
-        title={confirmToggle?.newStatus === 'inactive' ? 'Desactivar Responsable' : 'Activar Responsable'}
+        title={confirmToggle?.newStatus === 'inactive' ? 'Desactivar deudor' : 'Activar deudor'}
         size="sm"
         footer={
           <>
@@ -423,29 +424,20 @@ export default function Responsables() {
             {confirmToggle?.newStatus === 'inactive' ? <UserX size={32} /> : <UserCheck size={32} />}
           </div>
             <h3 className="text-lg font-bold text-gray-900 mb-2">
-              ¿Estás seguro de {confirmToggle?.newStatus === 'active' ? 'activar' : 'desactivar'} a este responsable?
+              ¿Estás seguro de {confirmToggle?.newStatus === 'active' ? 'activar' : 'desactivar'} a este deudor?
             </h3>
             <p className="text-gray-500 mb-6">
-              El responsable <strong>{confirmToggle?.name}</strong> cambiará su estado a {confirmToggle?.newStatus === 'active' ? 'Activo' : 'Inactivo'}.
+              El deudor <strong>{confirmToggle?.name}</strong> cambiará su estado a {confirmToggle?.newStatus === 'active' ? 'Activo' : 'Inactivo'}.
             </p>
         </div>
       </Modal>
 
-      {/* Header de Sección */}
-      <div className="mb-6 animate-fade-in">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-bold text-primary flex items-center gap-3">
-              <UsersIcon className="text-accent w-8 h-8" /> Gestión de Responsables
-            </h1>
-            <p className="text-gray-500 text-sm mt-1">Administra la base de datos de tus viajeros y su historial de compras.</p>
-          </div>
-        </div>
-      </div>
-
-
-
-
+      <PageHeader
+        id="responsible-parties-header"
+        title="Deudores"
+        description="Consulta los deudores y sus pagos pendientes."
+        icon={HandCoins}
+      />
 
       <Card className="animate-fade-in">
         <CardHeader actions={
@@ -476,18 +468,18 @@ export default function Responsables() {
             {canCreate('responsables') && (
               <Button onClick={() => handleOpenModal()} className="w-full sm:w-auto justify-center">
                 <Plus size={18} />
-                Nuevo Responsable
+                Nuevo deudor
               </Button>
             )}
           </div>
         }>
-          Lista de Responsables
+          Lista de deudores
         </CardHeader>
         <Table 
           loading={isLoading && data.responsables.length === 0}
           headers={[
             { key: 'id', label: '#' },
-            { key: 'name', label: 'Responsable' },
+            { key: 'name', label: 'Deudor' },
             { key: 'docType', label: 'Tipo Doc' },
             { key: 'docNumber', label: 'Número Doc' },
             { key: 'phone', label: 'Teléfono' },
@@ -554,7 +546,7 @@ export default function Responsables() {
 
         <div className="p-4 bg-gray-50/30 dark:bg-slate-800/50 border-t border-gray-border dark:border-slate-700/50 flex items-center justify-between">
           <span className="text-xs text-gray-500 dark:text-slate-400">
-            Mostrando {Math.min(paginatedResponsables.length + (currentPage - 1) * itemsPerPage, filteredResponsables.length)} de {filteredResponsables.length} responsables
+            Mostrando {Math.min(paginatedResponsables.length + (currentPage - 1) * itemsPerPage, filteredResponsables.length)} de {filteredResponsables.length} deudores
             {statusFilter !== 'all' && <span className="ml-1 text-primary dark:text-teal-400 font-medium">· Filtro: {statusFilter === 'active' ? 'Activos' : 'Inactivos'}</span>}
           </span>
           <Pagination
@@ -568,7 +560,7 @@ export default function Responsables() {
         {filteredResponsables.length === 0 && (
           <div className="flex flex-col items-center justify-center p-12 text-gray-500 bg-white">
             <UserX size={48} className="text-gray-200 mb-4" />
-            <p className="text-lg font-medium">No se encontraron responsables</p>
+            <p className="text-lg font-medium">No se encontraron deudores</p>
             <p className="text-sm">Prueba ajustando los términos de búsqueda.</p>
           </div>
         )}
@@ -580,7 +572,7 @@ export default function Responsables() {
       <Modal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        title={editingResponsable ? 'Editar Responsable' : 'Nuevo Responsable'}
+        title={editingResponsable ? 'Editar deudor' : 'Nuevo deudor'}
         size="lg"
         contentClassName="overflow-visible"
         footer={
@@ -702,7 +694,7 @@ export default function Responsables() {
         </div>
       </Modal>
 
-      <ResponsableDetailModal 
+      <DebtorDetailModal
         isOpen={isDetailOpen} 
         onClose={() => setIsDetailOpen(false)} 
         responsable={selectedResponsable} 

@@ -12,9 +12,9 @@ const pageTitles: Record<string, string> = {
   '/clients': 'Clientes',
   '/flights': 'Vuelos',
   '/users': 'Usuarios',
-  '/config': 'Catálogos',
+  '/config': 'Configuración',
   '/commissions': 'Comisionistas',
-  '/responsables': 'Responsables'
+  '/responsables': 'Deudores'
 };
 
 const navItems = [

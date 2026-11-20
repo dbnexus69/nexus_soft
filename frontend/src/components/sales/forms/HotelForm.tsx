@@ -99,24 +99,24 @@ export function HotelForm({ hotel, onChange, triggerError, data, mainClient, sup
               />
             </FormField>
           )}
-          <FormField label="Check-in (Fecha y Hora)">
+          <FormField label="Entrada (fecha y hora)">
             <DateTimePicker
               date={hotel.startDate || ""}
               time={hotel.startTime || ""}
               onChange={(d, t) => onChange({ startDate: d, startTime: t })}
               min={minDateTime}
               triggerError={triggerError}
-              fieldName="Check-in del hotel"
+              fieldName="Entrada al hotel"
             />
           </FormField>
-          <FormField label="Check-out (Fecha y Hora)">
+          <FormField label="Salida (fecha y hora)">
             <DateTimePicker
               date={hotel.endDate || ""}
               time={hotel.endTime || ""}
               onChange={(d, t) => onChange({ endDate: d, endTime: t })}
               min={minDateTime}
               triggerError={triggerError}
-              fieldName="Check-out del hotel"
+              fieldName="Salida del hotel"
             />
           </FormField>
           <FormField label="Tipo de Hotel">
@@ -270,7 +270,7 @@ export function HotelForm({ hotel, onChange, triggerError, data, mainClient, sup
         </h4>
         <textarea
           className="w-full h-24 p-3 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all resize-none"
-          placeholder="Ej: Habitación con vista al mar, late check-out solicitado, etc."
+          placeholder="Ej: Habitación con vista al mar, salida tardía solicitada, etc."
           value={hotel.observations || ""}
           onChange={(e) => onChange({ observations: e.target.value })}
         />

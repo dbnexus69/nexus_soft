@@ -8,7 +8,7 @@ import { Responsable, Sale } from '../../types';
 import { Pagination } from '../ui/Pagination';
 import { listSales } from '../../api/sales';
 
-interface ResponsableDetailModalProps {
+interface DebtorDetailModalProps {
   isOpen: boolean;
   onClose: () => void;
   responsable: Responsable | null;
@@ -38,7 +38,7 @@ function Dato({ icono, etiqueta, children }: { icono: ReactNode; etiqueta: strin
 
 const sinDato = <span className="font-normal text-slate-400 dark:text-slate-500">Sin registrar</span>;
 
-export default function ResponsableDetailModal({ isOpen, onClose, responsable, responsableFlights }: ResponsableDetailModalProps) {
+export default function DebtorDetailModal({ isOpen, onClose, responsable, responsableFlights }: DebtorDetailModalProps) {
   const [sales, setSales] = useState<Sale[]>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -98,7 +98,7 @@ export default function ResponsableDetailModal({ isOpen, onClose, responsable, r
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Detalle del responsable"
+      title="Detalle del deudor"
       size="xl"
       footer={<Button variant="outline" onClick={onClose}>Cerrar</Button>}
     >
@@ -114,7 +114,7 @@ export default function ResponsableDetailModal({ isOpen, onClose, responsable, r
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">{responsable.name}</h2>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              Responsable de pago{responsable.numero ? ` · N.º ${String(responsable.numero).padStart(4, '0')}` : ''}
+              Deudor{responsable.numero ? ` · N.º ${String(responsable.numero).padStart(4, '0')}` : ''}
             </p>
           </div>
           <Badge variant={responsable.status}>{activo ? 'Activo' : 'Inactivo'}</Badge>
@@ -205,7 +205,7 @@ export default function ResponsableDetailModal({ isOpen, onClose, responsable, r
                 <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 py-10 px-6 text-center">
                   <Receipt size={28} className="text-slate-300 dark:text-slate-600 mb-2" aria-hidden="true" />
                   <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">Aún no tiene ventas a su cargo</p>
-                  <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Aparecerán aquí cuando se le asigne como responsable de pago en una venta.</p>
+                  <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Aparecerán aquí cuando se le asigne como deudor en una venta.</p>
                 </div>
               )}
             </div>

@@ -175,7 +175,7 @@ export function ConventionForm({ convention, client, suppliers, paymentMethods, 
           </div>
           <div className="md:col-span-2 flex flex-col gap-2 p-3 bg-white rounded-lg border border-gray-100">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-gray-700">Servicio de Catering</span>
+              <span className="text-sm font-medium text-gray-700">Servicio de alimentación</span>
               <button
                 type="button"
                 onClick={() => onChange({ hasCatering: !convention.hasCatering })}
@@ -188,7 +188,7 @@ export function ConventionForm({ convention, client, suppliers, paymentMethods, 
               <Textarea
                 value={convention.cateringNotes}
                 onChange={(e) => onChange({ cateringNotes: e.target.value })}
-                placeholder="Observaciones de catering"
+                placeholder="Observaciones del servicio de alimentación"
                 rows={2}
                 className="mt-1"
               />

@@ -192,7 +192,7 @@ export function PlanForm({
             />
           </FormField>
           {!cotizando && (
-            <FormField label={<span>Número de Reservación <span className="text-red-500">*</span></span>}>
+            <FormField label={<span>Código de reserva <span className="text-red-500">*</span></span>}>
               <Input
                 required
                 value={plan.reservationNumber}
@@ -205,7 +205,7 @@ export function PlanForm({
               />
             </FormField>
           )}
-          <FormField label={<span>Check-in {!cotizando && <span className="text-red-500">*</span>}</span>}>
+          <FormField label={<span>Entrada al hotel {!cotizando && <span className="text-red-500">*</span>}</span>}>
             <DateTimePicker
               date={plan.startDate || ""}
               time={plan.startTime || ""}
@@ -215,7 +215,7 @@ export function PlanForm({
               fieldName="Ingreso al hotel del plan"
             />
           </FormField>
-          <FormField label={<span>Check-out {!cotizando && <span className="text-red-500">*</span>}</span>}>
+          <FormField label={<span>Salida del hotel {!cotizando && <span className="text-red-500">*</span>}</span>}>
             <DateTimePicker
               date={plan.endDate || ""}
               time={plan.endTime || ""}

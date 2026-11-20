@@ -9,7 +9,8 @@ import {
   BadgePercent,
   Users,
   UserCog,
-  SlidersHorizontal,
+  HandCoins,
+  Settings2,
   Settings,
   LogOut,
   X,
@@ -111,8 +112,8 @@ export function Sidebar({ isMobileOpen = false, onClose }: SidebarProps) {
     // ve, y no depende de ningún permiso de módulo porque no es delegable.
     { to: "/companies", icon: Building2, label: "Agencias", permission: 'superadmin' as const },
     { to: "/users", icon: Users, label: "Usuarios", permission: 'users' as const },
-    { to: "/responsables", icon: UserCog, label: "Responsables", permission: 'responsables' as const },
-    { to: "/config", icon: SlidersHorizontal, label: "Gestión Interna", permission: 'config' as const },
+    { to: "/responsables", icon: HandCoins, label: "Deudores", permission: 'responsables' as const },
+    { to: "/config", icon: Settings2, label: "Configuración", permission: 'config' as const },
   ];
 
   const filteredMainLinks = mainLinks.filter(link => canView(link.permission));

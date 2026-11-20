@@ -20,7 +20,7 @@ const Dashboard = lazy(() => import('./pages/Dashboard'));
 const StatsView = lazy(() => import('./pages/StatsView'));
 const Sales = lazy(() => import('./pages/Sales'));
 const Clients = lazy(() => import('./pages/Clients'));
-const Responsables = lazy(() => import('./pages/Responsables'));
+const ResponsibleParties = lazy(() => import('./pages/ResponsibleParties'));
 const Itineraries = lazy(() => import('./pages/Itineraries'));
 const Users = lazy(() => import('./pages/Users'));
 const Companies = lazy(() => import('./pages/Companies'));
@@ -74,7 +74,7 @@ function AppRoutes() {
         <Route path="sales" element={<Sales />} />
         <Route path="quotes" element={<Quotes />} />
         <Route path="clients" element={<Clients />} />
-        <Route path="responsables" element={<PermisoRoute modulo="responsables"><Responsables /></PermisoRoute>} />
+        <Route path="responsables" element={<PermisoRoute modulo="responsables"><ResponsibleParties /></PermisoRoute>} />
         <Route path="flights" element={<Itineraries />} />
         {/* La pantalla vivía en /itineraries. Sin este redirect, un marcador
             viejo caería en el catch-all de abajo y aterrizaría en el Dashboard

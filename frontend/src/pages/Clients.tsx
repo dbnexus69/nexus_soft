@@ -1,3 +1,4 @@
+import { PageHeader } from '../components/ui/PageHeader';
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { Plus, Search, X, Users as UsersIcon, UserX, UserCheck } from 'lucide-react';
 import { Card, CardHeader } from '../components/ui/Card';
@@ -150,16 +151,12 @@ export default function Clients() {
 
   return (
     <div className="space-y-6 relative animate-fade-in">
-      <div className="mb-6 animate-fade-in">
-        <div className="flex flex-col items-center justify-center gap-4 text-center">
-          <div className="flex flex-col items-center justify-center">
-            <h1 className="text-3xl font-bold text-primary flex items-center justify-center gap-3">
-              <UsersIcon className="text-accent w-8 h-8" /> Gestión de Clientes
-            </h1>
-            <p className="text-gray-500 text-sm mt-1">Administra la base de datos de tus viajeros y su historial de compras.</p>
-          </div>
-        </div>
-      </div>
+      <PageHeader
+        id="clients-header"
+        title="Gestión de clientes"
+        description="Administra tus viajeros y consulta su historial de compras."
+        icon={UsersIcon}
+      />
 
       <Card className="animate-fade-in">
         <CardHeader actions={

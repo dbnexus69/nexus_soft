@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "test:page-header": "node tests/page-header.cjs",
     "preview": "vite preview"
   },
   "devDependencies": {

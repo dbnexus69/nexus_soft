@@ -69,11 +69,11 @@ const ETIQUETAS_MODULO = {
   sales: 'Ventas',
   quotes: 'Cotizaciones',
   clients: 'Clientes',
-  responsables: 'Responsables',
+  responsables: 'Deudores',
   itineraries: 'Vuelos',
   commissions: 'Comisionistas',
   users: 'Usuarios',
-  config: 'Gestión interna',
+  config: 'Configuración',
   permissions: 'Permisos de rol',
 };
 

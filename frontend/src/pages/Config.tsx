@@ -1,10 +1,11 @@
+import { PageHeader } from '../components/ui/PageHeader';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { SKELETON } from '../components/ui/Skeleton';
 import { 
   Plus, 
   Pencil, 
   Trash2, 
-  Settings, 
+  Settings2,
   ListTree, 
   Database, 
   Boxes, 
@@ -250,53 +251,20 @@ export default function Config() {
 
   return (
     <div className="animate-fade-in space-y-5">
-      {/* La cabecera estaba centrada, con un icono de 32px y un subtítulo de
-          dos líneas. Un título de página centrado gasta alto vertical y no
-          orienta; alineado a la izquierda, con el catálogo activo al lado, sí. */}
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h1 className="font-heading text-2xl font-semibold text-primary dark:text-white">
-          Gestión interna
-        </h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">{def.desc}</p>
-      </div>
+      <PageHeader
+        id="config-header"
+        title="Configuración"
+        description={def.desc}
+        icon={Settings2}
+        activeTab={currentSection}
+        tabs={CATALOGOS.map(catalog => ({
+          id: catalog.id,
+          label: catalog.etiqueta,
+          onSelect: () => { setCurrentSection(catalog.id); setSearchTerm(''); },
+        }))}
+      />
 
-      {/* Los ocho catálogos. Se retira el contador de cada pestaña: salía de
-          `config[seccion].length`, que es el catálogo cacheado de /config/all,
-          y como `packages` no viaja en esa carga su contador era siempre 0.
-          El número real de registros lo dice el paginador, una sola vez. */}
-      {/* Pestañas subrayadas, no pastillas.
-          La pastilla activa era `bg-slate-900` en claro y `bg-white` en oscuro:
-          un bloque blanco puro sobre un fondo casi negro (#111216), que no
-          pertenece a esta paleta y deslumbra. Y las inactivas dependían de
-          `slate-800`, casi el mismo tono que la tarjeta, así que en oscuro
-          apenas se distinguían del fondo.
-          El subrayado usa `--color-highlight`, que el tema ya define en las dos
-          variantes (#0F7B8A claro, #3FB8C7 oscuro), así que se lee igual de bien
-          en ambos sin un caso especial. Además distingue navegación de filtro:
-          las pastillas se usan para filtrar, en la cartera. */}
-      <nav
-        className="-mx-1 flex gap-1 overflow-x-auto border-b border-gray-border px-1"
-        aria-label="Catálogos"
-      >
-        {CATALOGOS.map(c => {
-          const activo = currentSection === c.id;
-          return (
-            <button
-              key={c.id}
-              onClick={() => { setCurrentSection(c.id); setSearchTerm(''); }}
-              aria-current={activo ? 'page' : undefined}
-              className={`-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-highlight/40 ${
-                activo
-                  ? 'border-highlight text-highlight'
-                  : 'border-transparent text-accent hover:border-gray-border hover:text-primary dark:hover:text-white'
-              }`}
-            >
-              {c.etiqueta}
-            </button>
-          );
-        })}
-      </nav>
-
+      <section id="config-header-panel" role="tabpanel" aria-labelledby={`config-header-tab-${currentSection}`} tabIndex={0} className="rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-highlight">
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
           <div className="relative w-full sm:w-72">
@@ -589,6 +557,8 @@ export default function Config() {
           className="border-t border-slate-200 px-4 py-3 dark:border-slate-800"
         />
       </div>
+
+      </section>
 
       <CatalogDetailModal
         def={def}

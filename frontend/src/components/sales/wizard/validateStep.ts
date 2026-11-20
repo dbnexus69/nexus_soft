@@ -155,7 +155,7 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       } else {
         // ── PAQUETE POR EMPRESA: validación completa ────────────────
         if (!plan.hotelName || plan.hotelName.trim().length < 2 || plan.hotelName.trim().length > 50) errors.push("Nombre del Hotel (2-50 chars)");
-        if (!plan.reservationNumber || plan.reservationNumber.trim().length === 0 || plan.reservationNumber.trim().length > 20) errors.push("Número de Reservación (1-20 chars)");
+        if (!plan.reservationNumber || plan.reservationNumber.trim().length === 0 || plan.reservationNumber.trim().length > 20) errors.push("Código de reserva (1-20 caracteres)");
         if (plan.adultsCount === undefined || plan.adultsCount < 0 || plan.adultsCount > 999) errors.push("Adultos (0-999)");
         if (plan.childrenCount === undefined || plan.childrenCount < 0 || plan.childrenCount > 999) errors.push("Menores (0-999)");
         if (!plan.flightNumber || plan.flightNumber.trim().length === 0) {
@@ -326,8 +326,8 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       if (!finca.fincaCity || finca.fincaCity.trim().length < 3 || finca.fincaCity.trim().length > 50) errors.push("Ciudad o Pueblo (3-50 caracteres)");
       if (!finca.fincaAddress || finca.fincaAddress.trim().length < 5 || finca.fincaAddress.trim().length > 30) errors.push("Dirección de la Finca (5-30 caracteres)");
       if (!finca.responsibleName || finca.responsibleName.trim().length === 0) errors.push("Responsable (requerido)");
-      if (!finca.checkInDate) errors.push("Check-in (requerido)");
-      if (!finca.checkOutDate) errors.push("Check-out (requerido)");
+      if (!finca.checkInDate) errors.push("Entrada (requerida)");
+      if (!finca.checkOutDate) errors.push("Salida (requerida)");
       
       if (finca.adultsCount === undefined || isNaN(Number(finca.adultsCount)) || Number(finca.adultsCount) < 0 || Number(finca.adultsCount) > 999) errors.push("Número de Adultos (0-999)");
       if (finca.childrenCount === undefined || isNaN(Number(finca.childrenCount)) || Number(finca.childrenCount) < 0 || Number(finca.childrenCount) > 999) errors.push("Número de Niños (0-999)");
@@ -335,9 +335,9 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       const now = new Date();
       now.setHours(0, 0, 0, 0);
       
-      if (!allowPastDates && finca.checkInDate && at(finca.checkInDate, finca.checkInTime) < now) errors.push("Check-in no puede ser pasado");
-      if (!allowPastDates && finca.checkOutDate && at(finca.checkOutDate, finca.checkOutTime) < now) errors.push("Check-out no puede ser pasado");
-      if (finca.checkInDate && finca.checkOutDate && at(finca.checkOutDate, finca.checkOutTime) < at(finca.checkInDate, finca.checkInTime)) errors.push("Check-out debe ser posterior al Check-in");
+      if (!allowPastDates && finca.checkInDate && at(finca.checkInDate, finca.checkInTime) < now) errors.push("La entrada no puede ser pasada");
+      if (!allowPastDates && finca.checkOutDate && at(finca.checkOutDate, finca.checkOutTime) < now) errors.push("La salida no puede ser pasada");
+      if (finca.checkInDate && finca.checkOutDate && at(finca.checkOutDate, finca.checkOutTime) < at(finca.checkInDate, finca.checkInTime)) errors.push("La salida debe ser posterior a la entrada");
       if (!finca.supplierPaymentMethod) errors.push("Método de Pago Proveedor (requerido)");
     });
 

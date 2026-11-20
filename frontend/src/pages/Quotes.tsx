@@ -3,7 +3,8 @@ import { useNavigate } from "react-router-dom";
 import {
   Plus, Send, Check, X, Copy, Trash2, Download, ArrowRightCircle, FileText,
 } from "lucide-react";
-import { Card, CardHeader, CardBody } from "../components/ui/Card";
+import { Card, CardBody } from "../components/ui/Card";
+import { PageHeader } from "../components/ui/PageHeader";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Modal";
 import { FormField, Input, Select, Textarea } from "../components/ui/Form";
@@ -329,19 +330,18 @@ export default function Quotes() {
 
   return (
     <div className="space-y-6">
+      <PageHeader
+        id="quotes-header"
+        title="Cotizaciones"
+        description="Prepara propuestas de viaje y compártelas con tus clientes."
+        icon={FileText}
+        actions={canCreate("quotes") && (
+          <Button onClick={openCreate}>
+            <Plus size={16} /> Nueva cotización
+          </Button>
+        )}
+      />
       <Card>
-        <CardHeader
-          actions={canCreate("quotes") && (
-            <Button onClick={openCreate}>
-              <Plus size={16} /> Nueva Cotización
-            </Button>
-          )}
-        >
-          <div className="flex items-center gap-2">
-            <FileText size={18} className="text-primary" />
-            <h2 className="font-bold text-primary text-lg">Cotizaciones</h2>
-          </div>
-        </CardHeader>
         <CardBody>
           {errorMsg && (
             <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-100 text-sm text-red-700 dark:bg-red-950/30 dark:border-red-900/50 dark:text-red-400">

@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { Card, CardHeader } from "../components/ui/Card";
+import { PageHeader } from "../components/ui/PageHeader";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Modal";
 import { useData } from "../context/DataContext";
@@ -263,42 +264,19 @@ export default function Sales() {
         </div>
       )}
 
-      <div className="mb-6 animate-fade-in flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-[#2B2D42] dark:text-white font-heading tracking-tight flex items-center gap-3">
-            <Wallet className="text-[#8D99AE] w-7 h-7 sm:w-8 sm:h-8 shrink-0" /> Gestión de Ventas
-          </h1>
-          <p className="text-slate-500 dark:text-slate-400 text-xs sm:text-sm mt-1 font-medium">
-            Control de ingresos, facturación y estados de pago de tus clientes en tiempo real.
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        id="sales-header"
+        title="Gestión de ventas"
+        description="Consulta tus ventas y gestiona los pagos de tus clientes."
+        icon={Wallet}
+        activeTab={activeTab}
+        tabs={[
+          { id: 'list', label: 'Ventas', icon: FileText, onSelect: () => setActiveTab('list') },
+          { id: 'credit', label: 'Cobros', icon: CreditCard, onSelect: () => setActiveTab('credit') },
+        ]}
+      />
 
-      <div className="flex flex-col gap-6">
-        <div className="flex items-center gap-2 bg-slate-100 dark:bg-white/5 p-1 rounded-2xl border border-slate-200 dark:border-white/5 shadow-inner w-fit animate-fade-in">
-          <button
-            onClick={() => setActiveTab('list')}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all duration-250 ${
-              activeTab === 'list' 
-                ? 'bg-[#2B2D42] dark:bg-[#8D99AE] text-white shadow-md' 
-                : 'text-slate-500 dark:text-slate-400 hover:text-[#2B2D42] dark:hover:text-white hover:bg-white/50 dark:hover:bg-white/5'
-            }`}
-          >
-            <FileText size={18} /> Listado de Ventas
-          </button>
-          <button
-            onClick={() => setActiveTab('credit')}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all duration-250 ${
-              activeTab === 'credit' 
-                ? 'bg-[#2B2D42] dark:bg-[#8D99AE] text-white shadow-md' 
-                : 'text-slate-500 dark:text-slate-400 hover:text-[#2B2D42] dark:hover:text-white hover:bg-white/50 dark:hover:bg-white/5'
-            }`}
-          >
-            <CreditCard size={18} /> Crédito y Cobros
-          </button>
-        </div>
-      </div>
-
+      <section id="sales-header-panel" role="tabpanel" aria-labelledby={`sales-header-tab-${activeTab}`} tabIndex={0} className="rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-highlight">
       {activeTab === 'list' ? (
         <>
           <Card className="animate-fade-in !rounded-[28px] overflow-hidden border-slate-200/50 dark:border-slate-800/70 bg-slate-100/60 dark:bg-[#151722]">
@@ -472,6 +450,8 @@ export default function Sales() {
       ) : (
         <CreditDashboard />
       )}
+
+      </section>
 
       {/* ===== WIZARD MODAL (Nueva Venta) ===== */}
       <Modal

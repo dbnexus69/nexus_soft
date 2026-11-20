@@ -77,7 +77,7 @@ const SECCIONES = [
       ['Entrada al hotel', fechaHora(p.startDate, p.startTime)], ['Salida del hotel', fechaHora(p.endDate, p.endTime)],
       ['Pasajeros (resumen)', `${p.adultsCount ?? 0} adulto(s) / ${p.childrenCount ?? 0} niño(s)`],
       [terrestre ? 'Empresa de transporte' : 'Aerolínea', p.airline], [terrestre ? 'Placa / vehículo' : 'N° vuelo', p.flightNumber],
-      ['Localizador / reserva', p.reservationNumber], [terrestre ? 'Tiquete / puesto' : 'N° tiquete', p.ticketNumber],
+      ['Código de reserva', p.reservationNumber], [terrestre ? 'Tiquete / puesto' : 'N° tiquete', p.ticketNumber],
       ['N° confirmación', p.confirmationNumber],
       [terrestre ? 'Salida (ida)' : 'Salida vuelo (ida)', fechaHora(p.flightDepartureDate, p.flightDepartureTime)],
       [terrestre ? 'Llegada destino (ida)' : 'Llegada vuelo (ida)', fechaHora(p.flightDepartureArrivalDate, p.flightDepartureArrivalTime)],
@@ -137,7 +137,7 @@ const SECCIONES = [
     ['Sede', c.venueName ?? c.placeName], ['Ciudad', c.city], ['Dirección', c.address],
     ['Organización / evento', c.organization], ['Contacto', c.contactName], ['Tipo de evento', c.eventType],
     ['Inicio', fecha(c.startDate)], ['Fin', fecha(c.endDate)], ['Asistentes', c.estimatedAttendance],
-    ['Espacio requerido', c.requiredSpace], ['Catering', c.hasCatering ? `Sí${c.cateringNotes ? ` - ${c.cateringNotes}` : ''}` : 'No'],
+    ['Espacio requerido', c.requiredSpace], ['Servicio de alimentación', c.hasCatering ? `Sí${c.cateringNotes ? ` - ${c.cateringNotes}` : ''}` : 'No'],
   ]],
   ['passportData', 'TRÁMITE DE PASAPORTES', (p) => [
     ['Titular', p.fullName], ['N° identificación', p.idNumber], ['Ciudad de residencia', p.residenceCity],

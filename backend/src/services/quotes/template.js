@@ -15,7 +15,7 @@ const { fecha, dinero, SECCIONES, titulo, tarjeta, rejilla, bloqueTiquete } = re
  * (un voucher de venta no la tiene). Subir `TEMPLATE_VERSION` invalida la caché.
  */
 // Etiquetas de alojamiento en lenguaje natural: entrada y salida.
-const TEMPLATE_VERSION = 5;
+const TEMPLATE_VERSION = 6;
 
 const vfs = (vfsFuentes.pdfMake && vfsFuentes.pdfMake.vfs) || vfsFuentes.vfs || vfsFuentes;
 const fuente = (archivo) => Buffer.from(vfs[archivo], 'base64');

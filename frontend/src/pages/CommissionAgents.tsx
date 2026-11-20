@@ -23,6 +23,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { Card, CardHeader } from "../components/ui/Card";
+import { PageHeader } from "../components/ui/PageHeader";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Modal";
 import { FormField, Input, Select } from "../components/ui/Form";
@@ -269,9 +270,9 @@ export default function CommissionAgents() {
   };
 
   const TABS = [
-    { id: "agents", label: "Directorio", icon: Coins },
-    { id: "settlements", label: "Pendientes", icon: Wallet },
-    { id: "history", label: "Historial", icon: History },
+    { id: "agents", label: "Comisionistas", icon: Coins },
+    { id: "settlements", label: "Por pagar", icon: Wallet },
+    { id: "history", label: "Pagos realizados", icon: History },
   ] as const;
 
   // Sin retorno temprano: la tabla trae su esqueleto y el alto no salta.
@@ -303,20 +304,16 @@ export default function CommissionAgents() {
         document.body
       )}
 
-      <div className="mb-6 animate-fade-in">
-        <div className="flex flex-col items-center justify-center gap-4 text-center">
-          <div className="flex flex-col items-center justify-center">
-            <h1 className="text-3xl font-bold text-primary flex items-center justify-center gap-3">
-              <Coins className="text-accent w-8 h-8" /> Gestión de Comisionistas
-            </h1>
-            <p className="text-gray-500 text-sm mt-1">
-              Sistema avanzado de gestión de comisionistas, control de liquidaciones y seguimiento financiero.
-            </p>
-          </div>
-        </div>
-      </div>
+      <PageHeader
+        id="commission-agents-header"
+        title="Gestión de comisionistas"
+        description="Administra tus comisionistas y consulta sus comisiones y pagos."
+        icon={Coins}
+        activeTab={activeTab}
+        tabs={TABS.map(tab => ({ ...tab, onSelect: () => setActiveTab(tab.id) }))}
+      />
 
-
+      <section id="commission-agents-header-panel" role="tabpanel" aria-labelledby={`commission-agents-header-tab-${activeTab}`} tabIndex={0} className="rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-highlight">
       <Card className="animate-fade-in">
         <CardHeader actions={
           <div className="flex gap-3 items-center flex-wrap">
@@ -350,28 +347,6 @@ export default function CommissionAgents() {
         </CardHeader>
         
         <div className="p-4 sm:p-6">
-          {/* Tab Navigation */}
-          <div className="flex flex-wrap gap-2 mb-6 border-b border-gray-100 dark:border-slate-700 pb-2">
-            {TABS.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-t-lg transition-colors border-b-2 ${
-                    isActive
-                      ? "border-primary text-primary"
-                      : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
-                  }`}
-                >
-                  <Icon size={16} />
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-
           {/* Content Area */}
           <div className="min-h-[400px]">
             {/* === PESTAÑA DIRECTORIO === */}
@@ -654,6 +629,7 @@ export default function CommissionAgents() {
         </div>
       </div>
     </Card>
+      </section>
 
       {/* === MODAL CREAR/EDITAR COMISIONISTA === */}
       <Modal

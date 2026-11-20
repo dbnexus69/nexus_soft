@@ -90,24 +90,24 @@ export function FincaForm({ finca, client, suppliers, paymentMethods, documentTy
               <Input value={finca.docNumber} onChange={(e) => onChange({ docNumber: e.target.value })} placeholder="C.C." />
             </FormField>
           )}
-          <FormField label="Check-in (Fecha y Hora)">
+          <FormField label="Entrada (fecha y hora)">
             <DateTimePicker
               date={finca.checkInDate || ""}
               time={finca.checkInTime || ""}
               onChange={(d, t) => onChange({ checkInDate: d, checkInTime: t })}
               min={minDateTime}
               triggerError={triggerError}
-              fieldName="Check-in de la finca"
+              fieldName="Entrada a la finca"
             />
           </FormField>
-          <FormField label="Check-out (Fecha y Hora)">
+          <FormField label="Salida (fecha y hora)">
             <DateTimePicker
               date={finca.checkOutDate || ""}
               time={finca.checkOutTime || ""}
               onChange={(d, t) => onChange({ checkOutDate: d, checkOutTime: t })}
               min={minDateTime}
               triggerError={triggerError}
-              fieldName="Check-out de la finca"
+              fieldName="Salida de la finca"
             />
           </FormField>
           <FormField label="Número de Adultos">

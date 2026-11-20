@@ -386,7 +386,7 @@ export default function SaleDetailModal({ isOpen, onClose, selectedSale }: SaleD
               <Meta etiqueta="Documento" valor={(sale as any).clientDocNumber} />
               <Meta etiqueta="Correo" valor={sale.clientEmail} />
               <Meta etiqueta="Asesor" valor={sale.asesorName} />
-              <Meta etiqueta="Responsable" valor={(sale as any).responsableName} />
+              <Meta etiqueta="Deudor" valor={(sale as any).responsableName} />
               <Meta etiqueta="Fecha" valor={sale.date ? formatDate(sale.date) : null} />
               {/* Spec 047: una venta cargada con fecha anterior dice cuándo y quién la cargó. */}
               <Meta

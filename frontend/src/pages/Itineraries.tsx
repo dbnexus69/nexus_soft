@@ -1,3 +1,4 @@
+import { PageHeader } from '../components/ui/PageHeader';
 import { useState, useCallback } from 'react';
 import { X, Calendar as CalendarIcon, UserCheck, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { useData } from '../context/DataContext';
@@ -71,38 +72,31 @@ export default function Itineraries() {
         </div>
       )}
 
-      {/* Header y Navegación Principal */}
-      <div className="flex flex-col items-center justify-center gap-4 animate-fade-in text-center mb-4">
-        <div className="flex flex-col items-center justify-center">
-          <h1 className="text-3xl font-bold text-primary flex items-center justify-center gap-3">
-            <CalendarIcon className="text-accent w-8 h-8" /> Itinerarios de Vuelo
-          </h1>
-          <p className="text-gray-500 text-sm mt-1">Seguimiento de salidas, regresos y gestión de check-in.</p>
-        </div>
-        <div className="flex bg-white p-1 rounded-xl shadow-sm border border-gray-border w-fit h-fit">
-          <button
-            onClick={() => setActiveTab('calendar')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${activeTab === 'calendar' ? 'bg-primary text-white shadow-md' : 'text-gray-500 hover:bg-gray-50'}`}
-          >
-            <CalendarIcon size={16} /> Calendario
-          </button>
-          <button
-            onClick={() => setActiveTab('checkin')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all relative ${activeTab === 'checkin' ? 'bg-primary text-white shadow-md' : 'text-gray-500 hover:bg-gray-50'}`}
-          >
-            <UserCheck size={16} /> Check-in
-            {/* Siempre los pendientes: pendingMeta.total depende del filtro
-                activo, así que en "Realizados" mostraría el número equivocado. */}
-            {counts.pendiente > 0 ? (
-              <span className="absolute -top-1 -right-1 w-5 h-5 bg-accent text-white text-xs font-bold rounded-full flex items-center justify-center border-2 border-white">
-                {counts.pendiente}
-              </span>
-            ) : null}
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        id="flights-header"
+        title="Vuelos"
+        description="Consulta salidas, regresos y el check-in de tus vuelos."
+        icon={CalendarIcon}
+        activeTab={activeTab}
+        tabs={[
+          { id: 'calendar', label: 'Calendario', icon: CalendarIcon, onSelect: () => setActiveTab('calendar') },
+          {
+            id: 'checkin',
+            label: <>
+              Check-in
+              {counts.pendiente > 0 && (
+                <span aria-label={`${counts.pendiente} pendientes`} className="inline-flex min-w-5 items-center justify-center rounded-full bg-highlight-soft px-1.5 py-0.5 text-xs font-semibold text-highlight-ink">
+                  {counts.pendiente}
+                </span>
+              )}
+            </>,
+            icon: UserCheck,
+            onSelect: () => setActiveTab('checkin'),
+          },
+        ]}
+      />
 
-
+      <section id="flights-header-panel" role="tabpanel" aria-labelledby={`flights-header-tab-${activeTab}`} tabIndex={0} className="rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-highlight">
       {/* Las dos pestañas se quedan montadas (solo se ocultan): cambiar de una a otra no pierde el mes
           elegido ni la página de la lista, igual que cuando todo vivía en este componente. */}
       <div className={activeTab === 'calendar' ? '' : 'hidden'}>
@@ -111,6 +105,7 @@ export default function Itineraries() {
       <div className={activeTab === 'checkin' ? '' : 'hidden'}>
         <ListaCheckin refresco={refresco} onCambio={releer} onContadores={setCounts} avisar={avisar} />
       </div>
+      </section>
     </div>
   );
 }

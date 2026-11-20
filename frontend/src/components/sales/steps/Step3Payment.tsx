@@ -360,7 +360,7 @@ export function Step3Payment({ form, set, data, errors }: Props) {
 
         {/* Responsable (Sólo si es crédito o abonado) */}
         {verResponsables && (form.status === "credito" || form.status === "abonado") && (
-          <FormField label="Responsable del Crédito">
+          <FormField label="Deudor">
             <AsyncCombobox
               value={form.responsableName || ""}
               onChange={(val, opt) => {
@@ -368,8 +368,8 @@ export function Step3Payment({ form, set, data, errors }: Props) {
                 set("responsableName", val);
               }}
               fetchOptions={buscarResponsables}
-              placeholder="Escribe para buscar un responsable..."
-              emptyText="Ningún responsable coincide"
+              placeholder="Escribe para buscar un deudor..."
+              emptyText="Ningún deudor coincide"
             />
           </FormField>
         )}

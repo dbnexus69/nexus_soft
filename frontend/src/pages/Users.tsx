@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/ui/PageHeader";
 import React, { useState, useMemo } from "react";
 import { ShieldCheck, Plus, Search, X } from "lucide-react";
 import { useData } from "../context/DataContext";
@@ -181,42 +182,27 @@ export default function Users() {
 
   return (
     <div className="space-y-6 relative animate-fade-in">
-      {/* Header */}
-      <div className="flex flex-col items-center justify-center gap-4 mb-6 text-center">
-        <div className="flex flex-col items-center justify-center">
-          <h1 className="text-2xl sm:text-3xl font-bold text-primary flex items-center justify-center gap-3">
-            <ShieldCheck className="text-accent w-8 h-8" /> Gestión de Usuarios
-          </h1>
-          <p className="text-gray-500 text-sm mt-1">
-            Administra los accesos, roles y permisos de tu equipo.
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        id="users-header"
+        title="Gestión de usuarios"
+        description="Administra los accesos, roles y permisos de tu equipo."
+        icon={ShieldCheck}
+        activeTab={activeTab}
+        tabs={[
+          { id: 'users', label: 'Usuarios', onSelect: () => setActiveTab('users') },
+          {
+            id: 'permissions',
+            label: 'Permisos',
+            onSelect: () => {
+              setActiveTab('permissions');
+              setEditingRole('asesor');
+              setEditingUserPermissions(data.config.rolePermissions.asesor);
+            },
+          },
+        ]}
+      />
 
-      {/* Tabs */}
-      <div className="flex w-full sm:w-auto overflow-x-auto border-b border-gray-border scrollbar-none">
-        <button
-          onClick={() => setActiveTab("users")}
-          className={`flex-1 sm:flex-initial text-center whitespace-nowrap px-4 py-2 text-sm font-medium transition-colors border-b-2 ${
-            activeTab === "users" ? "border-primary text-primary" : "border-transparent text-gray-500 hover:text-primary"
-          }`}
-        >
-          Lista de Usuarios
-        </button>
-        <button
-          onClick={() => {
-            setActiveTab("permissions");
-            setEditingRole("asesor");
-            setEditingUserPermissions(data.config.rolePermissions.asesor);
-          }}
-          className={`flex-1 sm:flex-initial text-center whitespace-nowrap px-4 py-2 text-sm font-medium transition-colors border-b-2 ${
-            activeTab === "permissions" ? "border-primary text-primary" : "border-transparent text-gray-500 hover:text-primary"
-          }`}
-        >
-          Permisos por Rol
-        </button>
-      </div>
-
+      <section id="users-header-panel" role="tabpanel" aria-labelledby={`users-header-tab-${activeTab}`} tabIndex={0} className="rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-highlight">
       {activeTab === "users" ? (
         <Card className="animate-fade-in">
           <CardHeader
@@ -347,6 +333,8 @@ export default function Users() {
         </div>
       )}
 
+
+      </section>
 
       <ConfirmDialog
         isOpen={porDarDeBaja !== null}

@@ -315,7 +315,7 @@ export const FORMAS: Record<string, Forma> = {
             ["Transporte", p.transportType],
             ["Aerolínea", p.airline],
             ["Vuelo", p.flightNumber],
-            ["Reserva", p.reservationNumber],
+            ["Código de reserva", p.reservationNumber],
             ["Tiquete", p.ticketNumber],
             ["Confirmación", p.confirmationNumber],
           ]} />
@@ -552,7 +552,7 @@ export const FORMAS: Record<string, Forma> = {
           ["Ciudad", c.city],
           ["Dirección", c.address],
           ["Equipo AV", c.avEquipment],
-          ["Catering", c.hasCatering ? (c.cateringNotes || "Sí") : null],
+          ["Servicio de alimentación", c.hasCatering ? (c.cateringNotes || "Sí") : null],
         ]} />
       </Bloque>
     ),

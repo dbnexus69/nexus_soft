@@ -26,3 +26,4 @@ Leyenda: `[x]` hecho · `[~]` hecho, con algo por confirmar · `[ ]` pendiente
 
 | 2026-11-20 | Ajuste de interfaz solicitado | «Fecha de la venta» pasa al cuarto campo de Cliente (después de Cliente, Asesor y Comisionista). Icono de ayuda con explicación al pasar el mouse o enfocar con teclado. `pnpm build` en verde; sin revisión en navegador. |
 | 2026-11-20 | Cierre | El usuario confirma la comprobación (revisión en navegador incluida) y cierra la spec. La migración `20261120120000_venta_con_fecha_anterior` se aplica en producción al pasar `feat-bayrol` a `main`. |
+| 2026-11-20 | Producción | Por orden del usuario, `migrate deploy` con `backend/.env.production` (no existe `.env.produ`) aplicó `20261120120000_venta_con_fecha_anterior` en 3,5 s; `migrate status` al día. Sigue en producción `20261104120000_tope_de_busquedas_de_vuelos` de `feat-dbmoon`, ya anotada en la spec 045. Después, `main` avanzó a `feat-bayrol`. |

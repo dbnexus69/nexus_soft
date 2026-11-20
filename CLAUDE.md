@@ -3,7 +3,9 @@
 Guía global para trabajar en este repositorio. Mantener este archivo breve; las reglas especializadas están en `.claude/rules/` y el contexto de cada paquete en `backend/CLAUDE.md` y `frontend/CLAUDE.md`.
 
 ## Proyecto
+
 Nexus Soft es un sistema multiempresa para agencias de viaje. Cada agencia (`empresa`) debe tener sus datos aislados.
+
 - `backend/`: Express 5 + Prisma 6, CommonJS, JavaScript, PostgreSQL en Supabase.
 - `frontend/`: React 19 + Vite + TypeScript + Tailwind.
 - Son dos paquetes pnpm independientes; no hay workspace compartido.
@@ -13,6 +15,7 @@ Nexus Soft es un sistema multiempresa para agencias de viaje. Cada agencia (`emp
 - Lee `README.md` para convenciones y mediciones existentes. Antes de tocar multitenencia, permisos o transacciones, lee la especificación y decisiones pertinentes en `docs/specs/` y `docs/decisions/`.
 
 ## Forma de trabajar
+
 - No supongas requisitos, comportamiento ni datos. Pregunta si una ambigüedad cambia la solución; si una suposición menor es inevitable, declárala.
 - Cuestiona requisitos dudosos, duplicados, riesgosos o innecesariamente complejos antes de ejecutarlos.
 - Prioriza la solución mínima que resuelve el problema: menos cambios, lecturas, comandos y texto; no repitas información ya conocida.
@@ -23,6 +26,7 @@ Nexus Soft es un sistema multiempresa para agencias de viaje. Cada agencia (`emp
 - No afirmes que algo funciona si no lo verificaste. Al terminar, informa brevemente qué cambió, qué comprobaste y qué quedó pendiente.
 
 ## Permisos obligatorios
+
 - No levantes servidores ni ejecutes la aplicación (`pnpm dev`, `pnpm start`, Vite) sin permiso expreso.
 - No abras ni controles el navegador, ni el integrado ni Chrome, sin permiso expreso.
 - Desarrollo y pruebas usan una base y un Storage locales en Docker (spec 038); producción sigue en Supabase, con sus variables en `backend/.env.produ`. No levantes los contenedores ni corras pruebas con base sin permiso expreso. Nunca ejecutes nada contra producción (`db:migrate:produ`, `.env.produ`, scripts) sin que el usuario lo ordene para ese caso. Consulta `.claude/rules/database.md`.
@@ -49,6 +53,7 @@ Nexus Soft es un sistema multiempresa para agencias de viaje. Cada agencia (`emp
 - No permitas que los subagentes deleguen trabajo a otros agentes, salvo autorización explícita.
 
 ## Comandos y pruebas
+
 - Puesta en marcha local: `README.md` › «Puesta en marcha» (`pnpm local:up` y `pnpm local:preparar` en `backend/`, `pnpm dev` en cada paquete; todos requieren permiso).
 - No hay runner de pruebas ni linter: cada suite es un script de Node en `backend/tests/` y se corre sola con `pnpm test:<nombre>` (lista en `backend/package.json`; qué cubre cada una, en `.claude/rules/testing.md`). En `frontend/` la única comprobación es `pnpm build` (`tsc && vite build`).
 - Ejecuta solo la comprobación más pequeña que cubra el cambio y que esté permitida. No corras suites completas por rutina ni repitas pruebas sin motivo.

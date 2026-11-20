@@ -157,6 +157,22 @@ export function DateTimePicker({
     }
   };
 
+  // Aplica la hora elegida en el recuadro sobre el día del campo. «Aplicar Hora» solo cerraba el recuadro:
+  // la hora elegida no llegaba nunca al campo y quedaba la que había (las 12:00 al elegir un día nuevo).
+  const applyTime = () => {
+    const day = value ? value.split("T")[0] : "";
+    if (day) {
+      let hour24 = parseInt(tempHour, 10) % 12;
+      if (tempPeriod === "PM") hour24 += 12;
+      onChange(`${day}T${String(hour24).padStart(2, "0")}:${tempMin}:00-05:00`);
+    }
+    setShowTimePopover(false);
+  };
+
+  // Los minutos van de 5 en 5, pero uno escrito a mano (07) tiene que seguir apareciendo elegido.
+  const MINUTES = ["00", "05", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55"];
+  const minuteOptions = MINUTES.includes(tempMin) ? MINUTES : [...MINUTES, tempMin].sort();
+
   const handleBlur = () => {
     if (!displayValue) {
       onChange("");
@@ -254,7 +270,7 @@ export function DateTimePicker({
               onChange={(e) => setTempMin(e.target.value)}
               className="p-1.5 border border-gray-200 rounded-lg text-xs bg-gray-50 focus:outline-none focus:ring-1 focus:ring-primary text-center font-mono font-bold"
             >
-              {["00", "05", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55"].map((m) => (
+              {minuteOptions.map((m) => (
                 <option key={m} value={m}>{m}</option>
               ))}
             </select>
@@ -277,7 +293,7 @@ export function DateTimePicker({
           <div className="flex justify-end gap-1.5 pt-2 border-t border-gray-100">
             <button
               type="button"
-              onClick={() => setShowTimePopover(false)}
+              onClick={applyTime}
               className="px-3 py-1 bg-primary text-white rounded-lg text-xs font-bold hover:bg-primary/90 transition-colors w-full"
             >
               Aplicar Hora

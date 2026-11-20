@@ -1,0 +1,94 @@
+# Ventas
+
+Documento vivo: describe cómo funciona hoy una venta, desde el asistente hasta su corrección, con sus servicios, vuelos y check-in. Cada regla cita la spec de donde sale; la historia y el detalle están en esa spec. El dinero (totales, IVA, cobros, comisiones, cartera) va en el documento de dinero e IVA; quién puede ver o tocar cada venta, en [multitenencia y permisos](multitenencia-y-permisos.md). Separación definida en la [spec 049](../specs/049-documentos-vivos/spec.md).
+
+Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [004](../specs/004-vuelos-y-checkin/spec.md), [012](../specs/012-tiquete-por-pasajero/spec.md), [014](../specs/014-ajustes-del-asistente-de-venta/spec.md), [016](../specs/016-filtros-de-ventas-sin-siigo/spec.md), [039](../specs/039-revision-de-logica-y-permisos/spec.md), [042](../specs/042-cruceros/spec.md), [045](../specs/045-corregir-servicios-venta/spec.md) y [047](../specs/047-venta-con-fecha-anterior/spec.md). Reglas de código en `backend/CLAUDE.md`.
+
+## Crear una venta
+
+- Una venta se crea entera en un solo `POST /sales`, que valida cada servicio con el esquema de su categoría antes de escribir nada. Un dato inválido da 422 con el campo exacto, y no se crea nada; si algo falla a mitad, la transacción no deja nada escrito (002 B15, 001 A5).
+- Todo lo que pide el asistente llega a la base: el voucher del proveedor de cada servicio (se sube después del 201 con `PUT /sales/:id/products/:detalleId/voucher`), la tarjeta con la que se paga al proveedor (se guarda la tarjeta exacta, y su método sale de la tarjeta) y el tipo de hotel (002 B16, B18, T17).
+- Los ids que llegan en la venta (cliente, asesor, responsable, comisionista, método de pago, tarjeta) tienen que ser de la agencia; si no, 400 y no se crea nada (002 B4, B18).
+- Suplantando, hay que elegir un asesor de la agencia: el superadmin no puede quedar como asesor de la venta (002 T19).
+- Una cotización se convierte en venta con `quoteId` en el mismo `POST /sales`; no hay un paso de enlace aparte (039; detalle en el documento de cotizaciones).
+- Registrar una venta no abre nada de Siigo, y el módulo de Ventas no tiene enlace a Siigo: la agencia no factura desde ahí (016).
+
+## El asistente de venta
+
+- Tiene tres pasos: Cliente, Productos y Pago (014, 047).
+- Cerrar el asistente con X o «Cancelar» no borra el borrador; solo lo borra registrar la venta. El borrador se separa por agencia y usuario, y se guarda también en memoria para que un voucher grande que no cabe en `localStorage` no se pierda al cambiar de módulo. Si falla la escritura en `localStorage`, se borra esa clave para no restaurar una versión vieja (014). No hay botón para descartar el borrador, y se deja así (014; decisión del usuario, 2026-11-20).
+- Al cerrar sesión a mano se borran los borradores; al caducar por inactividad se conservan (039 H14).
+- El formulario de cada servicio tiene sus botones solo en la barra inferior (014).
+- El paso de productos muestra la venta total y su composición: costo de proveedor, ganancia e IVA. El paso de pago muestra el IVA en su resumen (014).
+- El selector de asesor solo sale con ver ventas en `all`; con `own`, el asesor es quien registra (025 H2).
+
+## Servicios (categorías)
+
+- Hay 16 categorías; cada una tiene su tabla `prod_*`, 1:1 con su línea de `detalle_venta`. Todas comparten proveedor, costo, ganancia (TA), IVA opcional por línea, método de pago al proveedor y observaciones. Casi todas pueden colgar de un paquete (042; `backend/CLAUDE.md`).
+- SIM card y finca piden tipo de documento, con las opciones de la agencia y precargado con el del cliente (014).
+- El tour pide nombre y un solo campo de fecha y hora, los dos obligatorios para pasar del paso de productos (014).
+- La finca guarda ciudad y dirección (014).
+- Un servicio admite hasta 60 pasajeros o huéspedes (045; `products.schema.js`).
+
+### Tiquete
+
+- Cada dato va en su bloque: Datos generales lleva la aerolínea principal; Trayectos, sin asiento; Pasajeros, con número de reserva, número de tiquete y un asiento por trayecto; Detalles financieros, con el proveedor (012).
+- La reserva es de cada pasajero: obligatoria en el titular; los demás, si la dejan vacía, toman la del titular. La reserva del tiquete es la del titular y la calcula el servidor (012).
+- Los asientos se guardan por pasajero y por tramo en `pasajeros_detalle.asientos` (JSON). Las ventas viejas siguen mostrando `tramos_vuelo.asiento`, que el código nuevo ya no escribe (012).
+- Un aeropuerto o plan de equipaje que no existe se rechaza con 422; no se crean comodines como `UNK` (004).
+- La dirección ida o regreso de cada tramo se deduce al leer, por el mayor hueco entre tramos; no hay columna. Falla solo si una escala dura más que la estancia (004).
+- Cada tramo muestra su propia aerolínea, no la del producto (004).
+
+### Crucero
+
+- Slug `cruise`, tabla `prod_cruceros`, etiqueta «Crucero». Una línea es un camarote con sus pasajeros; dos camarotes son dos líneas (042).
+- El itinerario es una lista ordenada de paradas `[{ port, date }]` guardada como JSON: la primera es el embarque y la última el desembarque. `date` es un día `AAAA-MM-DD` o día y hora de Bogotá sin zona (042, corregido en la 044).
+- El número de camarote es opcional: vacío se muestra como pendiente (reserva «garantizada») (042).
+- Los cruceros salen en el calendario de Itinerarios solo para verlos, sin check-in (`GET /flights/cruises-calendar`), con el alcance `own` de `itineraries` (042).
+
+## Vuelos y check-in
+
+- Filtrar vuelos por un día o un mes devuelve exactamente los de esos días de Bogotá (004).
+- El estado de check-in del producto se calcula siempre desde sus tramos, también con check-ins simultáneos (004).
+- Los vuelos de un paquete se cancelan con motivo, igual que los tramos de un tiquete (004 T6, que reemplaza el «no se pueden cancelar» de la spec).
+- Los vuelos de paquete se leen por lotes, sin tope que los oculte, y el panel de atención los cuenta (004 T7).
+- La fila del vuelo muestra el documento de cada pasajero, no el del cliente (004).
+- Hacer check-in envía el correo al cliente. «Check-in realizado» deja constancia de un check-in hecho por otro medio y no envía nada (`sinEnvio`) (004 T11; el usuario confirma que se queda, 2026-11-20).
+- Si el correo de check-in sale y la transacción falla después, el tramo sigue pendiente y reintentar reenvía el correo. Se deja así: invertir el orden podría dar por hecho un check-in que el cliente no recibió (039 H20).
+- Un fallo de carga se muestra como fallo, con «Reintentar», y un correo no enviado se avisa (004).
+- Los vuelos de una venta con fecha anterior aparecen como pendientes (047, efecto aceptado).
+
+## Listado y filtros
+
+- Un filtro inválido (estado fuera de la lista, búsqueda de más de 100 caracteres, rango al revés, fecha inválida, id no numérico, orden fuera de lista) da 422 con el campo (016).
+- Las fechas del filtro son días de Bogotá, los dos extremos incluidos (016).
+- La búsqueda espera 350 ms después de la última tecla y no pasa de 100 caracteres; la pantalla no deja elegir un rango al revés y explica por qué (016).
+- Cada agencia numera sus ventas desde 1, y la búsqueda del listado busca ese número (001; ver multitenencia).
+
+## Venta con fecha anterior
+
+- Con el permiso sí/no `sales.backdate` (admin y superadmin; asesor y freelancer no, por defecto), el asistente muestra «Fecha de la venta» en el paso Cliente, como cuarto campo. Solo se elige al crear la venta, nunca después (047).
+- Se admiten días pasados o el de hoy en Bogotá, sin límite hacia atrás. Sin el permiso, una fecha anterior da 403; una fecha futura, 422 (047).
+- La fecha elegida va a `ventas.creado_at`, a las 12:00 de Bogotá, así que listado, filtros, dashboard, ventas recientes y cartera la siguen sin cambiar consultas. `registrada_at` guarda el momento real de la carga y `fecha_ajustada_por_id` quién la ajustó (nulo suplantando). El número de venta sigue el orden de carga (047).
+- Cada abono toma por defecto la fecha de la venta y se puede cambiar dentro de [fecha de la venta, hoy]; fuera de ese rango, o con fechas en una venta de hoy, da 422 (047).
+- Solo con el permiso y una fecha anterior a hoy se quita el mínimo «hoy» de las fechas de los servicios (hotel, paquete, check-in, SIM, auto, finca, convención, restaurante, tiquete y tour); el orden entre las fechas de un servicio se mantiene. Seis campos conservan su mínimo siempre: vencimiento del pasaporte y fecha de viaje en visa, vencimiento del pasaporte en migración, fecha de viaje en pasaporte y en mascota, y fecha límite del crédito (047).
+- El detalle muestra «Cargada con fecha anterior» cuando el día de carga y el de la venta difieren en Bogotá, con «por <nombre>» si se conoce (047).
+- Un borrador con fechas anteriores abierto sin el permiso avisa en el paso Cliente y ofrece «Quitar las fechas anteriores»; no se cambia nada sin que el usuario lo pida (047).
+
+## Corregir los servicios de una venta
+
+- No se agregan ni se quitan servicios de una venta ya creada; sus servicios se corrigen uno por uno desde el detalle, con «Corregir» (002 T8, reemplazada por la 045).
+- Corregir exige `sales.correct`, con alcance `all`/`own`/`none` y nunca más amplio que ver. Admin y superadmin lo tienen siempre; asesor y freelancer, `none` por defecto. Tener `sales.edit` no basta (045).
+- Se corrige con el mismo código que crea la venta: el mismo esquema por categoría y la misma conversión a filas. Una venta antigua a la que le falte algo que hoy se exige se abre, pero no se guarda hasta completarlo (045).
+- Se puede corregir una venta en crédito, abonada o pagada; nunca una anulada (045).
+- Los totales y el estado de cobro se recalculan. Se rechaza si el total queda por debajo de lo pagado (no hay devoluciones) o si la TA queda por debajo de la comisión bruta (045).
+- Corregir una venta revisada le quita la marca; es la única forma de quitarla (045).
+- Un tramo con check-in realizado o cancelado no se corrige, y mientras haya uno así no se agregan ni quitan pasajeros ni se cambian sus asientos. Para corregirlo, primero se devuelve el tramo a pendiente. Los tramos conservan su id, check-in y documentos; los asientos siguen a su tramo por id (045).
+- Cambiar un pasajero apunta el servicio a la persona de ese documento, o a una nueva; el nombre de una persona existente no se cambia desde la venta (045).
+- Cada guardado deja una entrada en «Historial de correcciones» (quién, cuándo, qué servicio, si estaba revisada y los cambios campo por campo), visible para quien ve la venta (045).
+- Si la venta cambió desde que se abrió el formulario, el guardado da 409 y pide recargar. La versión (`ventas.version`) la sube un disparador en cada escritura de la venta (045).
+- Si la venta tiene vouchers enviados, se avisa de que conviene reenviarlo; no se reenvía solo (045).
+
+## Preguntas abiertas
+
+Ninguna. Las cuatro que salieron al escribirlo las respondió el usuario el 2026-11-20 y están incorporadas arriba o en el estado de las specs.

@@ -50,10 +50,10 @@ campo espejo propio, igual que ya conviven `ta` y `costo_proveedor`.
 | C1 | El IVA se calcula sobre la TA neta, no al revés | `POST /sales` con un producto con `ta: 100000`: `detalle_venta.iva` queda en `19000` (TASA_IVA = 0.19) y `ta` sigue en `100000` | cumplido |
 | C2 | El total que paga el cliente incluye el IVA | El `subtotal` de la línea y el `monto_total` de la venta son `costo_proveedor + ta + iva` | cumplido |
 | C3 | `ta_total` no se contamina | Tras crear ventas con IVA, `SUM(ta_total)` (dashboard, ranking de asesores, cartera) sigue siendo solo la suma de las TA netas | cumplido |
-| C4 | La comisión del comisionista se calcula sobre TA neta | Con un comisionista asignado, `commissionAgentAmount` sugerido = `ta * %`, no `(ta+iva) * %` | hecho, falta confirmar en pantalla |
-| C5 | La "Ganancia Oficina" no incluye el IVA | En el resumen del asistente, en el detalle de venta y en la pantalla de abonos, la ganancia mostrada es `ta − comisión`, no `total − costo − comisión` | hecho, falta confirmar en pantalla |
+| C4 | La comisión del comisionista se calcula sobre TA neta | Con un comisionista asignado, `commissionAgentAmount` sugerido = `ta * %`, no `(ta+iva) * %` | cumplido (confirmado en el navegador, 2026-10-03) |
+| C5 | La "Ganancia Oficina" no incluye el IVA | En el resumen del asistente, en el detalle de venta y en la pantalla de abonos, la ganancia mostrada es `ta − comisión`, no `total − costo − comisión` | cumplido (confirmado en el navegador, 2026-10-03) |
 | C6 | El IVA nunca lo acepta el servidor desde el body | Un `POST /sales` que mande `iva` en el producto no lo usa: el valor guardado siempre sale de recalcularlo desde `ta` | cumplido |
-| C7 | El voucher del cliente no cambia | Descargar el voucher de una venta con IVA sigue mostrando un único total, sin desglose nuevo | hecho, falta confirmar en pantalla |
+| C7 | El voucher del cliente no cambia | Descargar el voucher de una venta con IVA sigue mostrando un único total, sin desglose nuevo | cumplido (confirmado en el navegador, 2026-10-03) |
 | C8 | Las 15 categorías de producto quedan cubiertas | Crear una venta con un producto de cada categoría, incluidas las 4 que no usan `FinancialSection` (Hotel, Insurance, Plan, Ticket): todas calculan y guardan el IVA igual | cubierto en código; probado en vivo Hotel y Restaurant |
 
 ## Fuera de alcance

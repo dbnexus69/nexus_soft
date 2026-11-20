@@ -235,6 +235,8 @@ Dos límites de la extensión que sí hay que respetar:
 
 El superadmin es un usuario con `empresa_id = NULL`. La sesión lleva dos variables:
 
+> **Cambió al ejecutar (confirmado por el usuario, 2026-11-20):** el superadmin no tiene `empresa_id` nulo; vive en la empresa principal, DB Nexus (`usuarios.empresa_id` no admite nulo). Ver `docs/architecture/multitenencia-y-permisos.md`.
+
 ```
 app.empresa_id      -- la empresa activa (la suya, o la suplantada)
 app.es_superadmin   -- 'true' solo para él

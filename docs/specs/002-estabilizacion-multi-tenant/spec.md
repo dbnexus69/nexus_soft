@@ -1,6 +1,6 @@
 # Spec 002 — Estabilización tras la migración a multi-tenant
 
-**Estado:** en ejecución · **Ramas:** `feat-bayrol` y `feat-dbmoon`, una por persona, sobre la misma base `nexus-bd` · **Continúa:** [`001-multi-tenant`](../001-multi-tenant/spec.md)
+**Estado:** completada (2026-11-20, cerrada por el usuario; desplegada en la spec 032) · **Ramas:** `feat-bayrol` y `feat-dbmoon`, una por persona, sobre la misma base `nexus-bd` · **Continúa:** [`001-multi-tenant`](../001-multi-tenant/spec.md)
 
 Este documento dice **qué** tiene que pasar y **cómo se comprueba**. El *cómo* técnico está en
 `plan.md`; el reparto en tareas, con lo que ya se hizo y lo que falta, en `tasks.md`.
@@ -63,8 +63,8 @@ Los de la 001 (A1–A12) siguen vigentes. Estos se añaden, y la columna dice si
 | B7 | Se sale de una suplantación desde la pantalla, y cerrar sesión durante ella cierra la sesión | `/auth/me` trae `empresaId`; tras salir, el token suplantado da 401 | cumplido |
 | B8 | Suspender una agencia corta el acceso al momento | 401 en la siguiente petición, sin esperar la caché de 5 minutos | cumplido |
 | B9 | Ningún listado da 500 con la latencia normal del pooler | 100 llamadas seguidas a los endpoints con transacción: 0 errores | cumplido |
-| B10 | El asistente de venta guarda todos los campos que se rellenan | Crear una venta con cada categoría y leer el detalle | 5 categorías corregidas, sin prueba automática |
-| B11 | La pantalla de gestión interna y el asistente de venta leen los mismos catálogos | Crear una aerolínea y verla en el selector del tiquete sin recargar | hecho, falta confirmar en pantalla |
+| B10 | El asistente de venta guarda todos los campos que se rellenan | Crear una venta con cada categoría y leer el detalle | cumplido (dado por cerrado por el usuario, 2026-11-20) |
+| B11 | La pantalla de gestión interna y el asistente de venta leen los mismos catálogos | Crear una aerolínea y verla en el selector del tiquete sin recargar | cumplido (dado por cerrado por el usuario, 2026-11-20) |
 | B12 | El dinero de una venta es coherente | Sin sobrepago; dos abonos simultáneos no superan el total; anular libera la comisión | cumplido |
 | B13 | Ningún camino edita un producto a medias (los tramos de un tiquete se ignoraban) | Los productos no se editan: `PUT` y `PATCH` de producto responden 404 `ROUTE_NOT_FOUND` y el producto queda intacto | cumplido (se retiró la edición) |
 | B14 | La aplicación no puede escribir el historial de migraciones | `app_nexus` sin `INSERT`/`UPDATE`/`DELETE` sobre `_prisma_migrations` | cumplido (sin ningún acceso) |

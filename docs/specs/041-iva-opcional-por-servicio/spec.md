@@ -43,6 +43,7 @@ asesor eligió, sin tener que adivinarlo de si `iva` dio 0.
 - El dashboard de IVA (`stats.service.js::getIva`) baja exactamente lo que bajó `ventas.iva_total` — sin
   tocar ese archivo, porque ya suma la cabecera, que ya refleja la mezcla.
 - El voucher de una venta con líneas mixtas muestra en "RESUMEN DE PAGO" el monto real de IVA
-  (`venta.iva_total`), no la palabra fija "Incluido" de antes.
+  (`venta.iva_total`), no la palabra fija "Incluido" de antes. *(Cambió en la revisión del 2026-11-11: el voucher
+  sigue con "Incluido"; confirmado por el usuario el 2026-11-20, spec 049.)*
 - Una venta/cotización sin ninguna línea con el interruptor apagado se comporta exactamente igual que
   antes de esta spec (mismo total, mismo IVA) — nada cambia para el caso de siempre.

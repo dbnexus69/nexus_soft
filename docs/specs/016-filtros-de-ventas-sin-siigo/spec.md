@@ -1,6 +1,6 @@
 # Spec 016 — Filtros del módulo de ventas, sin Siigo
 
-**Estado:** implementada · **Rama:** `feat-bayrol`
+**Estado:** completada (2026-11-20, cerrada por el usuario) · **Rama:** `feat-bayrol`
 
 ## Problema
 
@@ -18,8 +18,8 @@
 
 | # | Criterio | Cómo se comprueba | Estado |
 |---|---|---|---|
-| C1 | Registrar una venta no abre ninguna modal de Siigo, y Ventas no tiene el botón "S" | En pantalla | hecho, falta confirmar en pantalla |
+| C1 | Registrar una venta no abre ninguna modal de Siigo, y Ventas no tiene el botón "S" | En pantalla | cumplido (cerrado por el usuario, 2026-11-20) |
 | C2 | Un filtro inválido es un 422 que nombra el campo | `test:ventas-filtros`: estado, búsqueda de 101, rango al revés, fecha inválida, id no numérico, orden fuera de lista, búsqueda de la cartera | cumplido |
 | C3 | Las fechas son días de Bogotá, los dos incluidos | `test:ventas-filtros`: la venta de las 22:00 del 7 sale el 7 y no el 8 | cumplido |
-| C4 | La pantalla no deja elegir un rango al revés y explica por qué | `DatePicker` con `min`/`max`, aviso debajo de las fechas con `aria-describedby` | hecho, falta confirmar en pantalla |
-| C5 | La búsqueda espera a que se deje de escribir y no pasa de 100 caracteres | 350 ms de espera, `maxLength` 100 en el listado y la cartera | hecho, falta confirmar en pantalla |
+| C4 | La pantalla no deja elegir un rango al revés y explica por qué | `DatePicker` con `min`/`max`, aviso debajo de las fechas con `aria-describedby` | cumplido (cerrado por el usuario, 2026-11-20) |
+| C5 | La búsqueda espera a que se deje de escribir y no pasa de 100 caracteres | 350 ms de espera, `maxLength` 100 en el listado y la cartera | cumplido (cerrado por el usuario, 2026-11-20) |

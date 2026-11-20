@@ -1,6 +1,6 @@
 # Spec 042 — Cruceros, categoría de producto nueva
 
-**Estado: implementada, sin aplicar la migración.** · **Toca la base compartida:** sí (una migración: un
+**Estado: completada (2026-11-16); migración aplicada en local y en producción (confirmado por el usuario, 2026-11-20).** · **Toca la base compartida:** sí (una migración: un
 valor de enum nuevo + una tabla) · **Relacionadas:** 015 (servicios dentro de un paquete), 041 (IVA
 opcional por servicio, que esta categoría hereda igual que las demás)
 

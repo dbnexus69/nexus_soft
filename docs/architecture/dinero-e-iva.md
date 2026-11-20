@@ -1,0 +1,74 @@
+# Dinero e IVA
+
+Documento vivo: describe cómo se calculan hoy los importes de una venta, el IVA, los cobros, las comisiones, la cartera y las cifras de dinero del dashboard. Cada regla cita la spec de donde sale; la historia y el detalle están en esa spec. Cómo se crea y se corrige una venta va en [ventas](ventas.md); quién puede ver o tocar cada cosa, en [multitenencia y permisos](multitenencia-y-permisos.md). Separación definida en la [spec 049](../specs/049-documentos-vivos/spec.md).
+
+Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [005](../specs/005-iva-sobre-ta/spec.md), [013](../specs/013-iva-en-dashboard/spec.md), [018](../specs/018-cartera-asesor-y-contacto/spec.md), [026](../specs/026-rol-freelancer/spec.md), [037](../specs/037-facturacion-electronica/spec.md), [039](../specs/039-revision-de-logica-y-permisos/spec.md), [041](../specs/041-iva-opcional-por-servicio/spec.md) y [045](../specs/045-corregir-servicios-venta/spec.md).
+
+## Importes de un servicio y de la venta
+
+- Cada servicio lleva dos cifras que escribe el asesor: `costo_proveedor` (lo que se le paga al proveedor) y `ta` (Tarifa Administrativa, el margen neto de la agencia) (005).
+- El IVA es el 19 % de la TA (`TASA_IVA` en `saleTotals.js`), fijo para toda la aplicación, sin tasa por agencia ni por producto (005).
+- El total de un servicio es costo + TA + IVA, y el de la venta, la suma de sus servicios (005 C2).
+- El IVA siempre lo calcula el servidor desde la TA; si el cuerpo trae `iva`, se ignora (005 C6). Un `total` o `subtotal` explícito tiene que cuadrar con costo + TA + IVA; si no, 422 (039 H6, decisión 3).
+- La cabecera de la venta se recalcula siempre desde sus servicios y pagos, nunca con cifras del cliente (002; 039, revisado sin hallazgo).
+- Los importes se redondean a céntimos (`aCentimos`). En la base siguen como `Float`; pasarlos a `Decimal` es una migración aparte, no hecha (002 T7, 039 fuera de alcance).
+
+## IVA opcional por servicio
+
+- Cada servicio tiene un interruptor de IVA (`incluye_iva`), encendido por defecto. Apagarlo deja su IVA en 0 y baja su total exactamente el 19 % de su TA; la TA y el costo no cambian. En una misma venta o cotización pueden mezclarse servicios con y sin IVA (041).
+- Lo puede apagar quien crea la venta o la cotización, sin permiso aparte (041).
+- `iva` guarda el monto real e `incluye_iva`, la intención (041). En una venta ya creada se cambia corrigiendo el servicio (045, que reemplaza el «una venta guardada no se edita» de la 041).
+
+## Lo que es ingreso y lo que no
+
+- `ta` y `ta_total` son el margen neto: el IVA nunca entra en ellos. Así no contamina el ingreso del dashboard (`totalRevenue`), el ranking de asesores ni el reparto de la cartera (005 C3).
+- Se decidió así y se mantiene: el asesor escribe la TA neta y el IVA se suma aparte. La alternativa, sacar el IVA de dentro de la TA, se probó y se revirtió por decisión del usuario (005, registro del 2026-10-17).
+- La comisión sugerida del comisionista y la «Ganancia Oficina» se calculan sobre la TA neta, nunca sobre TA + IVA. La «Ganancia Oficina» es TA menos comisión (005 C4, C5; 041).
+- La ganancia del freelancer es la TA cobrada de sus ventas, la cifra «Ingresado en el periodo» del dashboard con alcance `own`: la TA completa si la venta está pagada, proporcional a lo abonado si no. No incluye comisiones (026).
+- El voucher del cliente muestra un solo total, con el IVA ya dentro, y en «Resumen de pago» la línea IVA dice «Incluido» si la venta tiene IVA, no el monto (005; 041, registro del 2026-11-11; confirmado por el usuario, 2026-11-20). Las pantallas internas (asistente, detalle) muestran el desglose TA / IVA / total (005).
+
+## Cobros
+
+- Un abono no puede superar lo pendiente (400), ni registrarse en una venta ya pagada. En el alta, si los abonos superan el total, la venta no se crea (002 T7, B12).
+- Cobrar y borrar un abono bloquean la venta (`bloquearVenta`, `SELECT … FOR UPDATE`) antes de leer importes, así que dos operaciones simultáneas no se pisan (002 T7, 039 H11).
+- El estado de cobro (crédito, abonado, pagado) lo calcula el servidor desde los pagos; el cliente no manda totales para decidirlo (002 T7).
+- Un abono con un método de pago que no existe da 400, en el alta y al cobrar (039 H12).
+- Borrar un abono exige editar ventas en `all` y nunca se hace en una venta pagada (039 H9, H16, decisiones 6 y 10).
+- No hay devoluciones en el sistema: una corrección que deje el total por debajo de lo pagado se rechaza (045).
+
+## Anular una venta
+
+- Anular no toca importes ni pagos: los pagos registran dinero que entró, y una comisión ya liquidada no se revierte. No se puede anular dos veces (002 T7).
+- Una venta anulada no suma en comisiones pendientes, cartera, IVA del periodo ni cifras del dashboard (002 T7, T22; 013 C2).
+- Las ventas no se borran; solo se anulan (039 H10, decisión 7).
+
+## Comisiones y liquidación
+
+- El servidor calcula la comisión neta como bruto × (1 − retención); el neto nunca se toma del cliente. El bruto no puede superar la TA de la venta (039 H7, decisión 4).
+- Una corrección que deje la TA por debajo de la comisión bruta se rechaza, aunque la comisión ya esté liquidada (045).
+- Una comisión está pendiente si la venta no está liquidada, ni borrada, ni anulada (`VENTA_CON_COMISION_PENDIENTE`). La misma definición sirve para el acumulado y para liquidar (002 T7).
+- La comisión se puede liquidar aunque el cliente aún no haya pagado la venta (039 H8, decisión 5).
+- Liquidar lo decide el servidor: sin `salesIds` paga todo lo pendiente; con `salesIds`, solo esas, y todas tienen que estar pendientes. Si el monto que ve la pantalla ya no coincide, 409 con la cifra actual. Dos liquidaciones simultáneas pagan una sola vez (002 T7, B17).
+- Cada comisionista tiene su mínimo para retirar, que se define en su ficha; uno sin mínimo propio usa 50.000. Liquidar por debajo del mínimo da 400 (002 T23).
+- La fecha de una liquidación es un día de Colombia: se guarda, se lee y se filtra como tal (002 T7).
+
+## Crédito y cobro (cartera)
+
+- Cada venta a crédito de un cliente muestra el asesor que la atendió (oculto con alcance `own`), el número de venta de la agencia, el último abono con fecha y monto, y accesos para llamar, escribir por WhatsApp o enviar un correo al cliente (018).
+- Un móvil colombiano de 10 dígitos sin «+» recibe el prefijo 57 para WhatsApp (018).
+
+## Dashboard
+
+- Las fechas del dashboard son días de Bogotá (`rangoDeDias`), como el listado de ventas (039 H18).
+- «IVA del periodo» suma el `iva_total` de todas las ventas vigentes del rango, pagadas o no, porque el IVA se causa al registrar la venta. Su ventana de detalle lista esas ventas paginadas, y los totales son del rango entero. Con alcance `own`, solo las propias (013).
+- «Tiquetes emitidos» cuenta pasajeros por tiquete (1 si no hay pasajeros registrados), incluidos los tiquetes dentro de un paquete. «Pólizas emitidas» cuenta seguros (productos), no asegurados, y se deja así (002 T22; decisión del usuario, 2026-11-20).
+- Las cifras de dinero de los no admin nunca pasan de `own` (ver [multitenencia y permisos](multitenencia-y-permisos.md)).
+
+## Facturación electrónica
+
+- No está integrada. La spec 037 diseña la facturación por agencia con su software contable (Siigo como primer conector), pero su plan está bloqueado hasta nueva decisión (037).
+- Lo único hecho es la fase 0: los proveedores tienen tipo y número de documento (los dos juntos o ninguno), únicos por agencia (037).
+
+## Preguntas abiertas
+
+Ninguna. Las tres que salieron al escribirlo las respondió el usuario el 2026-11-20 y están incorporadas arriba o en el estado de las specs.

@@ -63,8 +63,8 @@ usar el asistente de venta con una venta completa de todos los servicios.
 
 ## Pendiente
 
-- **Descartar borrador.** Ya no hay forma de vaciar el borrador sin registrar la venta. Falta
-  decidir si se añade un botón "Descartar borrador".
+- **Descartar borrador.** Ya no hay forma de vaciar el borrador sin registrar la venta. Decidido
+  (2026-11-20, spec 049): no se añade botón "Descartar borrador"; se deja así.
 - **Recargar la página** (F5) pierde un borrador con vouchers grandes: la copia en memoria
   desaparece y `localStorage` no cabe. La solución real es IndexedDB o un borrador en el
   servidor.

@@ -7,7 +7,7 @@ El estado de cada spec se copia literal de la primera línea de su `spec.md`; si
 | Spec | Título | Estado (según su `spec.md`) | Área |
 |---|---|---|---|
 | [001](001-multi-tenant/spec.md) | Varias agencias independientes en el mismo software | completada (2026-09-12) | Multitenencia y permisos |
-| [002](002-estabilizacion-multi-tenant/spec.md) | Estabilización tras la migración a multi-tenant | en ejecución | Multitenencia y permisos |
+| [002](002-estabilizacion-multi-tenant/spec.md) | Estabilización tras la migración a multi-tenant | completada (2026-11-20, cerrada por el usuario; desplegada en la spec 032) | Multitenencia y permisos |
 | [003](003-validacion-de-datos-de-personas/spec.md) | Validación de los datos de una persona | completada (2026-10-03) | Personas y clientes |
 | [004](004-vuelos-y-checkin/spec.md) | Vuelos y check-in | completada (2026-10-03) | Ventas |
 | [005](005-iva-sobre-ta/spec.md) | IVA sobre la Tarifa Administrativa (TA) | completada (2026-10-03) | Dinero e IVA |
@@ -21,7 +21,7 @@ El estado de cada spec se copia literal de la primera línea de su `spec.md`; si
 | [013](013-iva-en-dashboard/spec.md) | IVA del periodo en el dashboard | completada (2026-10-30), aprobada por el usuario | Dinero e IVA |
 | [014](014-ajustes-del-asistente-de-venta/spec.md) | Ajustes del asistente de venta | completada (2026-10-30), aprobada por el usuario | Ventas |
 | [015](015-servicios-dentro-del-paquete/spec.md) | Servicios dentro del paquete en el voucher | completada (2026-10-30), aprobada por el usuario | Cotizaciones y voucher |
-| [016](016-filtros-de-ventas-sin-siigo/spec.md) | Filtros del módulo de ventas, sin Siigo | implementada | Ventas |
+| [016](016-filtros-de-ventas-sin-siigo/spec.md) | Filtros del módulo de ventas, sin Siigo | completada (2026-11-20, cerrada por el usuario) | Ventas |
 | [017](017-destinos-de-preferencia/spec.md) | Destinos de preferencia del cliente | completada (2026-10-21), confirmada en pantalla por el usuario (2026-10-21, spec 022 T2) | Personas y clientes |
 | [018](018-cartera-asesor-y-contacto/spec.md) | Crédito y cobro: asesor, último abono y contacto | implementada (2026-10-17), confirmada en pantalla por el usuario | Dinero e IVA |
 | [019](019-alcance-al-escribir-clientes/spec.md) | El alcance "solo los suyos" también al leer y escribir un cliente por id | implementada (2026-10-17) | Multitenencia y permisos |
@@ -45,13 +45,13 @@ El estado de cada spec se copia literal de la primera línea de su `spec.md`; si
 | [037](037-facturacion-electronica/spec.md) | Facturación electrónica por agencia con su software contable | plan bloqueado (2026-11-15): fase 0 hecha, el resto sin integrar hasta nueva decisión | Dinero e IVA |
 | [038](038-base-local-en-docker/spec.md) | Base de datos y Storage locales en Docker | en ejecución | Infraestructura y calidad |
 | [039](039-revision-de-logica-y-permisos/spec.md) | Revisión de lógica, permisos y dinero (2026-11-07) | completada (2026-11-08), probada con la base local y aprobada en pantalla por el usuario; migración de T13 aplicada en producción por el usuario | Multitenencia y permisos |
-| [040](040-imagenes-de-encabezado-y-pie-del-voucher/spec.md) | Imágenes propias de encabezado y pie del voucher | implementada, sin commit | Cotizaciones y voucher |
+| [040](040-imagenes-de-encabezado-y-pie-del-voucher/spec.md) | Imágenes propias de encabezado y pie del voucher | implementada (2026-11-07), en el commit `0a82629`; T5 (aplicar la migración) sin registrar | Cotizaciones y voucher |
 | [041](041-iva-opcional-por-servicio/spec.md) | IVA opcional por servicio | cerrada (2026-11-15), migración aplicada en local y producción | Dinero e IVA |
-| [042](042-cruceros/spec.md) | Cruceros, categoría de producto nueva | implementada, sin aplicar la migración | Ventas |
+| [042](042-cruceros/spec.md) | Cruceros, categoría de producto nueva | completada (2026-11-16); migración aplicada en local y en producción (confirmado por el usuario, 2026-11-20) | Ventas |
 | [043](043-correo-transaccional/spec.md) | Correo transaccional real (Resend) y envío de cotizaciones por correo | implementada y probada en pantalla | Cotizaciones y voucher |
 | [044](044-correcciones-auditoria-042-043/spec.md) | Correcciones de la auditoría de cruceros y correo (specs 042 y 043) | implementada; comprobaciones sin BD correctas, integración y revisión visual pendientes | Transversal |
 | [045](045-corregir-servicios-venta/spec.md) | Corregir los servicios de una venta | cerrada (2026-11-18): implementada, suites con BD en verde, migraciones aplicadas en producción y revisada en navegador | Ventas |
 | [046](046-campos-opcionales-de-personas/spec.md) | Campos opcionales y obligatorios de clientes y usuarios | cerrada (2026-11-18): implementada, probada por la API y revisada en pantalla | Personas y clientes |
-| [047](047-venta-con-fecha-anterior/spec.md) | Registrar una venta con fecha anterior | diseño aprobado | Ventas |
+| [047](047-venta-con-fecha-anterior/spec.md) | Registrar una venta con fecha anterior | implementada; pendientes la revisión en navegador y la migración en producción | Ventas |
 | [048](048-fechas-dia-y-hora/spec.md) | Fechas con día y hora por separado | plan aprobado, fase 1 en curso | Fechas |
 | [049](049-documentos-vivos/spec.md) | Separar los documentos vivos del historial | en curso | Transversal |

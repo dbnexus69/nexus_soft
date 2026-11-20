@@ -403,7 +403,9 @@ asesor da un 400 claro, el rol `admin` no se reescribe (400), y al salir el toke
   **200** con un mensaje, no 204.
 - Un fichero ajeno responde **404**, no el 403 que decía la 001 (A9): es lo correcto, no revelar que existe.
 
-## T12 · Despliegue `[ ]`
+## T12 · Despliegue `[x]`
+
+> **2026-11-20:** hecho en la [spec 032](../032-despliegue-vercel-render/spec.md) (Vercel y Render); el usuario confirma que está desplegado. El texto de abajo es el de antes del despliegue.
 
 **El proyecto aún no está desplegado en ningún lado** (todo se prueba en local, ver `CLAUDE.md`);
 esto aplica cuando haya un hosting. `DATABASE_URL` del hosting tiene que usar `app_nexus`; con la comprobación de T1, un despliegue que
@@ -805,7 +807,7 @@ con un tiquete de 2 pasajeros y otro sin pasajeros suma 3 tiquetes; el desglose 
 `insurance`; anularla baja las operaciones en 1 y devuelve los tiquetes a su valor anterior. `tsc`
 limpio.
 
-*Abierto, a decidir:* "Pólizas emitidas" sigue contando seguros (productos), no asegurados. Si cada
+*Decidido (2026-11-20, spec 049): se queda así.* "Pólizas emitidas" sigue contando seguros (productos), no asegurados. Si cada
 asegurado lleva su póliza, es el mismo cambio que los tiquetes (`personas` ya viene en el desglose).
 
 ## T23 · El mínimo para retirar, por comisionista `[x]`

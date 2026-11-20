@@ -1,6 +1,6 @@
 # Spec 040 — Imágenes propias de encabezado y pie del voucher
 
-**Estado: implementada, sin commit.** · **Toca la base compartida:** sí (una migración chica, aditiva) ·
+**Estado: implementada (2026-11-07), en el commit `0a82629`; T5 (aplicar la migración) sin registrar.** · **Toca la base compartida:** sí (una migración chica, aditiva) ·
 **Relacionadas:** 011 (voucher y "Mi empresa")
 
 ## Qué y por qué

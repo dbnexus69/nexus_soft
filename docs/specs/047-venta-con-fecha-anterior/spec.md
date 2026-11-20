@@ -1,6 +1,6 @@
 # 047 — Registrar una venta con fecha anterior
 
-Estado: diseño aprobado · 2026-11-20 · origen: brainstorming con el usuario.
+Estado: implementada; pendientes la revisión en navegador y la migración en producción · 2026-11-20 · origen: brainstorming con el usuario.
 
 ## Por qué
 

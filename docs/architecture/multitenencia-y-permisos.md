@@ -2,7 +2,7 @@
 
 Documento vivo: describe cómo funciona hoy el aislamiento entre agencias, la sesión, la suplantación y los permisos por rol. Cada regla cita la spec de donde sale; la historia y el detalle están en esa spec. Si algo de aquí no coincide con el código, es un error de este documento: anótalo en «Preguntas abiertas». Separación definida en la [spec 049](../specs/049-documentos-vivos/spec.md).
 
-Fuentes: [decisión de multitenencia](../decisions/multi-tenant-agencias-independientes.md) y specs [001](../specs/001-multi-tenant/spec.md), [002](../specs/002-estabilizacion-multi-tenant/spec.md), [019](../specs/019-alcance-al-escribir-clientes/spec.md), [020](../specs/020-alcance-de-editar-y-borrar/spec.md), [025](../specs/025-auditoria-de-permisos/spec.md), [026](../specs/026-rol-freelancer/spec.md), [027](../specs/027-permisos-coherentes/spec.md), [028](../specs/028-costos-de-proveedor-y-freelancer/spec.md), [029](../specs/029-limite-de-usuarios-por-plan/spec.md), [030](../specs/030-proveedores-iniciales-por-agencia/spec.md) y [039](../specs/039-revision-de-logica-y-permisos/spec.md). Reglas de trabajo en `.claude/rules/database.md` y `.claude/rules/security.md`.
+Fuentes (también [022](../specs/022-cierre-de-pendientes/spec.md) y [033](../specs/033-revision-de-la-rama/spec.md)): [decisión de multitenencia](../decisions/multi-tenant-agencias-independientes.md) y specs [001](../specs/001-multi-tenant/spec.md), [002](../specs/002-estabilizacion-multi-tenant/spec.md), [019](../specs/019-alcance-al-escribir-clientes/spec.md), [020](../specs/020-alcance-de-editar-y-borrar/spec.md), [025](../specs/025-auditoria-de-permisos/spec.md), [026](../specs/026-rol-freelancer/spec.md), [027](../specs/027-permisos-coherentes/spec.md), [028](../specs/028-costos-de-proveedor-y-freelancer/spec.md), [029](../specs/029-limite-de-usuarios-por-plan/spec.md), [030](../specs/030-proveedores-iniciales-por-agencia/spec.md) y [039](../specs/039-revision-de-logica-y-permisos/spec.md). Reglas de trabajo en `.claude/rules/database.md` y `.claude/rules/security.md`.
 
 ## Aislamiento entre agencias
 
@@ -17,7 +17,7 @@ Fuentes: [decisión de multitenencia](../decisions/multi-tenant-agencias-indepen
 - Los proveedores son de cada agencia, no un catálogo compartido: el contacto es la relación comercial de esa agencia, y los proveedores propios no deben verse en otras. Cada agencia nueva recibe su copia de 21 aerolíneas y 14 cadenas hoteleras, como pasa con los métodos de pago (030).
 - Un id de otra agencia se trata como inexistente: leerlo da 404 (001 A3, 002 B3). Un alta que referencia ids de otra agencia da 400 y no crea nada (002 B4).
 - Cada agencia numera sus ventas desde 1, sin huecos: `ventas.numero` es único por `(empresa_id, numero)` y se asigna con un cerrojo por empresa dentro de la transacción. El `id` sigue siendo la clave interna y la URL (001 A4).
-- Los archivos subidos no se leen sin sesión (401) ni desde otra agencia (404) (001 A9, 002 B6). Hoy viven en el bucket privado `adjuntos` (spec 031, área de infraestructura).
+- Los archivos subidos no se leen sin sesión (401) ni desde otra agencia (404), y tampoco desde la misma agencia si el rol no ve el registro (404, alcance `own`) (001 A9, 002 B6, 022 T5). Hoy viven en el bucket privado `adjuntos` (spec 031, área de infraestructura).
 - Las claves de las cachés del navegador llevan la empresa y el usuario, y se vacían al entrar o salir de una suplantación (001; revisado sin hallazgo en 039).
 
 ## La URL y la marca
@@ -45,6 +45,8 @@ Fuentes: [decisión de multitenencia](../decisions/multi-tenant-agencias-indepen
 - Suspender bloquea el login de todos sus usuarios y corta al instante las sesiones abiertas, sin esperar la caché (001 A8, 002 B8). El login comprueba el estado después de la contraseña, para no revelar qué agencias están suspendidas (001 T5b).
 - Solo se implementa suspender; qué pasa con los datos de una agencia que se va no está decidido (decisión, fuera de alcance).
 - Cada agencia puede tener un límite de usuarios activos (`empresas.limite_usuarios`); nulo es sin límite. El admin cuenta dentro del límite. Al llegar al tope, el alta da 422 con el nombre del plan, el límite y el WhatsApp de soporte. Dar de baja a un usuario libera su cupo (029).
+- Reactivar a un usuario inactivo también respeta el límite, y dos altas simultáneas con un solo cupo libre dejan entrar una sola (033).
+- El estado de un usuario solo es `active` o `inactive` (033).
 - Una agencia nueva nace con límite 4, «Plan Base» y precio 300.000; las que existían antes de la 029 quedan sin límite hasta que el superadmin les ponga uno. El nombre y el precio del plan son solo para mostrar; el servidor decide solo con el límite. Los edita únicamente el superadmin, desde `/companies` (029).
 - No hay facturación ni cobro dentro del sistema (029).
 - Un usuario pertenece a una sola agencia, y el correo es único en todo el sistema (decisión). El correo se guarda en minúsculas (039 H28).

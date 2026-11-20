@@ -11,6 +11,8 @@ Fuentes: specs [003](../specs/003-validacion-de-datos-de-personas/spec.md), [009
 - Dar de alta un rol con un documento que ya tiene una persona en uso la enlaza sin cambiar sus datos ni su estado: solo llena los campos que tenga vacíos, y el 201 trae `meta.aviso` («Este documento ya estaba registrado en la agencia; se conservaron los datos de esa persona»), que la pantalla muestra (024).
 - Si la persona estaba dada de baja (sin ningún rol vivo), el alta la revive con los datos del formulario (024).
 - Editar los datos personales desde un rol los cambia en todos, porque es la misma persona (024). Desde una venta no se cambia el nombre de una persona existente (045).
+- Desactivar un responsable (o cualquier rol con solo `{ status }`) no reescribe los datos de la persona (033).
+- El avatar es una URL del selector (DiceBear) de hasta 300 caracteres; no se suben archivos de avatar (031, 036).
 - El estado de un cliente vive en `personas.status`; los otros roles tienen su propio `status` (009, 024).
 
 ## Reglas de los datos

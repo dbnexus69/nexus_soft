@@ -1,6 +1,6 @@
 # Spec 038 — Base de datos y Storage locales en Docker
 
-**Estado:** en ejecución · **Rama:** `feat-bayrol` · **Toca la base compartida:** no (al contrario: deja de tocarla en
+**Estado:** completada (2026-11-20; repaso en pantalla confirmado por el usuario) · **Rama:** `feat-bayrol` · **Toca la base compartida:** no (al contrario: deja de tocarla en
 desarrollo) · **Origen:** punto 1 de la revisión del 2026-11-01 · **Relacionadas:**
 [`031`](../031-adjuntos-en-storage/spec.md) (adjuntos en Storage), [`032`](../032-despliegue-vercel-render/spec.md)
 (despliegue), [`036`](../036-deuda-tecnica-de-la-revision/spec.md) (quitó `db:seed`)

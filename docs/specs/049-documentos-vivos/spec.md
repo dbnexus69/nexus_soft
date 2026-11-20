@@ -1,6 +1,6 @@
 # 049 — Separar los documentos vivos del historial
 
-Estado: en curso · 2026-11-20 · origen: conversación con el usuario sobre el costo de leer la documentación.
+Estado: completada (2026-11-20) · 2026-11-20 · origen: conversación con el usuario sobre el costo de leer la documentación.
 
 ## Por qué
 

@@ -29,11 +29,22 @@ El JWT autenticado identifica `empresaId`. El contexto de empresa se establece c
 Las claves foráneas compuestas `(id, empresa_id)` evitan referencias entre empresas. Las transacciones deben usar el helper `transaccion(fn)` de `config/db.js`. Los detalles y casos límite están en `.claude/rules/database.md`, la especificación multiempresa y la decisión de arquitectura correspondiente.
 
 ## Permisos
-Los permisos por rol viven en PostgreSQL (`permisos_rol`); la BD es la fuente de verdad. Las rutas que requieren alcance por rol deben ejecutar `authorize(...)` después de `auth`. Los permisos de vista/escritura pueden limitarse a `all`, `own` o `none`. Consulta `.claude/rules/security.md` antes de modificar autorización.
+Los permisos de asesor y freelancer viven en PostgreSQL (`permisos_rol`), y la BD es su fuente de verdad; admin y superadmin tienen los suyos fijos en `authorize.js`. Detalle en [multitenencia y permisos](multitenencia-y-permisos.md). Las rutas que requieren alcance por rol deben ejecutar `authorize(...)` después de `auth`. Los permisos de vista/escritura pueden limitarse a `all`, `own` o `none`. Consulta `.claude/rules/security.md` antes de modificar autorización.
+
+## Documentos vivos por área
+Cómo funciona hoy cada parte, con la spec de origen de cada regla (spec 049). Empieza por aquí antes de entrar a las specs, que son el historial ([índice](../specs/README.md)).
+- [Multitenencia y permisos](multitenencia-y-permisos.md)
+- [Ventas](ventas.md)
+- [Dinero e IVA](dinero-e-iva.md)
+- [Fechas](fechas.md)
+- [Cotizaciones y voucher](cotizaciones-y-voucher.md)
+- [Personas y clientes](personas-y-clientes.md)
+- [Infraestructura y calidad](infraestructura-y-calidad.md)
+- [Interfaz](interfaz.md)
 
 ## Documentación fuente
 - `README.md`: convenciones técnicas y mediciones de rendimiento.
-- `docs/specs/`: especificaciones, planes y tareas por funcionalidad.
+- `docs/specs/`: especificaciones, planes y tareas por funcionalidad; el historial ([índice](../specs/README.md)).
 - `docs/decisions/`: decisiones de arquitectura y alternativas descartadas.
 - `docs/designs/`: diseños de funcionalidades concretas.
 - `backend/CLAUDE.md` y `frontend/CLAUDE.md`: reglas específicas de cada paquete.

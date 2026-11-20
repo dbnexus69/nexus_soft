@@ -43,7 +43,7 @@ El estado de cada spec se copia literal de la primera línea de su `spec.md`; si
 | [035](035-sesion-en-el-navegador/spec.md) | La sesión en el navegador: CSP ya, cookie `httpOnly` a decidir | cerrada (2026-11-15): A (CSP) y B (cookie) implementadas y probadas en local y en Vercel | Infraestructura y calidad |
 | [036](036-deuda-tecnica-de-la-revision/spec.md) | Deuda técnica de la revisión del 2026-11-01 | completada (2026-11-01), probada con base y confirmada en pantalla por el usuario | Transversal |
 | [037](037-facturacion-electronica/spec.md) | Facturación electrónica por agencia con su software contable | plan bloqueado (2026-11-15): fase 0 hecha, el resto sin integrar hasta nueva decisión | Dinero e IVA |
-| [038](038-base-local-en-docker/spec.md) | Base de datos y Storage locales en Docker | en ejecución | Infraestructura y calidad |
+| [038](038-base-local-en-docker/spec.md) | Base de datos y Storage locales en Docker | completada (2026-11-20; repaso en pantalla confirmado por el usuario) | Infraestructura y calidad |
 | [039](039-revision-de-logica-y-permisos/spec.md) | Revisión de lógica, permisos y dinero (2026-11-07) | completada (2026-11-08), probada con la base local y aprobada en pantalla por el usuario; migración de T13 aplicada en producción por el usuario | Multitenencia y permisos |
 | [040](040-imagenes-de-encabezado-y-pie-del-voucher/spec.md) | Imágenes propias de encabezado y pie del voucher | completada (2026-11-07), en el commit `0a82629`; migración en producción desde el 2026-11-08 (spec 039 T20) | Cotizaciones y voucher |
 | [041](041-iva-opcional-por-servicio/spec.md) | IVA opcional por servicio | cerrada (2026-11-15), migración aplicada en local y producción | Dinero e IVA |
@@ -54,4 +54,4 @@ El estado de cada spec se copia literal de la primera línea de su `spec.md`; si
 | [046](046-campos-opcionales-de-personas/spec.md) | Campos opcionales y obligatorios de clientes y usuarios | cerrada (2026-11-18): implementada, probada por la API y revisada en pantalla | Personas y clientes |
 | [047](047-venta-con-fecha-anterior/spec.md) | Registrar una venta con fecha anterior | implementada; pendientes la revisión en navegador y la migración en producción | Ventas |
 | [048](048-fechas-dia-y-hora/spec.md) | Fechas con día y hora por separado | plan aprobado, fase 1 en curso | Fechas |
-| [049](049-documentos-vivos/spec.md) | Separar los documentos vivos del historial | en curso | Transversal |
+| [049](049-documentos-vivos/spec.md) | Separar los documentos vivos del historial | completada (2026-11-20) | Transversal |

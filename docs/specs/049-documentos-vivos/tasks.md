@@ -4,7 +4,7 @@ Leyenda: `[x]` hecho · `[~]` hecho, con algo por confirmar · `[ ]` pendiente
 
 ## Estado
 
-Hechos el índice, multitenencia y permisos (T2), ventas (T3), dinero e IVA (T4), fechas (T5), cotizaciones y voucher (T6) y personas y clientes (T7). Siguiente: T8 (infraestructura y calidad).
+Completada el 2026-11-20: T1–T10 hechas y revisadas por el usuario. La 038 se cerró con su T8 confirmada por el usuario.
 
 ## Tareas
 
@@ -15,6 +15,6 @@ Hechos el índice, multitenencia y permisos (T2), ventas (T3), dinero e IVA (T4)
 - [x] T5 `docs/architecture/fechas.md`. Respuestas del usuario (2026-11-20): las dos formas de guardar un día se unifican en la fase 2 de la 048 (anotado en su F2); F1.6 de la 048 en revisión, hasta ahora cumple; 044 completada. Fuentes: 048, y lo de fechas de 002, 004, 016, 039, 044 y 047.
 - [x] T6 `docs/architecture/cotizaciones-y-voucher.md`. Respuestas del usuario (2026-11-20): 040 completada; `EMAIL_FROM` de Render ajustado (nota en la 043); 007 cerrada por orden del usuario (es de Darío; se editó solo su estado y sus tareas `[~]`). Fuentes: 007, 011, 015, 021, 023, 040, 043, y lo que toca de 039, 041 y 044.
 - [x] T7 `docs/architecture/personas-y-clientes.md`. Respuestas del usuario (2026-11-20): C8 de la 003 cumplido; el NIT de la agencia usa la regla de personas (nota en la 011). Fuentes: 003, 009, 017, 024, 046, y lo que toca de 039 y 045.
-- [ ] T8 Infraestructura y calidad (010, 031, 032, 034, 035, 038), ampliando `overview.md`.
-- [ ] T9 Interfaz (006, 008) y transversales (022, 033, 036, 044): repartir lo vigente entre las áreas.
-- [ ] T10 Enlace al índice desde `CLAUDE.md`.
+- [x] T8 `docs/architecture/infraestructura-y-calidad.md` (010, 031, 032, 034, 035, 038, y lo de 002, 022, 033 y 036); `overview.md` enlaza los ocho documentos por área.
+- [x] T9 `docs/architecture/interfaz.md` (006, 008, 010); lo vigente de 022, 033, 036 y 044 repartido en multitenencia, personas, cotizaciones y voucher, e infraestructura.
+- [x] T10 Enlace a los documentos vivos y al índice desde `CLAUDE.md` (sección Proyecto).

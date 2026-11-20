@@ -64,7 +64,9 @@ segundo daban el mismo token. Compartían la entrada de `authCache` (permisos vi
 **Ajuste de velocidad:** el servidor de prueba usa `AUTH_RATE_LIMIT_MAX=1000`; con 5 por minuto, la suite ya es más rápida
 que el límite.
 
-## T8 · Repaso en pantalla `[ ]`
+## T8 · Repaso en pantalla `[x]`
+
+> **2026-11-20:** hecho, confirmado por el usuario (spec 049).
 `pnpm local:up`, `pnpm local:preparar`, `pnpm dev` en `backend/` y `frontend/`. Entrar con `admin@demo.local`; crear un
 cliente y una venta; subir el voucher de un proveedor y abrirlo; subir un logo. Entrar con `super@nexus.local` y suplantar
 Agencia Demo.

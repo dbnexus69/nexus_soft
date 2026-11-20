@@ -52,7 +52,7 @@ Columnas nuevas en `empresas`, todas opcionales (migración aditiva):
 
 | Columna | Tipo | Regla |
 |---|---|---|
-| `nit` | text | NIT con la regla de `datosPersona.js` (DIAN mod 11 cuando el dígito de verificación es inequívoco) |
+| `nit` | text | NIT con la regla de `datosPersona.js` (DIAN mod 11 cuando el dígito de verificación es inequívoco). *Desde la 003 T8, la base de 9 o 10 números; el dígito no se comprueba (confirmado por el usuario, 2026-11-20, spec 049).* |
 | `direccion` | text | ≤ 150 |
 | `telefono` | text | Regla de teléfono de personas |
 | `email_contacto` | text | Correo válido |

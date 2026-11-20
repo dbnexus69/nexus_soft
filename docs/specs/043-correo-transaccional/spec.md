@@ -62,4 +62,4 @@ el envío de cotizaciones (ver abajo).
 El remitente genérico de producción (`EMAIL_FROM` en el entorno real de Render, no en el archivo local
 `backend/.env.production`, que no lo lee nadie) sigue apuntando al dominio de una agencia específica
 (`comercial@samturtravel.com`) en vez de algo neutral del sistema. El usuario pidió dejarlo así por
-ahora: lo ajusta directamente su compañero en Render.
+ahora: lo ajusta directamente su compañero en Render. **2026-11-20:** ajustado, confirmado por el usuario (spec 049).

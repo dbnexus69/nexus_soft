@@ -57,7 +57,7 @@ teléfono siguen siendo obligatorios; por la API son opcionales, pero si llegan 
 | C5 | Tipo y número de documento se envían juntos al editar | `PUT` con solo uno de los dos: 422. Con los dos: el número se valida contra el tipo nuevo | cumplido |
 | C6 | Un documento repetido se rechaza con su campo | 400 `DUPLICATE_DOCUMENT` con `details` en `docNumber`, al crear y al editar | cumplido |
 | C7 | El servidor guarda lo normalizado y descarta lo que no conoce | Nombre sin espacios de sobra, email en minúsculas, documento en mayúsculas; `empresa_id` y `rol` en el cuerpo no llegan al servicio | cumplido |
-| C8 | En el formulario no se puede teclear lo que no corresponde y el error sale junto al campo | Letras en un documento numérico y números en un nombre no entran; cambiar el tipo revalida el número; un 422 del servidor se pinta en su campo | hecho, sin probar en el navegador |
+| C8 | En el formulario no se puede teclear lo que no corresponde y el error sale junto al campo | Letras en un documento numérico y números en un nombre no entran; cambiar el tipo revalida el número; un 422 del servidor se pinta en su campo | cumplido (confirmado en el navegador, 2026-10-03) |
 | C9 | Las reglas del servidor y las del formulario no discrepan | Las dos versiones comparadas sobre 237 entradas | cumplido |
 
 ## Fuera de alcance

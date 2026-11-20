@@ -9,11 +9,11 @@ Leyenda: `[x]` hecho · `[~]` hecho, con algo por confirmar · `[ ]` pendiente
 - [x] F1.3 Entrada: esquemas y `saleProducts.js` (día + hora); corrección (`lineToForm`, reglas).
 - [x] F1.4 PDF: voucher y cotización (`voucher/sections.js`).
 - [x] F1.5 Frontend: `DateTimePicker` de dos campos, los 16 formularios, borradores antiguos, pantallas que muestran fechas.
-- [ ] F1.6 Pruebas sin BD y, con permiso, con BD y navegador.
+- [~] F1.6 Pruebas sin BD y, con permiso, con BD y navegador. Suites con BD en verde; revisión en navegador en curso, hasta ahora cumple (usuario, 2026-11-20).
 
 ## Fase 2 — El resto
 
-- [ ] F2 Vuelos, comisiones, clientes, usuarios, responsables, estadísticas y empresas; quitar la rama `T00:00:00` del frontend.
+- [ ] F2 Vuelos, comisiones, clientes, usuarios, responsables, estadísticas y empresas; quitar la rama `T00:00:00` del frontend; unificar cómo se guarda un día sin hora (hoy, servicios a medianoche UTC y liquidaciones a medianoche de Bogotá; decisión del usuario, 2026-11-20, spec 049).
 
 ## Registro
 

@@ -82,7 +82,7 @@ Sin cambios de código respecto a la primera replanificación — `plantilla.js`
 descargado es un PDF real, no contiene costo de proveedor ni ganancia (C5), y la
 segunda petición reutiliza la caché.
 
-## T4 · Frontend: pantalla de cotizaciones reutilizando el asistente de venta `[~]`
+## T4 · Frontend: pantalla de cotizaciones reutilizando el asistente de venta `[x]`
 
 - `frontend/src/types/index.tsx` — `QuoteLine.detalle?: Record<string, unknown> | null`
   añadido.
@@ -104,7 +104,7 @@ segunda petición reutiliza la caché.
 tramos/pasajeros que en una venta, guardar y comprobar que la lista y el PDF se ven
 bien.
 
-## T5 · Convertir en venta, de punta a punta `[~]`
+## T5 · Convertir en venta, de punta a punta `[x]`
 
 `Quotes.tsx::convertirEnVenta` ya no reconstruye cada ítem con `INITIAL_*()`: asigna
 `borrador.products[categoria]` directamente al array de `WizardFormData` que
@@ -222,7 +222,7 @@ una pasada en pantalla cuando se verifique el resto del módulo en el navegador.
   verificación del módulo fue por scripts desechables durante el desarrollo. Un
   cambio futuro en `quotesAlcance.js`/`authorize.js` no tiene quién lo detecte.
 
-## T9 · Fuera el cliente y lo que depende de una venta `[~]`
+## T9 · Fuera el cliente y lo que depende de una venta `[x]`
 
 El usuario, tras ver T7 (campos opcionales) y T8 (asesor, guards, solo lectura),
 pidió ir más allá: los campos que dependen de una venta inexistente no debían ni
@@ -256,7 +256,7 @@ asiento). Ver plan.md, decisión 12.
 nuevos, quería el mismo diseño de los formularios de venta con esos campos
 escondidos.
 
-## T10 · Corrección: el mismo diseño, con un prop `cotizando` en vez de formularios nuevos `[~]`
+## T10 · Corrección: el mismo diseño, con un prop `cotizando` en vez de formularios nuevos `[x]`
 
 T9 resolvió el *qué* (qué campos esconder) pero no el *cómo*: construyó formularios
 propios con un diseño distinto al de una venta. El usuario fue explícito: *"necesito
@@ -285,7 +285,7 @@ borrados. **Pendiente:** verlo en pantalla — abrir un tiquete en una cotizaci�
 confirmar que no aparecen pasajeros ni números de vuelo/tiquete, y abrir el mismo
 tiquete desde una venta real y confirmar que ahí sí aparecen, igual que siempre.
 
-## T11 · Paréntesis: el formulario de Paquetes separa hotel de vuelo/transporte `[~]`
+## T11 · Paréntesis: el formulario de Paquetes separa hotel de vuelo/transporte `[x]`
 
 No es de esta spec — es una mejora general de `forms/PlanForm.tsx`, compartido por
 igual entre la venta real y la cotización, pedida al ver T10 funcionando: el
@@ -313,7 +313,7 @@ lados (venta real y cotización).
 
 ---
 
-## T12 · En la sección financiera de cada formulario, Proveedor y Método de Pago también se ocultan al cotizar `[~]`
+## T12 · En la sección financiera de cada formulario, Proveedor y Método de Pago también se ocultan al cotizar `[x]`
 
 Mismo principio que T9/T10: "Proveedor" y "Método de Pago Proveedor" son decisiones
 de compra que no hacen falta para cotizar un precio al cliente — solo costo y
@@ -361,7 +361,7 @@ verlo en pantalla.
 
 ---
 
-## T14 · El PDF de la cotización muestra el detalle completo de cada servicio, no solo el resumen `[~]`
+## T14 · El PDF de la cotización muestra el detalle completo de cada servicio, no solo el resumen `[x]`
 
 El usuario notó que el PDF solo mostraba el resumen corto de una línea (p. ej. un
 tiquete solo enseñaba el destino) en vez de todo lo que se llenó en el formulario de
@@ -400,7 +400,7 @@ cotización real y verlo en pantalla.
 
 ---
 
-## T15 · La vista de solo lectura también muestra el detalle completo de cada servicio `[~]`
+## T15 · La vista de solo lectura también muestra el detalle completo de cada servicio `[x]`
 
 Mismo problema que T14, pero en pantalla en vez del PDF: `Quotes.tsx` solo pintaba
 una tabla plana "Servicio / Precio" con el resumen corto de cada línea (`descripcion`)
@@ -422,7 +422,7 @@ igual que en una venta.
 
 ---
 
-## T16 · Verificación: las otras 14 categorías también muestran todo lo llenado `[~]`
+## T16 · Verificación: las otras 14 categorías también muestran todo lo llenado `[x]`
 
 A pedido del usuario, tras aprobar T15 con tiquete y hotel: revisar las 15 categorías
 una por una, comparando qué campo escribe cada `forms/*.tsx` (el crudo que guarda una
@@ -552,6 +552,7 @@ pantalla.
 | 2026-10-03 | — | (Diseño original, reemplazado) Cotizaciones + tarifas de proveedor conectadas. Nunca se implementó nada. |
 
 ---
+| 2026-11-20 | — | Spec cerrada por orden del usuario (spec 049): las tareas `[~]` pasan a `[x]`. |
 
 ### Intento revertido el mismo día (2026-10-12)
 

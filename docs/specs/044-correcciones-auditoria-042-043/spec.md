@@ -1,6 +1,6 @@
 # 044 — Correcciones de la auditoría de cruceros y correo (specs 042 y 043)
 
-Estado: implementada; comprobaciones sin BD correctas, integración y revisión visual pendientes · 2026-11-16 · origen: auditoría del merge de `feat-dario` en `feat-bayrol`.
+Estado: completada (2026-11-16: suites con BD, revisión en navegador y envío real de correo confirmados por el usuario; migración de cruceros en producción, confirmada el 2026-11-20) · 2026-11-16 · origen: auditoría del merge de `feat-dario` en `feat-bayrol`.
 
 ## Por qué
 

@@ -35,7 +35,9 @@ no hay forma de que una imagen cuadrada cubra todo el ancho sin volverse altísi
 Tarjeta "Encabezado y pie del voucher" junto a "Logo y colores", mismo patrón de subida (input de
 archivo oculto, preview, estado de carga). `pnpm build` en verde.
 
-## T5 · Aplicar contra la base `[ ]`
+## T5 · Aplicar contra la base `[x]`
+
+> **2026-11-20:** aplicada; en producción desde el 2026-11-08 (spec 039 T20). Confirmado por el usuario (spec 049).
 
 Pendiente — necesita permiso para `migrate deploy` + `db:generate` (y, si el backend está corriendo,
 pararlo primero por el `EPERM` de Windows con el motor de Prisma).

@@ -12,7 +12,7 @@ El estado de cada spec se copia literal de la primera línea de su `spec.md`; si
 | [004](004-vuelos-y-checkin/spec.md) | Vuelos y check-in | completada (2026-10-03) | Ventas |
 | [005](005-iva-sobre-ta/spec.md) | IVA sobre la Tarifa Administrativa (TA) | completada (2026-10-03) | Dinero e IVA |
 | [006](006-calendario-y-modales/spec.md) | El calendario de fecha y el diseño de tres modales | completada (2026-10-03) | Interfaz |
-| [007](007-cotizaciones/spec.md) | Cotizaciones | implementada | Cotizaciones y voucher |
+| [007](007-cotizaciones/spec.md) | Cotizaciones | completada (2026-11-20, cerrada por el usuario) | Cotizaciones y voucher |
 | [008](008-accesibilidad-ui/spec.md) | Accesibilidad e interacción de la interfaz | completada (2026-10-21), confirmada en pantalla por el usuario (2026-10-21, spec 022 T2) | Interfaz |
 | [009](009-sin-tabla-personas/spec.md) | Quitar la tabla `personas` | archivada (2026-10-21) por decisión del usuario: no se implementa | Personas y clientes |
 | [010](010-calidad-y-rendimiento/spec.md) | Calidad y rendimiento (auditoría del 2026-10-03) | completada (2026-10-21, CI activada en la spec 022 T3) | Infraestructura y calidad |
@@ -45,11 +45,11 @@ El estado de cada spec se copia literal de la primera línea de su `spec.md`; si
 | [037](037-facturacion-electronica/spec.md) | Facturación electrónica por agencia con su software contable | plan bloqueado (2026-11-15): fase 0 hecha, el resto sin integrar hasta nueva decisión | Dinero e IVA |
 | [038](038-base-local-en-docker/spec.md) | Base de datos y Storage locales en Docker | en ejecución | Infraestructura y calidad |
 | [039](039-revision-de-logica-y-permisos/spec.md) | Revisión de lógica, permisos y dinero (2026-11-07) | completada (2026-11-08), probada con la base local y aprobada en pantalla por el usuario; migración de T13 aplicada en producción por el usuario | Multitenencia y permisos |
-| [040](040-imagenes-de-encabezado-y-pie-del-voucher/spec.md) | Imágenes propias de encabezado y pie del voucher | implementada (2026-11-07), en el commit `0a82629`; T5 (aplicar la migración) sin registrar | Cotizaciones y voucher |
+| [040](040-imagenes-de-encabezado-y-pie-del-voucher/spec.md) | Imágenes propias de encabezado y pie del voucher | completada (2026-11-07), en el commit `0a82629`; migración en producción desde el 2026-11-08 (spec 039 T20) | Cotizaciones y voucher |
 | [041](041-iva-opcional-por-servicio/spec.md) | IVA opcional por servicio | cerrada (2026-11-15), migración aplicada en local y producción | Dinero e IVA |
 | [042](042-cruceros/spec.md) | Cruceros, categoría de producto nueva | completada (2026-11-16); migración aplicada en local y en producción (confirmado por el usuario, 2026-11-20) | Ventas |
 | [043](043-correo-transaccional/spec.md) | Correo transaccional real (Resend) y envío de cotizaciones por correo | implementada y probada en pantalla | Cotizaciones y voucher |
-| [044](044-correcciones-auditoria-042-043/spec.md) | Correcciones de la auditoría de cruceros y correo (specs 042 y 043) | implementada; comprobaciones sin BD correctas, integración y revisión visual pendientes | Transversal |
+| [044](044-correcciones-auditoria-042-043/spec.md) | Correcciones de la auditoría de cruceros y correo (specs 042 y 043) | completada (2026-11-16: suites con BD, revisión en navegador y envío real de correo confirmados por el usuario; migración de cruceros en producción, confirmada el 2026-11-20) | Transversal |
 | [045](045-corregir-servicios-venta/spec.md) | Corregir los servicios de una venta | cerrada (2026-11-18): implementada, suites con BD en verde, migraciones aplicadas en producción y revisada en navegador | Ventas |
 | [046](046-campos-opcionales-de-personas/spec.md) | Campos opcionales y obligatorios de clientes y usuarios | cerrada (2026-11-18): implementada, probada por la API y revisada en pantalla | Personas y clientes |
 | [047](047-venta-con-fecha-anterior/spec.md) | Registrar una venta con fecha anterior | implementada; pendientes la revisión en navegador y la migración en producción | Ventas |

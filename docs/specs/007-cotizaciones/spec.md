@@ -1,6 +1,6 @@
 # Spec 007 — Cotizaciones
 
-**Estado:** implementada · **Rama:** `feat-dbmoon`
+**Estado:** completada (2026-11-20, cerrada por el usuario en la spec 049) · **Rama:** `feat-dbmoon`
 
 Este documento dice **qué** tiene que pasar y **cómo se comprueba**. El *cómo* técnico
 está en `plan.md`; el reparto en tareas, en `tasks.md`.

@@ -15,6 +15,7 @@
     "db:seed:vuelos": "node prisma/seed-catalogos-vuelos.js",
     "db:seed:proveedores": "node prisma/seed-proveedores-iniciales.js",
     "db:seed:sales-correction": "node prisma/seed-sales-correction.js",
+    "db:seed:demo": "node prisma/seed-demo.js",
     "db:studio": "npx prisma studio",
     "check:prisma": "node scripts/check-prisma-fields.js",
     "test:local-setup": "node tests/local-setup.js",

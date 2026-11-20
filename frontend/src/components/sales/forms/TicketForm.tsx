@@ -11,6 +11,7 @@ import type { CorrectionLock } from "../../../types";
 import { DateTimePicker } from "./ticket/DateTimePicker";
 export { DateTimePicker };
 import { useData } from "../../../context/DataContext";
+import { useOptionalToast } from "../../../context/ToastContext";
 import type { Client, ConfigData } from "../../../types";
 import type { ClienteDelFormulario } from "../wizardData";
 import { calcularIva } from "../../../utils/iva";
@@ -98,6 +99,16 @@ export function DatePicker({
   popoverDirection,
 }: DatePickerProps) {
   const [displayValue, setDisplayValue] = useState("");
+  // Sin `triggerError` (cliente, usuario, crédito, cotización, comisionistas) el campo avisa por su cuenta:
+  // el motivo debajo del campo y un toast. Si no, una fecha rechazada volvía a la anterior sin decir por qué.
+  const toast = useOptionalToast();
+  const [aviso, setAviso] = useState<string | null>(null);
+  const avisar = (motivo: string) => {
+    if (triggerError) { triggerError(motivo); return; }
+    setAviso(motivo);
+    toast?.error(motivo);
+  };
+  const idAviso = useId();
   const wrapperRef = useRef<HTMLDivElement>(null);
   // Cuando nadie fija `popoverDirection`, la librería decide con
   // `window.screen.height` —el alto FÍSICO de la pantalla, no el de la
@@ -170,6 +181,9 @@ export function DatePicker({
     } else {
       setDisplayValue("");
     }
+    // Un valor nuevo (aplicado aquí o desde fuera, p. ej. un botón «Limpiar») deja atrás el aviso anterior.
+    // Un rechazo no cambia `value`, así que no borra el aviso que acaba de mostrar.
+    setAviso(null);
   }, [value]);
 
   const formatAsDate = (val: string) => {
@@ -187,9 +201,29 @@ export function DatePicker({
     return formatted;
   };
 
-  const validateAndTrigger = (isoVal: string): boolean => {
-    return true;
+  // Que el día exista y quede dentro de `min`/`max` (comparados como día: `min` puede traer hora). Antes
+  // siempre devolvía `true`: se podía escribir 31/02/2026 y elegir días fuera del rango.
+  const motivoInvalida = (iso: string): string | null => {
+    const [y, m, d] = iso.split("-").map(Number);
+    const fecha = new Date(Date.UTC(y, m - 1, d));
+    if (!y || fecha.getUTCFullYear() !== y || fecha.getUTCMonth() !== m - 1 || fecha.getUTCDate() !== d) {
+      return `${fieldName}: esa fecha no existe.`;
+    }
+    if (min && iso < min.slice(0, 10)) return `${fieldName}: no puede ser anterior al ${isoToDisplay(min)}.`;
+    if (max && iso > max.slice(0, 10)) return `${fieldName}: no puede ser posterior al ${isoToDisplay(max)}.`;
+    return null;
   };
+
+  const validateAndTrigger = (isoVal: string): boolean => {
+    const motivo = motivoInvalida(isoVal);
+    if (motivo) avisar(motivo);
+    else setAviso(null);
+    return !motivo;
+  };
+
+  // Una fecha inválida o incompleta no se aplica: el campo vuelve a la que tenía. Antes se cambiaba por
+  // `min` o `max`, así que un «Desde» a medio escribir quedaba en silencio en la fecha de hoy.
+  const volverAlValor = () => setDisplayValue(isoToDisplay(value));
 
   const handleTextChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const formatted = formatAsDate(e.target.value);
@@ -198,43 +232,35 @@ export function DatePicker({
     if (formatted.length === 10) {
       const iso = displayToIso(formatted);
       if (iso) {
-        if (validateAndTrigger(iso)) {
-          onChange(iso);
-        } else {
-          const fallback = min || max || "";
-          onChange(fallback);
-          setDisplayValue(isoToDisplay(fallback));
-        }
+        if (validateAndTrigger(iso)) onChange(iso);
+        else volverAlValor();
       }
     }
   };
 
   const handleBlur = () => {
     if (!displayValue) {
+      // Vaciar el campo es válido: si ya estaba vacío, `value` no cambia y el efecto no limpiaría el aviso.
+      setAviso(null);
       onChange("");
       return;
     }
     const iso = displayToIso(displayValue);
     if (!iso || displayValue.length < 10) {
-      if (triggerError) {
-        triggerError(`Fecha incompleta.`);
-      }
-      const fallback = min || max || "";
-      onChange(fallback);
-      setDisplayValue(isoToDisplay(fallback));
-    } else {
-      if (!validateAndTrigger(iso)) {
-        const fallback = min || max || "";
-        onChange(fallback);
-        setDisplayValue(isoToDisplay(fallback));
-      }
+      avisar(`${fieldName}: fecha incompleta.`);
+      volverAlValor();
+    } else if (!validateAndTrigger(iso)) {
+      volverAlValor();
     }
   };
 
   return (
+    <div>
     <div ref={wrapperRef} className={`relative flex items-center ${className}`}>
       <input
         type="text"
+        aria-invalid={aviso ? true : undefined}
+        aria-describedby={aviso ? idAviso : undefined}
         value={displayValue}
         onChange={handleTextChange}
         onBlur={handleBlur}
@@ -269,6 +295,9 @@ export function DatePicker({
             popupClassName={(base: string) => ((popoverDirection ?? direccionAuto) === "down" ? `${base} top-full` : base)}
             asSingle={true}
             useRange={false}
+            // El calendario no ofrece días fuera del rango (antes `min`/`max` no se le pasaban).
+            minDate={min ? dayjs(min.slice(0, 10)).toDate() : undefined}
+            maxDate={max ? dayjs(max.slice(0, 10)).toDate() : undefined}
             value={{
               startDate: value || null,
               endDate: value || null,
@@ -276,11 +305,7 @@ export function DatePicker({
             onChange={(newValue: any) => {
               if (newValue && newValue.startDate) {
                 const formattedDate = dayjs(newValue.startDate).format("YYYY-MM-DD");
-                if (validateAndTrigger(formattedDate)) {
-                  onChange(formattedDate);
-                } else {
-                  onChange(min || max || "");
-                }
+                if (validateAndTrigger(formattedDate)) onChange(formattedDate);
               }
             }}
             inputClassName="w-full h-full cursor-pointer"
@@ -289,6 +314,10 @@ export function DatePicker({
         </div>,
         document.body
       )}
+    </div>
+    {aviso && (
+      <p id={idAviso} role="alert" className="mt-1 text-xs font-medium text-red-600 dark:text-red-300">{aviso}</p>
+    )}
     </div>
   );
 }

@@ -24,7 +24,7 @@ import { useSalesContext } from "../context/SalesContext";
 import { useClientsContext } from "../context/ClientsContext";
 import { useAuth } from "../context/AuthContext";
 import { usePermissions } from "../context/PermissionsContext";
-import { formatSaleId, formatCurrency, formatDate, formatId, todayStr } from "../utils/formatters";
+import { formatSaleId, formatCurrency, formatDate, formatId, todayInBogota } from "../utils/formatters";
 import { Sale } from "../types";
 import { DatePicker } from "../components/sales/forms/TicketForm";
 import NewSaleWizard from "../components/sales/NewSaleWizard";
@@ -112,9 +112,10 @@ export default function Sales() {
     return () => clearTimeout(espera);
   }, [busqueda]);
 
-  // Fechas: "Desde" no pasa de "Hasta" ni de hoy, y "Hasta" no baja de "Desde" (el calendario ya no deja
-  // elegirlas al revés). Una fecha escrita incompleta o fuera de rango se avisa debajo del campo.
-  const hoy = todayStr();
+  // Fechas: "Desde" no pasa de "Hasta" ni de hoy, y "Hasta" no baja de "Desde" ni pasa de hoy: el calendario no
+  // ofrece esos días y una fecha escrita incompleta, inexistente o fuera de rango se avisa debajo del campo y no
+  // se aplica (`DatePicker`). "Hoy" es el día de Bogotá, el mismo con que filtra el servidor.
+  const hoy = todayInBogota();
   const [errorFechas, setErrorFechas] = useState<string | null>(null);
   const rangoAlReves = !!startDate && !!endDate && startDate > endDate;
   const mensajeFechas = errorFechas || (rangoAlReves ? 'La fecha "Hasta" no puede ser anterior a "Desde".' : null);

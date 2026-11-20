@@ -59,6 +59,14 @@ export function todayStr(): string {
   return formatDateInput(new Date());
 }
 
+/**
+ * Hoy en Bogotá, `AAAA-MM-DD`: el día con que el servidor filtra (`rangoDeDias`). `todayStr` usa el reloj
+ * del navegador, que fuera de Colombia o cerca de la medianoche puede ir un día adelante o atrás.
+ */
+export function todayInBogota(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
 export function getInitials(name: string): string {
   return name
     .split(' ')
@@ -143,4 +151,4 @@ export function getAvatarGradient(name: string): string {
   ];
   return presets[code % presets.length];
 }
-
+

@@ -83,6 +83,9 @@ function diaDeColombia(valor) {
   if (!valor) return null;
   const texto = String(valor).trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(texto)) return texto;
+  // Con hora y sin zona (el formato anterior del filtro, `…T23:59:59`) vale su día escrito: `new Date` la leía
+  // en la zona del servidor, y `T00:30:00` daba el día anterior en un servidor UTC y el escrito en uno de Bogotá.
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?$/.test(texto)) return texto.slice(0, 10);
   return fechaEnColombia(new Date(texto));
 }
 

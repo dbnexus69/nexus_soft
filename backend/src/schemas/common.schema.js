@@ -24,4 +24,19 @@ const dateRangeSchema = z
     { message: 'La fecha inicial no puede ser posterior a la final', path: ['dateFrom'] }
   );
 
-module.exports = { dateRangeSchema, fechaQuery };
+/**
+ * Un día `AAAA-MM-DD` que exista, con hora opcional (`T23:59:59`, el formato anterior del filtro «hasta»).
+ * `fechaQuery` aceptaba cualquier cosa que `Date` entendiera: `2026-02-31` pasaba y se corría en silencio al 3
+ * de marzo, y `2026` era el 31 de diciembre de 2025 en Bogotá. El reloj se valida (00–23, 00–59: `T24:00`
+ * se corría al día siguiente); sin zona vale el día escrito (`diaDeColombia`), con zona su instante.
+ */
+const DAY_WITH_OPTIONAL_TIME = /^(\d{4})-(\d{2})-(\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?)?$/;
+const dayQuery = z.string().trim().refine((v) => {
+  const m = DAY_WITH_OPTIONAL_TIME.exec(v);
+  if (!m) return false;
+  const [y, mo, d] = m.slice(1, 4).map(Number);
+  const day = new Date(Date.UTC(y, mo - 1, d));
+  return day.getUTCFullYear() === y && day.getUTCMonth() === mo - 1 && day.getUTCDate() === d;
+}, 'No es una fecha válida: usa AAAA-MM-DD con un día que exista');
+
+module.exports = { dateRangeSchema, fechaQuery, dayQuery };

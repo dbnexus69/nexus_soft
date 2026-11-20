@@ -357,6 +357,34 @@ if (emailTemplatesExist) {
   comprobar('check-in: anuncia los adjuntos solo cuando existen', templates.checkinEmailHtml({ hasAttachments: true }).includes('Adjuntamos tus documentos') && !checkin.includes('Adjuntamos tus documentos'));
 }
 
+// Filtro de fechas del listado de ventas: días AAAA-MM-DD que existan (hora opcional, el formato anterior).
+{
+  const { listSalesQuerySchema } = require('../src/schemas/sales.schema');
+  const acepta = (q) => listSalesQuerySchema.safeParse(q).success;
+  comprobar('ventas: acepta un rango de días', acepta({ dateFrom: '2026-11-01', dateTo: '2026-11-18' }));
+  comprobar('ventas: acepta «hasta» con hora (formato anterior)', acepta({ dateFrom: '2026-10-07', dateTo: '2026-10-07T23:59:59' }));
+  comprobar('ventas: acepta el 29 de febrero de un bisiesto', acepta({ dateFrom: '2028-02-29' }));
+  for (const malo of ['2026-02-31', '2027-02-29', '2026-13-01', '31/02/2026', '2026', 'abc', '2026-10-07T99:00']) {
+    comprobar(`ventas: rechaza la fecha ${malo}`, !acepta({ dateFrom: malo }));
+  }
+  comprobar('ventas: rechaza el rango al revés', !acepta({ dateFrom: '2026-11-18', dateTo: '2026-11-01' }));
+  for (const malo of ['2026-10-07T24:00:00', '2026-10-07T23:60', '2026-10-07Tabc']) {
+    comprobar(`ventas: rechaza el reloj ${malo}`, !acepta({ dateFrom: malo }));
+  }
+  comprobar('ventas: acepta una hora con zona explícita', acepta({ dateFrom: '2026-10-07T00:30:00-05:00' }));
+  // Con hora y sin zona vale el día escrito, en cualquier zona del servidor (antes UTC daba el día anterior).
+  const { rangoDeDias } = require('../src/utils/fechas');
+  const zonaOriginal = process.env.TZ;
+  for (const tz of ['UTC', 'America/Bogota', 'Asia/Tokyo']) {
+    process.env.TZ = tz;
+    const r = rangoDeDias('2026-10-07T00:30:00', '2026-10-07T00:30:00');
+    comprobar(`ventas: T00:30 sin zona filtra el 7 con el servidor en ${tz}`,
+      r.desde.toISOString() === '2026-10-07T05:00:00.000Z' && r.hasta.toISOString() === '2026-10-08T05:00:00.000Z',
+      `${r.desde.toISOString()} → ${r.hasta.toISOString()}`);
+  }
+  process.env.TZ = zonaOriginal;
+}
+
 // Columnas del documento de un proveedor (sin tocar la base en estos casos).
 const { columnasDeDocumento } = require('../src/utils/tipoDocumento');
 

@@ -51,6 +51,9 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 };
 
+/** Para componentes que pueden montarse fuera del proveedor (p. ej. en una prueba): sin él, `undefined`. */
+export const useOptionalToast = () => useContext(ToastContext)?.toast;
+
 export const useToast = () => {
   const context = useContext(ToastContext);
   if (!context) {

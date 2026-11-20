@@ -1,5 +1,5 @@
 const { z } = require('zod');
-const { fechaQuery } = require('./common.schema');
+const { dayQuery } = require('./common.schema');
 const { diaDeColombia } = require('../utils/fechas');
 // La misma regla de precio que usa la venta al guardar: si aquí se calculara
 // aparte, la validación podría discrepar de lo que acaba en la base.
@@ -168,8 +168,8 @@ const idQuery = opcional(z.string().regex(/^[1-9]\d{0,9}$/, 'Debe ser un id num�
 const listSalesQuerySchema = z.object({
   search: busqueda,
   status: opcional(z.enum(ESTADOS_VENTA, { errorMap: () => ({ message: `Estado inválido. Válidos: ${ESTADOS_VENTA.join(', ')}` }) })),
-  dateFrom: opcional(fechaQuery.unwrap()),
-  dateTo: opcional(fechaQuery.unwrap()),
+  dateFrom: opcional(dayQuery),
+  dateTo: opcional(dayQuery),
   asesorId: idQuery,
   clientId: idQuery,
   responsableId: idQuery,

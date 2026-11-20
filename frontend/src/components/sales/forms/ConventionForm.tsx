@@ -15,13 +15,15 @@ interface ConventionFormProps {
   triggerError?: (msg: string) => void;
   /** Cotizando (spec 007): sin el contacto específico — no existe todavía. */
   cotizando?: boolean;
+  /** Solo al cargar una venta con fecha anterior y permiso (spec 047). */
+  allowPastDates?: boolean;
   /** Spec 021: para las fotos del servicio, solo mientras se cotiza. */
   quoteId?: number;
   lineId?: string;
 }
 
-export function ConventionForm({ convention, client, suppliers, paymentMethods, onChange, triggerError, cotizando = false, quoteId, lineId }: ConventionFormProps) {
-  const minDateTime = (() => {
+export function ConventionForm({ convention, client, suppliers, paymentMethods, onChange, triggerError, cotizando = false, allowPastDates = false, quoteId, lineId }: ConventionFormProps) {
+  const minDateTime = allowPastDates ? "" : (() => {
     const now = new Date();
     const tzOffset = now.getTimezoneOffset() * 60000;
     return new Date(now.getTime() - tzOffset).toISOString().slice(0, 16);
@@ -84,8 +86,9 @@ export function ConventionForm({ convention, client, suppliers, paymentMethods, 
           )}
           <FormField label="Fecha Inicio">
             <DateTimePicker
-              value={convention.startDate}
-              onChange={(val) => onChange({ startDate: val })}
+              date={convention.startDate || ""}
+              time={convention.startTime || ""}
+              onChange={(d, t) => onChange({ startDate: d, startTime: t })}
               min={minDateTime}
               triggerError={triggerError}
               fieldName="Inicio del evento"
@@ -93,8 +96,9 @@ export function ConventionForm({ convention, client, suppliers, paymentMethods, 
           </FormField>
           <FormField label="Fecha Fin">
             <DateTimePicker
-              value={convention.endDate}
-              onChange={(val) => onChange({ endDate: val })}
+              date={convention.endDate || ""}
+              time={convention.endTime || ""}
+              onChange={(d, t) => onChange({ endDate: d, endTime: t })}
               min={minDateTime}
               triggerError={triggerError}
               fieldName="Fin del evento"

@@ -15,13 +15,15 @@ interface RestaurantFormProps {
   triggerError?: (msg: string) => void;
   /** Cotizando (spec 007): sin a nombre de quién ni celular — no existen todavía. */
   cotizando?: boolean;
+  /** Solo al cargar una venta con fecha anterior y permiso (spec 047). */
+  allowPastDates?: boolean;
   /** Spec 021: para las fotos del servicio, solo mientras se cotiza. */
   quoteId?: number;
   lineId?: string;
 }
 
-export function RestaurantForm({ restaurant, client, suppliers, paymentMethods, onChange, triggerError, cotizando = false, quoteId, lineId }: RestaurantFormProps) {
-  const minDateTime = (() => {
+export function RestaurantForm({ restaurant, client, suppliers, paymentMethods, onChange, triggerError, cotizando = false, allowPastDates = false, quoteId, lineId }: RestaurantFormProps) {
+  const minDateTime = allowPastDates ? "" : (() => {
     const now = new Date();
     const tzOffset = now.getTimezoneOffset() * 60000;
     return new Date(now.getTime() - tzOffset).toISOString().slice(0, 16);
@@ -48,8 +50,9 @@ export function RestaurantForm({ restaurant, client, suppliers, paymentMethods, 
           )}
           <FormField label="Fecha y Hora *">
             <DateTimePicker
-              value={restaurant.dateTime}
-              onChange={(val) => onChange({ dateTime: val })}
+              date={restaurant.date ?? restaurant.dateTime ?? ""}
+              time={restaurant.time || ""}
+              onChange={(d, t) => onChange({ date: d, time: t, dateTime: undefined })}
               min={minDateTime}
               triggerError={triggerError}
               fieldName="Reserva de restaurante"

@@ -1,3 +1,4 @@
+import { todayInBogota } from '../../../utils/formatters';
 /**
  * Tramos del informe de antigüedad de cartera. Única fuente de etiquetas,
  * orden y color; el backend usa las mismas claves en `aging` y `agingBucket`.
@@ -94,11 +95,10 @@ export const AGING_VACIO: Aging = {
 export function textoVencimiento(fecha: string | null, diasMora: number): string | null {
   if (diasMora > 0) return `hace ${diasMora} ${diasMora === 1 ? 'día' : 'días'}`;
   if (!fecha) return null;
-  const hoy = new Date();
-  hoy.setHours(0, 0, 0, 0);
-  const vence = new Date(fecha);
-  vence.setHours(0, 0, 0, 0);
-  const dias = Math.round((vence.getTime() - hoy.getTime()) / 86400000);
+  // Spec 048: el vencimiento llega como `AAAA-MM-DD`; se cuenta en días contra el hoy de Bogotá. Con
+  // `new Date(fecha)` se leía como medianoche UTC, que en Colombia es el día anterior: «mañana» un día de más.
+  const aDia = (d: string) => { const [y, m, dd] = d.slice(0, 10).split('-').map(Number); return Date.UTC(y, m - 1, dd); };
+  const dias = Math.round((aDia(fecha) - aDia(todayInBogota())) / 86400000);
   if (dias === 0) return 'hoy';
   if (dias === 1) return 'mañana';
   return `en ${dias} días`;

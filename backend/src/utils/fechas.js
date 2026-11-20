@@ -119,4 +119,93 @@ function parseCruiseStopDate(value) {
   return { day: value.slice(0, 10), time: hour === undefined ? null : `${hour}:${minute}` };
 }
 
-module.exports = { parseCruiseStopDate, enHoraColombia, fechaEnColombia, diaDeColombia, rangoDeDias, OFFSET_COLOMBIA_H };
+// ── Día y hora por separado (spec 048) ──────────────────────────────────────────────────────────────────────
+// Un momento viaja como el día `AAAA-MM-DD` y la hora `HH:mm` de Bogotá, en dos campos; un día sin hora, solo
+// como `AAAA-MM-DD`. Así el navegador no adivina ni convierte zonas: muestra lo que recibe.
+
+// Un instante de la base. Un `timestamp` armado dentro del SQL (`json_build_object`) llega como texto sin zona
+// (`2026-03-15T17:00:00`), y es UTC: con `new Date` a secas se leería en la zona del servidor.
+function dbInstant(value) {
+  if (!value) return null;
+  const text = typeof value === 'string' && /T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(value) ? `${value}Z` : value;
+  const d = new Date(text);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+/** La hora de Bogotá de un instante, `HH:mm` de 00 a 23 (`h23`: nunca «24:00»). */
+function bogotaTime(instant) {
+  const d = dbInstant(instant);
+  if (!d) return null;
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Bogota', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(d);
+}
+
+/** Un momento guardado, como día y hora de Bogotá: `{ day, time }` (los dos `null` si no hay). */
+function bogotaParts(instant) {
+  const d = dbInstant(instant);
+  return { day: d ? fechaEnColombia(d) : null, time: bogotaTime(d) };
+}
+
+/**
+ * El día de un campo sin hora. Se guarda con `new Date('AAAA-MM-DD')`, a medianoche UTC: su día es el de UTC,
+ * no el de Bogotá (que sería el anterior).
+ */
+function storedDay(value) {
+  const d = dbInstant(value);
+  return d ? d.toISOString().slice(0, 10) : null;
+}
+
+/**
+ * Un momento en el formato anterior (un instante ISO, con o sin zona), partido en día y hora de Bogotá. Para
+ * leer borradores y cotizaciones guardados antes de la spec 048. Un `AAAA-MM-DD` suelto se devuelve sin hora.
+ */
+function splitLegacyMoment(value) {
+  if (!value) return { day: null, time: null };
+  const text = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return { day: text, time: null };
+  return bogotaParts(enHoraColombia(text));
+}
+
+/**
+ * Un momento como los dos campos de la respuesta: el día con el nombre dado y la hora con `Date` cambiado por
+ * `Time` (`startDate` → `startTime`; `date` → `time`; sin sufijo, se añade `Time`).
+ */
+function momentFields(dayKey, instant) {
+  const timeKey = dayKey === 'date' ? 'time' : (dayKey.endsWith('Date') ? `${dayKey.slice(0, -4)}Time` : `${dayKey}Time`);
+  const { day, time } = bogotaParts(instant);
+  return { [dayKey]: day, [timeKey]: time };
+}
+
+/**
+ * Un objeto de formulario guardado antes de la spec 048 (detalle de cotización, borrador), con cada momento
+ * partido en día + hora: un campo `…Date`/`date` que trae hora (`T…`) y no tiene su `…Time` se parte, y el
+ * `dateTime` del restaurante pasa a `date` + `time`. Un día sin hora nunca trae `T`, así que no se toca. También
+ * los tramos de un tiquete. Devuelve una copia.
+ */
+function splitLegacyItem(item) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+  const out = { ...item };
+  const timeKeyOf = (k) => (k === 'date' ? 'time' : `${k.slice(0, -4)}Time`);
+  for (const [k, v] of Object.entries(item)) {
+    if (!(k === 'date' || k.endsWith('Date')) || typeof v !== 'string' || !v.includes('T')) continue;
+    if (out[timeKeyOf(k)]) continue;
+    const { day, time } = splitLegacyMoment(v);
+    out[k] = day;
+    out[timeKeyOf(k)] = time;
+  }
+  if (typeof item.dateTime === 'string' && !item.date) {
+    const { day, time } = splitLegacyMoment(item.dateTime);
+    out.date = day;
+    out.time = time;
+    delete out.dateTime;
+  }
+  for (const k of ['legs', 'outboundStops', 'returnStops']) if (Array.isArray(item[k])) out[k] = item[k].map(splitLegacyItem);
+  if (item.returnLeg) out.returnLeg = splitLegacyItem(item.returnLeg);
+  return out;
+}
+
+module.exports = {
+  parseCruiseStopDate, enHoraColombia, fechaEnColombia, diaDeColombia, rangoDeDias, OFFSET_COLOMBIA_H,
+  bogotaTime, bogotaParts, storedDay, splitLegacyMoment, momentFields, splitLegacyItem,
+};

@@ -22,6 +22,8 @@ interface PlanFormProps {
   linkedServices?: Array<{ productId: SaleProductId; label: string; idx: number }>;
   /** Cotizando (spec 007): sin números de reserva/vuelo/tiquete/confirmación ni integrantes — no existen todavía. */
   cotizando?: boolean;
+  /** Solo al cargar una venta con fecha anterior y permiso (spec 047). */
+  allowPastDates?: boolean;
   /** Spec 021: para las fotos del servicio, solo mientras se cotiza. */
   quoteId?: number;
   lineId?: string;
@@ -39,7 +41,7 @@ export function PlanForm({
   onEditLinkedService,
   planIndex = 0,
   linkedServices = [],
-  cotizando = false,
+  cotizando = false, allowPastDates = false,
   quoteId,
   lineId,
   lock,
@@ -50,7 +52,7 @@ export function PlanForm({
   const integrantesBloqueados = Boolean(lock?.passengersLocked);
   // Un id por instancia: con dos servicios iguales en pantalla, un id fijo hacía que el texto del segundo marcara el primero.
   const idIva = useId();
-  const minDateTime = (() => {
+  const minDateTime = allowPastDates ? "" : (() => {
     const now = new Date();
     const tzOffset = now.getTimezoneOffset() * 60000;
     return new Date(now.getTime() - tzOffset).toISOString().slice(0, 16);
@@ -205,8 +207,9 @@ export function PlanForm({
           )}
           <FormField label={<span>Check-in {!cotizando && <span className="text-red-500">*</span>}</span>}>
             <DateTimePicker
-              value={plan.startDate || ""}
-              onChange={(val) => onChange({ startDate: val })}
+              date={plan.startDate || ""}
+              time={plan.startTime || ""}
+              onChange={(d, t) => onChange({ startDate: d, startTime: t })}
               min={minDateTime}
               triggerError={triggerError}
               fieldName="Ingreso al hotel del plan"
@@ -214,8 +217,9 @@ export function PlanForm({
           </FormField>
           <FormField label={<span>Check-out {!cotizando && <span className="text-red-500">*</span>}</span>}>
             <DateTimePicker
-              value={plan.endDate || ""}
-              onChange={(val) => onChange({ endDate: val })}
+              date={plan.endDate || ""}
+              time={plan.endTime || ""}
+              onChange={(d, t) => onChange({ endDate: d, endTime: t })}
               min={minDateTime}
               triggerError={triggerError}
               fieldName="Salida del hotel del plan"
@@ -336,8 +340,9 @@ export function PlanForm({
             <fieldset disabled={idaBloqueada} className="contents">
             <FormField label={<span>{plan.transportType === 'Terrestre' ? 'Salida Origen (Ida)' : 'Fecha Ida (Vuelo)'} <span className="text-red-500">*</span></span>}>
               <DateTimePicker
-                value={plan.flightDepartureDate || ""}
-                onChange={(val) => onChange({ flightDepartureDate: val })}
+                date={plan.flightDepartureDate || ""}
+              time={plan.flightDepartureTime || ""}
+                onChange={(d, t) => onChange({ flightDepartureDate: d, flightDepartureTime: t })}
                 min={minDateTime}
                 triggerError={triggerError}
                 fieldName={plan.transportType === 'Terrestre' ? 'Salida de ida en bus' : 'Salida de ida del vuelo'}
@@ -345,8 +350,9 @@ export function PlanForm({
             </FormField>
             <FormField label={<span>{plan.transportType === 'Terrestre' ? 'Llegada Destino (Ida)' : 'Llegada Ida (Vuelo)'} <span className="text-red-500">*</span></span>}>
               <DateTimePicker
-                value={plan.flightDepartureArrivalDate || ""}
-                onChange={(val) => onChange({ flightDepartureArrivalDate: val })}
+                date={plan.flightDepartureArrivalDate || ""}
+              time={plan.flightDepartureArrivalTime || ""}
+                onChange={(d, t) => onChange({ flightDepartureArrivalDate: d, flightDepartureArrivalTime: t })}
                 min={minDateTime}
                 triggerError={triggerError}
                 fieldName={plan.transportType === 'Terrestre' ? 'Llegada a destino en bus' : 'Llegada de ida del vuelo'}
@@ -356,8 +362,9 @@ export function PlanForm({
             <fieldset disabled={regresoBloqueado} className="contents">
             <FormField label={<span>{plan.transportType === 'Terrestre' ? 'Salida Destino (Regreso)' : 'Fecha Vuelta (Vuelo)'} <span className="text-red-500">*</span></span>}>
               <DateTimePicker
-                value={plan.flightReturnDate || ""}
-                onChange={(val) => onChange({ flightReturnDate: val })}
+                date={plan.flightReturnDate || ""}
+              time={plan.flightReturnTime || ""}
+                onChange={(d, t) => onChange({ flightReturnDate: d, flightReturnTime: t })}
                 min={minDateTime}
                 triggerError={triggerError}
                 fieldName={plan.transportType === 'Terrestre' ? 'Salida de regreso en bus' : 'Salida de vuelta del vuelo'}
@@ -365,8 +372,9 @@ export function PlanForm({
             </FormField>
             <FormField label={<span>{plan.transportType === 'Terrestre' ? 'Llegada Origen (Regreso)' : 'Llegada Vuelta (Vuelo)'} <span className="text-red-500">*</span></span>}>
               <DateTimePicker
-                value={plan.flightReturnArrivalDate || ""}
-                onChange={(val) => onChange({ flightReturnArrivalDate: val })}
+                date={plan.flightReturnArrivalDate || ""}
+              time={plan.flightReturnArrivalTime || ""}
+                onChange={(d, t) => onChange({ flightReturnArrivalDate: d, flightReturnArrivalTime: t })}
                 min={minDateTime}
                 triggerError={triggerError}
                 fieldName={plan.transportType === 'Terrestre' ? 'Llegada a origen en bus' : 'Llegada de vuelta del vuelo'}

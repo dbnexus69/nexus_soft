@@ -16,6 +16,7 @@ const { recalcularVenta, bloquearVenta } = require('../saleTotals');
 const { recalcularProducto } = require('../flights.service');
 const { ventaVisible, esDeOtro } = require('../ventasAlcance');
 const { normalizarDocumento } = require('../../utils/datosPersona');
+const { momentFields } = require('../../utils/fechas');
 const rules = require('./rules');
 
 const invalido = (titulo, detalles) => new AppError(
@@ -260,7 +261,7 @@ class SaleCorrectionService {
       orderBy: [{ creado_at: 'desc' }, { id: 'desc' }],
     });
     return filas.map(f => ({
-      id: f.id, at: f.creado_at, author: f.autor_nombre, category: f.categoria,
+      id: f.id, ...momentFields('date', f.creado_at), author: f.autor_nombre, category: f.categoria,
       lineId: f.detalle_venta_id, wasReviewed: f.estaba_revisada, changes: f.cambios,
     }));
   }

@@ -2,6 +2,7 @@ const prisma = require('../config/db');
 const { NotFoundError, BadRequestError } = require('../errors/AppError');
 const { buildMeta } = require('../utils/paginationHelper');
 const { soloLasSuyas } = require('./ventasAlcance');
+const { momentFields, storedDay } = require('../utils/fechas');
 
 // La cartera de crédito: el listado por cliente con su antigüedad y el detalle de los créditos de uno.
 // Salió de sales.service.js (spec 010 T7); los dos comparten los mismos CTE de clasificación.
@@ -158,7 +159,7 @@ function mapearResumenCliente(f) {
     overdueAmount: f.overdueAmount,
     daysOverdue: f.daysOverdue,
     activeCredits: f.activeCredits,
-    nextDueDate: f.nextDueDate,
+    nextDueDate: storedDay(f.nextDueDate),
     // Los seis tramos suman `pendingAmount`.
     aging: {
       current: f.agingCurrent,
@@ -434,10 +435,11 @@ async function getClientCredits(clientId, { pagination, permissionScope, viewSco
       saleId: c.venta_id,
       numero: c.numero,
       advisor: c.advisorId ? { id: c.advisorId, name: c.advisorName } : null,
-      lastPayment: c.lastPaymentDate ? { date: c.lastPaymentDate, amount: c.lastPaymentAmount } : null,
-      date: c.creado_at,
+      lastPayment: c.lastPaymentDate ? { ...momentFields('date', c.lastPaymentDate), amount: c.lastPaymentAmount } : null,
+      // Spec 048: día y hora de Bogotá por separado; el vencimiento es un día sin hora.
+      ...momentFields('date', c.creado_at),
       saleStatus: c.venta_status,
-      dueDate: c.fecha_vence_credito,
+      dueDate: storedDay(c.fecha_vence_credito),
       total: c.total,
       paidAmount: c.paid,
       pendingAmount: c.pending,

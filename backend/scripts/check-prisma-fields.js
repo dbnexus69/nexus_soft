@@ -208,10 +208,10 @@ const FRAGMENTOS_PERMITIDOS = new Set([
   'VAR_EMPRESA', 'VAR_SUPERADMIN',                    // config/db.js: nombres fijos de variables de sesión
   'whereSql', 'VENTA_CON_COMISION_PENDIENTE',         // commissions.service.js, responsables.service.js
   'whereLiq',                                         // commissions.service.js
-  'sqlOrderBy', 'orderDirection',                     // responsables.service.js, ventasListado.js: de listas cerradas
+  'sqlOrderBy', 'orderDirection',                     // responsables.service.js, salesList.js: de listas cerradas
   'vigencia', 'sqlPendienteProveedor',                // stats.service.js: SQL fijo
   'baseSql', 'filtroSql', 'ordenSql', 'CTE_POR_CLIENTE', // ventasCartera.js
-  'fromSql',                                          // ventasListado.js
+  'fromSql',                                          // salesList.js
 ]);
 // Llamadas cuyo SQL llega en una variable en vez de una plantilla escrita en la llamada (stats.service.js).
 const SQL_EN_VARIABLE_PERMITIDO = new Set(['categorySql', 'monthlyTrendSql']);

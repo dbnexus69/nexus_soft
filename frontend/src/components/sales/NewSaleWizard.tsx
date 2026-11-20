@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { borradoresEnMemoria } from "../../utils/borradoresVenta";
-import { validarPaso } from "./wizard/validarPaso";
+import { validateStep as validateWizardStep } from "./wizard/validateStep";
+import { todayInBogota } from "../../utils/formatters";
 import { useToast } from "../../context/ToastContext";
 import {
   User,
@@ -60,8 +61,7 @@ import {
   INITIAL_RESTAURANT,
   INITIAL_VISA,
   INITIAL_PASSPORT,
-  INITIAL_PET_SERVICE,
-} from "./wizardData";
+  INITIAL_PET_SERVICE, splitLegacyItem } from "./wizardData";
 import { Step1Client } from "./steps/Step1Client";
 import { Step2Products } from "./steps/Step2Products";
 import { Step3Payment } from "./steps/Step3Payment";
@@ -92,7 +92,14 @@ const STEPS = [
  * Un borrador guardado antes de la spec 012 traía la reserva arriba del tiquete: se le pasa al titular si no tiene.
  * El asiento suelto de cada pasajero (`asiento`) se ignora: ahora va uno por tramo (`asientos`).
  */
-function borradorAlDia(form: WizardFormData): WizardFormData {
+function normalizeDraft(form: WizardFormData): WizardFormData {
+  // Spec 048: los momentos de un borrador anterior van en día + hora por separado.
+  const splitFields = Object.fromEntries(
+    (Object.keys(form) as (keyof WizardFormData)[])
+      .filter((k) => Array.isArray(form[k]) && k !== 'selectedProducts' && k !== 'payments')
+      .map((k) => [k, (form[k] as unknown[]).map(splitLegacyItem)]),
+  ) as Partial<WizardFormData>;
+  form = { ...form, ...splitFields };
   return {
     ...form,
     tickets: (form.tickets || []).map((t) => {
@@ -156,7 +163,7 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
     const saved = localStorage.getItem(draftKey);
     if (saved) {
       try {
-        return borradorAlDia(JSON.parse(saved));
+        return normalizeDraft(JSON.parse(saved));
       } catch (e) {
         return INITIAL_FORM;
       }
@@ -430,7 +437,7 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
 
   /* ---- navigation ------------------------------------------------ */
   const validateStep = (s: number) => {
-    const errs = validarPaso(s, form, data, triggerError);
+    const errs = validateWizardStep(s, form, data, triggerError, scopeOf("sales", "backdate") === "all");
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -527,8 +534,12 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
       payments: form.payments?.map(p => ({
         amount: Number(p.amount),
         method: p.methodId,
-        reference: p.reference
+        reference: p.reference,
+        // Spec 047: solo en una venta con fecha anterior.
+        ...(p.date ? { date: p.date } : {}),
       })),
+      // Spec 047: el día de la venta si es anterior a hoy; el servidor exige el permiso. No es el `date` de arriba.
+      ...(form.saleDate ? { saleDate: form.saleDate } : {}),
       status: finalStatus as Sale["status"],
       // Sin ver responsables el campo no se muestra: uno que quedó en un borrador no se envía (spec 033).
       responsableId: verResponsables && form.responsableId ? Number(form.responsableId) : undefined,
@@ -705,6 +716,7 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
 
         {activeForm ? (
           <ProductFormsModal
+            allowPastDates={scopeOf("sales", "backdate") === "all" && !!form.saleDate && form.saleDate < todayInBogota()}
             activeForm={activeForm}
             activeIdx={activeIdx}
             form={form}
@@ -914,7 +926,8 @@ function isItemEmpty(item: any, category: SaleProductId): boolean {
         !item.cateringNotes
       );
     case "restaurant":
-      return !item.dateTime;
+      // Spec 048: `date` + `time`; `dateTime` es el formato anterior.
+      return !(item.date ?? item.dateTime);
     case "visa":
       return (
         !item.nationality &&

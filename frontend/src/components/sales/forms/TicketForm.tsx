@@ -36,6 +36,8 @@ interface TicketFormProps {
   triggerError?: (msg: string) => void;
   /** Cotizando (spec 007): sin pasajeros ni número de vuelo/tiquete — no existen todavía. */
   cotizando?: boolean;
+  /** Solo al cargar una venta con fecha anterior y permiso (spec 047). */
+  allowPastDates?: boolean;
   /** Spec 021: para las fotos del servicio, solo mientras se cotiza. */
   quoteId?: number;
   lineId?: string;
@@ -82,6 +84,8 @@ interface DatePickerProps {
   fieldName: string;
   className?: string;
   popoverDirection?: "up" | "down";
+  /** Tamaño de letra del campo; `text-xs` por defecto. Para alinearlo con los combos de al lado, `""`. */
+  textClassName?: string;
 }
 
 // Alto aproximado del calendario de un mes (cabecera + días + margen), para
@@ -97,6 +101,7 @@ export function DatePicker({
   fieldName,
   className = "",
   popoverDirection,
+  textClassName = "text-xs",
 }: DatePickerProps) {
   const [displayValue, setDisplayValue] = useState("");
   // Sin `triggerError` (cliente, usuario, crédito, cotización, comisionistas) el campo avisa por su cuenta:
@@ -265,7 +270,7 @@ export function DatePicker({
         onChange={handleTextChange}
         onBlur={handleBlur}
         placeholder="DD/MM/AAAA"
-        className="w-full px-3 py-2 pr-10 border border-gray-border rounded-lg focus:outline-none focus:ring-2 focus:ring-[#00828a]/50 text-xs bg-white text-gray-700"
+        className={`w-full px-3 py-2 pr-10 border border-gray-border rounded-lg focus:outline-none focus:ring-2 focus:ring-[#00828a]/50 ${textClassName} bg-white text-gray-700`}
       />
       <div className="absolute right-2 text-gray-500 p-1 pointer-events-none z-10">
         <Calendar size={15} />
@@ -333,7 +338,7 @@ export function TicketForm({
   clients,
   mainClient,
   triggerError,
-  cotizando = false,
+  cotizando = false, allowPastDates = false,
   quoteId,
   lineId,
   lock,
@@ -371,7 +376,7 @@ export function TicketForm({
   }, [ticket.passengers, (ticket as any).passengerInfo, mainClient, cotizando]);
 
   // Obtener fecha y hora actual en la zona horaria local para la validación de min
-  const minDateTime = (() => {
+  const minDateTime = allowPastDates ? "" : (() => {
     const now = new Date();
     const tzOffset = now.getTimezoneOffset() * 60000;
     return new Date(now.getTime() - tzOffset).toISOString().slice(0, 16);
@@ -574,8 +579,9 @@ export function TicketForm({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <FormField label={<span>Salida <span className="text-red-500">*</span></span>}>
                     <DateTimePicker
-                      value={stop.date || ""}
-                      onChange={(val) => updateStop(type, sIdx, { date: val })}
+                      date={stop.date || ""}
+              time={stop.time || ""}
+                      onChange={(d, t) => updateStop(type, sIdx, { date: d, time: t })}
                       min={minDateTime}
                       triggerError={triggerError}
                       fieldName="Salida de la escala"
@@ -584,8 +590,9 @@ export function TicketForm({
                   
                   <FormField label={<span>Llegada <span className="text-red-500">*</span></span>}>
                     <DateTimePicker
-                      value={stop.arrivalDate || ""}
-                      onChange={(val) => updateStop(type, sIdx, { arrivalDate: val })}
+                      date={stop.arrivalDate || ""}
+              time={stop.arrivalTime || ""}
+                      onChange={(d, t) => updateStop(type, sIdx, { arrivalDate: d, arrivalTime: t })}
                       min={minDateTime}
                       triggerError={triggerError}
                       fieldName="Llegada de la escala"
@@ -824,8 +831,9 @@ export function TicketForm({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <FormField label={<span>Fecha y Hora Salida <span className="text-red-500">*</span></span>}>
                     <DateTimePicker
-                      value={leg.date || ""}
-                      onChange={(val) => updateLeg(idx, { date: val })}
+                      date={leg.date || ""}
+              time={leg.time || ""}
+                      onChange={(d, t) => updateLeg(idx, { date: d, time: t })}
                       min={minDateTime}
                       triggerError={triggerError}
                       fieldName="Salida"
@@ -833,8 +841,9 @@ export function TicketForm({
                   </FormField>
                   <FormField label={<span>Fecha y Hora Llegada <span className="text-red-500">*</span></span>}>
                     <DateTimePicker
-                      value={leg.arrivalDate || ""}
-                      onChange={(val) => updateLeg(idx, { arrivalDate: val })}
+                      date={leg.arrivalDate || ""}
+              time={leg.arrivalTime || ""}
+                      onChange={(d, t) => updateLeg(idx, { arrivalDate: d, arrivalTime: t })}
                       min={minDateTime}
                       triggerError={triggerError}
                       fieldName="Llegada"
@@ -927,8 +936,9 @@ export function TicketForm({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <FormField label={<span>Fecha y Hora Salida <span className="text-red-500">*</span></span>}>
                   <DateTimePicker
-                    value={ticket.returnLeg?.date || ""}
-                    onChange={(val) => onChange({ returnLeg: { ...(ticket.returnLeg || { origin: "", destination: "", flightNumber: "", seat: "", date: "", arrivalDate: "", airline: "", baggagePlan: "" }), date: val } })}
+                    date={ticket.returnLeg?.date || ""}
+                    time={ticket.returnLeg?.time || ""}
+                    onChange={(d, t) => onChange({ returnLeg: { ...(ticket.returnLeg || { origin: "", destination: "", flightNumber: "", seat: "", date: "", arrivalDate: "", airline: "", baggagePlan: "" }), date: d, time: t } })}
                     min={minDateTime}
                     triggerError={triggerError}
                     fieldName="Salida Vuelta"
@@ -936,8 +946,9 @@ export function TicketForm({
                 </FormField>
                 <FormField label={<span>Fecha y Hora Llegada <span className="text-red-500">*</span></span>}>
                   <DateTimePicker
-                    value={ticket.returnLeg?.arrivalDate || ""}
-                    onChange={(val) => onChange({ returnLeg: { ...(ticket.returnLeg || { origin: "", destination: "", flightNumber: "", seat: "", date: "", arrivalDate: "", airline: "", baggagePlan: "" }), arrivalDate: val } })}
+                    date={ticket.returnLeg?.arrivalDate || ""}
+                    time={ticket.returnLeg?.arrivalTime || ""}
+                    onChange={(d, t) => onChange({ returnLeg: { ...(ticket.returnLeg || { origin: "", destination: "", flightNumber: "", seat: "", date: "", arrivalDate: "", airline: "", baggagePlan: "" }), arrivalDate: d, arrivalTime: t } })}
                     min={minDateTime}
                     triggerError={triggerError}
                     fieldName="Llegada Vuelta"

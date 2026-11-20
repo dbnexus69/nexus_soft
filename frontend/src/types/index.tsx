@@ -68,7 +68,8 @@ export interface RolePermissions {
   // tipo, la pantalla de permisos no la conocía y la descartaba al guardar.
   // Editar y borrar con alcance (spec 020).
   // `correct`: corregir los servicios de una venta (spec 045).
-  sales: { view: Alcance; create: boolean; edit: Alcance; delete: Alcance; correct: Alcance };
+  // `backdate`: registrar una venta con fecha anterior (spec 047), sí/no.
+  sales: { view: Alcance; create: boolean; edit: Alcance; delete: Alcance; correct: Alcance; backdate: boolean };
   quotes: { view: Alcance; create: boolean; edit: Alcance; delete: Alcance };
   clients: { view: Alcance; create: boolean; edit: Alcance };
   responsables: { view: Alcance; create: boolean; edit: Alcance };
@@ -88,7 +89,7 @@ export interface RolePermissions {
 
 export const DEFAULT_ASESOR_PERMISSIONS: RolePermissions = {
   dashboard: { view: "own" },
-  sales: { view: "own", create: true, edit: "own", delete: "none", correct: "none" },
+  sales: { view: "own", create: true, edit: "own", delete: "none", correct: "none", backdate: false },
   quotes: { view: "own", create: true, edit: "own", delete: "none" },
   clients: { view: "own", create: true, edit: "own" },
   // El backend los niega por defecto; aquí concedían view/create/edit.
@@ -101,7 +102,7 @@ export const DEFAULT_ASESOR_PERMISSIONS: RolePermissions = {
 };
 export const DEFAULT_FREELANCER_PERMISSIONS: RolePermissions = {
   dashboard: { view: "own" },
-  sales: { view: "own", create: true, edit: "own", delete: "none", correct: "none" },
+  sales: { view: "own", create: true, edit: "own", delete: "none", correct: "none", backdate: false },
   quotes: { view: "own", create: true, edit: "own", delete: "none" },
   clients: { view: "own", create: true, edit: "own" },
   // Los que creó (spec 026).
@@ -115,7 +116,7 @@ export const DEFAULT_FREELANCER_PERMISSIONS: RolePermissions = {
 
 export const ADMIN_PERMISSIONS: RolePermissions = {
   dashboard: { view: "all" },
-  sales: { view: "all", create: true, edit: "all", delete: "all", correct: "all" },
+  sales: { view: "all", create: true, edit: "all", delete: "all", correct: "all", backdate: true },
   quotes: { view: "all", create: true, edit: "all", delete: "all" },
   clients: { view: "all", create: true, edit: "all" },
   responsables: { view: "all", create: true, edit: "all" },
@@ -343,7 +344,11 @@ export interface HotelData {
   supplier: string;
   reservationNumber: string;
   startDate: string;
+  /** Spec 048: la hora de Bogotá (`HH:mm`) de `startDate`. */
+  startTime?: string;
   endDate: string;
+  /** Spec 048: la hora de Bogotá (`HH:mm`) de `endDate`. */
+  endTime?: string;
   supplierCost: number;
   ta: number;
   /** Si este servicio lleva IVA (spec 041); por defecto sí. */
@@ -378,11 +383,23 @@ export interface PlanData {
   childrenCount?: number;
   transportType?: string;
     startDate: string;
+    /** Spec 048: la hora de Bogotá (`HH:mm`) de `startDate`. */
+    startTime?: string;
   endDate: string;
+  /** Spec 048: la hora de Bogotá (`HH:mm`) de `endDate`. */
+  endTime?: string;
   flightDepartureDate?: string;
+  /** Spec 048: la hora de Bogotá (`HH:mm`) de `flightDepartureDate`. */
+  flightDepartureTime?: string;
   flightDepartureArrivalDate?: string;
+  /** Spec 048: la hora de Bogotá (`HH:mm`) de `flightDepartureArrivalDate`. */
+  flightDepartureArrivalTime?: string;
   flightReturnDate?: string;
+  /** Spec 048: la hora de Bogotá (`HH:mm`) de `flightReturnDate`. */
+  flightReturnTime?: string;
   flightReturnArrivalDate?: string;
+  /** Spec 048: la hora de Bogotá (`HH:mm`) de `flightReturnArrivalDate`. */
+  flightReturnArrivalTime?: string;
   hotelCheckIn?: string;
   hotelCheckOut?: string;
   supplierPaymentMethod: string;
@@ -467,6 +484,8 @@ export interface CheckInData {
   docNumber: string;
   flightOrReservation: string;
   travelDate: string;
+  /** Spec 048: la hora de Bogotá (`HH:mm`) de `travelDate`. */
+  travelTime?: string;
   seat: string;
   baggage: string;
   phone: string;
@@ -516,6 +535,8 @@ export interface SimCardData {
   docNumber: string;
   destinationCountry: string;
   arrivalDate: string;
+  /** Spec 048: la hora de Bogotá (`HH:mm`) de `arrivalDate`. */
+  arrivalTime?: string;
   tripDuration: string;
   dataPlan: string;
   simType: string;
@@ -539,7 +560,11 @@ export interface CarRentalData {
   mainDriver: string;
   licenseNumber: string;
   pickupDate: string;
+  /** Spec 048: la hora de Bogotá (`HH:mm`) de `pickupDate`. */
+  pickupTime?: string;
   returnDate: string;
+  /** Spec 048: la hora de Bogotá (`HH:mm`) de `returnDate`. */
+  returnTime?: string;
   pickupLocation: string;
   vehicleCategory: string;
   additionalDrivers: number;
@@ -568,7 +593,11 @@ export interface FincaData {
   docType?: string;
   docNumber: string;
   checkInDate: string;
+  /** Spec 048: la hora de Bogotá (`HH:mm`) de `checkInDate`. */
+  checkInTime?: string;
   checkOutDate: string;
+  /** Spec 048: la hora de Bogotá (`HH:mm`) de `checkOutDate`. */
+  checkOutTime?: string;
   adultsCount: number;
   childrenCount: number;
   hasPets: boolean;
@@ -593,6 +622,8 @@ export interface TourData {
   passengerName: string;
   selectedTour: string;
   preferredDate: string;
+  /** Spec 048: la hora de Bogotá (`HH:mm`) de `preferredDate`. */
+  preferredTime?: string;
   adultsCount: number;
   childrenCount: number;
   childrenAges: string;
@@ -662,7 +693,11 @@ export interface ConventionData {
   organization: string;
   contactName: string;
   startDate: string;
+  /** Spec 048: la hora de Bogotá (`HH:mm`) de `startDate`. */
+  startTime?: string;
   endDate: string;
+  /** Spec 048: la hora de Bogotá (`HH:mm`) de `endDate`. */
+  endTime?: string;
   estimatedAttendance: number;
   requiredSpace: string;
   eventType: string;
@@ -686,7 +721,10 @@ export interface ConventionData {
 
 export interface RestaurantData {
   reservationName: string;
-  dateTime: string;
+  /** Spec 048: el día y la hora de Bogotá; `dateTime` es el formato anterior (borradores). */
+  date?: string;
+  time?: string;
+  dateTime?: string;
   peopleCount: number;
   tablePreference: string;
   menuType: string;
@@ -784,7 +822,9 @@ export interface PetServiceData {
 
 export interface PaymentRecord {
   id: string;
+  /** Spec 048: día (`AAAA-MM-DD`) y hora (`HH:mm`) de Bogotá. */
   date: string;
+  time?: string;
   amount: number;
   method: string;
   reference?: string;
@@ -887,8 +927,12 @@ export interface Sale {
   isReviewed?: boolean;
   /** Sube con cada cambio de la venta; corregir un servicio la envía para detectar ediciones simultáneas (spec 045). */
   version?: number;
+  /** Spec 047: cuándo se cargó de verdad la venta, y quién le puso una fecha anterior (nulo si no se la pusieron). */
+  registeredDate?: string;
+  registeredTime?: string;
+  backdatedBy?: string | null;
   /** El último envío del voucher al cliente (spec 011). */
-  lastVoucherSent?: { to: string; at: string } | null;
+  lastVoucherSent?: { to: string; date: string; time: string } | null;
 }
 
 export interface Flight {
@@ -1266,7 +1310,9 @@ export interface CorrectionResult {
 /** Una entrada del historial de correcciones de una venta (spec 045). */
 export interface CorrectionEntry {
   id: number;
-  at: string;
+  /** Spec 048: día y hora de Bogotá de la corrección. */
+  date: string;
+  time: string;
   author: string;
   category: SaleProductId;
   lineId: string;

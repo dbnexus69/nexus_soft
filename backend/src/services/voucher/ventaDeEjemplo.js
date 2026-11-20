@@ -15,6 +15,6 @@ module.exports = {
   }],
   hotelData: [{
     hotelName: 'Hotel Caribe', destination: 'Cartagena', hotelType: 'hotel', reservationNumber: 'HC-55821',
-    startDate: '2026-12-18T20:00:00Z', endDate: '2026-12-23T16:00:00Z', guests: [{ name: 'Laura Gómez' }, { name: 'Andrés Gómez' }],
+    startDate: '2026-12-18', startTime: '15:00', endDate: '2026-12-23', endTime: '11:00', guests: [{ name: 'Laura Gómez' }, { name: 'Andrés Gómez' }],
   }],
 };

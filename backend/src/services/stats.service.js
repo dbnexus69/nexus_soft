@@ -5,7 +5,7 @@ const prisma = require('../config/db');
 const { dashboardAggregates } = require('@prisma/client/sql');
 const { vuelosDePlan } = require('./flights.service');
 const { buildMeta } = require('../utils/paginationHelper');
-const { rangoDeDias } = require('../utils/fechas');
+const { rangoDeDias, bogotaParts, storedDay } = require('../utils/fechas');
 
 // `limit` llega de la URL. Sin el piso de 1, `?limit=-5` acababa en un
 // `LIMIT -5` que Postgres rechaza con un 500.
@@ -465,7 +465,8 @@ class StatsService {
       overdueCredit: {
         count: Number(v.count) || 0,
         amount: Number(v.amount) || 0,
-        oldestDueDate: v.oldest ? new Date(v.oldest).toISOString() : null,
+        // Spec 048: un vencimiento es un día sin hora.
+        oldestDueDate: storedDay(v.oldest),
       },
       criticalCheckins: {
         count: checkinsCount + planesCriticos.length,
@@ -516,7 +517,9 @@ class StatsService {
       data: ventas.map(v => ({
         id: v.id,
         numero: v.numero,
-        fecha: v.creado_at.toISOString(),
+        // Spec 048: día y hora de Bogotá por separado.
+        fecha: bogotaParts(v.creado_at).day,
+        hora: bogotaParts(v.creado_at).time,
         cliente: [v.clientes?.personas?.nombres, v.clientes?.personas?.apellidos].filter(Boolean).join(' '),
         total: Number(v.monto_total) || 0,
         iva: Number(v.iva_total) || 0,

@@ -37,6 +37,8 @@ export interface PaymentData {
   methodId: string;
   methodName: string;
   reference: string;
+  /** Spec 047: el día del abono en una venta con fecha anterior; vacío = el de la venta. */
+  date?: string;
 }
 
 export interface WizardFormData {
@@ -65,6 +67,8 @@ export interface WizardFormData {
   status: string;
   isCredit: boolean;
   creditDueDate: string;
+  /** Spec 047: el día de la venta si es anterior a hoy (solo con `sales.backdate`); vacío = hoy. */
+  saleDate?: string;
   tickets: TicketData[];
   hotels: HotelData[];
   insurances: InsuranceData[];
@@ -500,6 +504,7 @@ export const INITIAL_FORM: WizardFormData = {
   status: "",
   isCredit: false,
   creditDueDate: "",
+  saleDate: "",
   tickets: [],
   hotels: [],
   insurances: [],
@@ -523,3 +528,39 @@ export type FijarCampo = <K extends keyof WizardFormData>(clave: K, valor: Wizar
 
 /** El cliente de la venta tal como lo ven los formularios de producto (puede faltar mientras se elige). */
 export type ClienteDelFormulario = Partial<Client> | null | undefined;
+
+// ── Borradores anteriores a la spec 048 ────────────────────────────────────────────────────────────────────
+// Un momento guardado en un solo campo (`2026-12-12T15:00:00-05:00`), partido en el día y la hora de Bogotá.
+// Sin zona, la hora escrita ya es de Bogotá; con zona, se convierte.
+function splitLegacyMoment(value: string): [string, string] {
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(value)) return [value.slice(0, 10), value.slice(11, 16)];
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return [value.slice(0, 10), ''];
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Bogota', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+  return [day, time];
+}
+
+/**
+ * Un servicio de un borrador anterior a la spec 048, con cada momento en dos campos: un `…Date`/`date` que trae
+ * hora (`T…`) y no tiene su `…Time` se parte, y el `dateTime` del restaurante pasa a `date` + `time`. Un día sin
+ * hora nunca trae `T`. También los tramos. Misma regla que `splitLegacyItem` del servidor (`utils/fechas.js`).
+ */
+export function splitLegacyItem<T>(item: T): T {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+  const src = item as Record<string, any>;
+  const out: Record<string, any> = { ...src };
+  const timeKeyOf = (k: string) => (k === 'date' ? 'time' : `${k.slice(0, -4)}Time`);
+  for (const [k, v] of Object.entries(src)) {
+    if (!(k === 'date' || k.endsWith('Date')) || typeof v !== 'string' || !v.includes('T') || out[timeKeyOf(k)]) continue;
+    [out[k], out[timeKeyOf(k)]] = splitLegacyMoment(v);
+  }
+  if (typeof src.dateTime === 'string' && src.dateTime && !src.date) {
+    [out.date, out.time] = splitLegacyMoment(src.dateTime);
+    delete out.dateTime;
+  }
+  for (const k of ['legs', 'outboundStops', 'returnStops']) if (Array.isArray(src[k])) out[k] = src[k].map(splitLegacyItem);
+  if (src.returnLeg) out.returnLeg = splitLegacyItem(src.returnLeg);
+  return out as T;
+}
+

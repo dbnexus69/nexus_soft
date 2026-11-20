@@ -5,7 +5,7 @@ import { AsyncCombobox } from "../../ui/AsyncCombobox";
 import * as api from "../../../api";
 import { Button } from "../../ui/Button";
 import { DatePicker } from "../forms/TicketForm";
-import { todayStr } from "../../../utils/formatters";
+import { todayStr, todayInBogota, formatDate } from "../../../utils/formatters";
 import type { WizardFormData, FijarCampo } from "../wizardData";
 import type { AppData } from "../../../types";
 import { usePermissions } from "../../../context/PermissionsContext";
@@ -17,6 +17,12 @@ export function Step3Payment({ form, set, data, errors }: Props) {
   // asignar uno a la venta (spec 026).
   const { scopeOf } = usePermissions();
   const verResponsables = scopeOf("responsables", "view") !== "none";
+  // Spec 047: con «Registrar con fecha anterior», la venta puede llevar un día pasado (carga de ventas antiguas)
+  // y cada abono su propio día, entre el de la venta y hoy. Sin el permiso, todo queda con la fecha de hoy.
+  const canBackdate = scopeOf("sales", "backdate") === "all";
+  const today = todayInBogota();
+  const isBackdated = canBackdate && !!form.saleDate && form.saleDate < today;
+  const [payDate, setPayDate] = useState("");
   // Los responsables se buscan en el servidor: el catálogo ya no viaja entero.
   const buscarResponsables = useCallback(async (q: string) => {
     const res = await api.listResponsables({ search: q || undefined, perPage: 20, status: 'active' });
@@ -96,6 +102,7 @@ export function Step3Payment({ form, set, data, errors }: Props) {
       methodId: payMethodId,
       methodName: selectedMethod ? selectedMethod.name : "Otro",
       reference: payReference,
+      ...(isBackdated && payDate ? { date: payDate } : {}),
     };
 
     set("payments", [...paymentsList, newPayment]);
@@ -104,6 +111,7 @@ export function Step3Payment({ form, set, data, errors }: Props) {
     setPayMethodId("");
     setPayAmount("");
     setPayReference("");
+    setPayDate("");
     setIsTouched(false);
     setLocalErrors({});
   };
@@ -186,6 +194,7 @@ export function Step3Payment({ form, set, data, errors }: Props) {
                 <tr className="bg-slate-50/50 text-slate-500 font-bold border-b border-slate-200">
                   <th className="px-4 py-3 text-left">Método de Pago</th>
                   <th className="px-4 py-3 text-left">Referencia</th>
+                  {isBackdated && <th className="px-4 py-3 text-left">Fecha</th>}
                   <th className="px-4 py-3 text-left">Monto</th>
                   <th className="px-4 py-3 text-right">Acción</th>
                 </tr>
@@ -199,6 +208,9 @@ export function Step3Payment({ form, set, data, errors }: Props) {
                     <td className="px-4 py-3 text-xs text-slate-500">
                       {p.reference || "-"}
                     </td>
+                    {isBackdated && (
+                      <td className="px-4 py-3 text-xs text-slate-600">{formatDate(p.date || form.saleDate)}</td>
+                    )}
                     <td className="px-4 py-3 text-emerald-600 font-bold">
                       ${p.amount.toLocaleString("es-CO")}
                     </td>
@@ -268,6 +280,19 @@ export function Step3Payment({ form, set, data, errors }: Props) {
                   placeholder="Nro. Transferencia"
                 />
               </FormField>
+
+              {isBackdated && (
+                <FormField label={<span>Fecha del abono <span className="font-normal text-xs text-slate-500">(vacía = la de la venta)</span></span>}>
+                  <DatePicker
+                    value={payDate}
+                    onChange={setPayDate}
+                    min={form.saleDate}
+                    max={today}
+                    fieldName="Fecha del abono"
+                    popoverDirection="up"
+                  />
+                </FormField>
+              )}
             </div>
 
             <div className="flex justify-end pt-1">
@@ -328,13 +353,14 @@ export function Step3Payment({ form, set, data, errors }: Props) {
               min={todayStr()}
               fieldName="Fecha límite del crédito"
               popoverDirection="up"
+              textClassName=""
             />
           </FormField>
         )}
 
         {/* Responsable (Sólo si es crédito o abonado) */}
         {verResponsables && (form.status === "credito" || form.status === "abonado") && (
-          <FormField label="Responsable del Crédito (Opcional)">
+          <FormField label="Responsable del Crédito">
             <AsyncCombobox
               value={form.responsableName || ""}
               onChange={(val, opt) => {

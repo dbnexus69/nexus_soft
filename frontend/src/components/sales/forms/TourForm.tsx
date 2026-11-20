@@ -17,15 +17,17 @@ interface TourFormProps {
   triggerError?: (msg: string) => void;
   /** Cotizando (spec 007): sin teléfono, integrantes ni vouchers — no existen todavía. */
   cotizando?: boolean;
+  /** Solo al cargar una venta con fecha anterior y permiso (spec 047). */
+  allowPastDates?: boolean;
   /** Spec 021: para las fotos del servicio, solo mientras se cotiza. */
   quoteId?: number;
   lineId?: string;
 }
 
-export function TourForm({ tour, mainClient, data, onChange, triggerError, cotizando = false, quoteId, lineId }: TourFormProps) {
+export function TourForm({ tour, mainClient, data, onChange, triggerError, cotizando = false, allowPastDates = false, quoteId, lineId }: TourFormProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Hora local en el formato que espera el selector (`AAAA-MM-DDTHH:mm`), como en la SIM card.
-  const minDateTime = (() => {
+  const minDateTime = allowPastDates ? "" : (() => {
     const now = new Date();
     const tzOffset = now.getTimezoneOffset() * 60000;
     return new Date(now.getTime() - tzOffset).toISOString().slice(0, 16);
@@ -101,8 +103,9 @@ export function TourForm({ tour, mainClient, data, onChange, triggerError, cotiz
           </FormField>
           <FormField label="Fecha y Hora del Tour">
             <DateTimePicker
-              value={tour.preferredDate}
-              onChange={(val) => onChange({ preferredDate: val })}
+              date={tour.preferredDate || ""}
+              time={tour.preferredTime || ""}
+              onChange={(d, t) => onChange({ preferredDate: d, preferredTime: t })}
               min={minDateTime}
               triggerError={triggerError}
               fieldName="Fecha del tour"

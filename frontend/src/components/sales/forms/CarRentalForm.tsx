@@ -15,13 +15,15 @@ interface CarRentalFormProps {
   triggerError?: (msg: string) => void;
   /** Cotizando (spec 007): sin conductor, licencia ni tarjeta de garantía — no existen todavía. */
   cotizando?: boolean;
+  /** Solo al cargar una venta con fecha anterior y permiso (spec 047). */
+  allowPastDates?: boolean;
   /** Spec 021: para las fotos del servicio, solo mientras se cotiza. */
   quoteId?: number;
   lineId?: string;
 }
 
-export function CarRentalForm({ car, client, suppliers, paymentMethods, onChange, triggerError, cotizando = false, quoteId, lineId }: CarRentalFormProps) {
-  const minDateTime = (() => {
+export function CarRentalForm({ car, client, suppliers, paymentMethods, onChange, triggerError, cotizando = false, allowPastDates = false, quoteId, lineId }: CarRentalFormProps) {
+  const minDateTime = allowPastDates ? "" : (() => {
     const now = new Date();
     const tzOffset = now.getTimezoneOffset() * 60000;
     return new Date(now.getTime() - tzOffset).toISOString().slice(0, 16);
@@ -58,8 +60,9 @@ export function CarRentalForm({ car, client, suppliers, paymentMethods, onChange
           )}
           <FormField label="Recogida (Fecha y Hora)">
             <DateTimePicker
-              value={car.pickupDate}
-              onChange={(val) => onChange({ pickupDate: val })}
+              date={car.pickupDate || ""}
+              time={car.pickupTime || ""}
+              onChange={(d, t) => onChange({ pickupDate: d, pickupTime: t })}
               min={minDateTime}
               triggerError={triggerError}
               fieldName="Recogida del vehículo"
@@ -67,8 +70,9 @@ export function CarRentalForm({ car, client, suppliers, paymentMethods, onChange
           </FormField>
           <FormField label="Devolución (Fecha y Hora)">
             <DateTimePicker
-              value={car.returnDate}
-              onChange={(val) => onChange({ returnDate: val })}
+              date={car.returnDate || ""}
+              time={car.returnTime || ""}
+              onChange={(d, t) => onChange({ returnDate: d, returnTime: t })}
               min={minDateTime}
               triggerError={triggerError}
               fieldName="Devolución del vehículo"

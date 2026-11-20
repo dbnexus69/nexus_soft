@@ -1,16 +1,25 @@
+import { todayInBogota } from "../../../utils/formatters";
 import { documentoDePersonaInvalido } from "../documentosDeLaVenta";
 import { ticketSchema } from "../../../validations/sales/ticketSchema";
 import type { WizardFormData } from "../wizardData";
 import type { SaleProductId } from "../../../types";
 
 /**
+ * El instante de un momento que llega como día + hora de Bogotá (spec 048). Un valor del formato anterior (un
+ * instante con zona, de un borrador viejo) se lee tal cual.
+ */
+const at = (day?: string | null, time?: string | null): Date =>
+  new Date(!day ? NaN : day.includes('T') ? day : `${day}T${time || '00:00'}:00-05:00`);
+
+/**
  * Las reglas de cada paso del asistente de venta, con los mismos criterios que el servidor (un 422 al final
  * del asistente es tarde). Devuelve los errores por campo; un objeto vacío es que el paso es válido.
- * `avisar` muestra el mensaje largo de un producto concreto (los errores de formulario no caben en un campo).
+ * `notify` muestra el mensaje largo de un producto concreto (los errores de formulario no caben en un campo).
  */
-export function validarPaso(s: number, form: WizardFormData, data: any, avisar: (mensaje: string) => void): Record<string, string> {
+export function validateStep(step: number, form: WizardFormData, data: any, notify: (message: string) => void, canBackdate = false): Record<string, string> {
   const errs: Record<string, string> = {};
-  if (s === 1) {
+  const allowPastDates = canBackdate && !!form.saleDate && form.saleDate < todayInBogota();
+  if (step === 1) {
     if (!form.clientId) errs.clientId = "El cliente es obligatorio";
     if (form.commissionAgentName && !form.commissionAgentId) {
       errs.commissionAgent = "El comisionista ingresado no está registrado";
@@ -25,7 +34,7 @@ export function validarPaso(s: number, form: WizardFormData, data: any, avisar: 
       }
     }
   }
-  if (s === 2) {
+  if (step === 2) {
     if (form.selectedProducts.length === 0) {
       errs.products = "Debes seleccionar al menos un producto";
     } else if (form.selectedProducts.includes("ticket")) {
@@ -38,7 +47,7 @@ export function validarPaso(s: number, form: WizardFormData, data: any, avisar: 
           
           if (!parsed.success) {
             const errorMessage = parsed.error.issues[0].message;
-            avisar(`El servicio de Tiquetería #${i + 1} tiene campos inválidos: ${errorMessage}`);
+            notify(`El servicio de Tiquetería #${i + 1} tiene campos inválidos: ${errorMessage}`);
             errs.tiqueteriaValidation = "invalid";
             break;
           }
@@ -63,7 +72,7 @@ export function validarPaso(s: number, form: WizardFormData, data: any, avisar: 
             // Validar que fechas no sean del pasado
             const now = new Date();
             now.setHours(0, 0, 0, 0);
-            if (new Date(hotel.startDate) < now || new Date(hotel.endDate) < now) return false;
+            if (!allowPastDates && (at(hotel.startDate, hotel.startTime) < now || at(hotel.endDate, hotel.endTime) < now)) return false;
 
             if (hotel.supplierCost <= 0) return false;
             if (hotel.ta < 0) return false;
@@ -72,7 +81,7 @@ export function validarPaso(s: number, form: WizardFormData, data: any, avisar: 
           })();
 
           if (!isStrictlyValid) {
-            avisar(`El servicio de Hotelería #${i + 1} tiene campos requeridos vacíos o inválidos (El nombre de hotel debe tener entre 2 y 50 letras, la reserva máximo 20 caracteres y sin caracteres especiales, las fechas deben ser futuras y los montos obligatorios). Por favor, edítalo.`);
+            notify(`El servicio de Hotelería #${i + 1} tiene campos requeridos vacíos o inválidos (El nombre de hotel debe tener entre 2 y 50 letras, la reserva máximo 20 caracteres y sin caracteres especiales, las fechas deben cumplir las condiciones de la venta y los montos son obligatorios). Por favor, edítalo.`);
             errs.hoteleriaValidation = "invalid";
             break;
           }
@@ -104,7 +113,7 @@ export function validarPaso(s: number, form: WizardFormData, data: any, avisar: 
           })();
 
           if (!isStrictlyValid) {
-            avisar(`El servicio de Seguro de Viaje #${i + 1} tiene campos requeridos vacíos o inválidos. El tipo de seguro debe tener entre 3 y 40 caracteres, el teléfono entre 7 y 15 dígitos y los costos financieros obligatorios.`);
+            notify(`El servicio de Seguro de Viaje #${i + 1} tiene campos requeridos vacíos o inválidos. El tipo de seguro debe tener entre 3 y 40 caracteres, el teléfono entre 7 y 15 dígitos y los costos financieros obligatorios.`);
             errs.segurosValidation = "invalid";
             break;
           }
@@ -120,7 +129,7 @@ export function validarPaso(s: number, form: WizardFormData, data: any, avisar: 
         const errors: string[] = [];
         if (!lista[i]) errors.push(invalido); else reglas(lista[i], errors);
         if (errors.length > 0) {
-          avisar(`${titulo} #${i + 1} tiene errores: ${errors.join(", ")}`);
+          notify(`${titulo} #${i + 1} tiene errores: ${errors.join(", ")}`);
           errs[clave] = "invalid";
           break;
         }
@@ -185,23 +194,23 @@ export function validarPaso(s: number, form: WizardFormData, data: any, avisar: 
 
         const now = new Date();
         now.setHours(0, 0, 0, 0);
-        if (plan.flightDepartureDate && new Date(plan.flightDepartureDate) < now) errors.push("Fecha Ida no puede ser anterior a la fecha actual");
-        if (plan.flightReturnDate && new Date(plan.flightReturnDate) < now) errors.push("Fecha Vuelta no puede ser anterior a la fecha actual");
-        if (plan.startDate && new Date(plan.startDate) < now) errors.push("Ingreso Hotel no puede ser anterior a la fecha actual");
-        if (plan.endDate && new Date(plan.endDate) < now) errors.push("Salida Hotel no puede ser anterior a la fecha actual");
-        if (plan.flightDepartureArrivalDate && new Date(plan.flightDepartureArrivalDate) < now) errors.push("Llegada Ida no puede ser anterior a la fecha actual");
-        if (plan.flightReturnArrivalDate && new Date(plan.flightReturnArrivalDate) < now) errors.push("Llegada Vuelta no puede ser anterior a la fecha actual");
+        if (!allowPastDates && plan.flightDepartureDate && at(plan.flightDepartureDate, plan.flightDepartureTime) < now) errors.push("Fecha Ida no puede ser anterior a la fecha actual");
+        if (!allowPastDates && plan.flightReturnDate && at(plan.flightReturnDate, plan.flightReturnTime) < now) errors.push("Fecha Vuelta no puede ser anterior a la fecha actual");
+        if (!allowPastDates && plan.startDate && at(plan.startDate, plan.startTime) < now) errors.push("Ingreso Hotel no puede ser anterior a la fecha actual");
+        if (!allowPastDates && plan.endDate && at(plan.endDate, plan.endTime) < now) errors.push("Salida Hotel no puede ser anterior a la fecha actual");
+        if (!allowPastDates && plan.flightDepartureArrivalDate && at(plan.flightDepartureArrivalDate, plan.flightDepartureArrivalTime) < now) errors.push("Llegada Ida no puede ser anterior a la fecha actual");
+        if (!allowPastDates && plan.flightReturnArrivalDate && at(plan.flightReturnArrivalDate, plan.flightReturnArrivalTime) < now) errors.push("Llegada Vuelta no puede ser anterior a la fecha actual");
 
-        if (plan.flightDepartureDate && plan.flightDepartureArrivalDate && new Date(plan.flightDepartureArrivalDate) < new Date(plan.flightDepartureDate)) {
+        if (plan.flightDepartureDate && plan.flightDepartureArrivalDate && at(plan.flightDepartureArrivalDate, plan.flightDepartureArrivalTime) < at(plan.flightDepartureDate, plan.flightDepartureTime)) {
           errors.push("Llegada Ida debe ser posterior a la Fecha Ida");
         }
-        if (plan.flightReturnDate && plan.flightReturnArrivalDate && new Date(plan.flightReturnArrivalDate) < new Date(plan.flightReturnDate)) {
+        if (plan.flightReturnDate && plan.flightReturnArrivalDate && at(plan.flightReturnArrivalDate, plan.flightReturnArrivalTime) < at(plan.flightReturnDate, plan.flightReturnTime)) {
           errors.push("Llegada Vuelta debe ser posterior a la Fecha Vuelta");
         }
-        if (plan.flightDepartureDate && plan.flightReturnDate && new Date(plan.flightReturnDate) < new Date(plan.flightDepartureDate)) {
+        if (plan.flightDepartureDate && plan.flightReturnDate && at(plan.flightReturnDate, plan.flightReturnTime) < at(plan.flightDepartureDate, plan.flightDepartureTime)) {
           errors.push("Fecha Vuelta debe ser posterior a la Fecha Ida");
         }
-        if (plan.startDate && plan.endDate && new Date(plan.endDate) < new Date(plan.startDate)) {
+        if (plan.startDate && plan.endDate && at(plan.endDate, plan.endTime) < at(plan.startDate, plan.startTime)) {
           errors.push("Salida Hotel debe ser posterior al Ingreso Hotel");
         }
 
@@ -242,7 +251,7 @@ export function validarPaso(s: number, form: WizardFormData, data: any, avisar: 
 
       const now = new Date();
       now.setHours(0, 0, 0, 0);
-      if (check.travelDate && new Date(check.travelDate) < now) errors.push("Fecha de viaje debe ser futura");
+      if (!allowPastDates && check.travelDate && at(check.travelDate, check.travelTime) < now) errors.push("Fecha de viaje debe ser futura");
     });
 
     revisar("migration", form.migrations, "Debes configurar al menos una Documentación Migratoria", "Documento inválido", "El servicio de Documentación Migratoria", "migrationValidation", (mig, errors) => {
@@ -283,7 +292,7 @@ export function validarPaso(s: number, form: WizardFormData, data: any, avisar: 
       const now = new Date();
       now.setHours(0, 0, 0, 0);
       
-      if (sim.arrivalDate && new Date(sim.arrivalDate) < now) errors.push("Fecha de Llegada no puede ser pasada");
+      if (!allowPastDates && sim.arrivalDate && at(sim.arrivalDate, sim.arrivalTime) < now) errors.push("Fecha de Llegada no puede ser pasada");
     });
 
     revisar("car", form.carRentals, "Debes configurar al menos una Renta de Vehículo", "Renta de Vehículo inválida", "El servicio de Renta de Vehículo", "carRentalValidation", (car, errors) => {
@@ -307,9 +316,9 @@ export function validarPaso(s: number, form: WizardFormData, data: any, avisar: 
       const now = new Date();
       now.setHours(0, 0, 0, 0);
       
-      if (car.pickupDate && new Date(car.pickupDate) < now) errors.push("Recogida no puede ser pasada");
-      if (car.returnDate && new Date(car.returnDate) < now) errors.push("Devolución no puede ser pasada");
-      if (car.pickupDate && car.returnDate && new Date(car.returnDate) < new Date(car.pickupDate)) errors.push("Devolución debe ser posterior a la Recogida");
+      if (!allowPastDates && car.pickupDate && at(car.pickupDate, car.pickupTime) < now) errors.push("Recogida no puede ser pasada");
+      if (!allowPastDates && car.returnDate && at(car.returnDate, car.returnTime) < now) errors.push("Devolución no puede ser pasada");
+      if (car.pickupDate && car.returnDate && at(car.returnDate, car.returnTime) < at(car.pickupDate, car.pickupTime)) errors.push("Devolución debe ser posterior a la Recogida");
     });
 
     revisar("finca", form.fincas, "Debes configurar al menos una Renta de Finca", "Renta de Finca inválida", "El servicio de Renta de Finca", "fincaValidation", (finca, errors) => {
@@ -326,9 +335,9 @@ export function validarPaso(s: number, form: WizardFormData, data: any, avisar: 
       const now = new Date();
       now.setHours(0, 0, 0, 0);
       
-      if (finca.checkInDate && new Date(finca.checkInDate) < now) errors.push("Check-in no puede ser pasado");
-      if (finca.checkOutDate && new Date(finca.checkOutDate) < now) errors.push("Check-out no puede ser pasado");
-      if (finca.checkInDate && finca.checkOutDate && new Date(finca.checkOutDate) < new Date(finca.checkInDate)) errors.push("Check-out debe ser posterior al Check-in");
+      if (!allowPastDates && finca.checkInDate && at(finca.checkInDate, finca.checkInTime) < now) errors.push("Check-in no puede ser pasado");
+      if (!allowPastDates && finca.checkOutDate && at(finca.checkOutDate, finca.checkOutTime) < now) errors.push("Check-out no puede ser pasado");
+      if (finca.checkInDate && finca.checkOutDate && at(finca.checkOutDate, finca.checkOutTime) < at(finca.checkInDate, finca.checkInTime)) errors.push("Check-out debe ser posterior al Check-in");
       if (!finca.supplierPaymentMethod) errors.push("Método de Pago Proveedor (requerido)");
     });
 
@@ -366,15 +375,16 @@ export function validarPaso(s: number, form: WizardFormData, data: any, avisar: 
       const now = new Date();
       now.setHours(0, 0, 0, 0);
       
-      if (conv.startDate && new Date(conv.startDate) < now) errors.push("Fecha Inicio no puede ser pasada");
-      if (conv.endDate && new Date(conv.endDate) < now) errors.push("Fecha Fin no puede ser pasada");
-      if (conv.startDate && conv.endDate && new Date(conv.endDate) < new Date(conv.startDate)) errors.push("Fecha Fin debe ser posterior a la de Inicio");
+      if (!allowPastDates && conv.startDate && at(conv.startDate, conv.startTime) < now) errors.push("Fecha Inicio no puede ser pasada");
+      if (!allowPastDates && conv.endDate && at(conv.endDate, conv.endTime) < now) errors.push("Fecha Fin no puede ser pasada");
+      if (conv.startDate && conv.endDate && at(conv.endDate, conv.endTime) < at(conv.startDate, conv.startTime)) errors.push("Fecha Fin debe ser posterior a la de Inicio");
       if (!conv.supplierPaymentMethod) errors.push("Método de Pago Proveedor (requerido)");
     });
 
     revisar("restaurant", form.restaurants, "Debes configurar al menos un Restaurante", "Restaurante inválido", "El servicio de Restaurante", "restaurantValidation", (rest, errors) => {
       if (!rest.reservationName || rest.reservationName.trim().length === 0) errors.push("Nombre de Reserva (requerido)");
-      if (!rest.dateTime) errors.push("Fecha y Hora (requerida)");
+      // Spec 048: `date` + `time`; `dateTime` es el formato anterior (un borrador viejo).
+      if (!(rest.date ?? rest.dateTime)) errors.push("Fecha y Hora (requerida)");
       if (!rest.phone || rest.phone.trim().length === 0) errors.push("Celular (requerido)");
       
       if (rest.peopleCount === undefined || isNaN(Number(rest.peopleCount)) || Number(rest.peopleCount) < 1 || Number(rest.peopleCount) > 999) errors.push("Nº de Personas (1-999)");
@@ -389,7 +399,7 @@ export function validarPaso(s: number, form: WizardFormData, data: any, avisar: 
       const now = new Date();
       now.setHours(0, 0, 0, 0);
       
-      if (rest.dateTime && new Date(rest.dateTime) < now) errors.push("Fecha y Hora no puede ser pasada");
+      if (!allowPastDates && (rest.date ?? rest.dateTime) && at(rest.date ?? rest.dateTime, rest.time) < now) errors.push("Fecha y Hora no puede ser pasada");
 
       if (rest.ta === undefined || rest.ta <= 0) {
         errors.push("Ganancia obligatoria (> $0)");
@@ -557,10 +567,10 @@ export function validarPaso(s: number, form: WizardFormData, data: any, avisar: 
     // El documento de cada persona, con las reglas del servidor: un 422 al final del asistente es tarde.
     if (!errs.products) {
       const malo = documentoDePersonaInvalido(form, (data.config.documentTypes as any[]) || []);
-      if (malo) { errs.products = malo; avisar(malo); }
+      if (malo) { errs.products = malo; notify(malo); }
     }
   }
-  if (s === 3) {
+  if (step === 3) {
     if (!form.total || Number(form.total) <= 0) errs.total = "El valor total debe ser mayor a $0";
     
     const hasPayments = form.payments && form.payments.length > 0;

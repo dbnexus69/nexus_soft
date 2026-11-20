@@ -31,6 +31,7 @@ interface ProductFormsModalProps {
    * cambio no le afecta en nada.
    */
   cotizando?: boolean;
+  allowPastDates?: boolean;
   /** Spec 021: para que `ImagesField` sepa a dónde subir. Solo lo manda `Quotes.tsx`. */
   quoteId?: number;
   /**
@@ -89,6 +90,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
   onSwitchForm,
   triggerError,
   cotizando = false,
+  allowPastDates = false,
   quoteId,
   correction,
 }) => {
@@ -359,6 +361,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   mainClient={client}
                   triggerError={triggerError}
                   cotizando={cotizando}
+                  allowPastDates={allowPastDates}
                   quoteId={quoteId}
                   lineId={form.tickets[activeIdx]?.lineId}
                   lock={correction?.lock}
@@ -378,6 +381,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   triggerError={triggerError}
                   suppliers={data.config.suppliers}
                   cotizando={cotizando}
+                  allowPastDates={allowPastDates}
                   quoteId={quoteId}
                   lineId={form.hotels[activeIdx]?.lineId}
                 />
@@ -416,6 +420,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   linkedServices={correction ? [] : getLinkedServicesForPlan(activeIdx)}
                   lock={correction?.lock}
                   cotizando={cotizando}
+                  allowPastDates={allowPastDates}
                   quoteId={quoteId}
                   lineId={form.plans[activeIdx]?.lineId}
                 />
@@ -435,6 +440,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   }}
                   triggerError={triggerError}
                   cotizando={cotizando}
+                  allowPastDates={allowPastDates}
                   quoteId={quoteId}
                   lineId={form.checkIns[activeIdx]?.lineId}
                 />
@@ -472,6 +478,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   }}
                   triggerError={triggerError}
                   cotizando={cotizando}
+                  allowPastDates={allowPastDates}
                   quoteId={quoteId}
                   lineId={form.simCards[activeIdx]?.lineId}
                 />
@@ -490,6 +497,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   }}
                   triggerError={triggerError}
                   cotizando={cotizando}
+                  allowPastDates={allowPastDates}
                   quoteId={quoteId}
                   lineId={form.carRentals[activeIdx]?.lineId}
                 />
@@ -509,6 +517,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   }}
                   triggerError={triggerError}
                   cotizando={cotizando}
+                  allowPastDates={allowPastDates}
                   quoteId={quoteId}
                   lineId={form.fincas[activeIdx]?.lineId}
                 />
@@ -526,6 +535,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   }}
                   triggerError={triggerError}
                   cotizando={cotizando}
+                  allowPastDates={allowPastDates}
                   quoteId={quoteId}
                   lineId={form.tours[activeIdx]?.lineId}
                 />
@@ -561,6 +571,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   }}
                   triggerError={triggerError}
                   cotizando={cotizando}
+                  allowPastDates={allowPastDates}
                   quoteId={quoteId}
                   lineId={form.conventions[activeIdx]?.lineId}
                 />
@@ -579,6 +590,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   }}
                   triggerError={triggerError}
                   cotizando={cotizando}
+                  allowPastDates={allowPastDates}
                   quoteId={quoteId}
                   lineId={form.restaurants[activeIdx]?.lineId}
                 />

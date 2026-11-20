@@ -19,15 +19,17 @@ interface HotelFormProps {
   suppliers?: { name: string }[];
   /** Cotizando (spec 007): sin número de reserva ni huéspedes — no existen todavía. */
   cotizando?: boolean;
+  /** Solo al cargar una venta con fecha anterior y permiso (spec 047). */
+  allowPastDates?: boolean;
   /** Spec 021: para las fotos del servicio, solo mientras se cotiza. */
   quoteId?: number;
   lineId?: string;
 }
 
-export function HotelForm({ hotel, onChange, triggerError, data, mainClient, suppliers = [], cotizando = false, quoteId, lineId }: HotelFormProps) {
+export function HotelForm({ hotel, onChange, triggerError, data, mainClient, suppliers = [], cotizando = false, allowPastDates = false, quoteId, lineId }: HotelFormProps) {
   // Un id por instancia: con dos servicios iguales en pantalla, un id fijo hacía que el texto del segundo marcara el primero.
   const idIva = useId();
-  const minDateTime = (() => {
+  const minDateTime = allowPastDates ? "" : (() => {
     const now = new Date();
     const tzOffset = now.getTimezoneOffset() * 60000;
     return new Date(now.getTime() - tzOffset).toISOString().slice(0, 16);
@@ -99,8 +101,9 @@ export function HotelForm({ hotel, onChange, triggerError, data, mainClient, sup
           )}
           <FormField label="Check-in (Fecha y Hora)">
             <DateTimePicker
-              value={hotel.startDate}
-              onChange={(val) => onChange({ startDate: val })}
+              date={hotel.startDate || ""}
+              time={hotel.startTime || ""}
+              onChange={(d, t) => onChange({ startDate: d, startTime: t })}
               min={minDateTime}
               triggerError={triggerError}
               fieldName="Check-in del hotel"
@@ -108,8 +111,9 @@ export function HotelForm({ hotel, onChange, triggerError, data, mainClient, sup
           </FormField>
           <FormField label="Check-out (Fecha y Hora)">
             <DateTimePicker
-              value={hotel.endDate}
-              onChange={(val) => onChange({ endDate: val })}
+              date={hotel.endDate || ""}
+              time={hotel.endTime || ""}
+              onChange={(d, t) => onChange({ endDate: d, endTime: t })}
               min={minDateTime}
               triggerError={triggerError}
               fieldName="Check-out del hotel"

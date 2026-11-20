@@ -29,12 +29,14 @@
     "test:cotizacion-imagenes": "node tests/cotizacion-imagenes-api.js",
     "test:limite-usuarios": "node tests/limite-usuarios-api.js",
     "test:validaciones": "node tests/validaciones.js",
+    "test:sale-wizard": "node tests/sale-wizard.js",
     "test:voucher-plantilla": "node tests/voucher-plantilla.js",
     "test:revision-039": "node tests/revision-039-api.js",
     "test:iva-opcional": "node tests/iva-opcional-api.js",
     "test:reglas-espejo": "node tests/reglas-espejo.js",
     "test:correccion-venta": "node tests/sale-correction.js",
-    "test:correccion-venta-api": "node tests/sale-correction-api.js"
+    "test:correccion-venta-api": "node tests/sale-correction-api.js",
+    "test:venta-fecha-anterior": "node tests/sale-backdate-api.js"
   },
   "keywords": [
     "nexus",

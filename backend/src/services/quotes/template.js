@@ -14,8 +14,8 @@ const { fecha, dinero, SECCIONES, titulo, tarjeta, rejilla, bloqueTiquete } = re
  * (ninguna sección los incluye). La tabla de precios por servicio sí es propia de la cotización
  * (un voucher de venta no la tiene). Subir `TEMPLATE_VERSION` invalida la caché.
  */
-// spec 044: cambia cómo se pinta el itinerario del crucero.
-const TEMPLATE_VERSION = 4;
+// Etiquetas de alojamiento en lenguaje natural: entrada y salida.
+const TEMPLATE_VERSION = 5;
 
 const vfs = (vfsFuentes.pdfMake && vfsFuentes.pdfMake.vfs) || vfsFuentes.vfs || vfsFuentes;
 const fuente = (archivo) => Buffer.from(vfs[archivo], 'base64');

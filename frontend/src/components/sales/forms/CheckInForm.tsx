@@ -16,13 +16,15 @@ interface CheckInFormProps {
   triggerError?: (msg: string) => void;
   /** Cotizando (spec 007): sin pasajero, vuelo/reserva, silla ni celular — no existen todavía. */
   cotizando?: boolean;
+  /** Solo al cargar una venta con fecha anterior y permiso (spec 047). */
+  allowPastDates?: boolean;
   /** Spec 021: para las fotos del servicio, solo mientras se cotiza. */
   quoteId?: number;
   lineId?: string;
 }
 
-export function CheckInForm({ checkIn, client, suppliers, baggage, paymentMethods, onChange, triggerError, cotizando = false, quoteId, lineId }: CheckInFormProps) {
-  const minDateTime = (() => {
+export function CheckInForm({ checkIn, client, suppliers, baggage, paymentMethods, onChange, triggerError, cotizando = false, allowPastDates = false, quoteId, lineId }: CheckInFormProps) {
+  const minDateTime = allowPastDates ? "" : (() => {
     const now = new Date();
     const tzOffset = now.getTimezoneOffset() * 60000;
     return new Date(now.getTime() - tzOffset).toISOString().slice(0, 16);
@@ -74,8 +76,9 @@ export function CheckInForm({ checkIn, client, suppliers, baggage, paymentMethod
           )}
           <FormField label="Fecha de Viaje">
             <DateTimePicker
-              value={checkIn.travelDate}
-              onChange={(val) => onChange({ travelDate: val })}
+              date={checkIn.travelDate || ""}
+              time={checkIn.travelTime || ""}
+              onChange={(d, t) => onChange({ travelDate: d, travelTime: t })}
               min={minDateTime}
               triggerError={triggerError}
               fieldName="Viaje del check-in"

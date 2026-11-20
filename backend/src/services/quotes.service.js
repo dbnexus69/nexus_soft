@@ -1,4 +1,5 @@
 const { quoteEmailHtml } = require('../utils/emailTemplates');
+const { splitLegacyItem } = require('../utils/fechas');
 const { randomUUID: uuidv4 } = require('crypto');
 const prisma = require('../config/db');
 const { AppError, BadRequestError, ForbiddenError, NotFoundError } = require('../errors/AppError');
@@ -120,7 +121,8 @@ function mapCotizacion(cotizacion, lineas) {
       descripcion: l.descripcion,
       // El detalle completo (el mismo `TicketData`/`HotelData`... del asistente), para
       // reabrir el mismo formulario al editar. Nulo en líneas de antes de este cambio.
-      detalle: l.detalle,
+      // Spec 048: una cotización guardada antes trae los momentos en un solo campo; se parten en día + hora.
+      detalle: splitLegacyItem(l.detalle),
       costoProveedor: Number(l.costo_proveedor),
       ta: Number(l.ta),
       iva: Number(l.iva),
@@ -426,7 +428,7 @@ class QuotesService {
     const products = {};
     for (const l of lineas) {
       if (!l.detalle) continue; // Líneas de antes de este cambio: sin detalle, no hay nada que precargar.
-      (products[l.categoria] ??= []).push(l.detalle);
+      (products[l.categoria] ??= []).push(splitLegacyItem(l.detalle));
     }
     return { quoteId: cotizacion.id, clientId: cotizacion.cliente_id, client: cliente, products };
   }

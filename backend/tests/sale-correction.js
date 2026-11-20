@@ -49,8 +49,18 @@ comprobar('ningún módulo tiene correct como columna', esquema.modules.every(m 
 const ventas = esquema.modules.find(m => m.key === 'sales');
 const extra = ventas?.extraActions || [];
 comprobar('Ventas tiene la subfila correct con alcance',
-  extra.length === 1 && extra[0].key === 'correct' && extra[0].label === 'Corregir servicios' && extra[0].type === 'scope',
+  extra[0]?.key === 'correct' && extra[0].label === 'Corregir servicios' && extra[0].type === 'scope',
   JSON.stringify(extra));
+// Spec 047: «Registrar con fecha anterior», sí/no, también como subfila.
+comprobar('Ventas tiene la subfila backdate de sí/no',
+  extra.length === 2 && extra[1].key === 'backdate' && extra[1].label === 'Registrar con fecha anterior' && extra[1].type === 'boolean',
+  JSON.stringify(extra));
+comprobar('backdate: admin sí, asesor y freelancer no',
+  ADMIN_PERMISSIONS.sales.backdate === true && SUPERADMIN_PERMISSIONS.sales.backdate === true
+    && ROLE_DEFAULT_PERMISSIONS.asesor.sales.backdate === false && ROLE_DEFAULT_PERMISSIONS.freelancer.sales.backdate === false
+    && rolesService.DEFAULT_ROLE_VALUES.admin.sales.backdate === 'true' && rolesService.DEFAULT_ROLE_VALUES.asesor.sales.backdate === 'false');
+comprobar('backdate: una fila «true» en la base da permiso a un asesor',
+  getEffectivePermissions({ role: 'asesor', permisos_rol: [{ modulo: 'sales', accion: 'backdate', valor: 'true' }] }).permissions.sales.backdate === true);
 comprobar('los demás módulos no tienen subfilas',
   esquema.modules.filter(m => m.key !== 'sales').every(m => Array.isArray(m.extraActions) && m.extraActions.length === 0));
 
@@ -391,8 +401,12 @@ for (const [slug, form] of Object.entries(EJEMPLOS)) {
     comprobar('formDiff ignora lineId, checkinStatus y legId; un tramo sin id se empareja por su lugar', formDiff(base, ruido).length === 0, JSON.stringify(formDiff(base, ruido)));
     const vacios = clon(base); vacios.flightNumber = base.flightNumber; vacios.ticketNumber = null;
     comprobar("formDiff: null, undefined y '' son lo mismo", formDiff({ ...base, ticketNumber: '' }, vacios).length === 0);
-    const mismoInstante = clon(base); mismoInstante.legs[0].date = new Date(base.legs[0].date).toISOString();
-    comprobar('formDiff: la misma hora en otra zona no es un cambio', formDiff(base, mismoInstante).length === 0, JSON.stringify(formDiff(base, mismoInstante)));
+    // Spec 048: el tramo trae día y hora por separado; cambiar solo la hora es un cambio de `legs.0.time`.
+    comprobar('lineToForm: el tramo trae día y hora por separado', base.legs[0].date === '2026-12-01' && base.legs[0].time === '06:40',
+      JSON.stringify(base.legs[0]));
+    const otraHora = clon(base); otraHora.legs[0].time = '07:15';
+    const dHora = formDiff(base, otraHora);
+    comprobar('formDiff: cambiar solo la hora es un cambio en legs.0.time', dHora.length === 1 && dHora[0].campo === 'legs.0.time', JSON.stringify(dHora));
     const otroPax = clon(base); otroPax.passengers.push({ ...huesped('Eva Paz', '5555555') });
     const dPax = formDiff(base, otroPax);
     comprobar('formDiff: un pasajero agregado es una entrada', dPax.length === 1 && dPax[0].campo === 'passengers.2' && dPax[0].antes === null, JSON.stringify(dPax));
@@ -468,6 +482,23 @@ for (const [slug, form] of Object.entries(EJEMPLOS)) {
   comprobar('aerolínea: «Avianca» es Avianca, no Avianca Express', c.aerolineaId('avianca') === 2, String(c.aerolineaId('avianca')));
   comprobar('aerolínea: sin exacta, la que la contiene', c.aerolineaId('Express') === 1);
   comprobar('aerolínea: vacía es null', c.aerolineaId('') === null);
+}
+
+// Spec 048: un momento en el formato nuevo (día + hora) guarda lo mismo que en el anterior (un instante con zona).
+{
+  const hotelNuevo = { ...EJEMPLOS.hotel, startDate: '2026-12-12', startTime: '15:00', endDate: '2026-12-16', endTime: '12:00' };
+  const viejo = lineRows(CATEGORY_BY_SLUG.hotel, EJEMPLOS.hotel, ctx, ids);
+  const nuevo = lineRows(CATEGORY_BY_SLUG.hotel, hotelNuevo, ctx, ids);
+  comprobar('hotel: día + hora guarda lo mismo que el instante anterior', isDeepStrictEqual(viejo.own, nuevo.own), JSON.stringify([viejo.own.fecha_entrada, nuevo.own.fecha_entrada]));
+  const restNuevo = { ...EJEMPLOS.restaurant, dateTime: undefined, date: '2026-12-05', time: '19:30' };
+  comprobar('restaurante: date + time guarda lo mismo que dateTime',
+    lineRows(CATEGORY_BY_SLUG.restaurant, restNuevo, ctx, ids).own.fecha_hora_reserva.getTime()
+      === lineRows(CATEGORY_BY_SLUG.restaurant, EJEMPLOS.restaurant, ctx, ids).own.fecha_hora_reserva.getTime());
+  const formHotel = lineToForm('hotel', loadedFromRows('hotel', nuevo));
+  comprobar('lineToForm: el hotel sale con día y hora por separado',
+    formHotel.startDate === '2026-12-12' && formHotel.startTime === '15:00' && formHotel.endTime === '12:00', JSON.stringify(formHotel));
+  const formSeguro = lineToForm('insurance', loadedFromRows('insurance', lineRows(CATEGORY_BY_SLUG.insurance, EJEMPLOS.insurance, ctx, ids)));
+  comprobar('lineToForm: un día sin hora no trae hora', formSeguro.startDate === '2026-12-01' && !('startTime' in formSeguro), JSON.stringify(formSeguro));
 }
 
 // `escribirProductos` (la creación) escribe con `lineRows`: lo guardado es lo que ella da, salvo los ids.

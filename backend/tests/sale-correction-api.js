@@ -84,11 +84,12 @@ async function main() {
   const g = await abrir(tokAsesor, vA.ventaId, tA);
   const { item, version } = g.json?.data || {};
   comprobar('3. GET de corrección: item y versión', g.status === 200 && item?.legs?.length === 1 && Number.isInteger(version), `HTTP ${g.status} ${JSON.stringify(g.json?.error || '')}`);
-  const nuevaFecha = { ...item, outboundStops: [{ ...item.outboundStops[0], date: h(1, '11:00'), arrivalDate: h(1, '12:00') }] };
+  // Spec 048: el formulario trae día y hora por separado; mover la escala dos horas es un cambio de su hora.
+  const nuevaFecha = { ...item, outboundStops: [{ ...item.outboundStops[0], time: '11:00', arrivalTime: '12:00' }] };
   const p4 = await guardar(tokAsesor, vA.ventaId, tA, version, nuevaFecha);
   comprobar('4. corregir la fecha del tramo 2: 200 y changed', p4.status === 200 && p4.json?.data?.changed === true, `HTTP ${p4.status} ${JSON.stringify(p4.json?.error || '')}`);
   const historial = (await pedir('GET', `/sales/${vA.ventaId}/corrections`, tokAsesor)).json?.data || [];
-  comprobar('4. una entrada de historial con outboundStops.0.date', historial.length === 1 && historial[0].changes.some(c => c.campo === 'outboundStops.0.date'), JSON.stringify(historial));
+  comprobar('4. una entrada de historial con outboundStops.0.time', historial.length === 1 && historial[0].changes.some(c => c.campo === 'outboundStops.0.time'), JSON.stringify(historial));
   const reabierto = (await abrir(tokAsesor, vA.ventaId, tA)).json?.data;
   const p5 = await guardar(tokAsesor, vA.ventaId, tA, reabierto.version, reabierto.item);
   comprobar('5. guardar sin cambios: changed false', p5.status === 200 && p5.json?.data?.changed === false, `HTTP ${p5.status} ${JSON.stringify(p5.json)}`);
@@ -100,14 +101,14 @@ async function main() {
   const tramos = (await prodTiquete(tC)).tramos_vuelo;
   await admin.tramos_vuelo.update({ where: { id: tramos[0].id }, data: { checkin_status: 'realizado', checkin_docs: ['/uploads/doc-045.pdf'] } });
   let c = (await abrir(tokAdmin, vC.ventaId, tC)).json.data;
-  const p6 = await guardar(tokAdmin, vC.ventaId, tC, c.version, { ...c.item, legs: [{ ...c.item.legs[0], date: h(2, '06:00') }] });
+  const p6 = await guardar(tokAdmin, vC.ventaId, tC, c.version, { ...c.item, legs: [{ ...c.item.legs[0], date: '2027-03-02' }] });
   comprobar('6. cambiar la fecha del tramo 1 realizado: 422 en item.legs.0.date',
     p6.status === 422 && (p6.json?.error?.details || []).some(d => d.field === 'item.legs.0.date'), `HTTP ${p6.status} ${JSON.stringify(p6.json?.error)}`);
   const p7 = await guardar(tokAdmin, vC.ventaId, tC, c.version, { ...c.item, passengers: [...c.item.passengers, pasajero('Luis Gil', '1045002')] });
   comprobar('7. agregar un pasajero con el tramo 1 realizado: 422', p7.status === 422, `HTTP ${p7.status}`);
   await admin.tramos_vuelo.update({ where: { id: tramos[0].id }, data: { checkin_status: 'pendiente' } });
   c = (await abrir(tokAdmin, vC.ventaId, tC)).json.data;
-  const p6b = await guardar(tokAdmin, vC.ventaId, tC, c.version, { ...c.item, legs: [{ ...c.item.legs[0], date: h(2, '06:00'), arrivalDate: h(2, '07:00') }] });
+  const p6b = await guardar(tokAdmin, vC.ventaId, tC, c.version, { ...c.item, legs: [{ ...c.item.legs[0], date: '2027-03-02', time: '06:00', arrivalDate: '2027-03-02', arrivalTime: '07:00' }] });
   const tramo1 = await admin.tramos_vuelo.findUnique({ where: { id: tramos[0].id } });
   comprobar('6. devuelto a pendiente: 200', p6b.status === 200, `HTTP ${p6b.status} ${JSON.stringify(p6b.json?.error || '')}`);
   comprobar('6. …el tramo conserva su id y sus documentos', JSON.stringify(tramo1?.checkin_docs) === JSON.stringify(['/uploads/doc-045.pdf']));

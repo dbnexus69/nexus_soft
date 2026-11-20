@@ -16,13 +16,15 @@ interface SimCardFormProps {
   triggerError?: (msg: string) => void;
   /** Cotizando (spec 007): sin identidad del titular — no existe todavía. */
   cotizando?: boolean;
+  /** Solo al cargar una venta con fecha anterior y permiso (spec 047). */
+  allowPastDates?: boolean;
   /** Spec 021: para las fotos del servicio, solo mientras se cotiza. */
   quoteId?: number;
   lineId?: string;
 }
 
-export function SimCardForm({ sim, client, suppliers, paymentMethods, documentTypes, onChange, triggerError, cotizando = false, quoteId, lineId }: SimCardFormProps) {
-  const minDateTime = (() => {
+export function SimCardForm({ sim, client, suppliers, paymentMethods, documentTypes, onChange, triggerError, cotizando = false, allowPastDates = false, quoteId, lineId }: SimCardFormProps) {
+  const minDateTime = allowPastDates ? "" : (() => {
     const now = new Date();
     const tzOffset = now.getTimezoneOffset() * 60000;
     return new Date(now.getTime() - tzOffset).toISOString().slice(0, 16);
@@ -74,8 +76,9 @@ export function SimCardForm({ sim, client, suppliers, paymentMethods, documentTy
           </FormField>
           <FormField label="Fecha y Hora de Llegada">
             <DateTimePicker
-              value={sim.arrivalDate}
-              onChange={(val) => onChange({ arrivalDate: val })}
+              date={sim.arrivalDate || ""}
+              time={sim.arrivalTime || ""}
+              onChange={(d, t) => onChange({ arrivalDate: d, arrivalTime: t })}
               min={minDateTime}
               triggerError={triggerError}
               fieldName="Llegada de la SIM card"
@@ -162,4 +165,4 @@ export function SimCardForm({ sim, client, suppliers, paymentMethods, documentTy
       )}
     </div>
   );
-}
+}

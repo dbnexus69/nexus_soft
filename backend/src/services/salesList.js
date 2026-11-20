@@ -1,6 +1,6 @@
 const prisma = require('../config/db');
 const { BadRequestError } = require('../errors/AppError');
-const { rangoDeDias } = require('../utils/fechas');
+const { momentFields, storedDay, rangoDeDias } = require('../utils/fechas');
 const { buildMeta } = require('../utils/paginationHelper');
 const { labelOf } = require('../catalog/products');
 const { soloLasSuyas } = require('./ventasAlcance');
@@ -73,9 +73,11 @@ async function listSales({ pagination, search, status, asesorId, clientId, respo
 
   const whereSql = filtros.length ? 'AND ' + filtros.join(' AND ') : '';
 
-  const sortFieldMap = { 'creadoAt': 'creadoAt', 'date': 'creadoAt', 'total': 'montoTotal', 'status': 'status', 'clientName': 'cliente_id' };
-  const effectiveSortBy = sortFieldMap[sortBy] || 'creadoAt';
-  const sqlOrderBy = effectiveSortBy === 'montoTotal' ? 'v.monto_total' : (effectiveSortBy === 'status' ? 'v.status' : 'v.creado_at');
+  // Sin orden pedido, por número de venta: la última registrada arriba. Por fecha (`creado_at`) una venta cargada
+  // con fecha anterior (spec 047) quedaba entre las de su día y el listado parecía desordenado.
+  const sortFieldMap = { 'numero': 'numero', 'creadoAt': 'creadoAt', 'date': 'creadoAt', 'total': 'montoTotal', 'status': 'status', 'clientName': 'cliente_id' };
+  const effectiveSortBy = sortFieldMap[sortBy] || 'numero';
+  const sqlOrderBy = { numero: 'v.numero', montoTotal: 'v.monto_total', status: 'v.status' }[effectiveSortBy] || 'v.creado_at';
   const orderDirection = sortOrder === 'desc' ? 'DESC' : 'ASC';
 
   // Mismo FROM y mismo WHERE que las filas, con los mismos parámetros.
@@ -148,7 +150,7 @@ async function listSales({ pagination, search, status, asesorId, clientId, respo
           ), '[]'::json) as "detalleVentas"
 
         ${fromSql}
-        ORDER BY ${sqlOrderBy} ${orderDirection}
+        ORDER BY ${sqlOrderBy} ${orderDirection}, v.id ${orderDirection}
         LIMIT $${params.length + 1} OFFSET $${params.length + 2}
       `, ...params, perPage, skip)
     ]);
@@ -175,13 +177,14 @@ async function listSales({ pagination, search, status, asesorId, clientId, respo
       responsableId: v.responsableId,
       asesorId: v.usuarioId,
       asesorName: v.asesorName,
-      date: v.creadoAt,
+      // Spec 048: día y hora de Bogotá por separado.
+      ...momentFields('date', v.creadoAt),
       numero: v.numero,
       total: v.montoTotal,
       status: v.status,
       observations: v.observaciones,
       isCredit: v.esCredito,
-      creditDueDate: v.fechaVenceCredito,
+      creditDueDate: storedDay(v.fechaVenceCredito),
       creditPaidAmount: v.montoPagadoCredito,
       isReviewed: v.isReviewed,
       commissionAgentId: v.comisionistaId,
@@ -195,7 +198,7 @@ async function listSales({ pagination, search, status, asesorId, clientId, respo
       isSettled: v.comision_liquidada,
       payments: (v.pagosVenta || []).map(p => ({
         id: p.id,
-        date: p.fechaPago,
+        ...momentFields('date', p.fechaPago),
         amount: p.monto,
         method: p.metodoPago?.nombre || null
       })),

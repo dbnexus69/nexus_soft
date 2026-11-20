@@ -9,8 +9,10 @@ import { Calendar } from "lucide-react";
 const ALTO_CALENDARIO = 340;
 
 export interface DateTimePickerProps {
-  value: string;
-  onChange: (val: string) => void;
+  /** Spec 048: el día (`AAAA-MM-DD`) y la hora (`HH:mm`) de Bogotá, en dos campos. */
+  date: string;
+  time: string;
+  onChange: (date: string, time: string) => void;
   min: string;
   triggerError?: (msg: string) => void;
   fieldName: string;
@@ -19,7 +21,8 @@ export interface DateTimePickerProps {
 }
 
 export function DateTimePicker({
-  value,
+  date,
+  time,
   onChange,
   min,
   triggerError,
@@ -61,13 +64,18 @@ export function DateTimePicker({
     };
   }, []);
 
-  const isoToDisplay = (iso: string): string => {
-    if (!iso) return "";
-    const [datePart, timePart] = iso.split("T");
-    if (!datePart) return "";
-    const [y, m, d] = datePart.split("-");
-    if (!y || !m || !d) return "";
-    const time = timePart ? timePart.slice(0, 5) : "00:00";
+  // Un valor del formato anterior (un instante con zona, de un borrador viejo) se parte aquí en día y hora.
+  const toParts = (d: string, t: string): { day: string; hhmm: string } => {
+    if (d && d.includes("T")) return { day: d.split("T")[0], hhmm: d.split("T")[1].slice(0, 5) };
+    return { day: d, hhmm: t || "00:00" };
+  };
+
+  const isoToDisplay = (d: string, t: string): string => {
+    if (!d) return "";
+    const { day, hhmm } = toParts(d, t);
+    const [y, m, dd] = day.split("-");
+    if (!y || !m || !dd) return "";
+    const time = hhmm;
     
     const [h24Str, minStr] = time.split(":");
     const h24 = parseInt(h24Str, 10);
@@ -75,19 +83,19 @@ export function DateTimePicker({
     let h12 = h24 % 12;
     if (h12 === 0) h12 = 12;
     const formattedH12 = String(h12).padStart(2, "0");
-    return `${d}/${m}/${y} ${formattedH12}:${minStr} ${period}`;
+    return `${dd}/${m}/${y} ${formattedH12}:${minStr} ${period}`;
   };
 
-  const displayToIso = (display: string): string => {
-    if (!display || display.length < 19) return "";
+  const displayToParts = (display: string): { day: string; hhmm: string } | null => {
+    if (!display || display.length < 19) return null;
     const parts = display.trim().split(" ");
     const datePart = parts[0];
     const timePart = parts[1];
     const period = parts[2];
-    if (!datePart || !timePart || !period) return "";
+    if (!datePart || !timePart || !period) return null;
     
     const [d, m, y] = datePart.split("/");
-    if (!d || !m || !y || y.length !== 4) return "";
+    if (!d || !m || !y || y.length !== 4) return null;
     
     const [h12Str, minStr] = timePart.split(":");
     let hour24 = parseInt(h12Str, 10);
@@ -97,16 +105,15 @@ export function DateTimePicker({
       hour24 = 0;
     }
     const formattedHour24 = String(hour24).padStart(2, "0");
-    return `${y}-${m}-${d}T${formattedHour24}:${minStr}:00-05:00`;
+    return { day: `${y}-${m}-${d}`, hhmm: `${formattedHour24}:${minStr}` };
   };
 
   useEffect(() => {
-    if (value) {
-      setDisplayValue(isoToDisplay(value));
-    } else {
-      setDisplayValue("");
-    }
-  }, [value]);
+    setDisplayValue(date ? isoToDisplay(date, time) : "");
+  }, [date, time]);
+
+  // `min` llega como `AAAA-MM-DDTHH:mm`: se parte igual que un valor.
+  const minParts = toParts(min || "", "");
 
   const formatAsDateTime = (val: string) => {
     const periodMatch = val.match(/(am|pm|a|p|m)?\s*$/i);
@@ -150,9 +157,9 @@ export function DateTimePicker({
     setDisplayValue(formatted);
 
     if (formatted.length === 19) {
-      const iso = displayToIso(formatted);
-      if (iso) {
-        onChange(iso);
+      const parts = displayToParts(formatted);
+      if (parts) {
+        onChange(parts.day, parts.hhmm);
       }
     }
   };
@@ -160,11 +167,11 @@ export function DateTimePicker({
   // Aplica la hora elegida en el recuadro sobre el día del campo. «Aplicar Hora» solo cerraba el recuadro:
   // la hora elegida no llegaba nunca al campo y quedaba la que había (las 12:00 al elegir un día nuevo).
   const applyTime = () => {
-    const day = value ? value.split("T")[0] : "";
+    const day = date ? toParts(date, time).day : "";
     if (day) {
       let hour24 = parseInt(tempHour, 10) % 12;
       if (tempPeriod === "PM") hour24 += 12;
-      onChange(`${day}T${String(hour24).padStart(2, "0")}:${tempMin}:00-05:00`);
+      onChange(day, `${String(hour24).padStart(2, "0")}:${tempMin}`);
     }
     setShowTimePopover(false);
   };
@@ -175,16 +182,18 @@ export function DateTimePicker({
 
   const handleBlur = () => {
     if (!displayValue) {
-      onChange("");
+      onChange("", "");
       return;
     }
-    const iso = displayToIso(displayValue);
-    if (!iso || displayValue.length < 19) {
+    const parts = displayToParts(displayValue);
+    if (!parts || displayValue.length < 19) {
       if (triggerError) {
-        triggerError(`Fecha incompleta. Se ha restablecido a la fecha mínima.`);
+        triggerError(min
+          ? "Fecha incompleta. Se ha restablecido a la fecha mínima."
+          : "Fecha incompleta. Vuelve a ingresar el día y la hora.");
       }
-      onChange(min);
-      setDisplayValue(isoToDisplay(min));
+      onChange(minParts.day, min ? minParts.hhmm : "");
+      setDisplayValue(isoToDisplay(minParts.day, minParts.hhmm));
     }
   };
 
@@ -216,14 +225,15 @@ export function DateTimePicker({
             asSingle={true}
             useRange={false}
             value={{
-              startDate: value ? value.split("T")[0] : null,
-              endDate: value ? value.split("T")[0] : null,
+              startDate: date ? toParts(date, time).day : null,
+              endDate: date ? toParts(date, time).day : null,
             } as any}
             onChange={(newValue: any) => {
               if (newValue && newValue.startDate) {
                 const formattedDate = dayjs(newValue.startDate).format("YYYY-MM-DD");
-                const currentHour = value ? value.split("T")[1]?.split(":")[0] || "12" : "12";
-                const currentMin = value ? value.split("T")[1]?.split(":")[1] || "00" : "00";
+                // Al elegir un día se conserva la hora que había; sin hora, las 12:00.
+                const currentTime = date.includes("T") ? toParts(date, time).hhmm : time || "12:00";
+                const [currentHour, currentMin] = currentTime.split(":");
 
                 const hour24 = parseInt(currentHour, 10);
                 let h12 = hour24 % 12;
@@ -232,8 +242,7 @@ export function DateTimePicker({
                 setTempMin(currentMin);
                 setTempPeriod(hour24 >= 12 ? "PM" : "AM");
 
-                const newIso = `${formattedDate}T${currentHour}:${currentMin}:00-05:00`;
-                onChange(newIso);
+                onChange(formattedDate, `${currentHour}:${currentMin}`);
                 setShowTimePopover(true);
               }
             }}

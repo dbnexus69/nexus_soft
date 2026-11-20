@@ -9,11 +9,11 @@ const LOCKED_CHECKIN = ['realizado', 'cancelado'];
 
 // Los grupos de tramos del formulario de un tiquete, en el orden en que se guardan.
 const GRUPOS = ['legs', 'outboundStops', 'returnLeg', 'returnStops'];
-const CAMPOS_DE_TRAMO = ['origin', 'destination', 'date', 'arrivalDate', 'flightNumber', 'ticketNumber', 'airline', 'baggagePlan'];
+const CAMPOS_DE_TRAMO = ['origin', 'destination', 'date', 'time', 'arrivalDate', 'arrivalTime', 'flightNumber', 'ticketNumber', 'airline', 'baggagePlan'];
 // Los vuelos de cada sentido de un plan.
 const CAMPOS_DE_SENTIDO = {
-  ida: ['flightDepartureDate', 'flightDepartureArrivalDate'],
-  regreso: ['flightReturnDate', 'flightReturnArrivalDate'],
+  ida: ['flightDepartureDate', 'flightDepartureTime', 'flightDepartureArrivalDate', 'flightDepartureArrivalTime'],
+  regreso: ['flightReturnDate', 'flightReturnTime', 'flightReturnArrivalDate', 'flightReturnArrivalTime'],
 };
 // Dónde están las personas de cada categoría que se pueden bloquear.
 const PERSONAS = { ticket: 'passengers', plan: 'guests' };

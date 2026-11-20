@@ -1,5 +1,5 @@
 const { randomUUID: uuidv4 } = require('crypto');
-const { enHoraColombia } = require('../utils/fechas');
+const { enHoraColombia, momentFields } = require('../utils/fechas');
 const { datosFinancieros } = require('./saleTotals');
 const { normalizarDocumento } = require('../utils/datosPersona');
 const { roundTripDirections } = require('../utils/flightDirections');
@@ -56,8 +56,11 @@ const txt = (v) => v ?? '';
 const num = (v) => v ?? '';
 // Un día del `DatePicker` ('AAAA-MM-DD'): `fecha()` lo guarda a medianoche UTC, así que se lee en UTC.
 const dia = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '');
-// Un instante del `DateTimePicker`: hora de Bogotá con su zona. Colombia no cambia de horario.
-const instante = (d) => (d ? `${new Date(new Date(d).getTime() - 5 * 3600000).toISOString().slice(0, 16)}:00-05:00` : '');
+// Un momento como día + hora de Bogotá, en dos campos (spec 048): `startDate` + `startTime`.
+const mf = (dayKey, instant) => {
+  const fields = momentFields(dayKey, instant);
+  return Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v ?? '']));
+};
 const lista = (v) => (v ? String(v).split(', ') : []);
 const invitadosDe = (people) => people.map(({ name, docType, docNumber }) => ({ name, docType, docNumber }));
 const nombrePlan = (pe) => (pe ? `${pe.aerolineas?.nombre ?? ''} - ${pe.tipo_tarifa}` : '');
@@ -74,16 +77,16 @@ const CATEGORIAS = [
       aerolineaId: c.aerolineaId(p.airline),
       nro_vuelo: p.flightNumber || null, nro_reserva: p.reservationNumber || null,
       nro_tiquete: p.ticketNumber || null,
-      fecha_viaje_inicio: fecha(p.startDate),
-      fecha_viaje_fin: fecha(p.endDate),
+      fecha_viaje_inicio: enHoraColombia(p.startDate, p.startTime),
+      fecha_viaje_fin: enHoraColombia(p.endDate, p.endTime),
       // Las cuatro fechas de vuelo se perdían aquí. El asistente las exige —no deja continuar sin la de ida y la
       // de vuelta—, y un plan vendido sin ellas nacía sin vuelos: ni en el itinerario, ni en los check-ins, ni en
       // el detalle. En hora de Colombia, igual que los tramos: con `new Date('2026-11-01')` el vuelo se muestra el
       // día anterior en cuanto el servidor no está en Bogotá.
-      fecha_salida_vuelo: enHoraColombia(p.flightDepartureDate),
-      fecha_llegada_vuelo: enHoraColombia(p.flightDepartureArrivalDate),
-      fecha_regreso_vuelo: enHoraColombia(p.flightReturnDate),
-      fecha_llegada_regreso_vuelo: enHoraColombia(p.flightReturnArrivalDate),
+      fecha_salida_vuelo: enHoraColombia(p.flightDepartureDate, p.flightDepartureTime),
+      fecha_llegada_vuelo: enHoraColombia(p.flightDepartureArrivalDate, p.flightDepartureArrivalTime),
+      fecha_regreso_vuelo: enHoraColombia(p.flightReturnDate, p.flightReturnTime),
+      fecha_llegada_regreso_vuelo: enHoraColombia(p.flightReturnArrivalDate, p.flightReturnArrivalTime),
       paquete_tarifa_id: p.packageRateId ? Number(p.packageRateId) : null,
       paqueteId: p.packageId ? Number(p.packageId) : null,
       numero_confirmacion: p.confirmationNumber || null,
@@ -96,9 +99,9 @@ const CATEGORIAS = [
     form: (p, d, people) => ({
       planName: txt(p.nombre_plan), hotelName: txt(p.nombre_hotel), airline: p.aerolineas?.nombre || '',
       flightNumber: txt(p.nro_vuelo), reservationNumber: txt(p.nro_reserva), ticketNumber: txt(p.nro_tiquete),
-      startDate: instante(p.fecha_viaje_inicio), endDate: instante(p.fecha_viaje_fin),
-      flightDepartureDate: instante(p.fecha_salida_vuelo), flightDepartureArrivalDate: instante(p.fecha_llegada_vuelo),
-      flightReturnDate: instante(p.fecha_regreso_vuelo), flightReturnArrivalDate: instante(p.fecha_llegada_regreso_vuelo),
+      ...mf('startDate', p.fecha_viaje_inicio), ...mf('endDate', p.fecha_viaje_fin),
+      ...mf('flightDepartureDate', p.fecha_salida_vuelo), ...mf('flightDepartureArrivalDate', p.fecha_llegada_vuelo),
+      ...mf('flightReturnDate', p.fecha_regreso_vuelo), ...mf('flightReturnArrivalDate', p.fecha_llegada_regreso_vuelo),
       packageRateId: p.paquete_tarifa_id ? String(p.paquete_tarifa_id) : '', packageId: p.paqueteId ? String(p.paqueteId) : '',
       confirmationNumber: txt(p.numero_confirmacion), packageType: p.tipo_paquete || 'own', transportType: p.tipo_transporte || 'Aereo',
       adultsCount: num(p.adultos_count), childrenCount: num(p.menores_count), observations: txt(p.observaciones),
@@ -172,7 +175,7 @@ const CATEGORIAS = [
         id: l.id, checkinStatus: l.checkin_status || 'pendiente',
         origin: l.aeropuertos_tramos_vuelo_aeropuerto_origen_idToaeropuertos?.codigo_iata || '',
         destination: l.aeropuertos_tramos_vuelo_aeropuerto_destino_idToaeropuertos?.codigo_iata || '',
-        date: instante(l.salida), arrivalDate: instante(l.llegada),
+        ...mf('date', l.salida), ...mf('arrivalDate', l.llegada),
         flightNumber: txt(l.nro_vuelo_tramo), ticketNumber: txt(l.nro_tiquete), seat: '',
         airline: l.aerolineas?.nombre || '', baggagePlan: nombrePlan(l.politicas_equipaje),
       });
@@ -198,13 +201,13 @@ const CATEGORIAS = [
     fila: (h) => ({
       hotel_nombre: h.hotelName || null, tipo_hotel: h.hotelType === 'finca' ? 'fincas' : (h.hotelType || 'hotel'),
       destino: h.destination || null, nro_reserva: h.reservationNumber || null,
-      fecha_entrada: fecha(h.startDate), fecha_salida: fecha(h.endDate),
+      fecha_entrada: enHoraColombia(h.startDate, h.startTime), fecha_salida: enHoraColombia(h.endDate, h.endTime),
       observaciones: h.observations || null,
     }),
     form: (h, d, people) => ({
       hotelName: txt(h.hotel_nombre), hotelType: h.tipo_hotel === 'fincas' ? 'finca' : (h.tipo_hotel || 'hotel'),
       destination: txt(h.destino), reservationNumber: txt(h.nro_reserva),
-      startDate: instante(h.fecha_entrada), endDate: instante(h.fecha_salida), observations: txt(h.observaciones),
+      ...mf('startDate', h.fecha_entrada), ...mf('endDate', h.fecha_salida), observations: txt(h.observaciones),
       guests: invitadosDe(people),
     }),
     personas: (h) => invitados(h.guests),
@@ -228,12 +231,12 @@ const CATEGORIAS = [
   {
     campo: 'checkInData', categoria: 'checkin', tabla: 'prod_checkins',
     fila: (c) => ({
-      nro_vuelo_reserva: c.flightOrReservation || null, fecha_viaje: fecha(c.travelDate),
+      nro_vuelo_reserva: c.flightOrReservation || null, fecha_viaje: enHoraColombia(c.travelDate, c.travelTime),
       asiento: c.seat || null, maletas_contadas: c.baggage || null,
       telefono_contacto: c.phone || null, necesidades_especiales: c.specialNeeds || null,
     }),
     form: (c, d, people) => ({
-      flightOrReservation: txt(c.nro_vuelo_reserva), travelDate: instante(c.fecha_viaje), seat: txt(c.asiento),
+      flightOrReservation: txt(c.nro_vuelo_reserva), ...mf('travelDate', c.fecha_viaje), seat: txt(c.asiento),
       baggage: txt(c.maletas_contadas), phone: txt(c.telefono_contacto), specialNeeds: txt(c.necesidades_especiales),
       passengerName: people[0]?.name ?? '', docType: people[0]?.docType ?? '', docNumber: people[0]?.docNumber ?? '',
     }),
@@ -254,12 +257,12 @@ const CATEGORIAS = [
   {
     campo: 'simCardData', categoria: 'simcard', tabla: 'prod_simcards',
     fila: (s) => ({
-      pais_destino: s.destinationCountry || null, fecha_llegada: fecha(s.arrivalDate),
+      pais_destino: s.destinationCountry || null, fecha_llegada: enHoraColombia(s.arrivalDate, s.arrivalTime),
       duracion_viaje: s.tripDuration ? String(s.tripDuration) : null,
       plan_datos: s.dataPlan || null, tipo_sim: s.simType || null, metodo_entrega: s.deliveryMethod || null,
     }),
     form: (s) => ({
-      destinationCountry: txt(s.pais_destino), arrivalDate: instante(s.fecha_llegada), tripDuration: txt(s.duracion_viaje),
+      destinationCountry: txt(s.pais_destino), ...mf('arrivalDate', s.fecha_llegada), tripDuration: txt(s.duracion_viaje),
       dataPlan: txt(s.plan_datos), simType: txt(s.tipo_sim), deliveryMethod: txt(s.metodo_entrega),
     }),
   },
@@ -267,14 +270,14 @@ const CATEGORIAS = [
     campo: 'carRentalData', categoria: 'car', tabla: 'prod_autos',
     fila: (c) => ({
       conductor_nombre: c.mainDriver || null, licencia_nro: c.licenseNumber || null,
-      fecha_recogida: fecha(c.pickupDate), fecha_devolucion: fecha(c.returnDate),
+      fecha_recogida: enHoraColombia(c.pickupDate, c.pickupTime), fecha_devolucion: enHoraColombia(c.returnDate, c.returnTime),
       lugar_recogida: c.pickupLocation || null, categoria_auto: c.vehicleCategory || null,
       conductores_adicionales: Number(c.additionalDrivers || 0),
       tipo_seguro: c.insuranceType || null, tarjeta_garantia_info: c.guaranteeCreditCard || null,
     }),
     form: (c) => ({
-      mainDriver: txt(c.conductor_nombre), licenseNumber: txt(c.licencia_nro), pickupDate: instante(c.fecha_recogida),
-      returnDate: instante(c.fecha_devolucion), pickupLocation: txt(c.lugar_recogida), vehicleCategory: txt(c.categoria_auto),
+      mainDriver: txt(c.conductor_nombre), licenseNumber: txt(c.licencia_nro), ...mf('pickupDate', c.fecha_recogida),
+      ...mf('returnDate', c.fecha_devolucion), pickupLocation: txt(c.lugar_recogida), vehicleCategory: txt(c.categoria_auto),
       additionalDrivers: num(c.conductores_adicionales), insuranceType: txt(c.tipo_seguro), guaranteeCreditCard: txt(c.tarjeta_garantia_info),
     }),
   },
@@ -283,7 +286,7 @@ const CATEGORIAS = [
     fila: (f) => ({
       nombre_finca: f.fincaName || null, ciudad_pueblo: f.fincaCity || null, direccion_finca: f.fincaAddress || null,
       responsable_nombre: f.responsibleName || null, documento_responsable: f.docNumber || null,
-      fecha_entrada: fecha(f.checkInDate), fecha_salida: fecha(f.checkOutDate),
+      fecha_entrada: enHoraColombia(f.checkInDate, f.checkInTime), fecha_salida: enHoraColombia(f.checkOutDate, f.checkOutTime),
       adultos_count: Number(f.adultsCount || 1), ninos_count: Number(f.childrenCount || 0),
       tiene_mascotas: Boolean(f.hasPets), tipo_mascota: f.petType || null,
       observaciones: f.observations || null,
@@ -291,7 +294,7 @@ const CATEGORIAS = [
     form: (f) => ({
       fincaName: txt(f.nombre_finca), fincaCity: txt(f.ciudad_pueblo), fincaAddress: txt(f.direccion_finca),
       responsibleName: txt(f.responsable_nombre), docNumber: txt(f.documento_responsable),
-      checkInDate: instante(f.fecha_entrada), checkOutDate: instante(f.fecha_salida),
+      ...mf('checkInDate', f.fecha_entrada), ...mf('checkOutDate', f.fecha_salida),
       adultsCount: num(f.adultos_count), childrenCount: num(f.ninos_count), hasPets: Boolean(f.tiene_mascotas),
       petType: txt(f.tipo_mascota), observations: txt(f.observaciones),
     }),
@@ -299,7 +302,7 @@ const CATEGORIAS = [
   {
     campo: 'tourData', categoria: 'tour', tabla: 'prod_tours',
     fila: (t) => ({
-      tour_nombre: t.selectedTour || null, fecha_preferida: fecha(t.preferredDate),
+      tour_nombre: t.selectedTour || null, fecha_preferida: enHoraColombia(t.preferredDate, t.preferredTime),
       adultos_count: Number(t.adultsCount || 1), menores_count: Number(t.childrenCount || 0),
       edades_menores: t.childrenAges || null, idioma_guia: t.guideLanguage || null,
       requiere_transporte: t.needsTransport ?? false, punto_encuentro: t.pickupPoint || null,
@@ -307,7 +310,7 @@ const CATEGORIAS = [
       telefono_contacto: t.phone || null,
     }),
     form: (t, d, people) => ({
-      selectedTour: txt(t.tour_nombre), preferredDate: instante(t.fecha_preferida),
+      selectedTour: txt(t.tour_nombre), ...mf('preferredDate', t.fecha_preferida),
       adultsCount: num(t.adultos_count), childrenCount: num(t.menores_count), childrenAges: txt(t.edades_menores),
       guideLanguage: txt(t.idioma_guia), needsTransport: Boolean(t.requiere_transporte), pickupPoint: txt(t.punto_encuentro),
       medicalConditions: txt(t.condiciones_medicas), observations: txt(t.observaciones), phone: txt(t.telefono_contacto),
@@ -332,7 +335,7 @@ const CATEGORIAS = [
     fila: (c) => ({
       organizacion: c.organization || null, nombre_contacto: c.contactName || null,
       email_contacto: c.email || null,
-      fechaInicio: fecha(c.startDate), fechaFin: fecha(c.endDate),
+      fechaInicio: enHoraColombia(c.startDate, c.startTime), fechaFin: enHoraColombia(c.endDate, c.endTime),
       asistencia_estimada: Number(c.estimatedAttendance || 0),
       espacio_requerido: c.requiredSpace || null, tipo_evento: c.eventType || null,
       equipos_av: c.avEquipment?.join(', ') || null,
@@ -341,7 +344,7 @@ const CATEGORIAS = [
     }),
     form: (c) => ({
       organization: txt(c.organizacion), contactName: txt(c.nombre_contacto), email: txt(c.email_contacto),
-      startDate: instante(c.fechaInicio), endDate: instante(c.fechaFin), estimatedAttendance: num(c.asistencia_estimada),
+      ...mf('startDate', c.fechaInicio), ...mf('endDate', c.fechaFin), estimatedAttendance: num(c.asistencia_estimada),
       requiredSpace: txt(c.espacio_requerido), eventType: txt(c.tipo_evento), avEquipment: lista(c.equipos_av),
       hasCatering: Boolean(c.requiere_catering), cateringNotes: txt(c.notas_catering),
       venueName: txt(c.nombre_lugar), city: txt(c.ciudad), address: txt(c.direccion),
@@ -350,13 +353,14 @@ const CATEGORIAS = [
   {
     campo: 'restaurantData', categoria: 'restaurant', tabla: 'prod_restaurantes',
     fila: (r) => ({
-      nombre_reserva: r.reservationName || null, fecha_hora_reserva: fecha(r.dateTime),
+      // Spec 048: `date` + `time`; `dateTime` es el formato anterior (borradores y cotizaciones guardadas antes).
+      nombre_reserva: r.reservationName || null, fecha_hora_reserva: enHoraColombia(r.date ?? r.dateTime, r.time),
       personas_count: Number(r.peopleCount || 1), preferencia_mesa: r.tablePreference || null,
       tipo_menu: r.menuType || null, restricciones_dieta: r.dietaryRestrictions?.join(', ') || null,
       ocasion_especial: r.specialOccasion || null, telefono_contacto: r.phone || null,
     }),
     form: (r) => ({
-      reservationName: txt(r.nombre_reserva), dateTime: instante(r.fecha_hora_reserva), peopleCount: num(r.personas_count),
+      reservationName: txt(r.nombre_reserva), ...mf('date', r.fecha_hora_reserva), peopleCount: num(r.personas_count),
       tablePreference: txt(r.preferencia_mesa), menuType: txt(r.tipo_menu), dietaryRestrictions: lista(r.restricciones_dieta),
       specialOccasion: txt(r.ocasion_especial), phone: txt(r.telefono_contacto),
     }),

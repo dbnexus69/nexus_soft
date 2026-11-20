@@ -5,7 +5,7 @@
  * solo lugar. Añadir una categoría se hace aquí una vez, para los dos documentos a la vez.
  */
 const { META } = require('../../catalog/products');
-const { parseCruiseStopDate } = require('../../utils/fechas');
+const { parseCruiseStopDate, enHoraColombia } = require('../../utils/fechas');
 
 // ── Formatos (hora de Bogotá, como el resto de la aplicación)
 const ZONA = 'America/Bogota';
@@ -18,7 +18,13 @@ const fecha = (v) => {
   if (dia) return `${dia[3]}/${dia[2]}/${dia[1]}`;
   return new Intl.DateTimeFormat('es-CO', { timeZone: ZONA, day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(v));
 };
-const fechaHora = (v) => (v ? new Intl.DateTimeFormat('es-CO', { timeZone: ZONA, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(v)) : null);
+// Spec 048: un momento llega como día + hora de Bogotá (`startDate` + `startTime`). Se arma el instante y se
+// formatea igual que antes, así el PDF no cambia; un valor del formato anterior (un instante) va directo.
+const fechaHora = (v, time) => {
+  if (!v) return null;
+  const instante = /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? enHoraColombia(v, time || '00:00') : new Date(v);
+  return new Intl.DateTimeFormat('es-CO', { timeZone: ZONA, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(instante);
+};
 const dinero = (v) => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Number(v) || 0);
 const nombres = (lista) => (lista || []).map(p => p?.name).filter(Boolean).join(', ');
 const hora12 = (h) => {
@@ -32,7 +38,7 @@ const hora12 = (h) => {
 // `tourName` es como queda una venta ya guardada (la transforma `catalog/products.js`); `selectedTour`
 // es el campo crudo del formulario — una cotización, que nunca pasa por ese transform, solo trae este.
 const campoTour = (t) => [
-  ['Tour / actividad', t.tourName ?? t.selectedTour], ['Fecha y hora', fechaHora(t.preferredDate)],
+  ['Tour / actividad', t.tourName ?? t.selectedTour], ['Fecha y hora', fechaHora(t.preferredDate, t.preferredTime)],
   ['Pasajeros', nombres(t.guests) || t.passengerName],
   ['Adultos', t.adultsCount], ['Niños', t.childrenCount], ['Punto de recogida', t.pickupPoint],
   ['Idioma guía', t.guideLanguage], ['Transporte', t.needsTransport ? 'Incluido' : 'No requiere'], ['Observaciones', t.observations],
@@ -68,21 +74,21 @@ const SECCIONES = [
     }
     return [
       ['Plan', p.planName || p.packageName], ['Hotel incluido', p.hotelName], ['Proveedor', p.supplier],
-      ['Check-in (hotel)', fechaHora(p.startDate)], ['Check-out (hotel)', fechaHora(p.endDate)],
+      ['Entrada al hotel', fechaHora(p.startDate, p.startTime)], ['Salida del hotel', fechaHora(p.endDate, p.endTime)],
       ['Pasajeros (resumen)', `${p.adultsCount ?? 0} adulto(s) / ${p.childrenCount ?? 0} niño(s)`],
       [terrestre ? 'Empresa de transporte' : 'Aerolínea', p.airline], [terrestre ? 'Placa / vehículo' : 'N° vuelo', p.flightNumber],
       ['Localizador / reserva', p.reservationNumber], [terrestre ? 'Tiquete / puesto' : 'N° tiquete', p.ticketNumber],
       ['N° confirmación', p.confirmationNumber],
-      [terrestre ? 'Salida (ida)' : 'Salida vuelo (ida)', fechaHora(p.flightDepartureDate)],
-      [terrestre ? 'Llegada destino (ida)' : 'Llegada vuelo (ida)', fechaHora(p.flightDepartureArrivalDate)],
-      [terrestre ? 'Salida (regreso)' : 'Salida vuelo (regreso)', fechaHora(p.flightReturnDate)],
-      [terrestre ? 'Llegada origen (regreso)' : 'Llegada vuelo (regreso)', fechaHora(p.flightReturnArrivalDate)],
+      [terrestre ? 'Salida (ida)' : 'Salida vuelo (ida)', fechaHora(p.flightDepartureDate, p.flightDepartureTime)],
+      [terrestre ? 'Llegada destino (ida)' : 'Llegada vuelo (ida)', fechaHora(p.flightDepartureArrivalDate, p.flightDepartureArrivalTime)],
+      [terrestre ? 'Salida (regreso)' : 'Salida vuelo (regreso)', fechaHora(p.flightReturnDate, p.flightReturnTime)],
+      [terrestre ? 'Llegada origen (regreso)' : 'Llegada vuelo (regreso)', fechaHora(p.flightReturnArrivalDate, p.flightReturnArrivalTime)],
       ['Pasajeros', nombres(p.guests)], ['Observaciones', p.observations],
     ];
   }],
   ['hotelData', 'ALOJAMIENTO', (h) => [
     ['Hotel', h.hotelName], ['Destino', h.destination], ['Tipo', h.hotelType],
-    ['Check-in', fechaHora(h.startDate)], ['Check-out', fechaHora(h.endDate)],
+    ['Entrada', fechaHora(h.startDate, h.startTime)], ['Salida', fechaHora(h.endDate, h.endTime)],
     ['N° reserva', h.reservationNumber || 'Pendiente'], ['Huéspedes', nombres(h.guests)], ['Observaciones', h.observations],
   ]],
   ['tourData', 'ACTIVIDADES Y TOURS', campoTour],
@@ -113,7 +119,7 @@ const SECCIONES = [
   ['fincaData', 'ALOJAMIENTO (FINCAS)', (f) => [
     ['Finca', f.fincaName], ['Ciudad / destino', f.city ?? f.fincaCity], ['Dirección', f.address ?? f.fincaAddress],
     ['Responsable', f.responsibleName], ['Documento', f.docNumber],
-    ['Check-in', fecha(f.checkInDate)], ['Check-out', fecha(f.checkOutDate)], ['Adultos', f.adultsCount], ['Niños', f.childrenCount],
+    ['Entrada', fecha(f.checkInDate)], ['Salida', fecha(f.checkOutDate)], ['Adultos', f.adultsCount], ['Niños', f.childrenCount],
     ['Mascotas', f.hasPets ? `Sí${f.petType ? ` - ${f.petType}` : ''}` : 'No'],
   ]],
   // `passportNumber` es como queda una venta ya guardada; `docNumber` es el campo crudo del formulario.
@@ -148,7 +154,7 @@ const SECCIONES = [
     ['Equipaje', c.baggage], ['Necesidades especiales', c.specialNeeds],
   ]],
   ['restaurantData', 'RESERVAS DE RESTAURANTES', (r) => [
-    ['Reserva a nombre', r.reservationName], ['Fecha y hora', fechaHora(r.dateTime)], ['N° personas', r.peopleCount],
+    ['Reserva a nombre', r.reservationName], ['Fecha y hora', fechaHora(r.date ?? r.dateTime, r.time)], ['N° personas', r.peopleCount],
     ['Mesa preferida', r.tablePreference], ['Tipo de menú', r.menuType],
     ['Restricciones', Array.isArray(r.dietaryRestrictions) ? r.dietaryRestrictions.join(', ') : r.dietaryRestrictions],
     ['Ocasión especial', r.specialOccasion],

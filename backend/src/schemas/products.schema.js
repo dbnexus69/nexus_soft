@@ -55,6 +55,14 @@ const cantidad = dinero;
 const fecha = z.union([z.string(), z.number(), z.date()]).nullable().optional()
   .refine(v => vacio(v) || !Number.isNaN(new Date(v).getTime()), 'no es una fecha válida');
 
+/**
+ * La hora de un momento (spec 048): `HH:mm` de Bogotá, de 00:00 a 23:59. Va en su propio campo junto al día
+ * (`startDate` + `startTime`); el día sigue aceptando el formato anterior (un instante con zona) para borradores y
+ * cotizaciones guardadas antes.
+ */
+const timeOfDay = z.string().trim().nullable().optional()
+  .refine(v => vacio(v) || /^([01]\d|2[0-3]):[0-5]\d$/.test(v), 'no es una hora válida (HH:mm, de 00:00 a 23:59)');
+
 const cruiseStopDate = z.string().nullable().optional()
   .refine(v => vacio(v) || parseCruiseStopDate(v) !== null, 'no es un día válido (AAAA-MM-DD, con hora opcional de Bogotá)');
 const integer = (min, max) => z.union([z.string().trim(), z.number()]).nullable().optional()
@@ -94,10 +102,10 @@ const tramo = z.object({
   origin: texto(10),
   destination: texto(10),
   date: fecha,
-  time: texto(10),
-  departureTime: texto(10),
+  time: timeOfDay,
+  departureTime: timeOfDay,
   arrivalDate: fecha,
-  arrivalTime: texto(10),
+  arrivalTime: timeOfDay,
   flightNumber: texto(30),
   seat: texto(20),
   ticketNumber: texto(60),
@@ -127,6 +135,11 @@ const SOBRE = {
   observations: texto(2000),
   startDate: fecha,
   endDate: fecha,
+  // Spec 048: la hora de cada momento, en su propio campo. Un campo de una categoría que no lo usa se ignora.
+  startTime: timeOfDay, endTime: timeOfDay,
+  flightDepartureTime: timeOfDay, flightDepartureArrivalTime: timeOfDay, flightReturnTime: timeOfDay, flightReturnArrivalTime: timeOfDay,
+  travelTime: timeOfDay, arrivalTime: timeOfDay, pickupTime: timeOfDay, returnTime: timeOfDay, checkInTime: timeOfDay, checkOutTime: timeOfDay,
+  preferredTime: timeOfDay, date: fecha, time: timeOfDay,
   origin: texto(120),
   destination: texto(120),
   voucher_url: texto(500),

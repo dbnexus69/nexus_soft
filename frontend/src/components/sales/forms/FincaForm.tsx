@@ -16,13 +16,15 @@ interface FincaFormProps {
   triggerError?: (msg: string) => void;
   /** Cotizando (spec 007): sin responsable, documento ni teléfono — no existen todavía. */
   cotizando?: boolean;
+  /** Solo al cargar una venta con fecha anterior y permiso (spec 047). */
+  allowPastDates?: boolean;
   /** Spec 021: para las fotos del servicio, solo mientras se cotiza. */
   quoteId?: number;
   lineId?: string;
 }
 
-export function FincaForm({ finca, client, suppliers, paymentMethods, documentTypes, onChange, triggerError, cotizando = false, quoteId, lineId }: FincaFormProps) {
-  const minDateTime = (() => {
+export function FincaForm({ finca, client, suppliers, paymentMethods, documentTypes, onChange, triggerError, cotizando = false, allowPastDates = false, quoteId, lineId }: FincaFormProps) {
+  const minDateTime = allowPastDates ? "" : (() => {
     const now = new Date();
     const tzOffset = now.getTimezoneOffset() * 60000;
     return new Date(now.getTime() - tzOffset).toISOString().slice(0, 16);
@@ -90,8 +92,9 @@ export function FincaForm({ finca, client, suppliers, paymentMethods, documentTy
           )}
           <FormField label="Check-in (Fecha y Hora)">
             <DateTimePicker
-              value={finca.checkInDate}
-              onChange={(val) => onChange({ checkInDate: val })}
+              date={finca.checkInDate || ""}
+              time={finca.checkInTime || ""}
+              onChange={(d, t) => onChange({ checkInDate: d, checkInTime: t })}
               min={minDateTime}
               triggerError={triggerError}
               fieldName="Check-in de la finca"
@@ -99,8 +102,9 @@ export function FincaForm({ finca, client, suppliers, paymentMethods, documentTy
           </FormField>
           <FormField label="Check-out (Fecha y Hora)">
             <DateTimePicker
-              value={finca.checkOutDate}
-              onChange={(val) => onChange({ checkOutDate: val })}
+              date={finca.checkOutDate || ""}
+              time={finca.checkOutTime || ""}
+              onChange={(d, t) => onChange({ checkOutDate: d, checkOutTime: t })}
               min={minDateTime}
               triggerError={triggerError}
               fieldName="Check-out de la finca"
@@ -185,4 +189,4 @@ export function FincaForm({ finca, client, suppliers, paymentMethods, documentTy
       )}
     </div>
   );
-}
+}

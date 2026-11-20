@@ -5,7 +5,7 @@ import * as api from "../../api";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
-import { formatCurrency, formatDate, formatDateTime, formatSaleId } from "../../utils/formatters";
+import { formatCurrency, formatDate, formatSaleId, formatDayTime } from "../../utils/formatters";
 import { Sale, CorrectionEntry, CorrectionResult } from "../../types";
 import { usePermissions } from "../../context/PermissionsContext";
 import { useAuth } from "../../context/AuthContext";
@@ -348,7 +348,7 @@ export default function SaleDetailModal({ isOpen, onClose, selectedSale }: SaleD
                     <li key={h.id} className="border-l-2 border-highlight/40 pl-3">
                       <p className="text-xs text-accent dark:text-slate-400">
                         <span className="font-semibold text-primary dark:text-white">{h.author}</span>
-                        {" · "}{formatDateTime(h.at)}{" · "}{formaDe(h.category).label}
+                        {" · "}{formatDayTime(h.date, h.time)}{" · "}{formaDe(h.category).label}
                         {h.wasReviewed ? " · estaba revisada" : ""}
                       </p>
                       {h.changes.length ? (
@@ -388,13 +388,23 @@ export default function SaleDetailModal({ isOpen, onClose, selectedSale }: SaleD
               <Meta etiqueta="Asesor" valor={sale.asesorName} />
               <Meta etiqueta="Responsable" valor={(sale as any).responsableName} />
               <Meta etiqueta="Fecha" valor={sale.date ? formatDate(sale.date) : null} />
+              {/* Spec 047: una venta cargada con fecha anterior dice cuándo y quién la cargó. */}
+              <Meta
+                etiqueta="Cargada con fecha anterior"
+                // Una venta tiene fecha anterior si se cargó otro día (en Bogotá) que el de su fecha. Quién la cargó solo
+                // se conoce fuera de una suplantación; la fecha real de carga se muestra igual.
+                // Spec 048: los dos son días de Bogotá; si difieren, la venta se cargó con fecha anterior.
+                valor={sale.registeredDate && sale.date && sale.registeredDate !== sale.date
+                  ? `${formatDayTime(sale.registeredDate, sale.registeredTime)}${sale.backdatedBy ? ` por ${sale.backdatedBy}` : ''}`
+                  : null}
+              />
               <Meta etiqueta="Costo proveedor" valor={cifras.costo ? formatCurrency(cifras.costo) : null} />
               <Meta etiqueta="Ganancia" valor={sale.ta ? formatCurrency(sale.ta) : null} />
               <Meta etiqueta="IVA" valor={cifras.iva ? formatCurrency(cifras.iva) : null} />
               <Meta etiqueta="Ganancia neta" valor={formatCurrency(cifras.ganancia)} />
               <Meta etiqueta="Comisionista" valor={sale.commissionAgentName} />
               <Meta etiqueta="Comisión neta" valor={cifras.comision ? formatCurrency(cifras.comision) : null} />
-              <Meta etiqueta="Voucher enviado" valor={sale.lastVoucherSent ? `${formatDateTime(sale.lastVoucherSent.at)} a ${sale.lastVoucherSent.to}` : null} />
+              <Meta etiqueta="Voucher enviado" valor={sale.lastVoucherSent ? `${formatDayTime(sale.lastVoucherSent.date, sale.lastVoucherSent.time)} a ${sale.lastVoucherSent.to}` : null} />
               <Meta etiqueta="Vence crédito" valor={sale.creditDueDate ? formatDate(sale.creditDueDate) : null} />
             </dl>
           ) : null}

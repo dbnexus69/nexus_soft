@@ -18,9 +18,10 @@ const MODULE_ACTIONS = {
   // `delete` faltaba y `authorize('sales', 'delete')` sí lo exige: la acción se
   // aplicaba en la ruta pero no se podía ni consultar ni delegar. Esta lista es
   // ahora exactamente el conjunto de pares (módulo, acción) que aparecen en
-  // `authorize(...)` en src/routes.
+  // `authorize(...)` en src/routes, salvo `sales.backdate`, que no protege una ruta: lo lee `createSale`.
   // `correct`: corregir los servicios de una venta (spec 045).
-  sales: ['view', 'create', 'edit', 'delete', 'correct'],
+  // `backdate`: registrar una venta con fecha anterior (spec 047), sí/no.
+  sales: ['view', 'create', 'edit', 'delete', 'correct', 'backdate'],
   quotes: ['view', 'create', 'edit', 'delete'],
   clients: ['view', 'create', 'edit'],
   responsables: ['view', 'create', 'edit'],
@@ -82,6 +83,7 @@ const ETIQUETAS_ACCION = {
   edit: 'Editar',
   delete: 'Eliminar',
   correct: 'Corregir servicios',
+  backdate: 'Registrar con fecha anterior',
 };
 
 /** Todas las acciones que puede tener un módulo, en el orden de la matriz. */
@@ -110,7 +112,7 @@ const ROLES_FIJOS = ROLES_ADMINISTRATIVOS;
 const DEFAULT_ROLE_VALUES = {
   asesor: {
     dashboard: { view: 'own' },
-    sales: { view: 'own', create: 'true', edit: 'own', delete: 'none', correct: 'none' },
+    sales: { view: 'own', create: 'true', edit: 'own', delete: 'none', correct: 'none', backdate: 'false' },
     quotes: { view: 'own', create: 'true', edit: 'own', delete: 'none' },
     clients: { view: 'own', create: 'true', edit: 'own' },
     responsables: { view: 'none', create: 'false', edit: 'none' },
@@ -127,7 +129,7 @@ const DEFAULT_ROLE_VALUES = {
   // la lista de usuarios (025).
   freelancer: {
     dashboard: { view: 'own' },
-    sales: { view: 'own', create: 'true', edit: 'own', delete: 'none', correct: 'none' },
+    sales: { view: 'own', create: 'true', edit: 'own', delete: 'none', correct: 'none', backdate: 'false' },
     quotes: { view: 'own', create: 'true', edit: 'own', delete: 'none' },
     clients: { view: 'own', create: 'true', edit: 'own' },
     responsables: { view: 'own', create: 'true', edit: 'own' },
@@ -139,7 +141,7 @@ const DEFAULT_ROLE_VALUES = {
   },
   admin: {
     dashboard: { view: 'all' },
-    sales: { view: 'all', create: 'true', edit: 'all', delete: 'all', correct: 'all' },
+    sales: { view: 'all', create: 'true', edit: 'all', delete: 'all', correct: 'all', backdate: 'true' },
     quotes: { view: 'all', create: 'true', edit: 'all', delete: 'all' },
     clients: { view: 'all', create: 'true', edit: 'all' },
     responsables: { view: 'all', create: 'true', edit: 'all' },
@@ -151,7 +153,7 @@ const DEFAULT_ROLE_VALUES = {
   },
   superadmin: {
     dashboard: { view: 'all' },
-    sales: { view: 'all', create: 'true', edit: 'all', delete: 'all', correct: 'all' },
+    sales: { view: 'all', create: 'true', edit: 'all', delete: 'all', correct: 'all', backdate: 'true' },
     quotes: { view: 'all', create: 'true', edit: 'all', delete: 'all' },
     clients: { view: 'all', create: 'true', edit: 'all' },
     responsables: { view: 'all', create: 'true', edit: 'all' },

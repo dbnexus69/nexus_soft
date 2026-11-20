@@ -1,5 +1,5 @@
 const { z } = require('zod');
-const { dayQuery } = require('./common.schema');
+const { dayQuery, dayOnly } = require('./common.schema');
 const { diaDeColombia } = require('../utils/fechas');
 // La misma regla de precio que usa la venta al guardar: si aquí se calculara
 // aparte, la validación podría discrepar de lo que acaba en la base.
@@ -24,7 +24,8 @@ const paymentSchema = z.object({
   methodId: id,
   methodName: z.string().nullable().optional(),
   reference: z.string().nullable().optional(),
-  date: fecha,
+  // Solo en una venta con fecha anterior (spec 047): el día del abono, entre la fecha de la venta y hoy.
+  date: dayOnly,
 }).passthrough();
 
 // Cada producto se valida con el esquema de su categoría (dinero no negativo,
@@ -37,6 +38,9 @@ const productArrays = productArraysDe({ mensajeMax: 'Demasiados productos de est
 
 const baseSale = {
   quoteId: z.number().int().positive().optional(),
+  // Spec 047: el día de la venta, si es anterior a hoy (exige `sales.backdate`). No es el `date` que el asistente
+  // ya enviaba (la fecha del navegador), que se ignora.
+  saleDate: dayOnly,
   clientId: idRequerido('El cliente'),
   asesorId: id,
   responsableId: id,
@@ -174,7 +178,7 @@ const listSalesQuerySchema = z.object({
   clientId: idQuery,
   responsableId: idQuery,
   commissionAgentId: idQuery,
-  sortBy: opcional(z.enum(['creadoAt', 'date', 'total', 'status', 'clientName'], { errorMap: () => ({ message: 'Orden inválido. Válidos: creadoAt, date, total, status, clientName' }) })),
+  sortBy: opcional(z.enum(['numero', 'creadoAt', 'date', 'total', 'status', 'clientName'], { errorMap: () => ({ message: 'Orden inválido. Válidos: numero, creadoAt, date, total, status, clientName' }) })),
   sortOrder: opcional(z.enum(['asc', 'desc'], { errorMap: () => ({ message: 'Sentido inválido. Válidos: asc, desc' }) })),
 }).passthrough().refine(
   q => !q.dateFrom || !q.dateTo || diaDeColombia(q.dateFrom) <= diaDeColombia(q.dateTo),

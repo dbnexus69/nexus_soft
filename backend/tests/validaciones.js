@@ -385,6 +385,51 @@ if (emailTemplatesExist) {
   process.env.TZ = zonaOriginal;
 }
 
+// Venta con fecha anterior (spec 047): el schema y la regla, sin base.
+{
+  const { createSaleSchema } = require('../src/schemas/sales.schema');
+  const { resolveBackdate } = require('../src/services/sales.service');
+  const { fechaEnColombia } = require('../src/utils/fechas');
+  const sale = (extra) => createSaleSchema.safeParse({ clientId: 1, total: 1, ...extra });
+  comprobar('fecha anterior: acepta saleDate AAAA-MM-DD', sale({ saleDate: '2026-03-15' }).success);
+  comprobar('fecha anterior: saleDate vacía es «no puesta»', sale({ saleDate: '' }).success);
+  for (const malo of ['2026-02-31', '15/03/2026', '2026-03-15T10:00', '2026']) {
+    comprobar(`fecha anterior: rechaza saleDate ${malo}`, !sale({ saleDate: malo }).success);
+  }
+  comprobar('fecha anterior: rechaza un abono con fecha inexistente', !sale({ payments: [{ amount: 1, date: '2026-02-30' }] }).success);
+
+  const today = fechaEnColombia(new Date());
+  const yesterday = fechaEnColombia(new Date(Date.now() - 86400000));
+  const tomorrow = fechaEnColombia(new Date(Date.now() + 86400000));
+  const allowedScope = { canBackdate: true, user: { id: 7 } };
+  const errorCode = (fn) => { try { fn(); return 'ok'; } catch (e) { return `${e.statusCode} ${e.details?.[0]?.field || ''}`.trim(); } };
+  comprobar('fecha anterior: sin saleDate, venta de hoy', resolveBackdate(undefined, [], allowedScope) === null);
+  comprobar('fecha anterior: saleDate de hoy es como siempre', resolveBackdate(today, [], {}) === null);
+  comprobar('fecha anterior: sin permiso, 403', errorCode(() => resolveBackdate('2026-03-15', [], { user: { id: 7 } })) === '403');
+  comprobar('fecha anterior: fecha futura, 422', errorCode(() => resolveBackdate(tomorrow, [], allowedScope)) === '422 saleDate');
+  const r = resolveBackdate('2026-03-15', [{ amount: 1 }, { amount: 2, date: yesterday }], allowedScope);
+  comprobar('fecha anterior: la venta queda a las 12:00 de Bogotá de ese día', r.createdAt.toISOString() === '2026-03-15T17:00:00.000Z');
+  comprobar('fecha anterior: un abono sin fecha toma la de la venta', r.paymentDates[0].toISOString() === '2026-03-15T17:00:00.000Z');
+  comprobar('fecha anterior: un abono con fecha la conserva', fechaEnColombia(r.paymentDates[1]) === yesterday);
+  comprobar('fecha anterior: guarda quién la ajustó', r.backdatedById === 7);
+  comprobar('fecha anterior: suplantando, quién la ajustó es nulo', resolveBackdate('2026-03-15', [], { ...allowedScope, suplantando: true }).backdatedById === null);
+  comprobar('fecha anterior: abono antes de la venta, 422',
+    errorCode(() => resolveBackdate('2026-03-15', [{ amount: 1, date: '2026-03-14' }], allowedScope)) === '422 payments.0.date');
+  comprobar('fecha anterior: abono futuro, 422',
+    errorCode(() => resolveBackdate('2026-03-15', [{ amount: 1 }, { amount: 1, date: tomorrow }], allowedScope)) === '422 payments.1.date');
+  comprobar('fecha anterior: un abono con fecha en una venta de hoy, 422',
+    errorCode(() => resolveBackdate(undefined, [{ amount: 1, date: yesterday }], allowedScope)) === '422 payments.0.date');
+}
+
+// Spec 048: la hora de un momento va en su propio campo, `HH:mm` de 00:00 a 23:59.
+{
+  const { esquemaDeCategoria } = require('../src/schemas/products.schema');
+  const hotel = (extra) => esquemaDeCategoria('hotel').safeParse({ hotelName: 'H', supplierCost: 1, ta: 0, startDate: '2026-12-12', ...extra }).success;
+  comprobar('hora: acepta 15:00 y 00:00 y 23:59', hotel({ startTime: '15:00' }) && hotel({ startTime: '00:00' }) && hotel({ startTime: '23:59' }));
+  for (const malo of ['24:00', '23:60', '7:00', '15:00:00', 'abc']) comprobar(`hora: rechaza ${malo}`, !hotel({ startTime: malo }));
+  comprobar('hora: el formato anterior (instante con zona, sin hora aparte) se sigue aceptando', hotel({ startDate: '2026-12-12T15:00:00-05:00' }));
+}
+
 // Columnas del documento de un proveedor (sin tocar la base en estos casos).
 const { columnasDeDocumento } = require('../src/utils/tipoDocumento');
 

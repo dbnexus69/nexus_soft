@@ -1,5 +1,6 @@
 const prisma = require('../config/db');
-const { NotFoundError, BadRequestError, ForbiddenError, ConflictError } = require('../errors/AppError');
+const { AppError, NotFoundError, BadRequestError, ForbiddenError, ConflictError } = require('../errors/AppError');
+const { enHoraColombia, fechaEnColombia, momentFields, storedDay } = require('../utils/fechas');
 const { buildMeta } = require('../utils/paginationHelper');
 const { recalcularVenta, aCentimos, comisionNeta, bloquearVenta } = require('./saleTotals');
 const productValidation = require('./productValidation');
@@ -15,10 +16,42 @@ const {
 const { randomUUID: uuidv4 } = require('crypto');
 const { soloLasSuyas, esDeOtro, ventaVisible } = require('./ventasAlcance');
 const { alcanceDeEscritura, aAlcance } = require('../utils/alcancePermisos');
-const { listSales } = require('./ventasListado');
+const { listSales } = require('./salesList');
 const { getCreditPortfolio, getClientCredits } = require('./ventasCartera');
 const { escribirProductos } = require('./saleProducts');
 const { idPorNombre } = require('../utils/idPorNombre');
+
+/**
+ * La fecha anterior de una venta nueva y la de sus abonos (spec 047), o `null` si la venta es de hoy.
+ *
+ * `saleDate` (día `AAAA-MM-DD`, ya validado por el schema) anterior a hoy en Bogotá exige `sales.backdate`
+ * (`accessScope.canBackdate`, lo pone el controller): sin él, 403. Un día futuro es 422. Cada abono va el día
+ * que traiga, entre la fecha de la venta y hoy, o el de la venta; en una venta de hoy un abono no lleva fecha.
+ * Las horas quedan a las 12:00 de Bogotá: la del día real no se conoce y así no cruza a otro día.
+ */
+function resolveBackdate(saleDate, payments = [], accessScope = {}) {
+  const today = fechaEnColombia(new Date());
+  const invalid = (field, message) => new AppError(`${field}: ${message}`, 422, 'VALIDATION_ERROR', [{ field, message }]);
+  if (saleDate && saleDate > today) throw invalid('saleDate', 'La fecha de la venta no puede ser futura');
+  if (!saleDate || saleDate === today) {
+    const datedPaymentIndex = payments.findIndex(p => p?.date);
+    if (datedPaymentIndex >= 0) throw invalid(`payments.${datedPaymentIndex}.date`, 'Solo una venta con fecha anterior lleva fecha en sus abonos');
+    return null;
+  }
+  if (!accessScope.canBackdate) throw new ForbiddenError('No tiene permiso para registrar ventas con fecha anterior');
+  const paymentDates = payments.map((p, i) => {
+    const day = p?.date || saleDate;
+    if (day < saleDate) throw invalid(`payments.${i}.date`, 'El abono no puede ser anterior a la fecha de la venta');
+    if (day > today) throw invalid(`payments.${i}.date`, 'El abono no puede ser una fecha futura');
+    return enHoraColombia(day, '12:00');
+  });
+  return {
+    createdAt: enHoraColombia(saleDate, '12:00'),
+    // Durante una suplantación el id es de otra agencia (.claude/rules/security.md).
+    backdatedById: accessScope.suplantando ? null : accessScope.user.id,
+    paymentDates,
+  };
+}
 
 /**
  * Lo que se puede editar de la CABECERA de una venta, y lo que no.
@@ -235,8 +268,11 @@ class SalesService {
       observations, products = [], responsableId,
       commissionAgentId, commissionAgentAmount, commissionAgentRetentionPercentage,
       ta = 0, supplierCost = 0,
-      ticketData = [], quoteId,
+      ticketData = [], quoteId, saleDate,
     } = body;
+
+    // Fecha anterior (spec 047): el día de la venta y el de cada abono, ya validados.
+    const backdate = resolveBackdate(saleDate, payments, alcance);
 
     // Quien solo puede ver sus propias ventas tampoco puede crear una a nombre
     // de otro asesor: sería la forma de escribir en un sitio que no puede leer.
@@ -337,6 +373,8 @@ class SalesService {
           monto_pagado_credito: aCentimos(payments.reduce((s, p) => s + Number(p.amount || 0), 0)),
           observaciones: observations || null,
           responsable_id: responsableId ? Number(responsableId) : null,
+          // Con fecha anterior, `creado_at` es el día de la venta; `registrada_at` (por defecto, ahora) la carga real.
+          ...(backdate ? { creado_at: backdate.createdAt, fecha_ajustada_por_id: backdate.backdatedById } : {}),
         }
       });
 
@@ -367,8 +405,9 @@ class SalesService {
       // Los abonos, en un solo viaje. Un método que no consta se guarda como NULL (ya se comprobó que existe).
       if (payments.length) {
         await tx.pagos_venta.createMany({
-          data: payments.map(p => ({
+          data: payments.map((p, i) => ({
             id: uuidv4(), venta_id: ventaId,
+            ...(backdate ? { fecha_pago: backdate.paymentDates[i] } : {}),
             monto: aCentimos(p.amount),
             metodo_pago_id: metodosDeAbono.get(Number(p.method)) ?? null,
             referencia: p.reference || null,
@@ -402,7 +441,7 @@ class SalesService {
       numero: created.numero,
       clientId: created.cliente_id,
       asesorId: created.usuario_id,
-      date: created.creado_at,
+      ...momentFields('date', created.creado_at),
       total: created.monto_total,
       status: created.status,
       observations: created.observaciones,
@@ -470,7 +509,8 @@ class SalesService {
       asesorName: `${venta.usuarios.personas.nombres} ${venta.usuarios.personas.apellidos}`,
       responsableId: venta.responsable_id || null,
       responsableName: venta.responsables ? `${venta.responsables.personas.nombres} ${venta.responsables.personas.apellidos}` : null,
-      date: venta.creado_at,
+      // Spec 048: día y hora de Bogotá por separado.
+      ...momentFields('date', venta.creado_at),
       total: venta.monto_total,
       paymentMethod: venta.metodos_pago?.nombre || null,
       // El número que ve la agencia. El `id` sigue siendo la clave interna y
@@ -479,11 +519,16 @@ class SalesService {
       status: venta.status,
       observations: venta.observaciones,
       isCredit: venta.es_credito,
-      creditDueDate: venta.fecha_vence_credito,
+      creditDueDate: storedDay(venta.fecha_vence_credito),
       creditPaidAmount: venta.monto_pagado_credito,
       isReviewed: venta.is_reviewed,
       // Para corregir un servicio (spec 045): sube con cada cambio de la venta.
       version: venta.version,
+      // Spec 047: cuándo se cargó de verdad, y quién le puso la fecha anterior (si se la pusieron).
+      ...momentFields('registeredDate', venta.registrada_at),
+      backdatedBy: venta.fecha_ajustada_por
+        ? `${venta.fecha_ajustada_por.personas.nombres} ${venta.fecha_ajustada_por.personas.apellidos}`.trim()
+        : null,
       commissionAgentId: venta.comisionista_id,
       commissionAgentName: venta.comisionistas ? `${venta.comisionistas.personas.nombres} ${venta.comisionistas.personas.apellidos}` : null,
       commissionAgentAmount: venta.monto_comision_bruto,
@@ -495,7 +540,7 @@ class SalesService {
       isSettled: venta.comision_liquidada,
       payments: venta.pagos_venta.map(p => ({
         id: p.id,
-        date: p.fecha_pago,
+        ...momentFields('date', p.fecha_pago),
         amount: p.monto,
         method: p.metodos_pago?.nombre || null
       }))
@@ -512,6 +557,8 @@ class SalesService {
         include: {
           clientes: { include: { personas: true } },
           usuarios: { include: { personas: true } },
+          // Quién le puso una fecha anterior (spec 047).
+          fecha_ajustada_por: { include: { personas: true } },
           comisionistas: { include: { personas: true } },
           responsables: { include: { personas: true } },
           metodos_pago: true,
@@ -535,7 +582,7 @@ class SalesService {
     });
     return {
       ...this._saleHeader(venta),
-      lastVoucherSent: ultimoEnvio ? { to: ultimoEnvio.enviado_a, at: ultimoEnvio.enviado_at } : null,
+      lastVoucherSent: ultimoEnvio ? { to: ultimoEnvio.enviado_a, ...momentFields('date', ultimoEnvio.enviado_at) } : null,
       products: inventario
         .filter(r => CATALOG[r.categoria])
         .map(r => ({ category: r.categoria, label: labelOf(r.categoria), count: r._count._all }))
@@ -685,7 +732,7 @@ class SalesService {
       status: resultado.actualizada.status,
       payment: {
         id: resultado.pago.id,
-        date: resultado.pago.fecha_pago,
+        ...momentFields('date', resultado.pago.fecha_pago),
         amount: resultado.pago.monto,
         method: method || null,
         reference: resultado.pago.referencia,
@@ -873,7 +920,7 @@ class SalesService {
 
     return payments.map(p => ({
       id: p.id,
-      date: p.fecha_pago,
+      ...momentFields('date', p.fecha_pago),
       amount: p.monto,
       method: p.metodos_pago?.nombre || null
     }));
@@ -882,4 +929,4 @@ class SalesService {
 }
 
 // El listado y la cartera viven en sus propios archivos; el controlador los sigue viendo aquí.
-module.exports = Object.assign(new SalesService(), { listSales, getCreditPortfolio, getClientCredits });
+module.exports = Object.assign(new SalesService(), { listSales, getCreditPortfolio, getClientCredits, resolveBackdate });

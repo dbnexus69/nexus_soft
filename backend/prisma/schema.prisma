@@ -1113,7 +1113,8 @@ model usuarios {
   suplantaciones       suplantaciones[]
   personas             personas               @relation(fields: [persona_id], references: [id])
   roles                roles                  @relation(fields: [rol_id], references: [id])
-  ventas               ventas[]
+  ventas               ventas[] @relation("ventas_asesor")
+  ventas_con_fecha_ajustada ventas[] @relation("ventas_fecha_ajustada_por")
   cotizaciones         cotizaciones[]
   empresa_id           Int                    @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
   empresas             empresas               @relation(fields: [empresa_id], references: [id])
@@ -1163,6 +1164,10 @@ model ventas {
   is_reviewed                   Boolean?             @default(false)
   /// Sube en todo UPDATE por el disparador `ventas_version` (spec 045): una corrección con una versión vieja es un 409.
   version                       Int                  @default(1)
+  /// Cuándo se cargó de verdad (spec 047): `creado_at` es la fecha de la venta y puede ser anterior.
+  registrada_at                 DateTime             @default(now())
+  /// Quién le puso una fecha anterior (spec 047); nulo en las de siempre y durante una suplantación.
+  fecha_ajustada_por_id         Int?
   observaciones                 String?
   creado_at                     DateTime             @default(now())
   deleted_at                    DateTime?
@@ -1173,7 +1178,8 @@ model ventas {
   comisionistas                 comisionistas?       @relation(fields: [comisionista_id], references: [id])
   metodos_pago                  metodos_pago?        @relation(fields: [metodo_pago_principal_id], references: [id])
   responsables                  responsables?        @relation(fields: [responsable_id], references: [id])
-  usuarios                      usuarios             @relation(fields: [usuario_id], references: [id])
+  usuarios                      usuarios             @relation("ventas_asesor", fields: [usuario_id], references: [id])
+  fecha_ajustada_por            usuarios?            @relation("ventas_fecha_ajustada_por", fields: [fecha_ajustada_por_id], references: [id])
 
   empresa_id Int      @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
   empresas   empresas @relation(fields: [empresa_id], references: [id])

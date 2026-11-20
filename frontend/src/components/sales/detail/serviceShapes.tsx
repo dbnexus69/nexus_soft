@@ -3,7 +3,7 @@ import {
   Plane, BedDouble, ShieldCheck, Package, BookCheck, FileText, Smartphone,
   Car, Warehouse, Compass, Ship, Users, Utensils, Stamp, BookOpen, Dog, PencilLine,
 } from "lucide-react";
-import { formatCurrency, formatDate, formatDateTime } from "../../../utils/formatters";
+import { formatCurrency, formatDate, formatDateTime, formatDayTime } from "../../../utils/formatters";
 
 /**
  * Forma propia de cada categoría de servicio.
@@ -31,10 +31,12 @@ const ESTADO_CHECKIN: Record<string, string> = {
 
 const fecha = (v?: string | null) => (v ? formatDate(v) : null);
 
-/** Rango de fechas legible; si son iguales o falta una, no inventa el rango. */
-const rango = (a?: string | null, b?: string | null) => {
-  if (a && b) return `${formatDate(a)} – ${formatDate(b)}`;
-  return fecha(a) || fecha(b) || null;
+/** Rango de fechas con las horas disponibles; si falta un extremo, muestra solo el conocido. */
+const formatRange = (startDate?: string | null, endDate?: string | null, startTime?: string | null, endTime?: string | null) => {
+  const start = startDate ? formatDayTime(startDate, startTime) : null;
+  const end = endDate ? formatDayTime(endDate, endTime) : null;
+  if (start && end) return `${start} – ${end}`;
+  return start || end;
 };
 
 // ── Piezas de presentación ──────────────────────────────────────────────────
@@ -242,7 +244,7 @@ export const FORMAS: Record<string, Forma> = {
       titulo: h.hotelName || "Alojamiento",
       meta: unir([h.destination, h.reservationNumber,
                   h.roomCount ? `${h.roomCount} hab.` : null]),
-      cuando: rango(h.startDate, h.endDate),
+      cuando: formatRange(h.startDate, h.endDate, h.startTime, h.endTime),
     }),
     Detalle: ({ item: h }) => (
       <Bloque>
@@ -252,7 +254,7 @@ export const FORMAS: Record<string, Forma> = {
           ["Habitación", unir([h.roomType, h.roomCount ? `x${h.roomCount}` : null], " ")],
           ["Régimen", h.mealPlan],
           ["Reserva", h.reservationNumber],
-          ["Entrada / salida", rango(h.startDate, h.endDate)],
+          ["Entrada / salida", formatRange(h.startDate, h.endDate, h.startTime, h.endTime)],
         ]} />
         <Personas titulo="Huéspedes" gente={h.guests} />
         {/* Una venta guardada no trae observaciones de hotel; una cotización sí (viene tal cual del formulario). */}
@@ -270,7 +272,7 @@ export const FORMAS: Record<string, Forma> = {
       // es el campo crudo del formulario (cotización, o venta aún sin guardar).
       meta: unir([(s.coverageAmount ?? s.coverage) ? `Cobertura ${formatCurrency(s.coverageAmount ?? s.coverage)}` : null,
                   s.coverageDays ? `${s.coverageDays} días` : null]),
-      cuando: rango(s.startDate, s.endDate),
+      cuando: formatRange(s.startDate, s.endDate),
     }),
     Detalle: ({ item: s }) => (
       <Bloque>
@@ -278,7 +280,7 @@ export const FORMAS: Record<string, Forma> = {
           ["Plan", s.insuranceType],
           ["Cobertura", (s.coverageAmount ?? s.coverage) ? formatCurrency(s.coverageAmount ?? s.coverage) : null],
           ["Días", s.coverageDays],
-          ["Vigencia", rango(s.startDate, s.endDate)],
+          ["Vigencia", formatRange(s.startDate, s.endDate)],
           ["Contacto", s.contactNumber ?? s.phone],
         ]} />
         <Personas titulo="Asegurados" gente={s.members ?? s.passengers} />
@@ -296,7 +298,7 @@ export const FORMAS: Record<string, Forma> = {
       return {
         titulo: p.packageName || p.planName || "Paquete",
         meta: unir([p.destination, viajeros ? `${viajeros} viajeros` : null]),
-        cuando: rango(p.startDate, p.endDate),
+        cuando: formatRange(p.startDate, p.endDate),
       };
     },
     Detalle: ({ item: p, onCorrect }) => {
@@ -307,7 +309,7 @@ export const FORMAS: Record<string, Forma> = {
         <Bloque>
           <Datos items={[
             ["Destino", p.destination],
-            ["Fechas", rango(p.startDate, p.endDate)],
+            ["Fechas", formatRange(p.startDate, p.endDate)],
             ["Viajeros", viajeros],
             ["Hotel", p.hotelName],
             ["Transporte", p.transportType],
@@ -319,10 +321,10 @@ export const FORMAS: Record<string, Forma> = {
           ]} />
           {(p.flightDepartureDate || p.flightReturnDate) && (
             <Datos items={[
-              ["Salida", p.flightDepartureDate ? formatDateTime(p.flightDepartureDate) : null],
-              ["Llegada de la ida", p.flightDepartureArrivalDate ? formatDateTime(p.flightDepartureArrivalDate) : null],
-              ["Regreso", p.flightReturnDate ? formatDateTime(p.flightReturnDate) : null],
-              ["Llegada del regreso", p.flightReturnArrivalDate ? formatDateTime(p.flightReturnArrivalDate) : null],
+              ["Salida", p.flightDepartureDate ? formatDayTime(p.flightDepartureDate, p.flightDepartureTime) : null],
+              ["Llegada de la ida", p.flightDepartureArrivalDate ? formatDayTime(p.flightDepartureArrivalDate, p.flightDepartureArrivalTime) : null],
+              ["Regreso", p.flightReturnDate ? formatDayTime(p.flightReturnDate, p.flightReturnTime) : null],
+              ["Llegada del regreso", p.flightReturnArrivalDate ? formatDayTime(p.flightReturnArrivalDate, p.flightReturnArrivalTime) : null],
               ["Check-in de la ida", ESTADO_CHECKIN[p.checkinStatusOutbound] ? `${ESTADO_CHECKIN[p.checkinStatusOutbound]}${p.checkinStatusOutbound === "cancelado" && p.checkinReasonOutbound ? `: ${p.checkinReasonOutbound}` : ""}` : null],
               ["Check-in del regreso", ESTADO_CHECKIN[p.checkinStatusReturn] ? `${ESTADO_CHECKIN[p.checkinStatusReturn]}${p.checkinStatusReturn === "cancelado" && p.checkinReasonReturn ? `: ${p.checkinReasonReturn}` : ""}` : null],
             ]} />
@@ -353,13 +355,13 @@ export const FORMAS: Record<string, Forma> = {
     resumen: (c) => ({
       titulo: c.flightOrReservation || "Check-in",
       meta: unir([c.seat ? `Asiento ${c.seat}` : null, c.baggage, c.phone]),
-      cuando: c.travelDate ? formatDateTime(c.travelDate) : null,
+      cuando: c.travelDate ? formatDayTime(c.travelDate, c.travelTime) : null,
     }),
     Detalle: ({ item: c }) => (
       <Bloque>
         <Datos items={[
           ["Vuelo / reserva", c.flightOrReservation],
-          ["Fecha de viaje", c.travelDate ? formatDateTime(c.travelDate) : null],
+          ["Fecha de viaje", c.travelDate ? formatDayTime(c.travelDate, c.travelTime) : null],
           ["Asiento", c.seat],
           ["Equipaje", c.baggage],
           ["Teléfono", c.phone],
@@ -397,14 +399,14 @@ export const FORMAS: Record<string, Forma> = {
     resumen: (s) => ({
       titulo: unir([s.simType, s.dataPlan], " · ") || "SIM card",
       meta: unir([s.destinationCountry, s.tripDuration, s.deliveryMethod]),
-      cuando: s.arrivalDate ? formatDateTime(s.arrivalDate) : null,
+      cuando: s.arrivalDate ? formatDayTime(s.arrivalDate, s.arrivalTime) : null,
     }),
     Detalle: ({ item: s }) => (
       <Datos items={[
         ["Tipo", s.simType],
         ["Plan de datos", s.dataPlan],
         ["País destino", s.destinationCountry],
-        ["Llegada", s.arrivalDate ? formatDateTime(s.arrivalDate) : null],
+        ["Llegada", s.arrivalDate ? formatDayTime(s.arrivalDate, s.arrivalTime) : null],
         ["Duración", s.tripDuration],
         ["Entrega", s.deliveryMethod],
       ]} />
@@ -417,7 +419,7 @@ export const FORMAS: Record<string, Forma> = {
     resumen: (c) => ({
       titulo: c.vehicleCategory || "Vehículo",
       meta: unir([c.mainDriver, c.pickupLocation]),
-      cuando: rango(c.pickupDate, c.returnDate),
+      cuando: formatRange(c.pickupDate, c.returnDate),
     }),
     Detalle: ({ item: c }) => (
       <Bloque>
@@ -425,8 +427,8 @@ export const FORMAS: Record<string, Forma> = {
           ["Categoría", c.vehicleCategory],
           ["Conductor", c.mainDriver],
           ["Licencia", c.licenseNumber],
-          ["Recogida", c.pickupDate ? formatDateTime(c.pickupDate) : null],
-          ["Devolución", c.returnDate ? formatDateTime(c.returnDate) : null],
+          ["Recogida", c.pickupDate ? formatDayTime(c.pickupDate, c.pickupTime) : null],
+          ["Devolución", c.returnDate ? formatDayTime(c.returnDate, c.returnTime) : null],
           ["Lugar", c.pickupLocation],
           ["Seguro", c.insuranceType],
           ["Garantía", c.guaranteeCreditCard],
@@ -445,7 +447,7 @@ export const FORMAS: Record<string, Forma> = {
       meta: unir([f.city ?? f.fincaCity, f.responsibleName,
                   unir([f.adultsCount ? `${f.adultsCount} adultos` : null,
                         f.childrenCount ? `${f.childrenCount} niños` : null], ", ")]),
-      cuando: rango(f.checkInDate, f.checkOutDate),
+      cuando: formatRange(f.checkInDate, f.checkOutDate),
     }),
     Detalle: ({ item: f }) => (
       <Bloque>
@@ -454,8 +456,8 @@ export const FORMAS: Record<string, Forma> = {
           ["Ciudad", f.city ?? f.fincaCity],
           ["Dirección", f.address ?? f.fincaAddress],
           ["Responsable", unir([f.responsibleName, f.docNumber])],
-          ["Entrada", f.checkInDate ? formatDateTime(f.checkInDate) : null],
-          ["Salida", f.checkOutDate ? formatDateTime(f.checkOutDate) : null],
+          ["Entrada", f.checkInDate ? formatDayTime(f.checkInDate, f.checkInTime) : null],
+          ["Salida", f.checkOutDate ? formatDayTime(f.checkOutDate, f.checkOutTime) : null],
           ["Ocupantes", unir([f.adultsCount ? `${f.adultsCount} adultos` : null,
                               f.childrenCount ? `${f.childrenCount} niños` : null], ", ")],
           ["Mascotas", f.hasPets ? (f.petType || "Sí") : null],
@@ -535,7 +537,7 @@ export const FORMAS: Record<string, Forma> = {
       titulo: c.venueName || c.placeName || c.eventType || "Evento",
       meta: unir([c.organization, c.city,
                   c.estimatedAttendance ? `${c.estimatedAttendance} asistentes` : null]),
-      cuando: rango(c.startDate, c.endDate),
+      cuando: formatRange(c.startDate, c.endDate),
     }),
     Detalle: ({ item: c }) => (
       <Bloque>
@@ -544,7 +546,7 @@ export const FORMAS: Record<string, Forma> = {
           ["Organización", c.organization],
           ["Contacto", unir([c.contactName, c.email])],
           ["Tipo", c.eventType],
-          ["Fechas", rango(c.startDate, c.endDate)],
+          ["Fechas", formatRange(c.startDate, c.endDate)],
           ["Asistencia", c.estimatedAttendance],
           ["Espacio", c.requiredSpace],
           ["Ciudad", c.city],
@@ -563,13 +565,13 @@ export const FORMAS: Record<string, Forma> = {
       titulo: r.reservationName || "Reserva",
       meta: unir([r.peopleCount ? `${r.peopleCount} personas` : null,
                   r.menuType, r.specialOccasion]),
-      cuando: r.dateTime ? formatDateTime(r.dateTime) : null,
+      cuando: (r.date ?? r.dateTime) ? formatDayTime(r.date ?? r.dateTime, r.time) : null,
     }),
     Detalle: ({ item: r }) => (
       <Bloque>
         <Datos items={[
           ["A nombre de", r.reservationName],
-          ["Fecha y hora", r.dateTime ? formatDateTime(r.dateTime) : null],
+          ["Fecha y hora", (r.date ?? r.dateTime) ? formatDayTime(r.date ?? r.dateTime, r.time) : null],
           ["Personas", r.peopleCount],
           ["Mesa", r.tablePreference],
           ["Menú", r.menuType],

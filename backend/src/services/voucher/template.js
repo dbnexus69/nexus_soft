@@ -13,8 +13,8 @@ const { imagenSana } = require('./imagenSegura');
  * con el PDF de la cotización): título y pares etiqueta/valor; un valor vacío no se pinta. Subir
  * `TEMPLATE_VERSION` cuando cambie el diseño invalida la caché.
  */
-// spec 044: cambia cómo se pinta el itinerario del crucero.
-const TEMPLATE_VERSION = 7;
+// Etiquetas de alojamiento en lenguaje natural: entrada y salida.
+const TEMPLATE_VERSION = 8;
 
 const vfs = (vfsFuentes.pdfMake && vfsFuentes.pdfMake.vfs) || vfsFuentes.vfs || vfsFuentes;
 const fuente = (archivo) => Buffer.from(vfs[archivo], 'base64');

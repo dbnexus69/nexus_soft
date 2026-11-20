@@ -4,6 +4,8 @@
 // el valor de detalle_venta.categoria en base de datos, y la clave del catálogo.
 // El label y la clave de respuesta salen de aquí, no de mapas sueltos.
 
+const { bogotaTime, storedDay, momentFields: momentOut } = require('../utils/fechas');
+
 const PRODUCT_INCLUDES = {
   ticket: {
     prod_tiqueteria: {
@@ -68,11 +70,11 @@ const formatColombiaDate = (date) => {
   return formatter.format(date);
 };
 
-const formatColombiaTime = (date) => {
-  if (!date) return null;
-  const formatter = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Bogota', hour12: false, hour: '2-digit', minute: '2-digit' });
-  return formatter.format(date);
-};
+// `h23` (spec 048): con `hour12: false` la medianoche podía salir «24:00».
+const formatColombiaTime = (date) => bogotaTime(date);
+
+// Spec 048: un momento sale como día + hora de Bogotá (`momentOut`, de `utils/fechas.js`); un día sin hora, con
+// `storedDay`.
 
 function mapLegs(legs) {
   const sorted = [...(legs || [])].sort((a, b) => (a.orden || 0) - (b.orden || 0));
@@ -137,8 +139,8 @@ const PRODUCT_TRANSFORMS = {
       hotelType: h.tipo_hotel,
       destination: h.destino,
       reservationNumber: h.nro_reserva,
-      startDate: h.fecha_entrada?.toISOString() || null,
-      endDate: h.fecha_salida?.toISOString() || null,
+      ...momentOut('startDate', h.fecha_entrada),
+      ...momentOut('endDate', h.fecha_salida),
       roomType: h.tipo_habitacion,
       roomCount: h.cantidad_habitaciones,
       mealPlan: h.regimen_alimenticio,
@@ -168,8 +170,8 @@ const PRODUCT_TRANSFORMS = {
       insuranceType: s.tipo_seguro,
       coverageAmount: s.cobertura_usd,
       coverageDays: s.dias_cobertura,
-      startDate: s.fecha_inicio_vigencia?.toISOString() || null,
-      endDate: s.fecha_fin_vigencia?.toISOString() || null,
+      startDate: storedDay(s.fecha_inicio_vigencia),
+      endDate: storedDay(s.fecha_fin_vigencia),
       contactNumber: s.telefono_contacto,
       passengers,
       supplier: d.proveedores?.nombre || null,
@@ -193,8 +195,8 @@ const PRODUCT_TRANSFORMS = {
       packageName: p.paquetes?.nombre || p.nombre_plan,
       planName: p.nombre_plan,
       destination: d.destino || null,
-      startDate: p.fecha_viaje_inicio?.toISOString() || null,
-      endDate: p.fecha_viaje_fin?.toISOString() || null,
+      ...momentOut('startDate', p.fecha_viaje_inicio),
+      ...momentOut('endDate', p.fecha_viaje_fin),
       travelersCount: p.adultos_count ? (p.adultos_count + (p.menores_count || 0)) : null,
       adultsCount: p.adultos_count,
       childrenCount: p.menores_count,
@@ -207,10 +209,10 @@ const PRODUCT_TRANSFORMS = {
       confirmationNumber: p.numero_confirmacion,
       hotelName: p.nombre_hotel,
       // Los cuatro vuelos del paquete y el estado de check-in de cada sentido.
-      flightDepartureDate: p.fecha_salida_vuelo?.toISOString() || null,
-      flightDepartureArrivalDate: p.fecha_llegada_vuelo?.toISOString() || null,
-      flightReturnDate: p.fecha_regreso_vuelo?.toISOString() || null,
-      flightReturnArrivalDate: p.fecha_llegada_regreso_vuelo?.toISOString() || null,
+      ...momentOut('flightDepartureDate', p.fecha_salida_vuelo),
+      ...momentOut('flightDepartureArrivalDate', p.fecha_llegada_vuelo),
+      ...momentOut('flightReturnDate', p.fecha_regreso_vuelo),
+      ...momentOut('flightReturnArrivalDate', p.fecha_llegada_regreso_vuelo),
       checkinStatusOutbound: p.checkin_status_ida,
       checkinStatusReturn: p.checkin_status_regreso,
       checkinReasonOutbound: p.reason_canceled_ida || null,
@@ -240,7 +242,7 @@ const PRODUCT_TRANSFORMS = {
     target.push({
       id: c.id,
       flightOrReservation: c.nro_vuelo_reserva,
-      travelDate: c.fecha_viaje?.toISOString() || null,
+      ...momentOut('travelDate', c.fecha_viaje),
       seat: c.asiento,
       baggage: c.maletas_contadas,
       phone: c.telefono_contacto,
@@ -269,7 +271,7 @@ const PRODUCT_TRANSFORMS = {
       nationality: m.nacionalidad,
       docType: m.tipo_documento,
       passportNumber: m.pasaporte_nro,
-      passportExpiry: m.pasaporte_vence?.toISOString() || null,
+      passportExpiry: storedDay(m.pasaporte_vence),
       destinationCountry: m.pais_destino,
       passengers,
       supplier: d.proveedores?.nombre || null,
@@ -291,7 +293,7 @@ const PRODUCT_TRANSFORMS = {
     target.push({
       id: s.id,
       destinationCountry: s.pais_destino,
-      arrivalDate: s.fecha_llegada?.toISOString() || null,
+      ...momentOut('arrivalDate', s.fecha_llegada),
       tripDuration: s.duracion_viaje,
       dataPlan: s.plan_datos,
       simType: s.tipo_sim,
@@ -317,8 +319,8 @@ const PRODUCT_TRANSFORMS = {
       id: a.id,
       mainDriver: a.conductor_nombre,
       licenseNumber: a.licencia_nro,
-      pickupDate: a.fecha_recogida?.toISOString() || null,
-      returnDate: a.fecha_devolucion?.toISOString() || null,
+      ...momentOut('pickupDate', a.fecha_recogida),
+      ...momentOut('returnDate', a.fecha_devolucion),
       pickupLocation: a.lugar_recogida,
       vehicleCategory: a.categoria_auto,
       additionalDrivers: a.conductores_adicionales,
@@ -348,8 +350,8 @@ const PRODUCT_TRANSFORMS = {
       address: f.direccion_finca,
       responsibleName: f.responsable_nombre,
       docNumber: f.documento_responsable,
-      checkInDate: f.fecha_entrada?.toISOString() || null,
-      checkOutDate: f.fecha_salida?.toISOString() || null,
+      ...momentOut('checkInDate', f.fecha_entrada),
+      ...momentOut('checkOutDate', f.fecha_salida),
       adultsCount: f.adultos_count,
       childrenCount: f.ninos_count,
       hasPets: f.tiene_mascotas,
@@ -376,7 +378,7 @@ const PRODUCT_TRANSFORMS = {
     target.push({
       id: t.id,
       tourName: t.tour_nombre,
-      preferredDate: t.fecha_preferida?.toISOString() || null,
+      ...momentOut('preferredDate', t.fecha_preferida),
       adultsCount: t.adultos_count,
       childrenCount: t.menores_count,
       childrenAges: t.edades_menores,
@@ -440,8 +442,8 @@ const PRODUCT_TRANSFORMS = {
       organization: e.organizacion,
       contactName: e.nombre_contacto,
       email: e.email_contacto,
-      startDate: e.fechaInicio?.toISOString() || null,
-      endDate: e.fechaFin?.toISOString() || null,
+      ...momentOut('startDate', e.fechaInicio),
+      ...momentOut('endDate', e.fechaFin),
       estimatedAttendance: e.asistencia_estimada,
       requiredSpace: e.espacio_requerido,
       eventType: e.tipo_evento,
@@ -471,7 +473,7 @@ const PRODUCT_TRANSFORMS = {
     target.push({
       id: r.id,
       reservationName: r.nombre_reserva,
-      dateTime: r.fecha_hora_reserva?.toISOString() || null,
+      ...momentOut('date', r.fecha_hora_reserva),
       peopleCount: r.personas_count,
       tablePreference: r.preferencia_mesa,
       menuType: r.tipo_menu,
@@ -498,14 +500,14 @@ const PRODUCT_TRANSFORMS = {
     target.push({
       id: v.id,
       fullName: v.nombre_completo,
-      birthDate: v.fecha_nacimiento?.toISOString() || null,
+      birthDate: storedDay(v.fecha_nacimiento),
       nationality: v.nacionalidad,
       docType: v.tipo_documento,
       passportNumber: v.nro_pasaporte,
-      passportExpiry: v.vencimiento_pasaporte?.toISOString() || null,
+      passportExpiry: storedDay(v.vencimiento_pasaporte),
       countryApplying: v.pais_aplicacion,
       visaType: v.tipo_visa,
-      estimatedTravelDate: v.fecha_estimada_viaje?.toISOString() || null,
+      estimatedTravelDate: storedDay(v.fecha_estimada_viaje),
       email: v.email_contacto,
       passengers,
       supplier: d.proveedores?.nombre || null,
@@ -528,13 +530,13 @@ const PRODUCT_TRANSFORMS = {
       id: p.id,
       fullName: p.nombre_completo,
       idNumber: p.nro_documento,
-      birthDate: p.fecha_nacimiento?.toISOString() || null,
+      birthDate: storedDay(p.fecha_nacimiento),
       residenceCity: p.ciudad_residencia,
       // El modal de detalle lee processType; se mantiene tramiteType por si
       // algún consumidor antiguo lo espera.
       processType: p.tipo_tramite,
       tramiteType: p.tipo_tramite,
-      estimatedTravelDate: p.fecha_estimada_viaje?.toISOString() || null,
+      estimatedTravelDate: storedDay(p.fecha_estimada_viaje),
       phone: p.telefono_contacto,
       passengers,
       supplier: d.proveedores?.nombre || null,
@@ -563,7 +565,7 @@ const PRODUCT_TRANSFORMS = {
       // El modal lee travelType (cómo viaja); transportType queda como alias.
       travelType: m.transporte_tipo,
       transportType: m.transporte_tipo,
-      travelDate: m.fecha_viaje?.toISOString() || null,
+      travelDate: storedDay(m.fecha_viaje),
       destinationCountry: m.pais_destino,
       medicalConditions: m.condiciones_medicas,
       phone: m.telefono_contacto,

@@ -43,7 +43,8 @@ exports.list = async (req, res, next) => {
       permissionScope: req.permissionScope,
       viewScope: req.viewScope,
       user: req.user,
-      sortBy: req.sortBy,
+      // Del query, no `req.sortBy`: `paginate` pone `creadoAt` por defecto y aquí el defecto es el número.
+      sortBy: req.query.sortBy,
       sortOrder: req.sortOrder
     });
     success(res, result.data, result.meta);
@@ -189,15 +190,17 @@ exports.sendVoucher = async (req, res, next) => {
 exports.create = async (req, res, next) => {
   try {
     const body = req.validatedBody || req.body;
-    const alcance = conResponsables(req);
+    const accessScope = conResponsables(req);
+    // Registrar con fecha anterior (spec 047): un permiso sí/no que no protege una ruta; lo aplica `createSale`.
+    accessScope.canBackdate = getEffectivePermissions(req.user).permissions.sales?.backdate === true;
     // Convertir una cotización exige poder editar cotizaciones (la venta solo pide sales.create).
     if (body.quoteId !== undefined && body.quoteId !== null) {
       const q = getEffectivePermissions(req.user).permissions.quotes;
       const alcanceCot = masEstrecho(q?.edit, q?.view);
       if (alcanceCot === 'none') throw new ForbiddenError('No tiene permiso para convertir cotizaciones');
-      alcance.cotizacionesSoloPropias = alcanceCot === 'own';
+      accessScope.cotizacionesSoloPropias = alcanceCot === 'own';
     }
-    const result = await salesService.createSale(body, alcance);
+    const result = await salesService.createSale(body, accessScope);
     success(res, result, null, 201);
   } catch (err) {
     next(err);

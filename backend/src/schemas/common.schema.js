@@ -39,4 +39,16 @@ const dayQuery = z.string().trim().refine((v) => {
   return day.getUTCFullYear() === y && day.getUTCMonth() === mo - 1 && day.getUTCDate() === d;
 }, 'No es una fecha válida: usa AAAA-MM-DD con un día que exista');
 
-module.exports = { dateRangeSchema, fechaQuery, dayQuery };
+/**
+ * Un día `AAAA-MM-DD` que exista, sin hora: la fecha de una venta cargada con fecha anterior y la de sus abonos
+ * (spec 047). Vacío es «no puesto».
+ */
+const dayOnly = z.preprocess((v) => (v === '' || v === null ? undefined : v), z.string().trim().refine((v) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  if (!m) return false;
+  const [y, mo, d] = m.slice(1).map(Number);
+  const day = new Date(Date.UTC(y, mo - 1, d));
+  return day.getUTCFullYear() === y && day.getUTCMonth() === mo - 1 && day.getUTCDate() === d;
+}, 'No es una fecha válida: usa AAAA-MM-DD con un día que exista').optional());
+
+module.exports = { dateRangeSchema, fechaQuery, dayQuery, dayOnly };

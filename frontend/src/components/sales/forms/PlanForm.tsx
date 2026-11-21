@@ -192,9 +192,8 @@ export function PlanForm({
             />
           </FormField>
           {!cotizando && (
-            <FormField label={<span>Código de reserva <span className="text-red-500">*</span></span>}>
+            <FormField label="Código de reserva">
               <Input
-                required
                 value={plan.reservationNumber}
                 onChange={(e) => {
                   const cleaned = e.target.value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
@@ -296,12 +295,12 @@ export function PlanForm({
               )}
             </FormField>
             {!cotizando && (
-            <FormField label={<span>{plan.transportType === 'Terrestre' ? 'Placa / Vehículo / Bus' : 'Número de Vuelo'} <span className="text-red-500">*</span></span>}>
+            <FormField label={plan.transportType === 'Terrestre' ? 'Placa / Vehículo / Bus' : 'Número de Vuelo'}>
               <Input
-                required
                 value={plan.flightNumber}
                 onChange={(e) => {
-                  const cleaned = e.target.value.replace(/[^a-zA-Z0-9- ]/g, "").toUpperCase().slice(0, 8);
+                  // Sin espacios al inicio: un campo opcional no puede quedar con solo espacios.
+                  const cleaned = e.target.value.replace(/[^a-zA-Z0-9- ]/g, "").trimStart().toUpperCase().slice(0, 8);
                   onChange({ flightNumber: cleaned });
                 }}
                 placeholder={plan.transportType === 'Terrestre' ? "Ej: XYZ-123 / Bus #4" : "Ej: AV9301"}
@@ -310,12 +309,11 @@ export function PlanForm({
             </FormField>
             )}
             {!cotizando && (
-            <FormField label={<span>{plan.transportType === 'Terrestre' ? 'Silla / Puesto' : 'Número de Tiquete'} <span className="text-red-500">*</span></span>}>
+            <FormField label={plan.transportType === 'Terrestre' ? 'Silla / Puesto' : 'Número de Tiquete'}>
               <Input
-                required
                 value={plan.ticketNumber}
                 onChange={(e) => {
-                  const cleaned = e.target.value.replace(/[^a-zA-Z0-9- ]/g, "").slice(0, 14);
+                  const cleaned = e.target.value.replace(/[^a-zA-Z0-9- ]/g, "").trimStart().slice(0, 14);
                   onChange({ ticketNumber: cleaned });
                 }}
                 placeholder={plan.transportType === 'Terrestre' ? "Ej: Silla #12" : "13 a 14 dígitos numéricos"}
@@ -324,9 +322,8 @@ export function PlanForm({
             </FormField>
             )}
             {!cotizando && (
-             <FormField label={<span>{plan.transportType === 'Terrestre' ? 'Código Reserva Terrestre' : 'Confirmación Vuelo'} <span className="text-red-500">*</span></span>}>
+             <FormField label={plan.transportType === 'Terrestre' ? 'Código Reserva Terrestre' : 'Confirmación Vuelo'}>
                <Input
-                 required
                  value={plan.confirmationNumber || ""}
                  onChange={(e) => {
                    const cleaned = e.target.value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 8);

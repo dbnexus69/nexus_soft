@@ -155,33 +155,37 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       } else {
         // ── PAQUETE POR EMPRESA: validación completa ────────────────
         if (!plan.hotelName || plan.hotelName.trim().length < 2 || plan.hotelName.trim().length > 50) errors.push("Nombre del Hotel (2-50 chars)");
-        if (!plan.reservationNumber || plan.reservationNumber.trim().length === 0 || plan.reservationNumber.trim().length > 20) errors.push("Código de reserva (1-20 caracteres)");
+        // Código de reserva del hotel, número de vuelo (placa), número de tiquete (puesto) y confirmación son
+        // opcionales: se pueden registrar antes de tenerlos. Si se escriben, conservan su formato.
+        if (plan.reservationNumber && plan.reservationNumber.trim().length > 20) errors.push("Código de reserva (máx 20 caracteres)");
         if (plan.adultsCount === undefined || plan.adultsCount < 0 || plan.adultsCount > 999) errors.push("Adultos (0-999)");
         if (plan.childrenCount === undefined || plan.childrenCount < 0 || plan.childrenCount > 999) errors.push("Menores (0-999)");
-        if (!plan.flightNumber || plan.flightNumber.trim().length === 0) {
-          errors.push(plan.transportType === 'Terrestre' ? "Placa / Vehículo (requerido)" : "Número de Vuelo (requerido)");
-        } else if (plan.transportType !== 'Terrestre') {
+        // Vacío es «no puesto», pero solo espacios no: se guardaría tal cual (el servidor solo anula lo vacío).
+        const isWhitespaceOnly = (value?: string) => !!value && !value.trim();
+        if (isWhitespaceOnly(plan.flightNumber)) {
+          errors.push(plan.transportType === 'Terrestre' ? "Placa / Vehículo (no puede ser solo espacios)" : "Número de Vuelo (no puede ser solo espacios)");
+        } else if (plan.flightNumber && plan.transportType !== 'Terrestre') {
           if (plan.flightNumber.length > 8) {
             errors.push("Número de Vuelo (máx 8 caracteres)");
           } else if (!/^[A-Z0-9]+$/.test(plan.flightNumber)) {
             errors.push("Número de Vuelo (debe ser alfanumérico en mayúsculas sin espacios ni caracteres especiales)");
           }
         }
-        if (!plan.ticketNumber || plan.ticketNumber.trim().length === 0) {
-          errors.push(plan.transportType === 'Terrestre' ? "Puesto / Asiento (requerido)" : "Número de Tiquete (requerido)");
-        } else if (plan.transportType !== 'Terrestre') {
+        if (isWhitespaceOnly(plan.ticketNumber)) {
+          errors.push(plan.transportType === 'Terrestre' ? "Puesto / Asiento (no puede ser solo espacios)" : "Número de Tiquete (no puede ser solo espacios)");
+        } else if (plan.ticketNumber && plan.transportType !== 'Terrestre') {
           if (plan.ticketNumber.length < 13 || plan.ticketNumber.length > 14) {
             errors.push("Número de Tiquete (mínimo 13 y máximo 14 dígitos)");
           } else if (!/^\d+$/.test(plan.ticketNumber)) {
             errors.push("Número de Tiquete (debe ser estrictamente numérico)");
           }
         }
-        if (!plan.confirmationNumber || plan.confirmationNumber.trim().length === 0) {
-          errors.push("Confirmación (requerido)");
-        } else if (plan.confirmationNumber.length !== 6) {
-          errors.push("Confirmación (debe tener exactamente 6 caracteres)");
-        } else if (!/^[A-Z0-9]+$/.test(plan.confirmationNumber)) {
-          errors.push("Confirmación (debe ser alfanumérico en mayúsculas sin espacios ni caracteres especiales)");
+        if (plan.confirmationNumber?.trim()) {
+          if (plan.confirmationNumber.length !== 6) {
+            errors.push("Confirmación (debe tener exactamente 6 caracteres)");
+          } else if (!/^[A-Z0-9]+$/.test(plan.confirmationNumber)) {
+            errors.push("Confirmación (debe ser alfanumérico en mayúsculas sin espacios ni caracteres especiales)");
+          }
         }
         if (!plan.supplier || plan.supplier.trim().length === 0) errors.push("Proveedor (requerido)");
 

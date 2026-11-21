@@ -77,6 +77,27 @@ for (const [category, key, item, message] of [
 ]) {
   assert(check({ saleDate: '2000-01-01', selectedProducts: [category], [key]: [item] }).messages.some(text => text.includes(message)), `${category}: se conserva el mínimo excluido`);
 }
+// Paquete: código de reserva del hotel, número de vuelo, número de tiquete y confirmación son opcionales; si se escriben, conservan su formato.
+const plan = fixtures.find(([category]) => category === 'plan')[2];
+const planForm = (updates) => ({ saleDate: '2000-01-01', selectedProducts: ['plan'], plans: [{ ...plan, ...updates }] });
+for (const transportType of ['Aereo', 'Terrestre']) {
+  const withoutNumbers = check(planForm({ transportType, reservationNumber: '', flightNumber: '', ticketNumber: '', confirmationNumber: '' }));
+  assert.deepEqual(withoutNumbers.errors, {}, `plan ${transportType}: sin reserva, vuelo, tiquete ni confirmación avanza (${withoutNumbers.messages.join('; ')})`);
+}
+for (const transportType of ['Aereo', 'Terrestre']) {
+  for (const field of ['flightNumber', 'ticketNumber']) {
+    assert(check(planForm({ transportType, [field]: '  ' })).messages.some(text => text.includes('no puede ser solo espacios')), `plan ${transportType}: ${field} con solo espacios se rechaza`);
+  }
+}
+assert(check(planForm({ ticketNumber: '123' })).messages.some(text => text.includes('Número de Tiquete (mínimo 13')), 'plan: un tiquete escrito conserva su formato');
+assert(check(planForm({ flightNumber: 'av-12' })).messages.some(text => text.includes('Número de Vuelo (debe ser alfanumérico')), 'plan: un vuelo escrito conserva su formato');
+assert(check(planForm({ confirmationNumber: 'AB12' })).messages.some(text => text.includes('Confirmación (debe tener exactamente 6')), 'plan: una confirmación escrita conserva su formato');
+for (const confirmationNumber of ['AB-123', 'ab1234']) {
+  assert(check(planForm({ confirmationNumber })).messages.some(text => text.includes('Confirmación (debe ser alfanumérico')), `plan: la confirmación ${confirmationNumber} se rechaza`);
+}
+assert(check(planForm({ reservationNumber: 'A'.repeat(21) })).messages.some(text => text.includes('Código de reserva (máx 20')), 'plan: un código de reserva de 21 caracteres se rechaza');
+assert.deepEqual(check(planForm({ reservationNumber: 'A'.repeat(20) })).errors, {}, 'plan: un código de reserva de 20 caracteres vale');
+
 const creditErrors = validateStep(3, { saleDate: '2000-01-01', total: 10, status: 'credito', creditDueDate: oldDay }, data, () => {}, true);
 assert(creditErrors.creditDueDate, 'El vencimiento del crédito conserva el mínimo');
 

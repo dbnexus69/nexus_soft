@@ -63,4 +63,4 @@ Desde `backend/`. Las que levantan servidor usan el montaje común `tests/montaj
 - `test:reglas-espejo` — compila `frontend/src/utils/datosPersona.ts` y lo compara con la copia del servidor en ~800 entradas; sin BD.
 - `check:prisma` — valida cada `prisma.<modelo>.<método>({...})` contra el DMMF (camelCase frente a snake_case); sale con 1 si encuentra algo.
 
-- `test:sale-wizard` — sin BD, servidor ni navegador: compila la validación real del asistente con TypeScript del frontend; cubre los ocho servicios históricos, el permiso, ventas sin fecha/de hoy/futuras, el orden de fechas y los seis mínimos conservados por la spec 047. Requiere las dependencias de ambos paquetes.
+- `test:sale-wizard` — sin BD, servidor ni navegador: compila la validación real del asistente con TypeScript del frontend; cubre los ocho servicios históricos, el permiso, ventas sin fecha/de hoy/futuras, el orden de fechas, los seis mínimos conservados por la spec 047 y que un paquete avance sin código de reserva del hotel, número de vuelo, número de tiquete ni confirmación (si se escriben, conservan su formato). Requiere las dependencias de ambos paquetes.

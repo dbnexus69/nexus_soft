@@ -21,13 +21,47 @@ comprobar('voucher invalida los PDF anteriores a la spec 044', require('../src/s
 comprobar('cotización invalida los PDF anteriores a la spec 044', require('../src/services/quotes/template').TEMPLATE_VERSION >= 4);
 
 // El paquete no imprime el proveedor, ni por empresa ni por proveedor (voucher y cotización comparten la sección).
-const { SECCIONES } = require('../src/services/voucher/sections');
-const packageFields = SECCIONES.find(([key]) => key === 'planData')[2];
+const { SECCIONES, sectionBlock, nightsBetween, durationLabel } = require('../src/services/voucher/sections');
+const planSection = SECCIONES.find(([key]) => key === 'planData');
+const colors = { primario: '#111111', acento: '#222222', realce: '#333333', tenue: '#444444', borde: '#555555', fondo: '#666666' };
+const renderPackage = (plan) => JSON.stringify(sectionBlock(planSection, plan, colors));
 for (const packageType of ['own', 'supplier']) {
-  const pairs = packageFields({ packageType, planName: 'Plan', supplier: 'Operador Secreto', hotelName: 'Hotel' });
-  const supplierPairs = pairs.filter(([label, value]) => /proveedor/i.test(label) || value === 'Operador Secreto');
-  comprobar(`paquete ${packageType}: sin proveedor en el voucher`, !supplierPairs.length, JSON.stringify(supplierPairs));
+  const text = renderPackage({ packageType, planName: 'Plan', supplier: 'Operador Secreto', hotelName: 'Hotel' });
+  comprobar(`paquete ${packageType}: sin proveedor en el voucher`, !text.includes('Operador Secreto') && !/PROVEEDOR"/i.test(text.replace('Por proveedor', '')));
 }
+
+// Spec 054, opción A: fichas de hotel y vuelo, con cada código junto a su servicio y noches y duración calculadas.
+const plan = {
+  packageType: 'own', transportType: 'Aereo', planName: 'Paquete San Andres', hotelName: 'Isla Bonita', airline: 'JetSmart Colombia', adultsCount: 2, childrenCount: 0,
+  startDate: '2026-11-24', startTime: '15:00', endDate: '2026-11-27', endTime: '12:00', reservationNumber: 'HOT123',
+  flightNumber: 'JA5450', confirmationNumber: 'CONF12', ticketNumber: '01000000000000',
+  flightDepartureDate: '2026-11-24', flightDepartureTime: '12:20', flightDepartureArrivalDate: '2026-11-24', flightDepartureArrivalTime: '14:15',
+  flightReturnDate: '2026-11-27', flightReturnTime: '22:10', flightReturnArrivalDate: '2026-11-27', flightReturnArrivalTime: '23:55',
+};
+const ownText = renderPackage(plan);
+comprobar('paquete: noches de la estadía', nightsBetween('2026-11-24', '2026-11-27') === 3 && nightsBetween('2026-11-24', '2026-11-24') === null && ownText.includes('3 NOCHES'));
+comprobar('paquete: duración de cada vuelo', durationLabel(new Date('2026-11-24T17:20:00Z'), new Date('2026-11-24T19:15:00Z')) === '1 h 55 min' && ownText.includes('1 h 45 min'));
+comprobar('paquete: fichas de hotel y vuelo con sus códigos', ['"HOTEL"', '"VUELO"', 'CÓDIGO DE RESERVA', 'HOT123', 'CONFIRMACIÓN', 'CONF12', 'JA5450', '01000000000000'].every(t => ownText.includes(t)));
+comprobar('paquete: el código del hotel va en la ficha del hotel', ownText.indexOf('HOT123') < ownText.indexOf('"VUELO"'));
+const withoutCodes = renderPackage({ ...plan, reservationNumber: '', flightNumber: '', confirmationNumber: '', ticketNumber: '' });
+comprobar('paquete: un código vacío no deja su etiqueta', !['CÓDIGO DE RESERVA', 'CONFIRMACIÓN', 'TIQUETE"'].some(t => withoutCodes.includes(t)));
+const land = renderPackage({ ...plan, transportType: 'Terrestre', airline: 'Expreso Brasilia' });
+comprobar('paquete terrestre: «Transporte», «Placa» y «Puesto»', ['"TRANSPORTE"', '"PLACA"', '"PUESTO"'].every(t => land.includes(t)) && !land.includes('"VUELO"'));
+const datesOnly = renderPackage({ ...plan, flightDepartureTime: '', flightDepartureArrivalDate: '2026-11-25', flightDepartureArrivalTime: '', flightReturnTime: '', flightReturnArrivalTime: '' });
+comprobar('paquete: sin horas no se inventa la duración', !/\d+ h\b|\d+ min\b/.test(datesOnly), (datesOnly.match(/"\d+ h[^"]*"/g) || []).join(', '));
+// Un bloque `unbreakable` que no cabe en una página desaparece del PDF: pasajeros y observaciones no pueden ir en uno.
+const breakableAncestors = (node, needle, locked = false) => {
+  if (typeof node === 'string') return node.includes(needle) ? [locked] : [];
+  if (!node || typeof node !== 'object') return [];
+  const inside = locked || node.unbreakable === true;
+  return Object.values(node).flatMap(child => breakableAncestors(child, needle, inside));
+};
+const longPackage = sectionBlock(planSection, { ...plan, guests: Array.from({ length: 60 }, (_, i) => ({ name: `Pasajero ${i + 1}` })), observations: `${'texto '.repeat(330)}FINAL` }, colors);
+const lockedFlags = [...breakableAncestors(longPackage, 'Pasajero 60'), ...breakableAncestors(longPackage, 'FINAL')];
+comprobar('paquete largo: pasajeros y observaciones pueden pasar de página', lockedFlags.length === 2 && lockedFlags.every(locked => !locked), lockedFlags.every(locked => !locked) ? '' : JSON.stringify(lockedFlags));
+comprobar('paquete: encabezado y fichas siguen juntos', breakableAncestors(longPackage, 'HOT123').every(Boolean));
+comprobar('paquete por proveedor: conserva su tarjeta de pares', renderPackage({ packageType: 'supplier', planName: 'Crucero' }).includes('Por proveedor'));
+comprobar('voucher y cotización invalidan los PDF con el paquete anterior', require('../src/services/voucher/template').TEMPLATE_VERSION >= 12 && require('../src/services/quotes/template').TEMPLATE_VERSION >= 8);
 comprobar('voucher invalida los PDF que imprimían el proveedor del paquete', require('../src/services/voucher/template').TEMPLATE_VERSION >= 10);
 comprobar('cotización invalida los PDF que imprimían el proveedor del paquete', require('../src/services/quotes/template').TEMPLATE_VERSION >= 7);
 

@@ -1,7 +1,7 @@
 const PdfPrinter = require('pdfmake');
 const vfsFuentes = require('pdfmake/build/vfs_fonts.js');
 const { META } = require('../../catalog/products');
-const { fecha, dinero, SECCIONES, titulo, tarjeta, rejilla, bloqueTiquete } = require('../voucher/sections');
+const { fecha, dinero, SECCIONES, titulo, sectionBlock, bloqueTiquete } = require('../voucher/sections');
 
 /**
  * El PDF de una cotización (spec 007): cotización + configuración de la agencia → definición de
@@ -15,7 +15,7 @@ const { fecha, dinero, SECCIONES, titulo, tarjeta, rejilla, bloqueTiquete } = re
  * (un voucher de venta no la tiene). Subir `TEMPLATE_VERSION` invalida la caché.
  */
 // Etiquetas de alojamiento en lenguaje natural: entrada y salida.
-const TEMPLATE_VERSION = 7;
+const TEMPLATE_VERSION = 8;
 
 const vfs = (vfsFuentes.pdfMake && vfsFuentes.pdfMake.vfs) || vfsFuentes.vfs || vfsFuentes;
 const fuente = (archivo) => Buffer.from(vfs[archivo], 'base64');
@@ -95,14 +95,15 @@ function definicion(cotizacion, config, { logo = null, aeropuertos = {}, imagene
       cuerpo.push(bloqueTiquete(t, aeropuertos, c), ...bloqueImagenes(t.images, imagenes));
     }
   }
-  for (const [clave, nombreSeccion, campos] of SECCIONES) {
+  for (const section of SECCIONES) {
+    const [clave, nombreSeccion] = section;
     const slug = Object.keys(META).find(s => META[s].responseKey === clave);
     const itemsDeCategoria = grupos[slug] || [];
     if (!itemsDeCategoria.length) continue;
     cuerpo.push(titulo(nombreSeccion, c));
     for (const x of itemsDeCategoria) {
-      const bloque = rejilla(campos(x), c);
-      if (bloque) cuerpo.push(tarjeta([bloque], c));
+      const bloque = sectionBlock(section, x, c);
+      if (bloque) cuerpo.push(bloque);
       cuerpo.push(...bloqueImagenes(x.images, imagenes));
     }
   }

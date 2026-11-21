@@ -2,7 +2,7 @@
 
 Documento vivo: describe cómo funcionan hoy las cotizaciones, el voucher de una venta, el perfil de la agencia («Mi empresa») y el correo saliente. Cada regla cita la spec de donde sale; la historia y el detalle están en esa spec. Cómo se crea una venta va en [ventas](ventas.md); los importes y el IVA, en [dinero e IVA](dinero-e-iva.md). Separación definida en la [spec 049](../specs/049-documentos-vivos/spec.md).
 
-Fuentes: specs [007](../specs/007-cotizaciones/spec.md) (de Darío), [011](../specs/011-perfil-y-voucher-de-la-empresa/spec.md), [015](../specs/015-servicios-dentro-del-paquete/spec.md), [021](../specs/021-imagenes-en-cotizaciones/spec.md) (de Darío), [023](../specs/023-cerrar-imagenes-en-cotizaciones/spec.md), [039](../specs/039-revision-de-logica-y-permisos/spec.md), [040](../specs/040-imagenes-de-encabezado-y-pie-del-voucher/spec.md), [041](../specs/041-iva-opcional-por-servicio/spec.md), [043](../specs/043-correo-transaccional/spec.md) [044](../specs/044-correcciones-auditoria-042-043/spec.md) y [051](../specs/051-filtros-de-cotizaciones/spec.md).
+Fuentes: specs [007](../specs/007-cotizaciones/spec.md) (de Darío), [011](../specs/011-perfil-y-voucher-de-la-empresa/spec.md), [015](../specs/015-servicios-dentro-del-paquete/spec.md), [021](../specs/021-imagenes-en-cotizaciones/spec.md) (de Darío), [023](../specs/023-cerrar-imagenes-en-cotizaciones/spec.md), [039](../specs/039-revision-de-logica-y-permisos/spec.md), [040](../specs/040-imagenes-de-encabezado-y-pie-del-voucher/spec.md), [041](../specs/041-iva-opcional-por-servicio/spec.md), [043](../specs/043-correo-transaccional/spec.md) [044](../specs/044-correcciones-auditoria-042-043/spec.md) [051](../specs/051-filtros-de-cotizaciones/spec.md) y [054](../specs/054-voucher-de-paquetes/spec.md).
 
 ## Cotizaciones
 
@@ -42,7 +42,9 @@ Fuentes: specs [007](../specs/007-cotizaciones/spec.md) (de Darío), [011](../sp
 - Muestra cabecera de la agencia (logo, nombre comercial, NIT, contacto, web) en su color principal, datos del cliente, una sección por servicio, el resumen de pago, las cláusulas de la agencia (o las cuatro por defecto) y el pie (011).
 - Los colores de la agencia van al voucher y no a la interfaz (001, decisión de marca).
 - El resumen de pago muestra un solo total con el IVA dentro, y la línea IVA dice «Incluido» (005, 041).
-- Nunca muestra el costo del proveedor (028).
+- Nunca muestra el costo del proveedor (028), ni el proveedor de un paquete (2026-11-21).
+- El paquete por empresa tiene su propio bloque, igual en el voucher y en la cotización: encabezado con el plan, noches y pasajeros; una ficha del hotel con su código de reserva y otra del vuelo (o transporte) con ida, regreso, duración y sus códigos. Noches y duración se calculan; un dato vacío no se pinta. El paquete por proveedor conserva su tarjeta de pares (054).
+- Muestra el número de la venta con cuatro cifras (#0005), y el archivo se llama con el cliente y ese número («Ana Perez - 0005.pdf») al descargarlo o adjuntarlo (2026-11-21).
 - Un servicio vinculado a un paquete sale dentro de ese paquete, en la sección de su categoría; vale para todas las categorías salvo el propio paquete, y el hijo no se repite en su lista suelta (015).
 - Una venta anulada se descarga con la marca ANULADA, y enviarla da 400 (011).
 - Se guarda por huella (contenido de la venta, configuración, logo y `TEMPLATE_VERSION` de `services/voucher/template.js`) en el bucket `vouchers`, y se reutiliza mientras nada cambie. Cada cambio de diseño sube la versión, para que no se sirva un PDF viejo (011, 015, 044).

@@ -62,31 +62,197 @@ const campoCrucero = (c) => [
   ['Adultos', c.adultsCount], ['Niños', c.childrenCount], ['Observaciones', c.observations],
 ];
 
-// ── Secciones por categoría: [clave de la venta, título, (producto) => [[etiqueta, valor], …]]
+// ── El paquete por empresa (spec 054, opción A): encabezado con el plan, una ficha del hotel y otra del vuelo.
+// Cada código va junto a su servicio (la reserva con el hotel; vuelo, confirmación y tiquete con el vuelo) y
+// las noches y la duración de cada vuelo se calculan. Un dato vacío no se pinta (los cuatro códigos son
+// opcionales, spec del 2026-11-21). El motor del PDF no redondea esquinas ni trae la flecha en Roboto.
+const zoneFormat = (options) => new Intl.DateTimeFormat('es-CO', { timeZone: ZONA, ...options });
+const clockFormat = zoneFormat({ hour: 'numeric', minute: '2-digit' });
+const weekdayFormat = zoneFormat({ weekday: 'short' });
+const dayFormat = zoneFormat({ year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** El instante de un momento (día + hora de Bogotá, spec 048) o de un instante del formato anterior. */
+function instantOf(day, time) {
+  if (!day) return null;
+  const at = /^\d{4}-\d{2}-\d{2}$/.test(String(day)) ? enHoraColombia(day, time || '00:00') : new Date(day);
+  return at && !isNaN(at.getTime()) ? at : null;
+}
+/** Hay hora si se escribió (día + hora) o si el valor ya es un instante. */
+const hasTime = (day, time) => Boolean(time) || (Boolean(day) && !/^\d{4}-\d{2}-\d{2}$/.test(String(day)));
+/** El día de Bogotá como 'AAAA-MM-DD'. */
+function bogotaDay(day) {
+  if (!day) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(day))) return String(day);
+  const at = instantOf(day);
+  if (!at) return null;
+  const parts = Object.fromEntries(dayFormat.formatToParts(at).map(x => [x.type, x.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+/** Noches entre la entrada y la salida del hotel (días de calendario); null si no se puede decir. */
+function nightsBetween(start, end) {
+  const [a, b] = [bogotaDay(start), bogotaDay(end)];
+  if (!a || !b) return null;
+  const nights = Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
+  return nights > 0 ? nights : null;
+}
+/** «1 h 55 min» entre la salida y la llegada; null si falta un extremo o no es una duración razonable. */
+function durationLabel(departure, arrival) {
+  if (!departure || !arrival) return null;
+  const minutes = Math.round((arrival - departure) / 60000);
+  if (minutes <= 0 || minutes > 48 * 60) return null;
+  const [h, m] = [Math.floor(minutes / 60), minutes % 60];
+  return [h ? `${h} h` : null, m ? `${m} min` : null].filter(Boolean).join(' ');
+}
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+const LABEL = { fontSize: 6.5, bold: true, characterSpacing: 0.6 };
+const label = (text, c, extra = {}) => ({ text: text.toUpperCase(), ...LABEL, color: c.tenue, ...extra });
+const codeText = (text, extra = {}) => ({ text: String(text), bold: true, fontSize: 9.5, characterSpacing: 1, ...extra });
+/** Una ficha: cabecera gris con el nombre del servicio y un cuerpo con borde fino. */
+const serviceCard = (title, aside, body, c) => ({
+  table: {
+    widths: ['*'],
+    body: [
+      [{ columns: [
+        { text: title.toUpperCase(), bold: true, fontSize: 7.5, characterSpacing: 0.8, color: c.primario },
+        { text: aside || '', fontSize: 7.5, color: c.tenue, alignment: 'right' },
+      ], fillColor: c.fondo, margin: [8, 4, 8, 4] }],
+      [{ stack: body, margin: [8, 8, 8, 6] }],
+    ],
+  },
+  layout: { hLineColor: () => c.borde, vLineColor: () => c.borde, hLineWidth: () => 0.6, vLineWidth: () => 0.6, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 },
+});
+/** Una fila de pares (etiqueta arriba, código abajo) separada por una línea punteada. */
+function referenceRow(pairs, c) {
+  const cells = pairs.filter(([, value]) => !vacio(value))
+    .map(([name, value, plain]) => ({ stack: [label(name, c), plain ? { text: String(value), fontSize: 9 } : codeText(value)] }));
+  if (!cells.length) return null;
+  return {
+    table: { widths: cells.map(() => '*'), body: [cells] },
+    layout: { hLineWidth: (i) => (i === 0 ? 0.6 : 0), vLineWidth: () => 0, hLineColor: () => c.borde, hLineStyle: () => ({ dash: { length: 2, space: 2 } }), paddingLeft: () => 0, paddingTop: () => 6, paddingBottom: () => 0 },
+    margin: [0, 8, 0, 0],
+  };
+}
+
+function stayBlock(p, c) {
+  const nights = nightsBetween(p.startDate, p.endDate);
+  const end = (day, time, align) => {
+    if (!day) return { text: '' };
+    const at = instantOf(day, time);
+    const weekday = at ? weekdayFormat.format(at).replace(/\.$/, '') : null;
+    const clock = at && hasTime(day, time) ? clockFormat.format(at) : null;
+    return { stack: [label(align === 'right' ? 'Salida' : 'Entrada', c, { alignment: align }),
+      { text: fecha(day), bold: true, fontSize: 11, alignment: align },
+      { text: [weekday, clock].filter(Boolean).join(' · '), fontSize: 7.5, color: c.tenue, alignment: align }] };
+  };
+  const hotel = [];
+  if (p.startDate || p.endDate) {
+    hotel.push({ columns: [
+      end(p.startDate, p.startTime, 'left'),
+      nights ? { width: 'auto', stack: [{ text: String(nights), bold: true, fontSize: 12, color: c.acento, alignment: 'center' }, { text: nights === 1 ? 'noche' : 'noches', fontSize: 7, color: c.tenue, alignment: 'center' }], margin: [4, 6, 4, 0] } : { width: 'auto', text: '' },
+      end(p.endDate, p.endTime, 'right'),
+    ], columnGap: 6 });
+  }
+  const code = referenceRow([['Código de reserva', p.reservationNumber]], c);
+  if (code) hotel.push(code);
+  if (!hotel.length && !p.hotelName) return null;
+  if (!hotel.length) hotel.push({ text: p.hotelName, bold: true });
+  return serviceCard('Hotel', p.hotelName, hotel, c);
+}
+
+function transportBlock(p, c) {
+  const isLandTransport = p.transportType === 'Terrestre';
+  const leg = (name, day, time, arrivalDay, arrivalTime) => {
+    if (!day && !arrivalDay) return null;
+    const [from, to] = [instantOf(day, time), instantOf(arrivalDay, arrivalTime)];
+    const point = (d, t, at, align) => ({ stack: [
+      { text: at && hasTime(d, t) ? clockFormat.format(at) : (d ? fecha(d) : '—'), bold: true, fontSize: 11, alignment: align },
+      { text: at && hasTime(d, t) ? fecha(d) : '', fontSize: 7.5, color: c.tenue, alignment: align },
+    ] });
+    // Sin hora en los dos extremos no hay duración: la medianoche supuesta inventaba «24 h».
+    const duration = hasTime(day, time) && hasTime(arrivalDay, arrivalTime) ? durationLabel(from, to) : null;
+    return [
+      { text: name, bold: true, fontSize: 7, characterSpacing: 0.8, color: c.acento, margin: [0, 5, 0, 0] },
+      point(day, time, from, 'left'),
+      duration ? {
+        table: { widths: ['*'], body: [[{ text: duration, fontSize: 7, color: c.tenue, alignment: 'center' }]] },
+        layout: { hLineWidth: (i) => (i === 1 ? 0.6 : 0), vLineWidth: () => 0, hLineColor: () => c.borde, paddingTop: () => 4, paddingBottom: () => 1 },
+        margin: [6, 0, 6, 0],
+      } : { text: '' },
+      point(arrivalDay, arrivalTime, to, 'right'),
+    ];
+  };
+  const rows = [
+    leg('IDA', p.flightDepartureDate, p.flightDepartureTime, p.flightDepartureArrivalDate, p.flightDepartureArrivalTime),
+    leg('REGRESO', p.flightReturnDate, p.flightReturnTime, p.flightReturnArrivalDate, p.flightReturnArrivalTime),
+  ].filter(Boolean);
+  const body = [];
+  if (rows.length) {
+    body.push({
+      table: { widths: [44, 'auto', '*', 'auto'], body: rows },
+      layout: { hLineWidth: (i, node) => (i > 0 && i < node.table.body.length ? 0.6 : 0), vLineWidth: () => 0, hLineColor: () => c.borde, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 4, paddingBottom: () => 4 },
+    });
+  }
+  const refs = referenceRow(isLandTransport
+    ? [['Placa', p.flightNumber], ['Reserva', p.confirmationNumber], ['Puesto', p.ticketNumber, true]]
+    : [['Vuelo', p.flightNumber], ['Confirmación', p.confirmationNumber], ['Tiquete', p.ticketNumber, true]], c);
+  if (refs) body.push(refs);
+  if (!body.length) return null;
+  return serviceCard(isLandTransport ? 'Transporte' : 'Vuelo', p.airline, body, c);
+}
+
+/** El paquete por empresa en el voucher y en la cotización (spec 054, opción A). */
+function packageBlock(p, c) {
+  const people = [
+    Number(p.adultsCount) > 0 ? plural(Number(p.adultsCount), 'adulto', 'adultos') : null,
+    Number(p.childrenCount) > 0 ? plural(Number(p.childrenCount), 'niño', 'niños') : null,
+  ].filter(Boolean);
+  const nights = nightsBetween(p.startDate, p.endDate);
+  const pills = [nights ? plural(nights, 'noche', 'noches') : null, ...people].filter(Boolean)
+    .map(text => ({ text: text.toUpperCase(), bold: true, fontSize: 7, color: c.primario, fillColor: c.fondo, margin: [5, 2, 5, 1] }));
+  const subtitle = [p.hotelName, p.airline].filter(Boolean).join(' · ');
+  const header = {
+    table: { widths: ['*', 'auto'], body: [[
+      { stack: [
+        { text: String(p.planName || p.packageName || 'Paquete').toUpperCase(), bold: true, fontSize: 13, color: c.primario },
+        ...(subtitle ? [{ text: subtitle, fontSize: 8, color: c.tenue, margin: [0, 1, 0, 0] }] : []),
+      ] },
+      pills.length ? {
+        table: { body: [pills] },
+        layout: { hLineColor: () => c.borde, vLineColor: () => c.borde, hLineWidth: () => 0.6, vLineWidth: () => 0.6, paddingLeft: () => 0, paddingRight: () => 0 },
+        margin: [0, 4, 0, 0],
+      } : { text: '' },
+    ]] },
+    layout: { hLineWidth: (i) => (i === 1 ? 1.5 : 0), vLineWidth: () => 0, hLineColor: () => c.primario, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 6 },
+  };
+  const cards = [stayBlock(p, c), transportBlock(p, c)].filter(Boolean);
+  const grid = cards.length === 2
+    ? { columns: [{ width: '44%', stack: [cards[0]] }, { width: '*', stack: [cards[1]] }], columnGap: 10 }
+    : cards[0];
+  const extra = rejilla([['Pasajeros', nombres(p.guests)], ['Observaciones', p.observations]], c);
+  // Solo el encabezado y las fichas van juntos: tienen tamaño acotado. Pasajeros (hasta 60) y observaciones
+  // pueden ocupar más de una página, y un bloque `unbreakable` que no cabe en una página desaparece del PDF.
+  return {
+    stack: [
+      { stack: [header, ...(grid ? [{ ...grid, margin: [0, 8, 0, 0] }] : [])], unbreakable: true },
+      ...(extra ? [{ ...extra, margin: [0, 8, 0, 0] }] : []),
+    ],
+    margin: [0, 0, 0, 10],
+  };
+}
+
+// ── Secciones por categoría: [clave de la venta, título, (producto) => [[etiqueta, valor], …], bloque propio?]
+// El cuarto elemento, opcional, pinta el servicio a su manera; si no lo hay o devuelve null, va la rejilla
+// de pares en una tarjeta (`sectionBlock`).
 // `planData` va primero: un paquete es el servicio principal de la línea (todo lo demás cuelga de
 // él, spec 015), así que debe imprimirse antes que cualquier categoría suelta — nunca después.
 // El paquete no imprime el proveedor: es una decisión de compra de la agencia, no un dato para el cliente.
 const SECCIONES = [
-  ['planData', 'PAQUETES', (p) => {
-    const terrestre = p.transportType === 'Terrestre';
-    if (p.packageType === 'supplier') {
-      return [['Plan', p.planName || p.packageName], ['Tipo de paquete', 'Por proveedor'],
-        ['Pasajeros', nombres(p.guests)], ['Observaciones', p.observations]];
-    }
-    return [
-      ['Plan', p.planName || p.packageName], ['Hotel incluido', p.hotelName],
-      ['Entrada al hotel', fechaHora(p.startDate, p.startTime)], ['Salida del hotel', fechaHora(p.endDate, p.endTime)],
-      ['Pasajeros (resumen)', `${p.adultsCount ?? 0} adulto(s) / ${p.childrenCount ?? 0} niño(s)`],
-      [terrestre ? 'Empresa de transporte' : 'Aerolínea', p.airline], [terrestre ? 'Placa / vehículo' : 'N° vuelo', p.flightNumber],
-      ['Código de reserva', p.reservationNumber], [terrestre ? 'Tiquete / puesto' : 'N° tiquete', p.ticketNumber],
-      ['N° confirmación', p.confirmationNumber],
-      [terrestre ? 'Salida (ida)' : 'Salida vuelo (ida)', fechaHora(p.flightDepartureDate, p.flightDepartureTime)],
-      [terrestre ? 'Llegada destino (ida)' : 'Llegada vuelo (ida)', fechaHora(p.flightDepartureArrivalDate, p.flightDepartureArrivalTime)],
-      [terrestre ? 'Salida (regreso)' : 'Salida vuelo (regreso)', fechaHora(p.flightReturnDate, p.flightReturnTime)],
-      [terrestre ? 'Llegada origen (regreso)' : 'Llegada vuelo (regreso)', fechaHora(p.flightReturnArrivalDate, p.flightReturnArrivalTime)],
-      ['Pasajeros', nombres(p.guests)], ['Observaciones', p.observations],
-    ];
-  }],
+  // Los pares son los del paquete por proveedor; el de empresa tiene su propio bloque (spec 054).
+  ['planData', 'PAQUETES', (p) => [
+    ['Plan', p.planName || p.packageName], ['Tipo de paquete', 'Por proveedor'],
+    ['Pasajeros', nombres(p.guests)], ['Observaciones', p.observations],
+  ], (p, c) => (p.packageType === 'supplier' ? null : packageBlock(p, c))],
   ['hotelData', 'ALOJAMIENTO', (h) => [
     ['Hotel', h.hotelName], ['Destino', h.destination], ['Tipo', h.hotelType],
     ['Entrada', fechaHora(h.startDate, h.startTime)], ['Salida', fechaHora(h.endDate, h.endTime)],
@@ -184,6 +350,14 @@ const tarjeta = (contenido, c) => ({
   margin: [0, 0, 0, 6],
 });
 
+/** Cómo se pinta un servicio de una sección: su bloque propio si lo tiene, o sus pares en una tarjeta. */
+function sectionBlock([, , fields, ownBlock], item, c) {
+  const own = ownBlock?.(item, c);
+  if (own) return own;
+  const grid = rejilla(fields(item), c);
+  return grid ? tarjeta([grid], c) : null;
+}
+
 // La flecha "→" no está en la Roboto que incrusta pdfmake: se perdía y el voucher decía "MDE CTG12B".
 // La raya (–) sí está.
 const ruta = (l) => `${l.origin} – ${l.destination}`;
@@ -258,5 +432,5 @@ function bloquesDeHijos(plan, aeropuertos, c) {
 
 module.exports = {
   fecha, fechaHora, dinero, nombres, hora12,
-  SECCIONES, vacio, rejilla, titulo, tarjeta, ruta, bloqueTiquete, bloquesDeHijos, cruiseItinerary,
+  SECCIONES, vacio, rejilla, titulo, tarjeta, sectionBlock, packageBlock, nightsBetween, durationLabel, ruta, bloqueTiquete, bloquesDeHijos, cruiseItinerary,
 };

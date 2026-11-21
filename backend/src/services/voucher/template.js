@@ -1,7 +1,7 @@
 const PdfPrinter = require('pdfmake');
 const vfsFuentes = require('pdfmake/build/vfs_fonts.js');
 const TERMINOS_POR_DEFECTO = require('./terminosPorDefecto');
-const { fecha, dinero, SECCIONES, titulo, tarjeta, rejilla, bloqueTiquete, bloquesDeHijos } = require('./sections');
+const { fecha, dinero, SECCIONES, titulo, tarjeta, rejilla, sectionBlock, bloqueTiquete, bloquesDeHijos } = require('./sections');
 const { dimensiones } = require('./dimensionesImagen');
 const { imagenSana } = require('./imagenSegura');
 
@@ -14,7 +14,7 @@ const { imagenSana } = require('./imagenSegura');
  * `TEMPLATE_VERSION` cuando cambie el diseño invalida la caché.
  */
 // Etiquetas de alojamiento en lenguaje natural: entrada y salida.
-const TEMPLATE_VERSION = 11;
+const TEMPLATE_VERSION = 12;
 
 /** El número visible de la venta con cuatro cifras (0005), el mismo que muestra la pantalla de ventas. */
 const saleNumber = (sale) => String(sale.numero ?? sale.id).padStart(4, '0');
@@ -90,9 +90,10 @@ function definicion(venta, config, { logo = null, encabezadoImagen = null, pieIm
   if (venta.ticketData?.length) {
     cuerpo.push(titulo('ITINERARIO DE VUELO', c), ...venta.ticketData.map(t => bloqueTiquete(t, aeropuertos, c)));
   }
-  for (const [clave, nombre, campos] of SECCIONES) {
-    const items = (venta[clave] || []).map(x => rejilla(campos(x), c)).filter(Boolean);
-    if (items.length) cuerpo.push(titulo(nombre, c), ...items.map(i => tarjeta([i], c)));
+  for (const section of SECCIONES) {
+    const [clave, nombre] = section;
+    const items = (venta[clave] || []).map(x => sectionBlock(section, x, c)).filter(Boolean);
+    if (items.length) cuerpo.push(titulo(nombre, c), ...items);
     // Los servicios que cuelgan de un paquete no están en su sección: salen debajo de él.
     if (clave === 'planData') {
       for (const plan of venta.planData || []) cuerpo.push(...bloquesDeHijos(plan, aeropuertos, c));

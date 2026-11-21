@@ -59,3 +59,4 @@ El estado de cada spec se copia literal de la primera línea de su `spec.md`; si
 | [051](051-filtros-de-cotizaciones/spec.md) | Filtros del listado de cotizaciones | implementada (2026-11-20): pruebas sin BD, con API y build correctos; revisión visual pendiente | Cotizaciones |
 | [052](052-sidebar-de-navegacion/spec.md) | Sidebar de navegación | completada (2026-11-21): `test:sidebar`, `tsc` y build de Vite correctos; confirmada en el navegador por el usuario | Interfaz |
 | [053](053-informe-del-periodo/spec.md) | Informe del periodo | completada (2026-11-21): `test:previous-period`, `test:period-report`, `test:estadisticas-api`, `test:vuelos-api`, `check:prisma`, `tsc` y build correctos; confirmada en el navegador por el usuario | Interfaz |
+| [054](054-voucher-de-paquetes/spec.md) | Sección de paquetes del voucher | implementada (2026-11-21): `test:voucher-plantilla` y PDF de muestra correctos; revisión en el navegador pendiente | Cotizaciones y voucher |

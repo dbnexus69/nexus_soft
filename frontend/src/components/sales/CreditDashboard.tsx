@@ -260,8 +260,8 @@ export default function CreditDashboard() {
 
         <DataTable
           label="Cobros"
+          minWidth="46rem"
           columns={COLUMNAS.map(column => ({ key: column.clave, label: column.rotulo, sortKey: column.orden, align: column.derecha ? 'right' : 'left' }))}
-          rowCount={clientes.length}
           loading={cargando}
           sort={{ key: orden.por || '', direction: orden.sentido, onChange: ordenarPor }}
           pagination={{ currentPage: page, totalPages: meta.totalPages, total: meta.total, perPage: PER_PAGE, onPageChange: setPage }}

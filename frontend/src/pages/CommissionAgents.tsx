@@ -20,7 +20,6 @@ import {
   Pencil,
   Users,
   Loader2,
-  X,
   CheckCircle2,
 } from "lucide-react";
 import { Card, CardHeader } from "../components/ui/Card";
@@ -335,7 +334,7 @@ export default function CommissionAgents() {
                   </div>
                   <h3 className="text-xl font-bold text-gray-800 dark:text-white">No se encontraron resultados</h3>
                   <p className="text-gray-500 mt-2 max-w-xs">
-                    Intenta ajustar tu búsqueda o registra un nuevo comisionista estratégico.
+                    {canCreate('commissions') ? 'Ajusta la búsqueda o añade un comisionista.' : 'Ajusta la búsqueda.'}
                   </p>
                 </div>
               ) : (
@@ -528,8 +527,12 @@ export default function CommissionAgents() {
                 </div>
               </CardHeader>
               <div className="p-0">
+                {/* La lista del hook, la que se refresca al liquidar. Antes se leía
+                    `data.commissionSettlements` de DataContext, una segunda copia que
+                    nadie actualizaba: la liquidación recién hecha no aparecía. */}
                 <DataTable
                   label="Pagos realizados a comisionistas"
+                  minWidth="750px"
                   columns={[
                     { key: 'date', label: 'Fecha' },
                     { key: 'agent', label: 'Comisionista' },
@@ -537,7 +540,6 @@ export default function CommissionAgents() {
                     { key: 'reference', label: 'Referencia' },
                     { key: 'amount', label: 'Monto', align: 'right' },
                   ]}
-                  rowCount={settlements.length}
                   loading={loadingSettlements}
                   emptyMessage="Todavía no hay pagos registrados."
                   pagination={{ currentPage: settlementsMeta.page, totalPages: settlementsMeta.totalPages, total: settlementsMeta.total, perPage: settlementsMeta.perPage, onPageChange: page => fetchSettlements({ page, perPage: settlementsMeta.perPage }) }}

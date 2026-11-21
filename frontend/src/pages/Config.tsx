@@ -23,7 +23,7 @@ import {
   Compass,
   Eye,
   ShieldCheck,
-  Info, X, TriangleAlert } from 'lucide-react';
+  Info, TriangleAlert } from 'lucide-react';
 import { Card, CardBody } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
@@ -42,11 +42,11 @@ import { Pagination } from "../components/ui/Pagination";
 type ConfigSection = 'cards' | 'paymentMethods' | 'documentTypes' | 'airlines' | 'suppliers' | 'airports' | 'baggage' | 'packages';
 
 import { CatalogDetailModal } from '../components/config/CatalogDetailModal';
-import { CATALOGOS, CATALOGO_POR_ID } from '../components/config/catalogos';
+import { CATALOGS, CATALOGO_POR_ID } from '../components/config/catalogs';
 
 /**
  * Los catálogos, su rótulo, su singular y sus columnas viven en
- * `components/config/catalogos.tsx`. Antes estaban repartidos en cuatro listas
+ * `components/config/catalogs.tsx`. Antes estaban repartidos en cuatro listas
  * paralelas aquí mismo —`SECTIONS`, `getHeaders`, `getRow`, `getSingularLabel`—
  * y el desajuste entre dos de ellas es lo que hacía que ninguna de las ocho
  * tablas cuadrara: la cabecera no declaraba la columna de acciones.
@@ -85,7 +85,7 @@ export default function Config() {
 
   const { user } = useAuth();
   const def = CATALOGO_POR_ID[currentSection];
-  const createLabel = `${['cards', 'paymentMethods', 'airlines', 'baggage'].includes(currentSection) ? 'Nueva' : 'Nuevo'} ${def.singular.toLowerCase()}`;
+  const createLabel = def.createLabel;
   // Los catálogos comunes a todas las agencias solo los escribe el superadministrador (spec 039).
   const soloLectura = !def.propio && user?.role !== 'superadmin';
 
@@ -258,7 +258,7 @@ export default function Config() {
         description={def.desc}
         icon={Settings2}
         activeTab={currentSection}
-        tabs={CATALOGOS.map(catalog => ({
+        tabs={CATALOGS.map(catalog => ({
           id: catalog.id,
           label: catalog.etiqueta,
           onSelect: () => { setCurrentSection(catalog.id); setSearchTerm(''); },
@@ -321,7 +321,7 @@ export default function Config() {
                 <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                   {searchTerm.trim()
                     ? 'Prueba con otro término.'
-                    : `Crea la primera con "${createLabel}".`}
+                    : soloLectura ? 'Este catálogo todavía no tiene registros.' : `Crea el primer registro con "${createLabel}".`}
                 </p>
               </div>
             ) : (
@@ -398,13 +398,12 @@ export default function Config() {
             ...def.columnas.map(column => ({ key: column.clave, label: column.rotulo, sortKey: column.orden, align: column.derecha ? 'right' as const : 'left' as const })),
             { key: 'actions', label: 'Acciones', align: 'right' },
           ]}
-          rowCount={paginatedData.length}
           loading={isSectionLoading}
           sort={{ key: orden.por || '', direction: orden.sentido, onChange: ordenarPor }}
           pagination={{ currentPage: paginationMeta?.page || 1, totalPages: paginationMeta?.totalPages || 0, total: paginationMeta?.total || 0, perPage: 12, onPageChange: setPage }}
           emptyMessage={searchTerm.trim()
             ? `Nada coincide con "${searchTerm.trim()}". Prueba con otro término.`
-            : `Aún no hay ${def.etiqueta.toLowerCase()}. Crea el primer registro con "${createLabel}".`}
+            : `Aún no hay ${def.etiqueta.toLowerCase()}.${soloLectura ? '' : ` Crea el primer registro con "${createLabel}".`}`}
         >
           {paginatedData.map((item: any) => (
             <TableRow

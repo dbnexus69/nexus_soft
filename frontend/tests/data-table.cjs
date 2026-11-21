@@ -23,7 +23,7 @@ const SalesTable = require('../src/components/sales/SalesTable.tsx').default;
 const render = (Component, props) => renderToStaticMarkup(React.createElement(Component, props));
 const noop = () => {};
 const columns = [{ key: 'name', label: 'Nombre', sortKey: 'name' }, { key: 'actions', label: 'Acciones', align: 'right' }];
-const base = { label: 'Clientes', columns, rowCount: 0, emptyMessage: 'Sin clientes', children: null };
+const base = { label: 'Clientes', columns, emptyMessage: 'Sin clientes', children: null };
 
 const empty = render(DataTable, base);
 assert.match(empty, /<caption[^>]*>Clientes<\/caption>/);
@@ -40,9 +40,11 @@ assert.equal((loading.match(/colSpan="2"|colspan="2"/g) || []).length, 5);
 const rows = ['Ana', 'Bea', 'Carlos'].map(name => React.createElement(TableRow, { key: name },
   React.createElement(TableCell, null, name), React.createElement(TableCell, null, 'Ver')));
 const pagination = { currentPage: 2, totalPages: 5, total: 10, perPage: 2, onPageChange: noop };
-const refreshing = render(DataTable, { ...base, children: rows, rowCount: rows.length, loading: true, pagination });
+const refreshing = render(DataTable, { ...base, children: rows, loading: true, pagination });
 for (const name of ['Ana', 'Bea', 'Carlos']) assert(refreshing.includes(name), 'No ocultar ni recortar filas durante una recarga');
 assert(!refreshing.includes('Sin clientes'));
+assert(render(DataTable, { ...base, children: [null, false] }).includes('Sin clientes'), 'Las filas omitidas por una condición no cuentan como filas');
+assert(render(DataTable, { ...base, minWidth: '46rem' }).includes('min-width:46rem'), 'Cada módulo conserva su ancho mínimo');
 assert.match(refreshing, /<button[^>]*aria-label="Página siguiente"[^>]*disabled/);
 assert(!render(DataTable, { ...base, pagination: undefined }).includes('Página siguiente'));
 assert(render(DataTable, { ...base, pagination: { ...pagination, currentPage: 1, totalPages: 1, total: 1, alwaysShowRange: true } }).includes('Mostrando'));

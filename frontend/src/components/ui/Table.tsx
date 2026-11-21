@@ -3,29 +3,16 @@ import { SKELETON } from './Skeleton';
 // La paginación vive en un único sitio: components/ui/Pagination.tsx
 
 interface TableProps {
-  headers?: React.ReactNode[];
   children: React.ReactNode;
   className?: string;
-  /**
-   * Filas fantasma mientras carga, en vez de las filas de verdad.
-   *
-   * Cinco páginas sustituían TODA su pantalla por `LoadingScreen`: la tabla, su
-   * cabecera y los filtros desaparecían y volvían, y el alto de la página
-   * saltaba en cada carga. Con el esqueleto la cabecera se queda quieta y se ve
-   * dónde van a aparecer los datos.
-   *
-   * Quien llama decide cuándo: lo normal es `loading && filas.length === 0`, de
-   * forma que una recarga con datos ya en pantalla no los haga parpadear.
-   */
-  loading?: boolean;
-  skeletonRows?: number;
+  /** Ancho mínimo antes de desplazar en horizontal (CSS, p. ej. `46rem`); por defecto, 36rem. */
+  minWidth?: string;
 }
 
 /**
- * Filas fantasma. Se exporta porque las tablas que construyen su propia
- * cabecera —clientes, usuarios, comisionistas— no pasan por la rama de
- * `headers` de `Table` y las ponen dentro de su `tbody`. Una sola definición
- * del efecto para todas.
+ * Filas fantasma mientras carga, en vez de sustituir la pantalla entera: la
+ * cabecera se queda quieta y el alto no salta. `DataTable` las pinta solo con
+ * `loading` y ninguna fila, para que una recarga no haga parpadear los datos.
  */
 export function SkeletonRows({ columnas, filas }: { columnas: number; filas: number }) {
   return (
@@ -41,34 +28,11 @@ export function SkeletonRows({ columnas, filas }: { columnas: number; filas: num
   );
 }
 
-export function Table({ headers, children, className = '', loading = false, skeletonRows = 5 }: TableProps) {
-  if (!headers) {
-    return (
-      <div className={`overflow-x-auto ${className}`}>
-        <table className="w-full min-w-[36rem]">
-          {children}
-        </table>
-      </div>
-    );
-  }
-
+export function Table({ children, className = '', minWidth }: TableProps) {
   return (
     <div className={`overflow-x-auto ${className}`}>
-      <table className="w-full min-w-[36rem]">
-        <thead>
-          <tr className="bg-slate-50 dark:bg-white/5 border-b border-slate-200 dark:border-white/10">
-            {headers.map((header, i) => (
-              <th key={i} className="px-4 py-3 text-left text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                {header}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100 dark:divide-white/5">
-          {loading
-            ? <SkeletonRows columnas={headers.length || 1} filas={skeletonRows} />
-            : children}
-        </tbody>
+      <table className="w-full min-w-[36rem]" style={minWidth ? { minWidth } : undefined}>
+        {children}
       </table>
     </div>
   );

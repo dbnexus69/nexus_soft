@@ -32,7 +32,7 @@ export interface CampoDetalle {
   ancho?: boolean;
 }
 
-export interface DefinicionCatalogo {
+export interface CatalogDefinition {
   /** Clave del frontend, la que usa `data.config`. */
   id: string;
   /** Sección de la API. Era un mapa aparte en `api/config.ts`. */
@@ -51,6 +51,8 @@ export interface DefinicionCatalogo {
   propio: boolean;
   etiqueta: string;
   singular: string;
+  /** Rótulo de la acción de creación, con el género del singular («Nueva tarjeta», «Nuevo proveedor»). */
+  createLabel: string;
   desc: string;
   columnas: ColumnaCatalogo[];
   /**
@@ -162,10 +164,10 @@ const COL_NOMBRE: ColumnaCatalogo = {
 
 // ── Los ocho catálogos ──────────────────────────────────────────────────────
 
-export const CATALOGOS: DefinicionCatalogo[] = [
+export const CATALOGS: CatalogDefinition[] = [
   {
     id: 'cards', propio: true, seccion: 'cards',
-    etiqueta: 'Tarjetas', singular: 'Tarjeta',
+    etiqueta: 'Tarjetas', singular: 'Tarjeta', createLabel: 'Nueva tarjeta',
     desc: 'Tarjetas de crédito y débito de la agencia',
     detalle: [
       { rotulo: 'Forma de pago', render: i => texto(i.paymentMethod) },
@@ -194,7 +196,7 @@ export const CATALOGOS: DefinicionCatalogo[] = [
   },
   {
     id: 'paymentMethods', propio: true, seccion: 'payment-methods',
-    etiqueta: 'Formas de pago', singular: 'Forma de pago',
+    etiqueta: 'Formas de pago', singular: 'Forma de pago', createLabel: 'Nueva forma de pago',
     desc: 'Cómo se cobra y se paga en el sistema',
     vista: 'fichas',
     detalle: [
@@ -204,7 +206,7 @@ export const CATALOGOS: DefinicionCatalogo[] = [
   },
   {
     id: 'documentTypes', propio: false, seccion: 'document-types',
-    etiqueta: 'Tipos de documento', singular: 'Tipo de documento',
+    etiqueta: 'Tipos de documento', singular: 'Tipo de documento', createLabel: 'Nuevo tipo de documento',
     desc: 'Documentos de identidad admitidos',
     // Nombre y abreviatura: dos datos cortos, no una tabla.
     vista: 'fichas',
@@ -223,7 +225,7 @@ export const CATALOGOS: DefinicionCatalogo[] = [
   },
   {
     id: 'airlines', propio: false, seccion: 'airlines',
-    etiqueta: 'Aerolíneas', singular: 'Aerolínea',
+    etiqueta: 'Aerolíneas', singular: 'Aerolínea', createLabel: 'Nueva aerolínea',
     desc: 'Líneas aéreas del catálogo de vuelos',
     detalle: [
       { rotulo: 'Código IATA', render: i => <Codigo valor={i.code} /> },
@@ -239,7 +241,7 @@ export const CATALOGOS: DefinicionCatalogo[] = [
   },
   {
     id: 'suppliers', propio: true, seccion: 'suppliers',
-    etiqueta: 'Proveedores', singular: 'Proveedor',
+    etiqueta: 'Proveedores', singular: 'Proveedor', createLabel: 'Nuevo proveedor',
     desc: 'Hoteles, operadores y mayoristas',
     detalle: [
       { rotulo: 'Tipo', render: i => texto(i.type) },
@@ -267,7 +269,7 @@ export const CATALOGOS: DefinicionCatalogo[] = [
   },
   {
     id: 'airports', propio: false, seccion: 'airports',
-    etiqueta: 'Aeropuertos', singular: 'Aeropuerto',
+    etiqueta: 'Aeropuertos', singular: 'Aeropuerto', createLabel: 'Nuevo aeropuerto',
     desc: 'Aeropuertos y sus ciudades',
     detalle: [
       { rotulo: 'Código IATA', render: i => <Codigo valor={i.abbreviation} /> },
@@ -287,7 +289,7 @@ export const CATALOGOS: DefinicionCatalogo[] = [
   },
   {
     id: 'baggage', propio: false, seccion: 'baggage',
-    etiqueta: 'Equipaje', singular: 'Política de equipaje',
+    etiqueta: 'Equipaje', singular: 'Política de equipaje', createLabel: 'Nueva política de equipaje',
     desc: 'Qué se puede llevar con cada tarifa',
     detalle: [
       { rotulo: 'Aerolínea', render: i => texto(i.airlineName) },
@@ -315,7 +317,7 @@ export const CATALOGOS: DefinicionCatalogo[] = [
   },
   {
     id: 'packages', propio: true, seccion: 'packages',
-    etiqueta: 'Paquetes', singular: 'Paquete',
+    etiqueta: 'Paquetes', singular: 'Paquete', createLabel: 'Nuevo paquete',
     desc: 'Paquetes turísticos armados',
     conDetalle: true,
     columnas: [
@@ -340,8 +342,5 @@ export const CATALOGOS: DefinicionCatalogo[] = [
   },
 ];
 
-export const CATALOGO_POR_ID: Record<string, DefinicionCatalogo> =
-  Object.fromEntries(CATALOGOS.map(c => [c.id, c]));
-
-/** Columnas + la de acciones. La cabecera y el cuerpo usan esta misma cuenta. */
-export const N_COLUMNAS = (def: DefinicionCatalogo) => def.columnas.length + 1;
+export const CATALOGO_POR_ID: Record<string, CatalogDefinition> =
+  Object.fromEntries(CATALOGS.map(c => [c.id, c]));

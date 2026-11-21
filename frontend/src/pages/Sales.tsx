@@ -12,7 +12,6 @@ import {
   CreditCard,
   FileText,
   Loader2,
-  Ban,
   X,
 } from "lucide-react";
 import { Card } from "../components/ui/Card";
@@ -279,7 +278,7 @@ export default function Sales() {
         <>
           <Card className="animate-fade-in !rounded-[28px] overflow-hidden border-slate-200/50 dark:border-slate-800/70 bg-slate-100/60 dark:bg-[#151722]">
             <ListToolbar
-              title="Lista de ventas"
+              title={scopeOf('sales', 'view') === 'own' ? 'Mis ventas' : 'Todas las ventas'}
               search={{ value: busqueda, onChange: setBusqueda, onClear: () => { setBusqueda(''); setSearchTerm(''); }, placeholder: 'Buscar por cliente, asesor, comisionista o número', label: 'Buscar ventas por cliente, asesor, comisionista o número', maxLength: 100 }}
               actions={canCreate('sales') && <CreateButton label="Nueva venta" onClick={handleOpenNewSale} />}
               filters={<>

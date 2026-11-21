@@ -9,7 +9,7 @@ Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [010](..
 - El frontend está en Vercel (raíz `frontend/`) y el backend en Render (`render.yaml`, plan gratuito, región Virginia, junto a Supabase `us-east-1`). La base y el Storage de producción están en Supabase (032).
 - El plan gratuito de Render duerme el servicio tras 15 minutos sin tráfico; la primera petición tarda (032, decisión del usuario).
 - El navegador habla solo con su dominio: Vercel reenvía `/api` a Render con un rewrite, y `vercel.json` manda cualquier otra ruta a `index.html` (032, 035).
-- Node 22.x en los dos paquetes (`engines.node`), como en la CI (032).
+- Node 22 en los dos paquetes (`engines.node`), como en la CI (032): el backend admite `22.x`; el frontend exige `^22.22.2` porque jsdom, que usa `test:list-toolbar`, no funciona con versiones anteriores (050).
 - Las migraciones no corren en el build ni al arrancar. En producción se aplican a mano con `pnpm db:migrate:produ` y solo por orden expresa del usuario (032, 038; `.claude/rules/database.md`).
 - En producción, el servidor no arranca sin `JWT_SECRET`, `FRONTEND_URL`, `DATABASE_URL`, `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` (`[MISSING_ENV]`), ni con un rol de base que salte la RLS (002 B1, 032 B3, 033).
 - `trust proxy` sale de `TRUST_PROXY` (1 por defecto; `render.yaml` pone 2: Vercel más el balanceador de Render). Hueco conocido: quien llame directo a Render con un `X-Forwarded-For` inventado puede esquivar el límite por IP (035, decisión 4).

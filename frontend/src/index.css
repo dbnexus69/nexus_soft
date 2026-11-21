@@ -236,18 +236,21 @@
   background-color: transparent !important;
 }
 
+/* La línea es el único borde del campo: `accent-dark` da al menos 3:1 en los dos temas (WCAG 1.4.11).
+   Con foco, la línea pasa a 2 px (borde + sombra interior) sin cambiar el alto del campo. */
 .list-toolbar .list-toolbar-filters input:not([type="checkbox"]):not([type="radio"]),
 .list-toolbar .list-toolbar-filters select {
   height: 40px;
   border-width: 0 0 1px;
   border-radius: 0;
-  border-color: rgb(var(--accent-rgb) / 0.4) !important;
+  border-color: rgb(var(--accent-dark-rgb)) !important;
   box-shadow: none;
 }
 
 .list-toolbar .list-toolbar-filters input:focus:not([type="checkbox"]):not([type="radio"]),
 .list-toolbar .list-toolbar-filters select:focus {
   border-color: var(--color-highlight) !important;
+  box-shadow: inset 0 -1px 0 var(--color-highlight);
 }
 
 @keyframes slide-in-right {

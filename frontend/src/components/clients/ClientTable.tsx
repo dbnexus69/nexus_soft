@@ -43,7 +43,6 @@ export const ClientTable: React.FC<ClientTableProps> = ({
         { key: 'status', label: 'Estado', sortKey: 'status' },
         { key: 'actions', label: 'Acciones', align: 'right' },
       ]}
-      rowCount={clients.length}
       loading={loading}
       sort={{ key: sortBy, direction: sortOrder, onChange: onSort }}
       emptyMessage="No se encontraron clientes registrados."

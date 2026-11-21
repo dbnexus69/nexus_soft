@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { SKELETON } from '../ui/Skeleton';
 import { Modal } from '../ui/Modal';
 import { getConfigItem } from '../../api/config';
-import type { DefinicionCatalogo } from './catalogos';
+import type { CatalogDefinition } from './catalogs';
 
 interface Uso {
   etiqueta: string;
@@ -10,7 +10,7 @@ interface Uso {
 }
 
 interface CatalogDetailModalProps {
-  def: DefinicionCatalogo;
+  def: CatalogDefinition;
   /** El registro de la fila. null cierra la modal. */
   item: any | null;
   onClose: () => void;

@@ -461,7 +461,6 @@ export default function ResponsibleParties() {
         <DataTable
           label="Deudores"
           loading={isLoading}
-          rowCount={paginatedResponsables.length}
           emptyMessage="No se encontraron deudores. Prueba ajustando los filtros."
           sort={{ key: sortConfig.key, direction: sortConfig.direction, onChange: key => requestSort(key as keyof Responsable) }}
           pagination={{ currentPage, totalPages, total: filteredResponsables.length, perPage: itemsPerPage, onPageChange: setCurrentPage, alwaysShowRange: true }}

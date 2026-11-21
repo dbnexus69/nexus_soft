@@ -1,6 +1,6 @@
 import api from './client';
 
-import { CATALOGOS } from '../components/config/catalogos';
+import { CATALOGS } from '../components/config/catalogs';
 
 /**
  * Traducción de la clave del frontend (camelCase) a la sección de la API
@@ -9,7 +9,7 @@ import { CATALOGOS } from '../components/config/catalogos';
  * mantener a mano.
  */
 const SECTION_MAP: Record<string, string> =
-  Object.fromEntries(CATALOGOS.map(c => [c.id, c.seccion]));
+  Object.fromEntries(CATALOGS.map(c => [c.id, c.seccion]));
 
 export async function getAllConfig() {
   const res = await api.get('/config/all');

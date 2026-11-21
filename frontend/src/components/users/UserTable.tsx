@@ -54,7 +54,6 @@ export const UserTable: React.FC<UserTableProps> = ({
         { key: 'status', label: 'Estado', sortKey: 'status' },
         { key: 'actions', label: 'Acciones', align: 'right' },
       ]}
-      rowCount={users.length}
       loading={loading}
       sort={{ key: sortBy, direction: sortOrder, onChange: onSort }}
       emptyMessage="No se encontraron usuarios registrados."

@@ -377,8 +377,7 @@ export default function Quotes() {
               { key: 'actions', label: 'Acciones', align: 'right' },
             ]}
             loading={loadingQuotes}
-            rowCount={quotes.length}
-            emptyMessage="No hay cotizaciones. Crea una nueva o ajusta los filtros."
+            emptyMessage={canCreate("quotes") ? "No hay cotizaciones. Crea una nueva o ajusta los filtros." : "No hay cotizaciones. Prueba ajustando los filtros."}
             pagination={{ currentPage: quotesMeta.page, totalPages: quotesMeta.totalPages, total: quotesMeta.total, perPage: quotesMeta.perPage, onPageChange: pedir }}
           >
             {quotes.map(q => (

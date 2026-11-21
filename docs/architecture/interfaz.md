@@ -2,7 +2,7 @@
 
 Documento vivo: describe las reglas transversales de la interfaz que siguen vigentes. Las reglas de cada pantalla están en el documento de su área. Cada regla cita la spec de donde sale. Separación definida en la [spec 049](../specs/049-documentos-vivos/spec.md).
 
-Fuentes: specs [006](../specs/006-calendario-y-modales/spec.md), [008](../specs/008-accesibilidad-ui/spec.md), [010](../specs/010-calidad-y-rendimiento/spec.md) y [035](../specs/035-sesion-en-el-navegador/spec.md). Para diseñar o revisar pantallas se usa la skill `ui-ux-pro-max` (ver `CLAUDE.md`).
+Fuentes: specs [006](../specs/006-calendario-y-modales/spec.md), [008](../specs/008-accesibilidad-ui/spec.md), [010](../specs/010-calidad-y-rendimiento/spec.md), [035](../specs/035-sesion-en-el-navegador/spec.md) y [050](../specs/050-tablas-compartidas/spec.md). Para diseñar o revisar pantallas se usa la skill `ui-ux-pro-max` (ver `CLAUDE.md`).
 
 ## Estilo
 
@@ -21,6 +21,10 @@ Fuentes: specs [006](../specs/006-calendario-y-modales/spec.md), [008](../specs/
 
 - Los calendarios de fecha (`DatePicker`, `DateTimePicker`) se dibujan en un portal, para que el scroll de una modal no los recorte, y abren hacia el lado con más espacio. Una dirección forzada (`popoverDirection`) se respeta (006, 042 T9).
 - `DateTimePicker` tiene campos separados de día y hora (048; ver [fechas](fechas.md)).
+
+- `DataTable` comparte cabeceras, ordenación accesible, carga, vacío y paginación. Cada módulo conserva sus filas, columnas, acciones, permisos y consultas; el componente no filtra, ordena ni recorta datos, y cuenta las filas que recibe para decidir entre carga y vacío (050).
+- `ListToolbar` coloca el título pequeño sobre el buscador a la izquierda, la creación a la derecha y los filtros debajo; en móvil se apilan. La búsqueda mide 40 px de alto, con texto e icono de 16 px. Búsqueda y filtros usan fondo transparente y línea inferior fina persistente con contraste de al menos 3:1; con foco, la línea pasa a 2 px del color de énfasis, también en modo oscuro (050).
+- `CreateButton` unifica las acciones «Nuevo/Nueva»: 224 × 44 px, limitado al espacio disponible, texto blanco e icono común. Se usa en Ventas, Cotizaciones, Clientes, Comisionistas, Usuarios, Deudores y Configuración, dentro de `ListToolbar` y respetando los permisos del módulo (050).
 
 ## Carga
 

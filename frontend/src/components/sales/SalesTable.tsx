@@ -47,7 +47,6 @@ export default function SalesTable({
     <DataTable
       label="Ventas"
       loading={loading}
-      rowCount={sales.length}
       pagination={pagination}
       emptyMessage="No se encontraron ventas. Prueba ajustando los filtros."
       columns={[

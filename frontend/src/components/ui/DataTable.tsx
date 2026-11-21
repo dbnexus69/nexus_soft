@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react';
+import { Children, type ComponentProps, type ReactNode } from 'react';
 import { Table, TableRow, TableCell, SkeletonRows } from './Table';
 import { Pagination } from './Pagination';
 import SortIcon from './SortIcon';
@@ -15,20 +15,23 @@ export type DataTablePagination = Omit<ComponentProps<typeof Pagination>, 'loadi
 interface DataTableProps {
   label: string;
   columns: DataTableColumn[];
-  rowCount: number;
+  /** Una fila por elemento: su cantidad decide entre filas, carga y vacío. */
   children: ReactNode;
   loading?: boolean;
   emptyMessage?: ReactNode;
   sort?: { key: string; direction: 'asc' | 'desc'; onChange: (key: string) => void };
   pagination?: DataTablePagination;
+  /** Ancho mínimo de la tabla antes de desplazar (CSS); por defecto el de `Table`. */
+  minWidth?: string;
 }
 
 /** Cada módulo entrega sus filas. El orden y la página se resuelven donde ya se obtenían los datos. */
-export function DataTable({ label, columns, rowCount, children, loading = false, emptyMessage = 'No hay resultados. Prueba ajustando los filtros.', sort, pagination }: DataTableProps) {
+export function DataTable({ label, columns, children, loading = false, emptyMessage = 'No hay resultados. Prueba ajustando los filtros.', sort, pagination, minWidth }: DataTableProps) {
+  const rowCount = Children.toArray(children).length;
   return (
     <div aria-busy={loading}>
       {loading && <p role="status" className="sr-only">Cargando {label.toLowerCase()}…</p>}
-      <Table>
+      <Table minWidth={minWidth}>
         <caption className="sr-only">{label}</caption>
         <thead>
           <tr className="border-b border-slate-200 bg-slate-50 dark:border-white/10 dark:bg-white/5">

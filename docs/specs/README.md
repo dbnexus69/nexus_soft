@@ -55,3 +55,4 @@ El estado de cada spec se copia literal de la primera línea de su `spec.md`; si
 | [047](047-venta-con-fecha-anterior/spec.md) | Registrar una venta con fecha anterior | cerrada (2026-11-20): implementada y comprobada por el usuario; la migración se aplica en producción al pasar `feat-bayrol` a `main` | Ventas |
 | [048](048-fechas-dia-y-hora/spec.md) | Fechas con día y hora por separado | cerrada (2026-11-20): fases 1 y 2 implementadas y comprobadas por el usuario | Fechas |
 | [049](049-documentos-vivos/spec.md) | Separar los documentos vivos del historial | completada (2026-11-20) | Transversal |
+| [050](050-tablas-compartidas/spec.md) | Tablas, búsqueda y acciones compartidas | implementada (2026-11-20): pruebas y build correctos; revisión visual pendiente | Interfaz |

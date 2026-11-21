@@ -10,4 +10,4 @@ Se elige composición de filas para conservar formatos y acciones existentes. No
 
 ## Ampliación elegida por el usuario
 
-`ListToolbar` comparte el diseño «Búsqueda protagonista» en los siete módulos: título y `CreateButton` arriba, búsqueda subrayada debajo y filtros opcionales al final. El módulo entrega `search` y sus filtros como composición; conserva peticiones, límites, limpieza y condiciones de permisos. `test:list-toolbar` verifica ese contrato sin servidor ni navegador.
+`ListToolbar` comparte el diseño final «Búsqueda al frente» en los siete módulos: título pequeño sobre el buscador a la izquierda, `CreateButton` a la derecha y filtros opcionales debajo. Búsqueda y filtros tienen fondo transparente y línea inferior fina persistente, con énfasis al recibir foco. La búsqueda mide 40 px de alto y el botón 224 × 44 px; en móvil se apilan. El módulo entrega `search` y sus filtros como composición; conserva peticiones, límites, limpieza y condiciones de permisos. `test:list-toolbar` verifica ese contrato sin servidor ni navegador.

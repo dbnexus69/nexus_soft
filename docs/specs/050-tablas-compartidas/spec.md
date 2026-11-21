@@ -22,4 +22,8 @@ No se modifican endpoints, permisos, contratos de datos ni servicios. La revisi�
 
 ## Barra de herramientas aprobada
 
-Tras comparar dos grupos de propuestas, el usuario eligió «Búsqueda protagonista». `ListToolbar` reúne título y acción de creación en la fila superior, búsqueda amplia subrayada debajo y filtros propios del módulo al final. Se aplica en Ventas, Cotizaciones, Clientes, Usuarios, Deudores, Comisionistas y Configuración. Se conserva `CreateButton` (224 × 44 px) y se respetan las vistas de Comisionistas que no tienen buscador. La búsqueda no incorpora peticiones ni esperas propias: conserva las del módulo, incluyendo la limpieza local/remota de Ventas y sus límites de texto.
+El diseño final es «Búsqueda al frente»: título pequeño sobre el buscador a la izquierda, acción de creación a la derecha y filtros opcionales debajo. En móvil los bloques se apilan. Tras probar «Búsqueda protagonista» y «Superficie suave», el usuario pidió fondo transparente y línea inferior fina persistente tanto en la búsqueda como en los filtros; la línea cambia al color de énfasis al recibir foco. Los estilos quedan limitados al componente, incluida la corrección del fondo impuesto por las reglas globales del modo oscuro.
+
+Se aplica en Ventas, Cotizaciones, Clientes, Usuarios, Deudores, Comisionistas y Configuración. La búsqueda mide 40 px de alto, con texto e icono de 16 px. `CreateButton` mide 224 × 44 px, con texto blanco e icono común, y respeta el espacio disponible en móvil. En Ventas el título es «Lista de ventas», sin «(Todas)». Las acciones usan lenguaje natural y respetan el género de «Nuevo/Nueva».
+
+Cada módulo conserva sus filtros, permisos, peticiones y esperas, incluyendo la limpieza local/remota de Ventas y los límites de texto. Las vistas de Comisionistas sin buscador siguen admitidas. Las pruebas y el build están comprobados; queda pendiente la revisión visual en navegador.

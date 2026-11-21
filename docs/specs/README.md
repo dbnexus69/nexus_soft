@@ -57,4 +57,4 @@ El estado de cada spec se copia literal de la primera línea de su `spec.md`; si
 | [049](049-documentos-vivos/spec.md) | Separar los documentos vivos del historial | completada (2026-11-20) | Transversal |
 | [050](050-tablas-compartidas/spec.md) | Tablas, búsqueda y acciones compartidas | implementada (2026-11-20): pruebas y build correctos; revisión visual pendiente | Interfaz |
 | [051](051-filtros-de-cotizaciones/spec.md) | Filtros del listado de cotizaciones | implementada (2026-11-20): pruebas sin BD, con API y build correctos; revisión visual pendiente | Cotizaciones |
-| [052](052-sidebar-de-navegacion/spec.md) | Sidebar de navegación | implementada (2026-11-21): `test:sidebar`, `tsc` y build de Vite correctos; revisión visual pendiente | Interfaz |
+| [052](052-sidebar-de-navegacion/spec.md) | Sidebar de navegación | completada (2026-11-21): `test:sidebar`, `tsc` y build de Vite correctos; confirmada en el navegador por el usuario | Interfaz |

@@ -12,7 +12,7 @@
 - [x] T9. `tests/sidebar.cjs` y script `test:sidebar`.
 - [x] T10. `pnpm test:sidebar`, `tsc` y `pnpm build` correctos. `test:page-header` no hace falta: `PageHeader` no cambió.
 - [x] T11. Documentos vivos: `interfaz.md`, `frontend/CLAUDE.md` e índice de specs.
-- [ ] T12. Revisión visual en navegador (escritorio, riel, móvil, claro/oscuro, suplantación), pendiente de autorización.
+- [x] T12. Revisión visual en navegador: confirmada por el usuario (2026-11-21).
 
 ## Verificación
 

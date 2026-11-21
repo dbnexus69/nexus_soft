@@ -1,6 +1,6 @@
 # 052 — Sidebar de navegación
 
-Estado: implementada (2026-11-21): `test:sidebar`, `tsc` y build de Vite correctos; revisión visual pendiente.
+Estado: completada (2026-11-21): `test:sidebar`, `tsc` y build de Vite correctos; confirmada en el navegador por el usuario.
 
 Fecha: 2026-11-21. Origen: el usuario pide pasar la navegación de escritorio, hoy una barra horizontal flotante, a un sidebar moderno. De las tres propuestas de `propuestas/sidebar-nexus.html` elige primero la B, «Flotante», y pide corregir en el mismo trabajo los problemas encontrados en el flujo actual de navegación.
 

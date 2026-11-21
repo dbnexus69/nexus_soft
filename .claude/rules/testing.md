@@ -59,7 +59,7 @@ Desde `backend/`. Las que levantan servidor usan el montaje común `tests/montaj
 - `test:previous-period` — el periodo con el que se compara el informe (spec 053): mes en curso, mes completo, febrero, bisiesto, cambio de año y rangos sueltos; sin BD.
 - `test:quote-filters` — filtros del listado de cotizaciones (spec 051) sin BD: el `where` de búsqueda (cliente, nombre, número visible) y vencimiento, y `listQuotesQuerySchema`.
 - `test:validaciones` — reglas de datos de personas y el cuadre de precio con y sin IVA; sin BD.
-- `test:voucher-plantilla` — qué imágenes puede usar el PDF y dónde quedan en la página; sin BD.
+- `test:voucher-plantilla` (`tests/voucher-template.js`) — qué imágenes puede usar el PDF y dónde quedan en la página, que el paquete no imprima el proveedor y el máximo de 1000 caracteres por cláusula de los términos; sin BD.
 - `test:reglas-espejo` — compila `frontend/src/utils/datosPersona.ts` y lo compara con la copia del servidor en ~800 entradas; sin BD.
 - `check:prisma` — valida cada `prisma.<modelo>.<método>({...})` contra el DMMF (camelCase frente a snake_case); sale con 1 si encuentra algo.
 

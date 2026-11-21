@@ -20,6 +20,23 @@ function comprobar(descripcion, condicion, detalle = '') {
 comprobar('voucher invalida los PDF anteriores a la spec 044', require('../src/services/voucher/template').TEMPLATE_VERSION >= 7);
 comprobar('cotización invalida los PDF anteriores a la spec 044', require('../src/services/quotes/template').TEMPLATE_VERSION >= 4);
 
+// El paquete no imprime el proveedor, ni por empresa ni por proveedor (voucher y cotización comparten la sección).
+const { SECCIONES } = require('../src/services/voucher/sections');
+const packageFields = SECCIONES.find(([key]) => key === 'planData')[2];
+for (const packageType of ['own', 'supplier']) {
+  const pairs = packageFields({ packageType, planName: 'Plan', supplier: 'Operador Secreto', hotelName: 'Hotel' });
+  const supplierPairs = pairs.filter(([label, value]) => /proveedor/i.test(label) || value === 'Operador Secreto');
+  comprobar(`paquete ${packageType}: sin proveedor en el voucher`, !supplierPairs.length, JSON.stringify(supplierPairs));
+}
+comprobar('voucher invalida los PDF que imprimían el proveedor del paquete', require('../src/services/voucher/template').TEMPLATE_VERSION >= 10);
+comprobar('cotización invalida los PDF que imprimían el proveedor del paquete', require('../src/services/quotes/template').TEMPLATE_VERSION >= 7);
+
+// Términos del voucher: hasta 1000 caracteres por cláusula.
+const { updateCompanyProfileSchema } = require('../src/schemas/companyProfile.schema');
+const acceptsClause = (text) => updateCompanyProfileSchema.safeParse({ voucherTerminos: [{ titulo: 'Condiciones', texto: text }] }).success;
+comprobar('una cláusula de 1000 caracteres vale', acceptsClause('a'.repeat(1000)));
+comprobar('una cláusula de 1001 caracteres se rechaza', !acceptsClause('a'.repeat(1001)));
+
 function chunk(tipo, datos) {
   const largo = Buffer.alloc(4);
   largo.writeUInt32BE(datos.length);

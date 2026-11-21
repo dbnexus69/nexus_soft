@@ -27,7 +27,7 @@ const Itineraries = lazy(() => import('./pages/Itineraries'));
 const Users = lazy(() => import('./pages/Users'));
 const Companies = lazy(() => import('./pages/Companies'));
 const Config = lazy(() => import('./pages/Config'));
-const Empresa = lazy(() => import('./pages/Empresa'));
+const CompanyProfile = lazy(() => import('./pages/CompanyProfile'));
 const CommissionAgents = lazy(() => import('./pages/CommissionAgents'));
 const Quotes = lazy(() => import('./pages/Quotes'));
 
@@ -92,7 +92,7 @@ function AppRoutes() {
         {/* Cada módulo de Configuración tiene su URL; el submenú del sidebar enlaza a ellas (spec 052). */}
         <Route path="config" element={<Navigate to={CONFIG_SECTIONS[0].to} replace />} />
         <Route path="config/:section" element={<PermisoRoute modulo="config" editar><Config /></PermisoRoute>} />
-        <Route path="empresa" element={<Empresa />} />
+        <Route path="empresa" element={<CompanyProfile />} />
         <Route path="commissions" element={<PermisoRoute modulo="commissions"><CommissionAgents /></PermisoRoute>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

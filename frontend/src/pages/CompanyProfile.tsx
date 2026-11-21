@@ -59,7 +59,7 @@ function erroresDe(err: any): Record<string, string> {
   return out;
 }
 
-export default function Empresa() {
+export default function CompanyProfile() {
   const { user, refrescarMarca } = useAuth();
   const toast = useToast();
   const puedeEditar = user?.role === 'admin' || user?.role === 'superadmin';
@@ -335,7 +335,7 @@ export default function Empresa() {
                           <Input value={c.titulo} maxLength={80} onChange={e => ponerClausula(i, { titulo: e.target.value })} />
                         </FormField>
                         <FormField label="Texto">
-                          <Textarea value={c.texto} maxLength={600} rows={3} onChange={e => ponerClausula(i, { texto: e.target.value })} />
+                          <Textarea value={c.texto} maxLength={1000} rows={4} onChange={e => ponerClausula(i, { texto: e.target.value })} />
                         </FormField>
                         <div className="flex justify-end gap-1">
                           <Button variant="outline" size="sm" aria-label={`Subir la cláusula ${i + 1}`} disabled={i === 0} onClick={() => mover(i, -1)}><ArrowUp size={14} /></Button>

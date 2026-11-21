@@ -58,7 +58,7 @@ Columnas nuevas en `empresas`, todas opcionales (migración aditiva):
 | `email_contacto` | text | Correo válido |
 | `sitio_web` | text | URL `http(s)://`, ≤ 200 |
 | `voucher_pie` | text | ≤ 300 |
-| `voucher_terminos` | jsonb | `[{ "titulo", "texto" }]`, 0–15 cláusulas, título ≤ 80, texto ≤ 600. `NULL` = términos por defecto |
+| `voucher_terminos` | jsonb | `[{ "titulo", "texto" }]`, 0–15 cláusulas, título ≤ 80, texto ≤ 1000 (antes 600, ampliado el 2026-11-21). `NULL` = términos por defecto |
 
 `logo_url` pasa a guardar la **ruta dentro del bucket** (`<empresa_id>/logo-<hash>.<ext>`) en vez de `/uploads/logos/…`.
 Los colores usan las columnas que ya existen (`#rrggbb`).

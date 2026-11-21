@@ -65,15 +65,16 @@ const campoCrucero = (c) => [
 // ── Secciones por categoría: [clave de la venta, título, (producto) => [[etiqueta, valor], …]]
 // `planData` va primero: un paquete es el servicio principal de la línea (todo lo demás cuelga de
 // él, spec 015), así que debe imprimirse antes que cualquier categoría suelta — nunca después.
+// El paquete no imprime el proveedor: es una decisión de compra de la agencia, no un dato para el cliente.
 const SECCIONES = [
   ['planData', 'PAQUETES', (p) => {
     const terrestre = p.transportType === 'Terrestre';
     if (p.packageType === 'supplier') {
-      return [['Plan', p.planName || p.packageName], ['Proveedor / operador', p.supplier], ['Tipo de paquete', 'Por proveedor'],
+      return [['Plan', p.planName || p.packageName], ['Tipo de paquete', 'Por proveedor'],
         ['Pasajeros', nombres(p.guests)], ['Observaciones', p.observations]];
     }
     return [
-      ['Plan', p.planName || p.packageName], ['Hotel incluido', p.hotelName], ['Proveedor', p.supplier],
+      ['Plan', p.planName || p.packageName], ['Hotel incluido', p.hotelName],
       ['Entrada al hotel', fechaHora(p.startDate, p.startTime)], ['Salida del hotel', fechaHora(p.endDate, p.endTime)],
       ['Pasajeros (resumen)', `${p.adultsCount ?? 0} adulto(s) / ${p.childrenCount ?? 0} niño(s)`],
       [terrestre ? 'Empresa de transporte' : 'Aerolínea', p.airline], [terrestre ? 'Placa / vehículo' : 'N° vuelo', p.flightNumber],

@@ -25,7 +25,7 @@ const conRegla = (normalizar, mensaje) => z.string()
 
 const clausula = z.object({
   titulo: z.string().trim().min(1, 'El título es obligatorio').max(80, 'Máximo 80 caracteres'),
-  texto: z.string().trim().min(1, 'El texto es obligatorio').max(600, 'Máximo 600 caracteres'),
+  texto: z.string().trim().min(1, 'El texto es obligatorio').max(1000, 'Máximo 1000 caracteres'),
 });
 
 const updateCompanyProfileSchema = z.object({

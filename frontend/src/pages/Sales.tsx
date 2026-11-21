@@ -302,9 +302,10 @@ export default function Sales() {
                     aria-describedby={mensajeFechas ? "error-rango-fechas" : undefined}
                   >
                     <div className="flex items-center gap-2 w-full sm:w-auto">
-                      <span className="text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">Desde:</span>
+                      <label htmlFor="sales-date-from" className="text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">Desde:</label>
                       <div className="w-full sm:w-36">
                         <DatePicker
+                          id="sales-date-from"
                           value={startDate}
                           onChange={(v) => { setErrorFechas(null); setStartDate(v); }}
                           max={endDate && endDate < hoy ? endDate : hoy}
@@ -315,9 +316,10 @@ export default function Sales() {
                       </div>
                     </div>
                     <div className="flex items-center gap-2 w-full sm:w-auto">
-                      <span className="text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">Hasta:</span>
+                      <label htmlFor="sales-date-to" className="text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">Hasta:</label>
                       <div className="w-full sm:w-36">
                         <DatePicker
+                          id="sales-date-to"
                           value={endDate}
                           onChange={(v) => { setErrorFechas(null); setEndDate(v); }}
                           min={startDate || undefined}

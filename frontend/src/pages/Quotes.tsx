@@ -92,6 +92,12 @@ export default function Quotes() {
 
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
+  // Spec 051: rango de vencimiento por días escritos, como el de Ventas pero sin tope en hoy (un vencimiento suele ser futuro).
+  const [expiresFrom, setExpiresFrom] = useState("");
+  const [expiresTo, setExpiresTo] = useState("");
+  const [dateError, setDateError] = useState<string | null>(null);
+  const reversedRange = !!expiresFrom && !!expiresTo && expiresFrom > expiresTo;
+  const dateMessage = dateError || (reversedRange ? 'La fecha "Hasta" no puede ser anterior a "Desde".' : null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editing, setEditing] = useState<Quote | null>(null);
   const [saving, setSaving] = useState(false);
@@ -123,9 +129,12 @@ export default function Quotes() {
     fetchQuotes({
       page: page ?? quotesMeta.page, perPage: quotesMeta.perPage,
       search: search || undefined, status: status || undefined,
+      // Un rango al revés no se pide: el servidor respondería 422 y el listado quedaría como estaba.
+      expiresFrom: (!reversedRange && expiresFrom) || undefined,
+      expiresTo: (!reversedRange && expiresTo) || undefined,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, status, quotesMeta.perPage]);
+  }, [search, status, expiresFrom, expiresTo, reversedRange, quotesMeta.perPage]);
 
   useEffect(() => { pedir(1); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -134,7 +143,7 @@ export default function Quotes() {
     const t = setTimeout(() => pedir(1), 350);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, status]);
+  }, [search, status, expiresFrom, expiresTo]);
 
   // Solo hace falta al crear: el backend no reasigna el asesor al editar
   // (`updateQuoteSchema` omite `asesorId`). Sin este selector, quien suplanta no
@@ -342,9 +351,10 @@ export default function Quotes() {
       <Card>
         <ListToolbar
           title="Lista de cotizaciones"
-          search={{ value: search, onChange: setSearch, placeholder: 'Buscar por cliente', maxLength: 100 }}
+          search={{ value: search, onChange: setSearch, placeholder: 'Buscar por cliente, nombre o número', label: 'Buscar cotizaciones por cliente, nombre o número', maxLength: 100 }}
           actions={canCreate('quotes') && <CreateButton label="Nueva cotización" onClick={openCreate} />}
-          filters={<Select
+          filters={<>
+            <Select
               aria-label="Filtrar por estado"
               value={status}
               onChange={(e) => setStatus(e.target.value)}
@@ -356,7 +366,61 @@ export default function Quotes() {
                 { value: "rechazada", label: "Rechazada" },
               ]}
               className="max-w-[200px]"
-            />}
+            />
+            <div className="flex flex-col gap-1 w-full lg:w-auto">
+              <div
+                className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full lg:w-auto"
+                role="group"
+                aria-label="Rango de vencimiento"
+                aria-describedby={dateMessage ? "error-rango-vencimiento" : undefined}
+              >
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <label htmlFor="quotes-expires-from" className="text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">Vence desde:</label>
+                  <div className="w-full sm:w-36">
+                    <DatePicker
+                      id="quotes-expires-from"
+                      value={expiresFrom}
+                      onChange={(v) => { setDateError(null); setExpiresFrom(v); }}
+                      max={expiresTo || undefined}
+                      triggerError={setDateError}
+                      fieldName="Vencimiento desde"
+                      popoverDirection="down"
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <label htmlFor="quotes-expires-to" className="text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">Vence hasta:</label>
+                  <div className="w-full sm:w-36">
+                    <DatePicker
+                      id="quotes-expires-to"
+                      value={expiresTo}
+                      onChange={(v) => { setDateError(null); setExpiresTo(v); }}
+                      min={expiresFrom || undefined}
+                      triggerError={setDateError}
+                      fieldName="Vencimiento hasta"
+                      popoverDirection="down"
+                    />
+                  </div>
+                </div>
+                {(expiresFrom || expiresTo) && (
+                  <button
+                    type="button"
+                    aria-label="Limpiar fechas de vencimiento"
+                    title="Limpiar fechas de vencimiento"
+                    onClick={() => { setDateError(null); setExpiresFrom(""); setExpiresTo(""); }}
+                    className="text-red-500 dark:text-red-300 hover:text-red-600 p-2.5 rounded-xl bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-900/50 flex items-center justify-center h-[38px] w-[38px] shrink-0 border border-red-100 dark:border-red-900/40 transition-colors shadow-sm"
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              {dateMessage && (
+                <p id="error-rango-vencimiento" role="alert" className="text-xs font-medium text-red-600 dark:text-red-300">
+                  {dateMessage}
+                </p>
+              )}
+            </div>
+          </>}
         />
           {errorMsg && (
             <div className="m-4 p-3 rounded-lg bg-red-50 border border-red-100 text-sm text-red-700 dark:bg-red-950/30 dark:border-red-900/50 dark:text-red-400">

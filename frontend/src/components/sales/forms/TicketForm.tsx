@@ -82,6 +82,8 @@ interface DatePickerProps {
   max?: string;
   triggerError?: (msg: string) => void;
   fieldName: string;
+  /** `id` del campo de texto, para asociarle un `<label htmlFor>` visible (spec 051). */
+  id?: string;
   className?: string;
   popoverDirection?: "up" | "down";
   /** Tamaño de letra del campo; `text-xs` por defecto. Para alinearlo con los combos de al lado, `""`. */
@@ -99,6 +101,7 @@ export function DatePicker({
   max,
   triggerError,
   fieldName,
+  id,
   className = "",
   popoverDirection,
   textClassName = "text-xs",
@@ -263,6 +266,7 @@ export function DatePicker({
     <div>
     <div ref={wrapperRef} className={`relative flex items-center ${className}`}>
       <input
+        id={id}
         type="text"
         aria-invalid={aviso ? true : undefined}
         aria-describedby={aviso ? idAviso : undefined}

@@ -36,7 +36,9 @@
     "test:reglas-espejo": "node tests/reglas-espejo.js",
     "test:correccion-venta": "node tests/sale-correction.js",
     "test:correccion-venta-api": "node tests/sale-correction-api.js",
-    "test:venta-fecha-anterior": "node tests/sale-backdate-api.js"
+    "test:venta-fecha-anterior": "node tests/sale-backdate-api.js",
+    "test:quote-filters": "node tests/quote-filters.js",
+    "test:quote-filters-api": "node tests/quote-filters-api.js"
   },
   "keywords": [
     "nexus",

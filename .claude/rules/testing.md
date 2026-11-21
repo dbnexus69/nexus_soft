@@ -13,7 +13,7 @@ No ejecutar pruebas por rutina. Elige la comprobación más pequeña que cubra e
 ## Permisos
 - Las pruebas que acceden a la BD, levantan servidores o escriben datos requieren permiso expreso del usuario. Corren contra la base local en Docker (spec 038): `pnpm local:up` y `pnpm local:preparar`, y se niegan si la base o Storage no son locales (`scripts/localOnly.js`).
 - No ejecutes pruebas en navegador ni levantes servidores sin permiso.
-- Sin permiso, las comprobaciones habituales que no levantan servicios ni tocan la BD son `pnpm check:prisma`, `pnpm test:validaciones`, `pnpm test:voucher-plantilla`, `pnpm test:reglas-espejo` y `pnpm test:correccion-venta` en `backend/`, y `pnpm build` en `frontend/`. Verifica el alcance real del script antes de ejecutarlo si hay dudas.
+- Sin permiso, las comprobaciones habituales que no levantan servicios ni tocan la BD son `pnpm check:prisma`, `pnpm test:validaciones`, `pnpm test:voucher-plantilla`, `pnpm test:reglas-espejo`, `pnpm test:correccion-venta` y `pnpm test:quote-filters` en `backend/`, y `pnpm build` en `frontend/`. Verifica el alcance real del script antes de ejecutarlo si hay dudas.
 
 ## Selección de pruebas
 - Cambios de consultas Prisma: `pnpm check:prisma` en `backend/`, si está permitido.
@@ -27,6 +27,7 @@ No ejecutar pruebas por rutina. Elige la comprobación más pequeña que cubra e
 - Cambios en perfil/logo/vouchers: `pnpm test:voucher`, con permiso.
 - Cambios en límites de usuarios por empresa: `pnpm test:limite-usuarios`, con permiso.
 - Cambios en imágenes de cotizaciones: `pnpm test:cotizacion-imagenes`, con permiso.
+- Cambios en los filtros del listado de cotizaciones: `pnpm test:quote-filters` sin BD y `pnpm test:quote-filters-api` con permiso.
 - Cambios de documentación, comentarios o textos sin lógica: no ejecutes pruebas por defecto.
 
 ## CI y scripts conocidos
@@ -51,6 +52,8 @@ Desde `backend/`. Las que levantan servidor usan el montaje común `tests/montaj
 - `test:correccion-venta-api` — corregir los servicios de una venta (spec 045) por la API: alcance de `sales.correct`, venta anulada, total y comisión, check-in bloqueado, pasajeros y asientos por tramo, revisada que se desmarca, 409 por versión, paquetes, historial y RLS; con BD.
 - `test:venta-fecha-anterior` — registrar una venta con fecha anterior (spec 047) por la API: permiso `sales.backdate`, fecha de la venta y de sus abonos, límites (futuro, abono antes de la venta, abono con fecha en una venta de hoy), que cuente en su día en el listado y el registro de la carga real; con BD.
 - `test:correccion-venta` — spec 045 sin BD: el permiso `sales.correct`, la ida y vuelta formulario → filas → formulario de las 16 categorías, las reglas de bloqueo, dinero y diferencias, y que `escribirProductos` guarda lo mismo que `lineRows`.
+- `test:quote-filters-api` — filtros del listado de cotizaciones (spec 051) por la API: dos agencias y un asesor; búsqueda por cliente, nombre y número visible, rango de vencimiento, 422 por campo, alcance del asesor y aislamiento entre agencias; con BD.
+- `test:quote-filters` — filtros del listado de cotizaciones (spec 051) sin BD: el `where` de búsqueda (cliente, nombre, número visible) y vencimiento, y `listQuotesQuerySchema`.
 - `test:validaciones` — reglas de datos de personas y el cuadre de precio con y sin IVA; sin BD.
 - `test:voucher-plantilla` — qué imágenes puede usar el PDF y dónde quedan en la página; sin BD.
 - `test:reglas-espejo` — compila `frontend/src/utils/datosPersona.ts` y lo compara con la copia del servidor en ~800 entradas; sin BD.

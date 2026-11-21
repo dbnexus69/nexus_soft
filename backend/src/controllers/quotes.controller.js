@@ -16,6 +16,8 @@ exports.list = async (req, res, next) => {
       pagination: req.pagination,
       search: req.search,
       status: req.query.status,
+      expiresFrom: req.query.expiresFrom || undefined,
+      expiresTo: req.query.expiresTo || undefined,
       alcance: alcanceDe(req),
     });
     success(res, result.data, result.meta);

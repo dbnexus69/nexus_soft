@@ -56,3 +56,4 @@ El estado de cada spec se copia literal de la primera línea de su `spec.md`; si
 | [048](048-fechas-dia-y-hora/spec.md) | Fechas con día y hora por separado | cerrada (2026-11-20): fases 1 y 2 implementadas y comprobadas por el usuario | Fechas |
 | [049](049-documentos-vivos/spec.md) | Separar los documentos vivos del historial | completada (2026-11-20) | Transversal |
 | [050](050-tablas-compartidas/spec.md) | Tablas, búsqueda y acciones compartidas | implementada (2026-11-20): pruebas y build correctos; revisión visual pendiente | Interfaz |
+| [051](051-filtros-de-cotizaciones/spec.md) | Filtros del listado de cotizaciones | implementada (2026-11-20): pruebas sin BD, con API y build correctos; revisión visual pendiente | Cotizaciones |

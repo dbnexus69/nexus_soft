@@ -13,6 +13,7 @@ const { resumenDe } = require('../catalog/resumenProducto');
 const { CATALOG, SLUGS } = require('../catalog/products');
 const { buildMeta } = require('../utils/paginationHelper');
 const { fechaEnColombia, storedDay, momentFields } = require('../utils/fechas');
+const { quoteListWhere } = require('./quotes/listWhere');
 
 const ESTADOS_CERRADOS = ['aceptada', 'rechazada'];
 
@@ -152,19 +153,12 @@ async function resolverImagenesDeLineas(lines) {
 }
 
 class QuotesService {
-  async listQuotes({ pagination, search, status, alcance = {} }) {
+  async listQuotes({ pagination, search, status, expiresFrom, expiresTo, alcance = {} }) {
     const { page, perPage, skip } = pagination;
-    const where = {
-      deleted_at: null,
-      ...(soloLasSuyas(alcance) ? { usuario_id: alcance.user.id } : {}),
-      ...(status ? { estado: status } : {}),
-      ...(search ? {
-        clientes: { personas: { OR: [
-          { nombres: { contains: search, mode: 'insensitive' } },
-          { apellidos: { contains: search, mode: 'insensitive' } },
-        ] } },
-      } : {}),
-    };
+    const where = quoteListWhere({
+      search, status, expiresFrom, expiresTo,
+      ownerId: soloLasSuyas(alcance) ? alcance.user.id : null,
+    });
     const [total, filas] = await Promise.all([
       prisma.cotizaciones.count({ where }),
       prisma.cotizaciones.findMany({

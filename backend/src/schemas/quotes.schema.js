@@ -1,5 +1,6 @@
 const { z } = require('zod');
 const { productArrays } = require('./productArrays');
+const { dayOnly } = require('./common.schema');
 
 // Mismo cuerpo que una venta (`sales.schema.js`): un campo por categoría —`ticketData`,
 // `hotelData`...—, cada uno validado con el esquema de su categoría (origen/destino,
@@ -34,10 +35,18 @@ const respondSchema = z.object({ accepted: z.boolean() });
 const sendQuoteSchema = z.object({ viaEmail: z.boolean().optional() }).optional();
 
 
-// `.passthrough()`: `page`/`perPage`/`search`/`sortBy`/`sortOrder` los valida `paginate`,
+// `.passthrough()`: `page`/`perPage`/`sortBy`/`sortOrder` los valida `paginate`,
 // no este esquema (ver middleware/validate.js).
+// Spec 051: la búsqueda tiene el mismo tope que el campo del navegador, y el vencimiento se filtra por
+// días `AAAA-MM-DD` escritos (sin hora: `fecha_vencimiento` guarda solo el día).
 const listQuotesQuerySchema = z.object({
   status: z.enum(['borrador', 'enviada', 'aceptada', 'rechazada']).optional(),
-}).passthrough();
+  search: z.string().trim().max(100, 'La búsqueda no puede pasar de 100 caracteres').optional(),
+  expiresFrom: dayOnly,
+  expiresTo: dayOnly,
+}).passthrough().refine(
+  q => !q.expiresFrom || !q.expiresTo || q.expiresFrom <= q.expiresTo,
+  { message: 'La fecha inicial no puede ser posterior a la final', path: ['expiresFrom'] }
+);
 
 module.exports = { createQuoteSchema, updateQuoteSchema, respondSchema, sendQuoteSchema, listQuotesQuerySchema };

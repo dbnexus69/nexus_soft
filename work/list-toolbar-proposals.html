@@ -1,0 +1,136 @@
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap');
+  #list-toolbar-proposals .toolbar-stage { min-height: 360px; display: flex; align-items: center; padding: 24px 0; }
+  #list-toolbar-proposals .toolbar-demo {
+    --tool-surface: light-dark(#ffffff, #151722);
+    --tool-field: light-dark(#f8fafc, #191a20);
+    --tool-text: light-dark(#2b2d42, #f8fafc);
+    --tool-muted: light-dark(#536176, #a4afc1);
+    --tool-border: light-dark(#dce1e8, #343741);
+    --tool-action: light-dark(#2b2d42, #334155);
+    --tool-action-hover: light-dark(#1e202f, #475569);
+    --tool-focus: light-dark(#0f7b8a, #3fb8c7);
+    width: 100%; min-width: 0; box-sizing: border-box;
+    display: grid; align-items: center; gap: 18px;
+    padding: var(--tool-padding, 22px);
+    background: var(--tool-surface); color: var(--tool-text);
+    border: 1px solid var(--tool-border); border-radius: 18px;
+    font: 500 14px/1.5 'Plus Jakarta Sans', sans-serif;
+  }
+  #list-toolbar-proposals .toolbar-demo * { box-sizing: border-box; }
+  #list-toolbar-proposals .toolbar-demo [hidden] { display: none; }
+  #list-toolbar-proposals .toolbar-demo h3 { grid-area: title; margin: 0; font: 600 18px/1.3 'Outfit', sans-serif; color: var(--tool-text); }
+  #list-toolbar-proposals .toolbar-demo .tool-controls { grid-area: controls; display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; min-width: 0; }
+  #list-toolbar-proposals .toolbar-demo .tool-search { position: relative; flex: 1 1 180px; min-width: 0; display: block; }
+  #list-toolbar-proposals .toolbar-demo .tool-search > i,
+  #list-toolbar-proposals .toolbar-demo .tool-search > svg { position: absolute; left: 13px; bottom: 13px; width: 18px; height: 18px; color: var(--tool-muted); pointer-events: none; }
+  #list-toolbar-proposals .toolbar-demo input,
+  #list-toolbar-proposals .toolbar-demo select { display: block; min-width: 0; max-width: 100%; height: 44px; border: 1px solid var(--tool-border); border-radius: 10px; background: var(--tool-field); color: var(--tool-text); font: 400 13px 'Plus Jakarta Sans', sans-serif; padding: 0 12px; }
+  #list-toolbar-proposals .toolbar-demo input::placeholder { color: var(--tool-muted); opacity: 1; }
+  #list-toolbar-proposals .toolbar-demo input[type="search"] { width: 100%; padding-left: 39px; }
+  #list-toolbar-proposals .toolbar-demo input[type="date"] { width: 142px; }
+  #list-toolbar-proposals .toolbar-demo select { width: 158px; }
+  #list-toolbar-proposals .toolbar-demo :is(input, select, button):focus-visible { outline: 2px solid var(--tool-focus); outline-offset: 3px; }
+  #list-toolbar-proposals .toolbar-demo .tool-filters { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; min-width: 0; }
+  #list-toolbar-proposals .toolbar-demo .tool-filter { display: flex; flex-direction: column; gap: 6px; min-width: 0; color: var(--tool-muted); font-size: 12px; }
+  #list-toolbar-proposals .toolbar-demo .tool-create { grid-area: create; display: flex; justify-content: center; align-items: center; gap: 8px; justify-self: end; width: 224px; max-width: 100%; height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--tool-action); color: #ffffff; font: 600 14px 'Plus Jakarta Sans', sans-serif; white-space: nowrap; }
+  #list-toolbar-proposals .toolbar-demo .tool-create:hover { background: var(--tool-action-hover); }
+  #list-toolbar-proposals .toolbar-demo .tool-create svg { width: 18px; height: 18px; flex-shrink: 0; }
+  #list-toolbar-proposals .toolbar-demo .tool-create span { overflow: hidden; text-overflow: ellipsis; }
+  #list-toolbar-proposals .toolbar-demo.compact { grid-template-columns: minmax(100px, .5fr) minmax(0, 1.5fr) 224px; grid-template-areas: 'title controls create'; }
+  #list-toolbar-proposals .toolbar-demo.levels { grid-template-columns: minmax(0, 1fr) 224px; grid-template-areas: 'title create' 'controls controls'; gap: 20px; }
+  #list-toolbar-proposals .toolbar-demo.tools { grid-template-columns: minmax(0, 1fr) 224px; grid-template-areas: 'controls create'; }
+  #list-toolbar-proposals .toolbar-demo.tools h3 { display: none; }
+  @media (max-width: 660px) {
+    #list-toolbar-proposals .toolbar-stage { min-height: 560px; }
+    #list-toolbar-proposals .toolbar-demo { padding: 18px; gap: 16px; }
+    #list-toolbar-proposals .toolbar-demo.compact,
+    #list-toolbar-proposals .toolbar-demo.levels { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'title' 'controls' 'create'; }
+    #list-toolbar-proposals .toolbar-demo.tools { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'controls' 'create'; }
+    #list-toolbar-proposals .toolbar-demo .tool-search { flex-basis: 100%; }
+    #list-toolbar-proposals .toolbar-demo .tool-filter { flex: 1 1 112px; }
+    #list-toolbar-proposals .toolbar-demo .tool-filter input,
+    #list-toolbar-proposals .toolbar-demo .tool-filter select { width: 100%; font-size: 16px; }
+    #list-toolbar-proposals .toolbar-demo .tool-filters { width: 100%; }
+    #list-toolbar-proposals .toolbar-demo input[type="search"] { font-size: 16px; }
+  }
+</style>
+<div id="list-toolbar-proposals" class="viz-carousel viz-dotted-background" aria-label="Propuestas de barra de herramientas" data-previous-label="Anterior" data-next-label="Siguiente">
+  <section data-variant="Compacta" aria-label="Barra compacta">
+    <div class="toolbar-stage">
+      <div class="toolbar-demo compact" aria-label="Diseño compacto">
+        <h3 data-list-title>Comisionistas</h3>
+        <div class="tool-controls">
+          <label class="tool-search"><i data-lucide="search" aria-hidden="true"></i><input type="search" aria-label="Buscar comisionistas" placeholder="Buscar por nombre o documento"></label>
+          <div class="tool-filters" hidden>
+            <label class="tool-filter">Estado<select><option>Todos los estados</option><option>Finalizado</option><option>Abonado</option><option>En crédito</option><option>Anulado</option></select></label>
+            <label class="tool-filter">Desde<input type="date"></label>
+            <label class="tool-filter">Hasta<input type="date"></label>
+          </div>
+        </div>
+        <button type="button" class="tool-create cursor-interaction"><i data-lucide="plus" aria-hidden="true"></i><span data-create-label>Nuevo comisionista</span></button>
+      </div>
+    </div>
+  </section>
+  <section data-variant="Dos niveles" aria-label="Barra en dos niveles" hidden>
+    <div class="toolbar-stage">
+      <div class="toolbar-demo levels" aria-label="Diseño en dos niveles">
+        <h3 data-list-title>Comisionistas</h3>
+        <div class="tool-controls">
+          <label class="tool-search"><i data-lucide="search" aria-hidden="true"></i><input type="search" aria-label="Buscar comisionistas" placeholder="Buscar por nombre o documento"></label>
+          <div class="tool-filters" hidden>
+            <label class="tool-filter">Estado<select><option>Todos los estados</option><option>Finalizado</option><option>Abonado</option><option>En crédito</option><option>Anulado</option></select></label>
+            <label class="tool-filter">Desde<input type="date"></label>
+            <label class="tool-filter">Hasta<input type="date"></label>
+          </div>
+        </div>
+        <button type="button" class="tool-create cursor-interaction"><i data-lucide="plus" aria-hidden="true"></i><span data-create-label>Nuevo comisionista</span></button>
+      </div>
+    </div>
+  </section>
+  <section data-variant="Solo herramientas" aria-label="Barra sin título repetido" hidden>
+    <div class="toolbar-stage">
+      <div class="toolbar-demo tools" aria-label="Diseño de solo herramientas">
+        <h3 data-list-title>Comisionistas</h3>
+        <div class="tool-controls">
+          <label class="tool-search"><i data-lucide="search" aria-hidden="true"></i><input type="search" aria-label="Buscar comisionistas" placeholder="Buscar por nombre o documento"></label>
+          <div class="tool-filters" hidden>
+            <label class="tool-filter">Estado<select><option>Todos los estados</option><option>Finalizado</option><option>Abonado</option><option>En crédito</option><option>Anulado</option></select></label>
+            <label class="tool-filter">Desde<input type="date"></label>
+            <label class="tool-filter">Hasta<input type="date"></label>
+          </div>
+        </div>
+        <button type="button" class="tool-create cursor-interaction"><i data-lucide="plus" aria-hidden="true"></i><span data-create-label>Nuevo comisionista</span></button>
+      </div>
+    </div>
+  </section>
+</div>
+<script>
+  (() => {
+    const root = document.getElementById('list-toolbar-proposals');
+    root.querySelectorAll('.toolbar-demo').forEach((toolbar) => {
+      const settings = { module: 'Comisionistas', spacing: 22 };
+      const search = toolbar.querySelector('input[type="search"]');
+      const filters = toolbar.querySelector('.tool-filters');
+      const from = filters.querySelectorAll('input')[0];
+      const to = filters.querySelectorAll('input')[1];
+      const render = () => {
+        const sales = settings.module === 'Ventas';
+        toolbar.style.setProperty('--tool-padding', settings.spacing + 'px');
+        toolbar.querySelector('[data-list-title]').textContent = settings.module;
+        toolbar.querySelector('[data-create-label]').textContent = sales ? 'Nueva venta' : 'Nuevo comisionista';
+        search.placeholder = sales ? 'Buscar por cliente, asesor o venta' : 'Buscar por nombre o documento';
+        search.setAttribute('aria-label', sales ? 'Buscar ventas' : 'Buscar comisionistas');
+        filters.hidden = !sales;
+      };
+      from.addEventListener('change', () => { to.min = from.value; });
+      to.addEventListener('change', () => { from.max = to.value; });
+      render();
+      if (globalThis.Tweak) {
+        const tweak = new Tweak({ container: toolbar, onChange: render });
+        tweak.addSelect(settings, 'module', { label: 'Módulo de ejemplo', options: ['Comisionistas', 'Ventas'] });
+        tweak.addSlider(settings, 'spacing', { label: 'Espacio interior', min: 16, max: 28, unit: 'px' });
+      }
+    });
+  })();
+</script>

@@ -1,7 +1,9 @@
+import { ListToolbar } from "../components/ui/ListToolbar";
+import { CreateButton } from "../components/ui/CreateButton";
 import { PageHeader } from '../components/ui/PageHeader';
 import { useState, useMemo, useEffect, useCallback } from 'react';
-import { Plus, Search, X, Users as UsersIcon, UserX, UserCheck } from 'lucide-react';
-import { Card, CardHeader } from '../components/ui/Card';
+import { X, Users as UsersIcon, UserX, UserCheck } from 'lucide-react';
+import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Form';
 import { AsyncCombobox } from '../components/ui/AsyncCombobox';
@@ -159,23 +161,13 @@ export default function Clients() {
       />
 
       <Card className="animate-fade-in">
-        <CardHeader actions={
-          <div className="flex gap-3 items-center flex-wrap">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" size={18} />
-              <Input 
-                placeholder="Buscar por nombre o doc..." 
-                className="pl-10 pr-9 w-72"
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-              />
-              {searchTerm && (
-                <button onClick={() => setSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-600 p-0.5 rounded">
-                  <X size={14} />
-                </button>
-              )}
-            </div>
+        <ListToolbar
+          title="Lista de clientes"
+          search={{ value: searchTerm, onChange: setSearchTerm, placeholder: 'Buscar por nombre o documento' }}
+          actions={canCreate('clients') && <CreateButton label="Nuevo cliente" onClick={() => handleOpenModal()} />}
+          filters={<>
             <select
+              aria-label="Filtrar por estado"
               value={statusFilter}
               onChange={e => setStatusFilter(e.target.value as 'all' | 'active' | 'inactive')}
               className="text-sm border border-gray-border rounded-lg px-3 py-2 bg-white text-gray-600 focus:outline-none focus:ring-2 focus:ring-primary/20"
@@ -202,22 +194,12 @@ export default function Clients() {
               />
               Incluir destinos anteriores
             </label>
-            {canCreate('clients') && (
-              <Button 
-                onClick={() => handleOpenModal()}
-                className="bg-primary hover:bg-primary/90 text-white shadow-lg shadow-primary/30 rounded-xl px-6 h-11 transition-all hover:scale-105 active:scale-95 ml-auto"
-              >
-                <Plus size={20} className="mr-1" /> Nuevo Cliente
-              </Button>
-            )}
-          </div>
-        }>
-          Lista de Clientes
-        </CardHeader>
+          </>}
+        />
         
         <div className="overflow-x-auto">
           <ClientTable
-            loading={clientsLoading && clients.length === 0} 
+            loading={clientsLoading}
             clients={filteredClients}
             sortBy={sortConfig.key}
             sortOrder={sortConfig.direction}

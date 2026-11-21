@@ -1,5 +1,5 @@
+import { DataTable } from '../ui/DataTable';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { SKELETON } from '../ui/Skeleton';
 import { Search, X } from 'lucide-react';
 import * as api from '../../api';
 import { usePermissions } from '../../context/PermissionsContext';
@@ -7,9 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useSalesContext } from '../../context/SalesContext';
 import { useData } from '../../context/DataContext';
 import { formatCurrency } from '../../utils/formatters';
-import { Pagination } from '../ui/Pagination';
-import SortIcon from '../ui/SortIcon';
-import { COLUMNAS, N_COLUMNAS, SENTIDO_NATURAL } from './credit/tabla';
+import { COLUMNAS, SENTIDO_NATURAL } from './credit/tabla';
 import { AgingBar } from './credit/AgingBar';
 import { ClientCreditRow, type ClienteEnCartera } from './credit/ClientCreditRow';
 import { CollectPaymentDialog, type CreditoACobrar } from './credit/CollectPaymentDialog';
@@ -143,7 +141,6 @@ export default function CreditDashboard() {
     [totales.aging],
   );
 
-  const sinResultados = !cargando && clientes.length === 0;
 
   return (
     <div className="animate-fade-in space-y-5">
@@ -261,99 +258,43 @@ export default function CreditDashboard() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[46rem] text-sm">
-            <thead>
-              <tr className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {COLUMNAS.map(col => {
-                  const activa = orden.por === col.orden;
-                  return (
-                    <th
-                      key={col.clave}
-                      scope="col"
-                      // `aria-sort` en la celda es lo que anuncia el orden a un
-                      // lector de pantalla; el icono solo lo dice en pantalla.
-                      aria-sort={activa ? (orden.sentido === 'asc' ? 'ascending' : 'descending') : undefined}
-                      className={`px-3 py-2 ${col.derecha ? 'text-right' : 'text-left'}`}
-                    >
-                      {col.orden ? (
-                        <button
-                          type="button"
-                          onClick={() => ordenarPor(col.orden!)}
-                          className={`inline-flex items-center gap-1 rounded font-medium hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 dark:hover:text-slate-200 ${
-                            col.derecha ? 'flex-row-reverse' : ''
-                          } ${activa ? 'text-slate-800 dark:text-slate-200' : ''}`}
-                        >
-                          {col.rotulo}
-                          <SortIcon
-                            field={col.orden}
-                            currentSort={orden.por || ''}
-                            sortOrder={orden.sentido}
-                          />
-                        </button>
-                      ) : (
-                        col.rotulo
-                      )}
-                    </th>
-                  );
-                })}
-              </tr>
-            </thead>
-            <tbody>
-              {cargando && clientes.length === 0 ? (
-                Array.from({ length: 4 }, (_, i) => (
-                  <tr key={i} className="border-t border-slate-200 dark:border-slate-800">
-                    <td colSpan={N_COLUMNAS} className="px-3 py-3">
-                      <div className={`${SKELETON} h-6`} />
-                    </td>
-                  </tr>
-                ))
-              ) : sinResultados ? (
-                <tr className="border-t border-slate-200 dark:border-slate-800">
-                  <td colSpan={N_COLUMNAS} className="px-4 py-14 text-center">
-                    <p className="font-semibold text-slate-700 dark:text-slate-200">
-                      {busqueda.trim()
-                        ? 'Ningún cliente coincide con la búsqueda'
-                        : filtro === 'all'
-                          ? 'No hay nada por cobrar'
-                          : `Ningún cliente en ${FILTROS.find(f => f.valor === filtro)?.etiqueta.toLowerCase()}`}
-                    </p>
-                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                      {busqueda.trim()
-                        ? 'Prueba con el documento o el número de venta.'
-                        : filtro === 'all'
-                          ? 'Toda la cartera está al día.'
-                          : 'Prueba con otro tramo.'}
-                    </p>
-                  </td>
-                </tr>
-              ) : (
-                clientes.map(fila => (
-                  <ClientCreditRow
-                    key={fila.client.id}
-                    fila={fila}
-                    abierta={abierta === fila.client.id}
-                    onAlternar={alternar}
-                    puedeCobrar={puedeCobrar}
-                    onCobrar={setCobrando}
-                    tokenRefresco={tokenRefresco}
-                    mostrarAsesor={mostrarAsesor}
-                  />
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <Pagination
-          currentPage={page}
-          totalPages={meta.totalPages}
-          total={meta.total}
-          perPage={PER_PAGE}
+        <DataTable
+          label="Cobros"
+          columns={COLUMNAS.map(column => ({ key: column.clave, label: column.rotulo, sortKey: column.orden, align: column.derecha ? 'right' : 'left' }))}
+          rowCount={clientes.length}
           loading={cargando}
-          onPageChange={setPage}
-          className="border-t border-slate-200 px-4 py-3 dark:border-slate-800"
-        />
+          sort={{ key: orden.por || '', direction: orden.sentido, onChange: ordenarPor }}
+          pagination={{ currentPage: page, totalPages: meta.totalPages, total: meta.total, perPage: PER_PAGE, onPageChange: setPage }}
+          emptyMessage={
+            <>
+              <p className="font-semibold text-slate-700 dark:text-slate-200">
+                {busqueda.trim()
+                  ? 'Ningún cliente coincide con la búsqueda'
+                  : filtro === 'all'
+                    ? 'No hay nada por cobrar'
+                    : `Ningún cliente en ${FILTROS.find(filter => filter.valor === filtro)?.etiqueta.toLowerCase()}`}
+              </p>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                {busqueda.trim()
+                  ? 'Prueba con el documento o el número de venta.'
+                  : filtro === 'all' ? 'Toda la cartera está al día.' : 'Prueba con otro tramo.'}
+              </p>
+            </>
+          }
+        >
+          {clientes.map(fila => (
+            <ClientCreditRow
+              key={fila.client.id}
+              fila={fila}
+              abierta={abierta === fila.client.id}
+              onAlternar={alternar}
+              puedeCobrar={puedeCobrar}
+              onCobrar={setCobrando}
+              tokenRefresco={tokenRefresco}
+              mostrarAsesor={mostrarAsesor}
+            />
+          ))}
+        </DataTable>
       </div>
 
       <CollectPaymentDialog

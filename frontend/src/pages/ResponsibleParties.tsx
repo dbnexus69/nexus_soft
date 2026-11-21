@@ -1,16 +1,17 @@
+import { ListToolbar } from "../components/ui/ListToolbar";
+import { CreateButton } from "../components/ui/CreateButton";
+import { DataTable } from '../components/ui/DataTable';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Plus, Eye, Pencil, UserCheck, UserX, Search, CheckCircle, TrendingUp, HandCoins, X } from 'lucide-react';
-import { Card, CardHeader } from '../components/ui/Card';
+import { Eye, Pencil, UserCheck, UserX, Search, CheckCircle, TrendingUp, HandCoins, X } from 'lucide-react';
+import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { Modal } from '../components/ui/Modal';
 import { FormField, Input, Select } from '../components/ui/Form';
-import { Table, TableRow, TableCell } from '../components/ui/Table';
-import { Pagination } from '../components/ui/Pagination';
+import { TableRow, TableCell } from '../components/ui/Table';
 import StatCard from '../components/ui/StatCard';
-import SortIcon from '../components/ui/SortIcon';
 import DebtorDetailModal from '../components/responsables/DebtorDetailModal';
 import { useData } from '../context/DataContext';
 import * as api from '../api';
@@ -440,23 +441,13 @@ export default function ResponsibleParties() {
       />
 
       <Card className="animate-fade-in">
-        <CardHeader actions={
-          <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center flex-wrap w-full sm:w-auto">
-            <div className="relative w-full sm:w-72">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" size={18} />
-              <Input 
-                placeholder="Buscar por nombre, doc o correo..." 
-                className="pl-10 pr-9 w-full"
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-              />
-              {searchTerm && (
-                <button onClick={() => setSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-600 p-0.5 rounded">
-                  <X size={14} />
-                </button>
-              )}
-            </div>
+        <ListToolbar
+          title="Lista de deudores"
+          search={{ value: searchTerm, onChange: setSearchTerm, placeholder: 'Buscar por nombre, documento o correo' }}
+          actions={canCreate('responsables') && <CreateButton label="Nuevo deudor" onClick={() => handleOpenModal()} />}
+          filters={<>
             <select
+              aria-label="Filtrar por estado"
               value={statusFilter}
               onChange={e => setStatusFilter(e.target.value as 'all' | 'active' | 'inactive')}
               className="text-sm border border-gray-border rounded-lg px-3 py-2 bg-white text-gray-600 focus:outline-none focus:ring-2 focus:ring-primary/20 w-full sm:w-auto"
@@ -465,38 +456,26 @@ export default function ResponsibleParties() {
               <option value="active">Solo Activos</option>
               <option value="inactive">Solo Inactivos</option>
             </select>
-            {canCreate('responsables') && (
-              <Button onClick={() => handleOpenModal()} className="w-full sm:w-auto justify-center">
-                <Plus size={18} />
-                Nuevo deudor
-              </Button>
-            )}
-          </div>
-        }>
-          Lista de deudores
-        </CardHeader>
-        <Table 
-          loading={isLoading && data.responsables.length === 0}
-          headers={[
-            { key: 'id', label: '#' },
-            { key: 'name', label: 'Deudor' },
-            { key: 'docType', label: 'Tipo Doc' },
-            { key: 'docNumber', label: 'Número Doc' },
-            { key: 'phone', label: 'Teléfono' },
-            { key: 'status', label: 'Estado' },
-            { key: 'deudaTotal', label: 'Deuda Total' },
-            { key: 'creadoAt', label: 'Registro' },
-            { key: null, label: 'Acciones' }
-          ].map(header => (
-            <div 
-              key={header.label}
-              className={`flex items-center gap-2 ${header.key ? 'cursor-pointer hover:text-primary transition-colors' : ''}`}
-              onClick={() => header.key && requestSort(header.key as any)}
-            >
-              {header.label}
-              {header.key && <SortIcon field={header.key} currentSort={sortConfig.key || ''} sortOrder={sortConfig.direction} />}
-            </div>
-          ))}
+          </>}
+        />
+        <DataTable
+          label="Deudores"
+          loading={isLoading}
+          rowCount={paginatedResponsables.length}
+          emptyMessage="No se encontraron deudores. Prueba ajustando los filtros."
+          sort={{ key: sortConfig.key, direction: sortConfig.direction, onChange: key => requestSort(key as keyof Responsable) }}
+          pagination={{ currentPage, totalPages, total: filteredResponsables.length, perPage: itemsPerPage, onPageChange: setCurrentPage, alwaysShowRange: true }}
+          columns={[
+            { key: 'id', label: '#', sortKey: 'id' },
+            { key: 'name', label: 'Deudor', sortKey: 'name' },
+            { key: 'docType', label: 'Tipo de documento', sortKey: 'docType' },
+            { key: 'docNumber', label: 'Documento', sortKey: 'docNumber' },
+            { key: 'phone', label: 'Teléfono', sortKey: 'phone' },
+            { key: 'status', label: 'Estado', sortKey: 'status' },
+            { key: 'deudaTotal', label: 'Deuda total', sortKey: 'deudaTotal', align: 'right' },
+            { key: 'creadoAt', label: 'Registro', sortKey: 'creadoAt' },
+            { key: 'actions', label: 'Acciones', align: 'right' },
+          ]}
         >
           {paginatedResponsables.map(responsable => (
             <TableRow key={responsable.id} className={toggledResponsableId === responsable.id ? (toggleAction === 'activated' ? 'animate-flash-green' : 'animate-flash-red') : ''}>
@@ -513,7 +492,7 @@ export default function ResponsibleParties() {
               <TableCell>
                 <Badge variant={responsable.status}>{responsable.status === 'active' ? 'Activo' : 'Inactivo'}</Badge>
               </TableCell>
-              <TableCell className="font-semibold text-red-600">
+              <TableCell className="text-right font-semibold text-red-600">
                 ${(responsable.deudaTotal || 0).toLocaleString()}
               </TableCell>
               <TableCell>{formatDate(responsable.creadoAt)}</TableCell>
@@ -542,28 +521,7 @@ export default function ResponsibleParties() {
               </TableCell>
             </TableRow>
           ))}
-        </Table>
-
-        <div className="p-4 bg-gray-50/30 dark:bg-slate-800/50 border-t border-gray-border dark:border-slate-700/50 flex items-center justify-between">
-          <span className="text-xs text-gray-500 dark:text-slate-400">
-            Mostrando {Math.min(paginatedResponsables.length + (currentPage - 1) * itemsPerPage, filteredResponsables.length)} de {filteredResponsables.length} deudores
-            {statusFilter !== 'all' && <span className="ml-1 text-primary dark:text-teal-400 font-medium">· Filtro: {statusFilter === 'active' ? 'Activos' : 'Inactivos'}</span>}
-          </span>
-          <Pagination
-            currentPage={currentPage}
-            totalPages={totalPages}
-            onPageChange={setCurrentPage}
-            className="mt-0"
-          />
-        </div>
-
-        {filteredResponsables.length === 0 && (
-          <div className="flex flex-col items-center justify-center p-12 text-gray-500 bg-white">
-            <UserX size={48} className="text-gray-200 mb-4" />
-            <p className="text-lg font-medium">No se encontraron deudores</p>
-            <p className="text-sm">Prueba ajustando los términos de búsqueda.</p>
-          </div>
-        )}
+        </DataTable>
       </Card>
 
 

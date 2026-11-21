@@ -1,9 +1,9 @@
+import { ListToolbar } from "../components/ui/ListToolbar";
+import { CreateButton } from "../components/ui/CreateButton";
 import { useState, useMemo, useEffect } from "react";
-import { SKELETON } from '../components/ui/Skeleton';
 import { useSearchParams } from "react-router-dom";
 import * as api from "../api";
 import {
-  Plus,
   ShoppingBag,
   Receipt,
   TrendingUp,
@@ -13,10 +13,9 @@ import {
   FileText,
   Loader2,
   Ban,
-  Search,
   X,
 } from "lucide-react";
-import { Card, CardHeader } from "../components/ui/Card";
+import { Card } from "../components/ui/Card";
 import { PageHeader } from "../components/ui/PageHeader";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Modal";
@@ -32,7 +31,6 @@ import NewSaleWizard from "../components/sales/NewSaleWizard";
 import SaleDetailModal from "../components/sales/SaleDetailModal";
 import SalePaymentsModal from "../components/sales/SalePaymentsModal";
 import SalesTable from "../components/sales/SalesTable";
-import { Pagination } from "../components/ui/Pagination";
 import StatCard from "../components/ui/StatCard";
 import CreditDashboard from "../components/sales/CreditDashboard";
 
@@ -280,27 +278,12 @@ export default function Sales() {
       {activeTab === 'list' ? (
         <>
           <Card className="animate-fade-in !rounded-[28px] overflow-hidden border-slate-200/50 dark:border-slate-800/70 bg-slate-100/60 dark:bg-[#151722]">
-            <CardHeader
-              actions={
-                <div className="flex flex-col lg:flex-row gap-4 items-stretch lg:items-center flex-wrap w-full lg:w-auto font-body">
-                  <div className="relative w-full lg:w-72">
-                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" size={18} />
-                    <input 
-                      type="search"
-                      aria-label="Buscar ventas por cliente, asesor, comisionista o número"
-                      placeholder="Buscar por cliente, asesor, comisionista..." 
-                      maxLength={100}
-                      className="text-sm border border-slate-200 dark:border-slate-800 rounded-xl pl-10 pr-9 py-2.5 bg-slate-50 dark:bg-white/5 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#8D99AE]/25 w-full transition-all"
-                      value={busqueda}
-                      onChange={e => setBusqueda(e.target.value)}
-                    />
-                    {busqueda && (
-                      <button onClick={() => { setBusqueda(''); setSearchTerm(''); }} aria-label="Limpiar búsqueda" className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-600 p-0.5 rounded">
-                        <X size={14} />
-                      </button>
-                    )}
-                  </div>
-                  <select
+            <ListToolbar
+              title="Lista de ventas"
+              search={{ value: busqueda, onChange: setBusqueda, onClear: () => { setBusqueda(''); setSearchTerm(''); }, placeholder: 'Buscar por cliente, asesor, comisionista o número', label: 'Buscar ventas por cliente, asesor, comisionista o número', maxLength: 100 }}
+              actions={canCreate('sales') && <CreateButton label="Nueva venta" onClick={handleOpenNewSale} />}
+              filters={<>
+                <select
                     aria-label="Filtrar por estado"
                     value={statusFilter || "all"}
                     onChange={e => setStatusFilter(e.target.value)}
@@ -363,53 +346,17 @@ export default function Sales() {
                     </p>
                   )}
                   </div>
-                  {canCreate("sales") && (
-                    <Button onClick={handleOpenNewSale} className="w-full lg:w-auto justify-center bg-[#2B2D42] hover:bg-[#1e202f] dark:bg-[#8D99AE] dark:hover:bg-[#b2bccb] text-white rounded-xl shadow-md px-5 py-2.5 font-bold">
-                      <Plus size={18} />
-                      Nueva Venta
-                    </Button>
-                  )}
-                </div>
-              }
-            >
-              Lista de Ventas {isAdmin ? "(Todas)" : "(Mis Ventas)"}
-            </CardHeader>
+              </>}
+            />
             {salesError && (
               <p role="alert" className="mx-4 mb-3 rounded-xl bg-red-50 dark:bg-red-950/40 px-4 py-2.5 text-sm text-red-700 dark:text-red-300">
                 {salesError}
               </p>
             )}
 
-            {salesLoading && filteredSales.length === 0 ? (
-              <div className={`${SKELETON} p-4 space-y-3`}>
-                {[...Array(7)].map((_, i) => (
-                  <div key={i} className="flex items-center gap-4">
-                    <div className="h-8 w-8 rounded-full bg-gray-200" />
-                    <div className="flex-1 space-y-1.5">
-                      <div className="h-3 bg-gray-200 rounded w-1/3" style={{ animationDelay: `${i * 60}ms` }} />
-                      <div className="h-2.5 bg-gray-100 rounded w-1/4" />
-                    </div>
-                    <div className="h-3 bg-gray-200 rounded w-16" />
-                    <div className="h-3 bg-gray-200 rounded w-20" />
-                    <div className="h-3 bg-gray-200 rounded w-14" />
-                    <div className="h-6 bg-gray-100 rounded-full w-20" />
-                    <div className="flex gap-1.5">
-                      <div className="h-8 w-8 rounded-lg bg-gray-100" />
-                      <div className="h-8 w-8 rounded-lg bg-gray-100" />
-                      <div className="h-8 w-8 rounded-lg bg-gray-100" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : filteredSales.length === 0 ? (
-              <div className="flex flex-col items-center justify-center p-12 text-gray-500 bg-white rounded-b-2xl border-t border-gray-100">
-                <Ban size={48} className="text-gray-200 mb-4 animate-bounce" />
-                <p className="text-lg font-bold text-gray-700">Venta no encontrada</p>
-                <p className="text-sm text-gray-500 mt-1">Prueba ajustando los términos de búsqueda o los filtros de fecha.</p>
-              </div>
-            ) : (
               <SalesTable
-                loading={salesLoading && sales.length === 0}
+                loading={salesLoading}
+                pagination={{ currentPage: meta.page, totalPages: meta.totalPages, total: meta.total, perPage: meta.perPage, onPageChange: setPage }}
                 sales={filteredSales}
                 onViewDetail={handleViewDetail}
                 onDownloadVoucher={handleDownloadVoucher}
@@ -434,17 +381,6 @@ export default function Sales() {
                     });
                 }}
               />
-            )}
-
-            <Pagination
-              currentPage={meta.page}
-              totalPages={meta.totalPages}
-              total={meta.total}
-              perPage={meta.perPage}
-              loading={salesLoading}
-              onPageChange={setPage}
-              className="px-4 py-3 bg-white border-t border-gray-100 rounded-b-2xl mt-0"
-            />
           </Card>
         </>
       ) : (

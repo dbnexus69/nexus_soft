@@ -1,7 +1,8 @@
 import { useState, useRef } from "react";
 import { Eye, FileDown, Pencil, Ban, ChevronDown, CheckCircle2 } from "lucide-react";
 import { RxUpdate } from "react-icons/rx";
-import { Table, TableRow, TableCell } from "../ui/Table";
+import { TableRow, TableCell } from "../ui/Table";
+import { DataTable, type DataTablePagination } from "../ui/DataTable";
 import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
 import { formatCurrency, formatDate, formatSaleId, getAvatarGradient } from "../../utils/formatters";
@@ -20,10 +21,12 @@ interface SalesTableProps {
   onReviewStatusChange?: (saleId: number, isReviewed: boolean) => void;
   /** Filas fantasma mientras llegan los datos. */
   loading?: boolean;
+  pagination?: DataTablePagination;
 }
 
 export default function SalesTable({
   loading = false,
+  pagination,
   sales,
   onViewDetail,
   onDownloadVoucher,
@@ -41,18 +44,21 @@ export default function SalesTable({
   const currentSales = sales;
 
   return (
-    <div className="flex flex-col gap-4">
-    <Table
+    <DataTable
+      label="Ventas"
       loading={loading}
-      headers={[
-        "#",
-        "Cliente",
-        "Asesor",
-        "Comisionista",
-        "Total",
-        "Fecha",
-        "Estado",
-        "Acciones",
+      rowCount={sales.length}
+      pagination={pagination}
+      emptyMessage="No se encontraron ventas. Prueba ajustando los filtros."
+      columns={[
+        { key: 'id', label: '#' },
+        { key: 'client', label: 'Cliente' },
+        { key: 'agent', label: 'Asesor' },
+        { key: 'commissionAgent', label: 'Comisionista' },
+        { key: 'total', label: 'Total' },
+        { key: 'date', label: 'Fecha' },
+        { key: 'status', label: 'Estado' },
+        { key: 'actions', label: 'Acciones', align: 'right' },
       ]}
     >
       {currentSales.map((sale) => {
@@ -193,7 +199,6 @@ export default function SalesTable({
           </TableRow>
         );
       })}
-    </Table>
-    </div>
+    </DataTable>
   );
 }

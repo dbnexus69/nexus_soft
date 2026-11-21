@@ -1,6 +1,8 @@
+import { ListToolbar } from "../components/ui/ListToolbar";
+import { CreateButton } from "../components/ui/CreateButton";
 import { PageHeader } from "../components/ui/PageHeader";
 import React, { useState, useMemo } from "react";
-import { ShieldCheck, Plus, Search, X } from "lucide-react";
+import { ShieldCheck, X } from "lucide-react";
 import { useData } from "../context/DataContext";
 import { useAuth } from "../context/AuthContext";
 import { useUsersContext } from "../context/UsersContext";
@@ -8,7 +10,7 @@ import { usePermissions } from "../context/PermissionsContext";
 import { useToast } from "../context/ToastContext";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Modal";
-import { Card, CardHeader } from "../components/ui/Card";
+import { Card } from "../components/ui/Card";
 import { Input } from "../components/ui/Form";
 import StatCard from "../components/ui/StatCard";
 import PermissionsGrid from "../components/users/PermissionsGrid";
@@ -205,48 +207,26 @@ export default function Users() {
       <section id="users-header-panel" role="tabpanel" aria-labelledby={`users-header-tab-${activeTab}`} tabIndex={0} className="rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-highlight">
       {activeTab === "users" ? (
         <Card className="animate-fade-in">
-          <CardHeader
-            actions={
-              <div className="flex flex-col sm:flex-row gap-3 items-center justify-end flex-wrap">
-                <div className="relative w-full sm:w-72">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" size={18} />
-                  <Input
-                    placeholder="Buscar usuario..."
-                    className="pl-10 pr-9 w-full"
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                  />
-                  {searchTerm && (
-                    <button onClick={() => setSearchTerm("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500">
-                      <X size={14} />
-                    </button>
-                  )}
-                </div>
-                <select
-                  value={filterRole}
-                  onChange={(e) => setFilterRole(e.target.value)}
-                  className="text-sm border border-gray-border rounded-lg px-3 py-2 bg-white"
-                >
-                  <option value="all">Todos los Roles</option>
-                  <option value="admin">Admins</option>
-                  <option value="asesor">Asesores</option>
-                </select>
-                {canCreate('users') && (
-                  <Button
-                    onClick={() => handleOpenModal()}
-                    className="bg-primary hover:bg-primary-dark text-white shadow-md rounded-xl px-6 h-11 transition-colors"
-                  >
-                    <Plus size={20} className="mr-1" /> Nuevo Usuario
-                  </Button>
-                )}
-              </div>
-            }
-          >
-            Personal de la Agencia
-          </CardHeader>
+          <ListToolbar
+            title="Usuarios de la agencia"
+            search={{ value: searchTerm, onChange: setSearchTerm, placeholder: 'Buscar usuario' }}
+            actions={canCreate('users') && <CreateButton label="Nuevo usuario" onClick={() => handleOpenModal()} />}
+            filters={<>
+              <select
+                aria-label="Filtrar por rol"
+                value={filterRole}
+                onChange={(e) => setFilterRole(e.target.value)}
+                className="text-sm border border-gray-border rounded-lg px-3 py-2 bg-white"
+              >
+                <option value="all">Todos los roles</option>
+                <option value="admin">Administradores</option>
+                <option value="asesor">Asesores</option>
+              </select>
+            </>}
+          />
           <div className="overflow-x-auto">
             <UserTable
-          loading={usersLoading && users.length === 0}
+          loading={usersLoading}
               users={filteredUsers}
               sortBy={sortConfig.key}
               sortOrder={sortConfig.direction}

@@ -1,9 +1,13 @@
+import { ListToolbar } from "../components/ui/ListToolbar";
+import { CreateButton } from "../components/ui/CreateButton";
+import { DataTable } from "../components/ui/DataTable";
+import { TableRow, TableCell } from "../components/ui/Table";
 import { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Plus, Send, Check, X, Copy, Trash2, Download, ArrowRightCircle, FileText,
+  Send, Check, X, Copy, Trash2, Download, ArrowRightCircle, FileText,
 } from "lucide-react";
-import { Card, CardBody } from "../components/ui/Card";
+import { Card } from "../components/ui/Card";
 import { PageHeader } from "../components/ui/PageHeader";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Modal";
@@ -11,7 +15,6 @@ import { FormField, Input, Select, Textarea } from "../components/ui/Form";
 import { AsyncCombobox } from "../components/ui/AsyncCombobox";
 import { DatePicker } from "../components/sales/forms/TicketForm";
 import { Badge } from "../components/ui/Badge";
-import { Pagination } from "../components/ui/Pagination";
 import { Step2Products } from "../components/sales/steps/Step2Products";
 import { ProductFormsModal } from "../components/sales/wizard/ProductFormsModal";
 import { ServiceRow } from "../components/sales/detail/ServiceRow";
@@ -335,29 +338,14 @@ export default function Quotes() {
         title="Cotizaciones"
         description="Prepara propuestas de viaje y compártelas con tus clientes."
         icon={FileText}
-        actions={canCreate("quotes") && (
-          <Button onClick={openCreate}>
-            <Plus size={16} /> Nueva cotización
-          </Button>
-        )}
       />
       <Card>
-        <CardBody>
-          {errorMsg && (
-            <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-100 text-sm text-red-700 dark:bg-red-950/30 dark:border-red-900/50 dark:text-red-400">
-              {errorMsg}
-            </div>
-          )}
-
-          <div className="flex flex-wrap gap-3 mb-4">
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por cliente..."
-              maxLength={100}
-              className="max-w-xs"
-            />
-            <Select
+        <ListToolbar
+          title="Lista de cotizaciones"
+          search={{ value: search, onChange: setSearch, placeholder: 'Buscar por cliente', maxLength: 100 }}
+          actions={canCreate('quotes') && <CreateButton label="Nueva cotización" onClick={openCreate} />}
+          filters={<Select
+              aria-label="Filtrar por estado"
               value={status}
               onChange={(e) => setStatus(e.target.value)}
               options={[
@@ -368,136 +356,127 @@ export default function Quotes() {
                 { value: "rechazada", label: "Rechazada" },
               ]}
               className="max-w-[200px]"
-            />
-          </div>
+            />}
+        />
+          {errorMsg && (
+            <div className="m-4 p-3 rounded-lg bg-red-50 border border-red-100 text-sm text-red-700 dark:bg-red-950/30 dark:border-red-900/50 dark:text-red-400">
+              {errorMsg}
+            </div>
+          )}
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-gray-200 dark:border-slate-800 text-left text-xs uppercase text-gray-500">
-                  <th className="py-2 pr-3">N.º</th>
-                  <th className="py-2 pr-3">Nombre</th>
-                  <th className="py-2 pr-3">Cliente</th>
-                  <th className="py-2 pr-3">Estado</th>
-                  <th className="py-2 pr-3">Vencimiento</th>
-                  <th className="py-2 pr-3 text-right">Total</th>
-                  <th className="py-2 pr-3 text-right">Acciones</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
-                {loadingQuotes && quotes.length === 0 ? (
-                  <tr><td colSpan={7} className="py-8 text-center text-gray-500">Cargando…</td></tr>
-                ) : quotes.length === 0 ? (
-                  <tr><td colSpan={7} className="py-8 text-center text-gray-500">No hay cotizaciones.</td></tr>
-                ) : quotes.map(q => (
-                  <tr key={q.id} className="hover:bg-gray-50 dark:hover:bg-slate-800/40">
-                    <td className="py-2 pr-3 font-semibold text-primary">#{q.numero ?? q.id}</td>
-                    <td className="py-2 pr-3">{q.name || "—"}</td>
-                    <td className="py-2 pr-3">{q.clientName || "—"}</td>
-                    <td className="py-2 pr-3"><Badge variant={ESTADO_BADGE[q.estado]}>{ESTADO_LABEL[q.estado]}</Badge></td>
-                    <td className="py-2 pr-3">{q.fechaVencimiento ? formatDate(q.fechaVencimiento) : "—"}</td>
-                    <td className="py-2 pr-3 text-right font-semibold tabular-nums">{formatCurrency(q.totals.total)}</td>
-                    <td className="py-2 pr-3">
-                      <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                        <button
-                          type="button"
-                          title={puedeEditar(q) && canEdit("quotes") ? "Editar" : "Ver"}
-                          onClick={() => openEdit(q)}
-                          className="p-1.5 rounded-lg text-gray-500 hover:text-primary hover:bg-gray-100 dark:hover:bg-slate-800"
-                        >
-                          <FileText size={15} />
-                        </button>
-                        {canCreate("quotes") && (
-                          <button
-                            type="button"
-                            title="Duplicar"
-                            disabled={actionId === q.id}
-                            onClick={() => accionar(q.id, () => handleDuplicateQuote(q.id))}
-                            className="p-1.5 rounded-lg text-gray-500 hover:text-primary hover:bg-gray-100 dark:hover:bg-slate-800 disabled:opacity-50"
-                          >
-                            <Copy size={15} />
-                          </button>
-                        )}
-                        {canEdit("quotes") && (q.estado === "borrador" || q.estado === "enviada" || q.estado === "vencida") && (
-                          <button
-                            type="button"
-                            title="Enviar"
-                            disabled={actionId === q.id}
-                            onClick={() => setSendConfirm(q)}
-                            className="p-1.5 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 disabled:opacity-50"
-                          >
-                            <Send size={15} />
-                          </button>
-                        )}
-                        {canEdit("quotes") && (q.estado === "enviada" || q.estado === "vencida") && (
-                          <>
-                            <button
-                              type="button"
-                              title="Marcar aceptada"
-                              disabled={actionId === q.id}
-                              onClick={() => accionar(q.id, () => handleRespondQuote(q.id, true))}
-                              className="p-1.5 rounded-lg text-gray-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 disabled:opacity-50"
-                            >
-                              <Check size={15} />
-                            </button>
-                            <button
-                              type="button"
-                              title="Marcar rechazada"
-                              disabled={actionId === q.id}
-                              onClick={() => accionar(q.id, () => handleRespondQuote(q.id, false))}
-                              className="p-1.5 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50"
-                            >
-                              <X size={15} />
-                            </button>
-                          </>
-                        )}
-                        {q.estado === "aceptada" && !q.ventaId && canCreate("sales") && (
-                          <button
-                            type="button"
-                            title="Convertir en venta"
-                            disabled={actionId === q.id}
-                            onClick={() => convertirEnVenta(q)}
-                            className="p-1.5 rounded-lg text-gray-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 disabled:opacity-50"
-                          >
-                            <ArrowRightCircle size={15} />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          title="Descargar PDF"
-                          onClick={() => descargarPdf(q)}
-                          className="p-1.5 rounded-lg text-gray-500 hover:text-primary hover:bg-gray-100 dark:hover:bg-slate-800"
-                        >
-                          <Download size={15} />
-                        </button>
-                        {canDelete("quotes") && (
-                          <button
-                            type="button"
-                            title="Borrar"
-                            onClick={() => setConfirmDelete(q)}
-                            className="p-1.5 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
 
-          <Pagination
-            currentPage={quotesMeta.page}
-            totalPages={quotesMeta.totalPages}
-            onPageChange={(page) => pedir(page)}
-            total={quotesMeta.total}
-            perPage={quotesMeta.perPage}
+          <DataTable
+            label="Cotizaciones"
+            columns={[
+              { key: 'number', label: 'N.º' },
+              { key: 'name', label: 'Nombre' },
+              { key: 'client', label: 'Cliente' },
+              { key: 'status', label: 'Estado' },
+              { key: 'expires', label: 'Vencimiento' },
+              { key: 'total', label: 'Total', align: 'right' },
+              { key: 'actions', label: 'Acciones', align: 'right' },
+            ]}
             loading={loadingQuotes}
-            className="mt-4"
-          />
-        </CardBody>
+            rowCount={quotes.length}
+            emptyMessage="No hay cotizaciones. Crea una nueva o ajusta los filtros."
+            pagination={{ currentPage: quotesMeta.page, totalPages: quotesMeta.totalPages, total: quotesMeta.total, perPage: quotesMeta.perPage, onPageChange: pedir }}
+          >
+            {quotes.map(q => (
+              <TableRow key={q.id} className="hover:bg-gray-50 dark:hover:bg-slate-800/40">
+                <TableCell className="font-semibold text-primary">#{q.numero ?? q.id}</TableCell>
+                <TableCell>{q.name || "—"}</TableCell>
+                <TableCell>{q.clientName || "—"}</TableCell>
+                <TableCell><Badge variant={ESTADO_BADGE[q.estado]}>{ESTADO_LABEL[q.estado]}</Badge></TableCell>
+                <TableCell>{q.fechaVencimiento ? formatDate(q.fechaVencimiento) : "—"}</TableCell>
+                <TableCell className="text-right font-semibold tabular-nums">{formatCurrency(q.totals.total)}</TableCell>
+                <TableCell>
+                  <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      title={puedeEditar(q) && canEdit("quotes") ? "Editar" : "Ver"}
+                      onClick={() => openEdit(q)}
+                      className="p-1.5 rounded-lg text-gray-500 hover:text-primary hover:bg-gray-100 dark:hover:bg-slate-800"
+                    >
+                      <FileText size={15} />
+                    </button>
+                    {canCreate("quotes") && (
+                      <button
+                        type="button"
+                        title="Duplicar"
+                        disabled={actionId === q.id}
+                        onClick={() => accionar(q.id, () => handleDuplicateQuote(q.id))}
+                        className="p-1.5 rounded-lg text-gray-500 hover:text-primary hover:bg-gray-100 dark:hover:bg-slate-800 disabled:opacity-50"
+                      >
+                        <Copy size={15} />
+                      </button>
+                    )}
+                    {canEdit("quotes") && (q.estado === "borrador" || q.estado === "enviada" || q.estado === "vencida") && (
+                      <button
+                        type="button"
+                        title="Enviar"
+                        disabled={actionId === q.id}
+                        onClick={() => setSendConfirm(q)}
+                        className="p-1.5 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 disabled:opacity-50"
+                      >
+                        <Send size={15} />
+                      </button>
+                    )}
+                    {canEdit("quotes") && (q.estado === "enviada" || q.estado === "vencida") && (
+                      <>
+                        <button
+                          type="button"
+                          title="Marcar aceptada"
+                          disabled={actionId === q.id}
+                          onClick={() => accionar(q.id, () => handleRespondQuote(q.id, true))}
+                          className="p-1.5 rounded-lg text-gray-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 disabled:opacity-50"
+                        >
+                          <Check size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          title="Marcar rechazada"
+                          disabled={actionId === q.id}
+                          onClick={() => accionar(q.id, () => handleRespondQuote(q.id, false))}
+                          className="p-1.5 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50"
+                        >
+                          <X size={15} />
+                        </button>
+                      </>
+                    )}
+                    {q.estado === "aceptada" && !q.ventaId && canCreate("sales") && (
+                      <button
+                        type="button"
+                        title="Convertir en venta"
+                        disabled={actionId === q.id}
+                        onClick={() => convertirEnVenta(q)}
+                        className="p-1.5 rounded-lg text-gray-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 disabled:opacity-50"
+                      >
+                        <ArrowRightCircle size={15} />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      title="Descargar PDF"
+                      onClick={() => descargarPdf(q)}
+                      className="p-1.5 rounded-lg text-gray-500 hover:text-primary hover:bg-gray-100 dark:hover:bg-slate-800"
+                    >
+                      <Download size={15} />
+                    </button>
+                    {canDelete("quotes") && (
+                      <button
+                        type="button"
+                        title="Borrar"
+                        onClick={() => setConfirmDelete(q)}
+                        className="p-1.5 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    )}
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </DataTable>
       </Card>
 
       {/* ===== MODAL: crear/editar — mismo cuerpo de productos que el asistente de venta ===== */}

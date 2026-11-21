@@ -1,8 +1,10 @@
+import { ListToolbar } from "../components/ui/ListToolbar";
+import { CreateButton } from "../components/ui/CreateButton";
+import { DataTable } from '../components/ui/DataTable';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { SKELETON } from '../components/ui/Skeleton';
 import { 
-  Plus, 
   Pencil, 
   Trash2, 
   Settings2,
@@ -16,18 +18,17 @@ import {
   Building2, 
   MapPin, 
   Luggage, 
-  Search, 
   Grid, 
   List,
   Compass,
   Eye,
   ShieldCheck,
   Info, X, TriangleAlert } from 'lucide-react';
-import { Card, CardHeader, CardBody } from '../components/ui/Card';
+import { Card, CardBody } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
 import { FormField, Input, Select } from '../components/ui/Form';
-import { Table, TableRow, TableCell } from '../components/ui/Table';
+import { TableRow, TableCell } from '../components/ui/Table';
 import { useData } from '../context/DataContext';
 import { usePermissions } from '../context/PermissionsContext';
 import { useAuth } from '../context/AuthContext';
@@ -40,9 +41,8 @@ import { Pagination } from "../components/ui/Pagination";
 
 type ConfigSection = 'cards' | 'paymentMethods' | 'documentTypes' | 'airlines' | 'suppliers' | 'airports' | 'baggage' | 'packages';
 
-import SortIcon from '../components/ui/SortIcon';
 import { CatalogDetailModal } from '../components/config/CatalogDetailModal';
-import { CATALOGOS, CATALOGO_POR_ID, N_COLUMNAS } from '../components/config/catalogos';
+import { CATALOGOS, CATALOGO_POR_ID } from '../components/config/catalogos';
 
 /**
  * Los catálogos, su rótulo, su singular y sus columnas viven en
@@ -85,6 +85,7 @@ export default function Config() {
 
   const { user } = useAuth();
   const def = CATALOGO_POR_ID[currentSection];
+  const createLabel = `${['cards', 'paymentMethods', 'airlines', 'baggage'].includes(currentSection) ? 'Nueva' : 'Nuevo'} ${def.singular.toLowerCase()}`;
   // Los catálogos comunes a todas las agencias solo los escribe el superadministrador (spec 039).
   const soloLectura = !def.propio && user?.role !== 'superadmin';
 
@@ -266,29 +267,12 @@ export default function Config() {
 
       <section id="config-header-panel" role="tabpanel" aria-labelledby={`config-header-tab-${currentSection}`} tabIndex={0} className="rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-highlight">
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
-          <div className="relative w-full sm:w-72">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" size={15} aria-hidden />
-            <input
-              placeholder={`Buscar en ${def.etiqueta.toLowerCase()}`}
-              className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-9 pr-8 text-sm text-slate-700 focus:border-primary focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-              value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
-            />
-            {searchTerm && (
-              <button
-                onClick={() => setSearchTerm('')}
-                aria-label="Limpiar búsqueda"
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-500 hover:text-slate-600"
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-          {/* La vista de fichas no tiene cabeceras que pulsar, así que el orden
-              va en un control propio. Sin él no se podría ordenar por id, que
-              es como se ven los últimos registros creados. */}
-          {def.vista === 'fichas' && (
+        <ListToolbar
+          title={def.etiqueta}
+          search={{ value: searchTerm, onChange: setSearchTerm, placeholder: `Buscar en ${def.etiqueta.toLowerCase()}` }}
+          actions={!soloLectura && <CreateButton label={createLabel} onClick={() => handleOpenModal()} />}
+          filters={(def.vista === 'fichas' || soloLectura) && <>
+            {def.vista === 'fichas' && (
             <div className="flex gap-1 text-xs">
               {([
                 { por: 'name', etiqueta: 'A–Z', sentido: 'asc' as const },
@@ -312,20 +296,9 @@ export default function Config() {
               })}
             </div>
           )}
-
-          {/* Decía "Nuevo Aerolíneas": el rótulo era el plural. Cada catálogo
-              declara su singular. */}
-          {soloLectura ? (
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              Catálogo común a todas las agencias. Si falta algo, pídeselo a soporte.
-            </span>
-          ) : (
-            <Button size="sm" onClick={() => handleOpenModal()}>
-              <Plus size={15} aria-hidden />
-              Nuevo {def.singular.toLowerCase()}
-            </Button>
-          )}
-        </div>
+            {soloLectura && <span className="text-xs text-slate-500 dark:text-slate-400">Catálogo común a todas las agencias. Si falta algo, pídeselo a soporte.</span>}
+          </>}
+        />
 
         {def.vista === 'fichas' ? (
           <div className="p-4">
@@ -348,7 +321,7 @@ export default function Config() {
                 <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                   {searchTerm.trim()
                     ? 'Prueba con otro término.'
-                    : `Crea la primera con "Nuevo ${def.singular.toLowerCase()}".`}
+                    : `Crea la primera con "${createLabel}".`}
                 </p>
               </div>
             ) : (
@@ -419,134 +392,83 @@ export default function Config() {
             )}
           </div>
         ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[28rem] text-sm">
-            <thead>
-              <tr className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {def.columnas.map(col => {
-                  const activa = orden.por === col.orden;
-                  return (
-                    <th
-                      key={col.clave}
-                      scope="col"
-                      aria-sort={activa ? (orden.sentido === 'asc' ? 'ascending' : 'descending') : undefined}
-                      className={`px-3 py-2 ${col.derecha ? 'text-right' : 'text-left'}`}
+        <DataTable
+          label={def.etiqueta}
+          columns={[
+            ...def.columnas.map(column => ({ key: column.clave, label: column.rotulo, sortKey: column.orden, align: column.derecha ? 'right' as const : 'left' as const })),
+            { key: 'actions', label: 'Acciones', align: 'right' },
+          ]}
+          rowCount={paginatedData.length}
+          loading={isSectionLoading}
+          sort={{ key: orden.por || '', direction: orden.sentido, onChange: ordenarPor }}
+          pagination={{ currentPage: paginationMeta?.page || 1, totalPages: paginationMeta?.totalPages || 0, total: paginationMeta?.total || 0, perPage: 12, onPageChange: setPage }}
+          emptyMessage={searchTerm.trim()
+            ? `Nada coincide con "${searchTerm.trim()}". Prueba con otro término.`
+            : `Aún no hay ${def.etiqueta.toLowerCase()}. Crea el primer registro con "${createLabel}".`}
+        >
+          {paginatedData.map((item: any) => (
+            <TableRow
+              key={item.id}
+              className={`border-t border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/40 ${
+                isOptimisticId(item) ? 'opacity-50' : ''
+              }`}
+            >
+              {def.columnas.map(col => (
+                <TableCell
+                  key={col.clave}
+                  className={`${col.derecha ? 'text-right' : ''} ${
+                    col.clave === 'name' || col.clave === 'airlineName' ? '' : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {col.render(item)}
+                </TableCell>
+              ))}
+              <TableCell>
+                <div className="flex justify-end gap-1">
+                  {(def.detalle || def.conDetalle) && (
+                    <button
+                      type="button"
+                      onClick={() => (def.conDetalle ? setViewingPackage(item) : setViendoItem(item))}
+                      title="Ver detalle"
+                      aria-label={`Ver el detalle de ${item.name}`}
+                      disabled={isOptimisticId(item)}
+                      className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40 dark:hover:bg-slate-800 dark:hover:text-white"
                     >
-                      {col.orden ? (
-                        <button
-                          type="button"
-                          onClick={() => ordenarPor(col.orden!)}
-                          className={`inline-flex items-center gap-1 rounded font-medium hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 dark:hover:text-slate-200 ${
-                            col.derecha ? 'flex-row-reverse' : ''
-                          } ${activa ? 'text-slate-800 dark:text-slate-200' : ''}`}
-                        >
-                          {col.rotulo}
-                          <SortIcon field={col.orden} currentSort={orden.por || ''} sortOrder={orden.sentido} />
-                        </button>
-                      ) : (
-                        col.rotulo
-                      )}
-                    </th>
-                  );
-                })}
-                {/* La columna que faltaba en las ocho cabeceras. */}
-                <th scope="col" className="px-3 py-2 text-right">Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {isSectionLoading && paginatedData.length === 0 ? (
-                // Filas fantasma en vez de sustituir la tabla por una pantalla
-                // de carga: así la cabecera no desaparece y el alto no salta.
-                Array.from({ length: 5 }, (_, i) => (
-                  <tr key={i} className="border-t border-slate-200 dark:border-slate-800">
-                    <td colSpan={N_COLUMNAS(def)} className="px-3 py-3">
-                      <div className={`${SKELETON} h-6`} />
-                    </td>
-                  </tr>
-                ))
-              ) : paginatedData.length === 0 ? (
-                <tr className="border-t border-slate-200 dark:border-slate-800">
-                  <td colSpan={N_COLUMNAS(def)} className="px-4 py-14 text-center">
-                    {/* Buscar sin resultados y un catálogo vacío no son lo
-                        mismo, y antes los dos decían "Catálogo Vacío". */}
-                    <p className="font-semibold text-slate-700 dark:text-slate-200">
-                      {searchTerm.trim()
-                        ? `Nada coincide con "${searchTerm.trim()}"`
-                        : `Aún no hay ${def.etiqueta.toLowerCase()}`}
-                    </p>
-                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                      {searchTerm.trim()
-                        ? 'Prueba con otro término.'
-                        : `Crea el primer registro con "Nuevo ${def.singular.toLowerCase()}".`}
-                    </p>
-                  </td>
-                </tr>
-              ) : (
-                paginatedData.map((item: any) => (
-                  <tr
-                    key={item.id}
-                    className={`border-t border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/40 ${
-                      isOptimisticId(item) ? 'opacity-50' : ''
-                    }`}
+                      <Eye size={14} />
+                    </button>
+                  )}
+                  {!soloLectura && (<>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenModal(item)}
+                    title="Editar"
+                    aria-label={`Editar ${item.name || item.airlineName}`}
+                    disabled={isOptimisticId(item)}
+                    className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40 dark:hover:bg-slate-800 dark:hover:text-white"
                   >
-                    {def.columnas.map(col => (
-                      <td
-                        key={col.clave}
-                        className={`px-3 py-2.5 ${col.derecha ? 'text-right' : ''} ${
-                          col.clave === 'name' || col.clave === 'airlineName' ? '' : 'text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        {col.render(item)}
-                      </td>
-                    ))}
-                    <td className="px-3 py-2.5">
-                      <div className="flex justify-end gap-1">
-                        {(def.detalle || def.conDetalle) && (
-                          <button
-                            type="button"
-                            onClick={() => (def.conDetalle ? setViewingPackage(item) : setViendoItem(item))}
-                            title="Ver detalle"
-                            aria-label={`Ver el detalle de ${item.name}`}
-                            disabled={isOptimisticId(item)}
-                            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40 dark:hover:bg-slate-800 dark:hover:text-white"
-                          >
-                            <Eye size={14} />
-                          </button>
-                        )}
-                        {!soloLectura && (<>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenModal(item)}
-                          title="Editar"
-                          aria-label={`Editar ${item.name || item.airlineName}`}
-                          disabled={isOptimisticId(item)}
-                          className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40 dark:hover:bg-slate-800 dark:hover:text-white"
-                        >
-                          <Pencil size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(item.id)}
-                          title="Eliminar"
-                          aria-label={`Eliminar ${item.name || item.airlineName}`}
-                          disabled={isOptimisticId(item)}
-                          className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                        </>)}
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                    <Pencil size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(item.id)}
+                    title="Eliminar"
+                    aria-label={`Eliminar ${item.name || item.airlineName}`}
+                    disabled={isOptimisticId(item)}
+                    className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                  </>)}
+                </div>
+              </TableCell>
+            </TableRow>
+          ))}
+        </DataTable>
         )}
 
         {/* Con `total` y `perPage`: sin ellos el paginador no podía decir
             cuántos registros hay, y se ocultaba del todo con una sola página. */}
+        {def.vista === 'fichas' && (
         <Pagination
           currentPage={paginationMeta?.page || 1}
           totalPages={paginationMeta?.totalPages || 0}
@@ -556,6 +478,7 @@ export default function Config() {
           onPageChange={setPage}
           className="border-t border-slate-200 px-4 py-3 dark:border-slate-800"
         />
+        )}
       </div>
 
       </section>
@@ -570,7 +493,7 @@ export default function Config() {
       <Modal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        title={editingItem ? `Editar ${def.singular.toLowerCase()}` : `Nuevo ${def.singular.toLowerCase()}`}
+        title={editingItem ? `Editar ${def.singular.toLowerCase()}` : createLabel}
         size={currentSection === 'packages' ? 'xl' : 'lg'}
         footer={
           <>

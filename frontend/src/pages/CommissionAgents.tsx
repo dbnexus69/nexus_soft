@@ -1,10 +1,11 @@
+import { ListToolbar } from "../components/ui/ListToolbar";
+import { CreateButton } from "../components/ui/CreateButton";
+import { DataTable } from "../components/ui/DataTable";
 import { useState, useMemo, useEffect } from "react";
 import type { CommissionAgent } from "../types";
 import { createPortal } from "react-dom";
 import {
   Coins,
-  Search,
-  Plus,
   Wallet,
   History,
   FileText,
@@ -35,8 +36,7 @@ import { useCommissionsContext } from "../context/CommissionsContext";
 import { usePermissions } from "../context/PermissionsContext";
 import { formatCurrency, capitalizeName, todayStr } from "../utils/formatters";
 import StatCard from "../components/ui/StatCard";
-import { SkeletonRows } from "../components/ui/Table";
-import { Pagination } from "../components/ui/Pagination";
+import { TableRow, TableCell } from "../components/ui/Table";
 import { AgentDetailsModal } from "../components/commissions/AgentDetailsModal";
 
 export default function CommissionAgents() {
@@ -315,36 +315,11 @@ export default function CommissionAgents() {
 
       <section id="commission-agents-header-panel" role="tabpanel" aria-labelledby={`commission-agents-header-tab-${activeTab}`} tabIndex={0} className="rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-highlight">
       <Card className="animate-fade-in">
-        <CardHeader actions={
-          <div className="flex gap-3 items-center flex-wrap">
-            {activeTab === 'agents' && (
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" size={18} />
-                <Input 
-                  placeholder="Buscar por nombre o doc..." 
-                  className="pl-10 pr-9 w-72"
-                  value={searchTerm}
-                  onChange={e => setSearchTerm(e.target.value)}
-                />
-                {searchTerm && (
-                  <button onClick={() => setSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-600 p-0.5 rounded">
-                    <X size={14} />
-                  </button>
-                )}
-              </div>
-            )}
-            {canCreate('commissions') && (
-              <Button 
-                onClick={() => handleOpenModal()}
-                className="bg-primary hover:bg-primary/90 text-white shadow-lg shadow-primary/30 rounded-xl px-6 h-11 transition-all hover:scale-105 active:scale-95 ml-auto"
-              >
-                <Plus size={20} className="mr-1" /> Nuevo Comisionista
-              </Button>
-            )}
-          </div>
-        }>
-          Directorio
-        </CardHeader>
+        <ListToolbar
+          title={TABS.find(tab => tab.id === activeTab)?.label || 'Comisionistas'}
+          search={activeTab === 'agents' ? { value: searchTerm, onChange: setSearchTerm, placeholder: 'Buscar por nombre o documento' } : undefined}
+          actions={canCreate('commissions') && <CreateButton label="Nuevo comisionista" onClick={() => handleOpenModal()} />}
+        />
         
         <div className="p-4 sm:p-6">
           {/* Content Area */}
@@ -553,76 +528,52 @@ export default function CommissionAgents() {
                 </div>
               </CardHeader>
               <div className="p-0">
-                <div className="overflow-x-auto w-full">
-                  <table className="w-full text-left border-collapse min-w-[750px]">
-                    <thead>
-                      <tr className="bg-gray-50/30 dark:bg-slate-800/30">
-                        <th className="px-8 py-5 text-xs font-black text-gray-500 uppercase tracking-widest border-b border-gray-100 dark:border-slate-700">Fecha</th>
-                        <th className="px-8 py-5 text-xs font-black text-gray-500 uppercase tracking-widest border-b border-gray-100 dark:border-slate-700">Beneficiario</th>
-                        <th className="px-8 py-5 text-xs font-black text-gray-500 uppercase tracking-widest border-b border-gray-100 dark:border-slate-700">Método de Pago</th>
-                        <th className="px-8 py-5 text-xs font-black text-gray-500 uppercase tracking-widest border-b border-gray-100 dark:border-slate-700">Referencia</th>
-                        <th className="px-8 py-5 text-xs font-black text-gray-500 uppercase tracking-widest border-b border-gray-100 dark:border-slate-700 text-right">Monto</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-50 dark:divide-slate-700/50">
-                      {loadingSettlements && settlements.length === 0 && <SkeletonRows columnas={5} filas={5} />}
-                      {/* La lista del hook, la que se refresca al liquidar. Antes se leía
-                          `data.commissionSettlements` de DataContext, una segunda copia que
-                          nadie actualizaba: la liquidación recién hecha no aparecía. */}
-                      {settlements.length > 0 ? (
-                        settlements.map((s) => (
-                          <tr key={s.id} className="hover:bg-accent/5 transition-all group">
-                            <td className="px-8 py-5">
-                              <div className="flex items-center gap-2 text-gray-500">
-                                <Calendar size={14} />
-                                <span className="text-xs font-bold font-mono">{s.date}</span>
-                              </div>
-                            </td>
-                            <td className="px-8 py-5">
-                              <div className="flex items-center gap-3">
-                                <div className="w-10 h-10 rounded-2xl bg-white dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-primary flex items-center justify-center text-sm font-black shadow-sm group-hover:bg-primary group-hover:text-white transition-all duration-300">
-                                  {s.agentName?.charAt(0) || "?"}
-                                </div>
-                                <span className="font-bold text-gray-800 dark:text-white text-sm">{s.agentName}</span>
-                              </div>
-                            </td>
-                            <td className="px-8 py-5">
-                              <span className="px-3 py-1 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-full text-xs font-black uppercase tracking-wider border border-blue-100 dark:border-blue-800/50">{s.paymentMethod}</span>
-                            </td>
-                            <td className="px-8 py-5">
-                              <div className="flex flex-col">
-                                <span className="text-xs text-gray-500 font-medium">{s.reference || "Sín referencia"}</span>
-                                {s.notes && <span className="text-xs text-gray-500 italic mt-1 line-clamp-1">{s.notes}</span>}
-                              </div>
-                            </td>
-                            <td className="px-8 py-5 text-right">
-                               <p className="text-base font-black text-gray-800 dark:text-white">{formatCurrency(s.amount)}</p>
-                               <span className="text-xs text-success font-bold uppercase tracking-widest">● Procesado</span>
-                            </td>
-                          </tr>
-                        ))
-                      ) : (
-                        <tr>
-                          <td colSpan={5} className="px-8 py-20 text-center">
-                            <div className="flex flex-col items-center">
-                               <FileText className="text-gray-200 dark:text-slate-600 mb-4" size={48} />
-                               <p className="text-gray-500 font-bold uppercase tracking-widest text-sm">No hay registros aún</p>
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-                <Pagination
-                  className="px-8 py-4"
-                  currentPage={settlementsMeta.page}
-                  totalPages={settlementsMeta.totalPages}
-                  total={settlementsMeta.total}
-                  perPage={settlementsMeta.perPage}
+                <DataTable
+                  label="Pagos realizados a comisionistas"
+                  columns={[
+                    { key: 'date', label: 'Fecha' },
+                    { key: 'agent', label: 'Comisionista' },
+                    { key: 'method', label: 'Método de pago' },
+                    { key: 'reference', label: 'Referencia' },
+                    { key: 'amount', label: 'Monto', align: 'right' },
+                  ]}
+                  rowCount={settlements.length}
                   loading={loadingSettlements}
-                  onPageChange={(page) => fetchSettlements({ page, perPage: settlementsMeta.perPage })}
-                />
+                  emptyMessage="Todavía no hay pagos registrados."
+                  pagination={{ currentPage: settlementsMeta.page, totalPages: settlementsMeta.totalPages, total: settlementsMeta.total, perPage: settlementsMeta.perPage, onPageChange: page => fetchSettlements({ page, perPage: settlementsMeta.perPage }) }}
+                >
+                  {settlements.map(s => (
+                    <TableRow key={s.id} className="hover:bg-accent/5 transition-all group">
+                      <TableCell>
+                        <div className="flex items-center gap-2 text-gray-500">
+                          <Calendar size={14} />
+                          <span className="text-xs font-bold font-mono">{s.date}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-2xl bg-white dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-primary flex items-center justify-center text-sm font-black shadow-sm group-hover:bg-primary group-hover:text-white transition-all duration-300">
+                            {s.agentName?.charAt(0) || "?"}
+                          </div>
+                          <span className="font-bold text-gray-800 dark:text-white text-sm">{s.agentName}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <span className="px-3 py-1 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-full text-xs font-black uppercase tracking-wider border border-blue-100 dark:border-blue-800/50">{s.paymentMethod}</span>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-col">
+                          <span className="text-xs text-gray-500 font-medium">{s.reference || "Sín referencia"}</span>
+                          {s.notes && <span className="text-xs text-gray-500 italic mt-1 line-clamp-1">{s.notes}</span>}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right">
+                         <p className="text-base font-black text-gray-800 dark:text-white">{formatCurrency(s.amount)}</p>
+                         <span className="text-xs text-success font-bold uppercase tracking-widest">● Procesado</span>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </DataTable>
               </div>
             </Card>
           )}

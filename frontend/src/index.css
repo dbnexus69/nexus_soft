@@ -228,6 +228,28 @@
   color: var(--color-text-main);
 }
 
+/* La barra compartida usa campos sin relleno, también frente a las reglas globales del modo oscuro. */
+.list-toolbar input:not([type="checkbox"]):not([type="radio"]),
+.list-toolbar select,
+.dark .list-toolbar input:not([type="checkbox"]):not([type="radio"]),
+.dark .list-toolbar select {
+  background-color: transparent !important;
+}
+
+.list-toolbar .list-toolbar-filters input:not([type="checkbox"]):not([type="radio"]),
+.list-toolbar .list-toolbar-filters select {
+  height: 40px;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  border-color: rgb(var(--accent-rgb) / 0.4) !important;
+  box-shadow: none;
+}
+
+.list-toolbar .list-toolbar-filters input:focus:not([type="checkbox"]):not([type="radio"]),
+.list-toolbar .list-toolbar-filters select:focus {
+  border-color: var(--color-highlight) !important;
+}
+
 @keyframes slide-in-right {
   0% {
     transform: translateX(100%);

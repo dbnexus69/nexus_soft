@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "test:page-header": "node tests/page-header.cjs",
+    "test:data-table": "node tests/data-table.cjs",
+    "test:list-toolbar": "node tests/list-toolbar.cjs",
     "preview": "vite preview"
   },
   "devDependencies": {

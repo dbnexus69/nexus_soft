@@ -105,6 +105,39 @@ function rangoDeDias(dateFrom, dateTo) {
   };
 }
 
+// ── Periodo anterior del informe (spec 053) ─────────────────────────────────────────────────────────────────
+
+const toUtcDay = (day) => { const [y, m, d] = day.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
+const fromUtcDay = (date) => date.toISOString().slice(0, 10);
+const addDays = (day, n) => { const date = toUtcDay(day); date.setUTCDate(date.getUTCDate() + n); return fromUtcDay(date); };
+
+/**
+ * El periodo con el que se compara un rango de días de Bogotá (ambos incluidos), con la regla que eligió el
+ * usuario: «los mismos días». El rango se recorta a `today`. Si empieza el día 1 de un mes y no se sale de ese
+ * mes, se compara con los mismos días del mes anterior, recortados a su último día (1–21 nov contra 1–21 oct,
+ * 1–31 mar contra 1–28 feb). Si no, con el mismo número de días justo antes (los últimos 7 contra los 7
+ * anteriores). Sin las dos fechas, o con un rango que aún no ha empezado, no hay comparación (`previous: null`).
+ */
+function previousPeriod(dateFrom, dateTo, today = fechaEnColombia(new Date())) {
+  const from = diaDeColombia(dateFrom);
+  const to = diaDeColombia(dateTo);
+  if (!from || !to) return { current: { dateFrom: from, dateTo: to }, previous: null };
+  const end = to > today ? today : to;
+  if (end < from) return { current: { dateFrom: from, dateTo: to }, previous: null };
+
+  const current = { dateFrom: from, dateTo: end };
+  if (from.endsWith('-01') && from.slice(0, 7) === end.slice(0, 7)) {
+    const start = toUtcDay(from);
+    const prevStart = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() - 1, 1));
+    const prevLastDay = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 0)).getUTCDate();
+    const day = Math.min(Number(end.slice(8, 10)), prevLastDay);
+    const prevEnd = new Date(Date.UTC(prevStart.getUTCFullYear(), prevStart.getUTCMonth(), day));
+    return { current, previous: { dateFrom: fromUtcDay(prevStart), dateTo: fromUtcDay(prevEnd) } };
+  }
+  const days = Math.round((toUtcDay(end) - toUtcDay(from)) / 86400000) + 1;
+  return { current, previous: { dateFrom: addDays(from, -days), dateTo: addDays(from, -1) } };
+}
+
 /** Día real y hora local de Bogotá del itinerario, sin conversiones de zona (spec 044). */
 function parseCruiseStopDate(value) {
   if (typeof value !== 'string') return null;
@@ -206,6 +239,6 @@ function splitLegacyItem(item) {
 }
 
 module.exports = {
-  parseCruiseStopDate, enHoraColombia, fechaEnColombia, diaDeColombia, rangoDeDias, OFFSET_COLOMBIA_H,
+  parseCruiseStopDate, enHoraColombia, fechaEnColombia, diaDeColombia, rangoDeDias, OFFSET_COLOMBIA_H, previousPeriod,
   bogotaTime, bogotaParts, storedDay, splitLegacyMoment, momentFields, splitLegacyItem,
 };

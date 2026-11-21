@@ -5,7 +5,7 @@ const prisma = require('../config/db');
 const { dashboardAggregates } = require('@prisma/client/sql');
 const { vuelosDePlan } = require('./flights.service');
 const { buildMeta } = require('../utils/paginationHelper');
-const { rangoDeDias, bogotaParts, storedDay, momentFields, fechaEnColombia } = require('../utils/fechas');
+const { rangoDeDias, bogotaParts, storedDay, momentFields, fechaEnColombia, previousPeriod } = require('../utils/fechas');
 
 // `creado_at` es `timestamp` sin zona con la hora UTC: se lee como UTC y se pasa a la hora de Bogotá.
 const CREADO_EN_BOGOTA = `((creado_at AT TIME ZONE 'UTC') AT TIME ZONE 'America/Bogota')`;
@@ -330,52 +330,102 @@ class StatsService {
     };
   }
 
-  async getTopClients({ permissionScope, user, limit = 6 } = {}) {
-    const propio = permissionScope === 'own' && user ? Number(user.id) : null;
-    return prisma.transaccion(async (tx) => tx.$queryRaw`
-      SELECT p.nombres || ' ' || p.apellidos AS name,
-             COALESCE(SUM(v.monto_total), 0)::float AS total,
-             COUNT(v.id)::int AS count
-      FROM ventas v
-      JOIN clientes c ON v.cliente_id = c.id
-      JOIN personas p ON c.persona_id = p.id
-      WHERE v.deleted_at IS NULL AND v.status <> 'anulado'
-        AND (${propio}::int IS NULL OR v.usuario_id = ${propio})
-      GROUP BY c.id, p.nombres, p.apellidos
-      ORDER BY total DESC
-      LIMIT ${topeDe(limit)}
-    `);
-  }
+  /**
+   * El informe de la pestaña Estadísticas (spec 053), en un solo viaje: las cifras del periodo y del periodo
+   * con el que se compara (`previousPeriod`, «los mismos días»), y los rankings de asesores, clientes y
+   * métodos de pago del periodo. Mismas reglas que el resto del dashboard: sin ventas borradas ni anuladas,
+   * solo las propias con alcance `own`, y la agencia la pone la RLS.
+   *
+   * Sustituye a `getTopClients`, `getAsesorPerformance` y `getCategoryDistribution`, que sumaban toda la
+   * historia; el último contaba métodos de pago aunque la pantalla lo llamaba «categorías».
+   */
+  async getPeriodReport({ dateFrom, dateTo, permissionScope, user } = {}) {
+    const own = permissionScope === 'own' && user ? Number(user.id) : null;
+    const { current, previous } = previousPeriod(dateFrom, dateTo);
+    const currentBounds = limitesDeDias(current.dateFrom, current.dateTo);
+    const previousBounds = previous ? limitesDeDias(previous.dateFrom, previous.dateTo) : null;
+    const LIMIT = 6;
 
-  async getAsesorPerformance({ permissionScope, user, limit = 6 } = {}) {
-    const propio = permissionScope === 'own' && user ? Number(user.id) : null;
-    return prisma.transaccion(async (tx) => tx.$queryRaw`
-      SELECT p.nombres || ' ' || p.apellidos AS "asesorName",
-             COALESCE(SUM(v.ta_total), 0)::float AS "totalIngresos",
-             COUNT(v.id)::int AS "totalVentas"
+    // Cada consulta numera sus propios parámetros; los valores nunca van en el texto del SQL.
+    const query = () => {
+      const params = [];
+      const param = (value) => `$${params.push(value)}`;
+      const inRange = (bounds, alias = '') => {
+        if (!bounds) return 'FALSE';
+        const parts = [];
+        if (bounds.desde) parts.push(`${alias}creado_at >= ${param(bounds.desde)}`);
+        if (bounds.hasta) parts.push(`${alias}creado_at < ${param(bounds.hasta)}`);
+        return parts.length ? parts.join(' AND ') : 'TRUE';
+      };
+      const live = (alias = '') =>
+        `${alias}deleted_at IS NULL AND ${alias}status <> 'anulado'${own !== null ? ` AND ${alias}usuario_id = ${param(own)}` : ''}`;
+      return { params, inRange, live };
+    };
+
+    const summary = query();
+    const summarySql = `
+      SELECT COUNT(*) FILTER (WHERE ${summary.inRange(currentBounds)})::int AS sales,
+             COALESCE(SUM(monto_total) FILTER (WHERE ${summary.inRange(currentBounds)}), 0)::float AS billed,
+             COALESCE(SUM(ta_total) FILTER (WHERE ${summary.inRange(currentBounds)}), 0)::float AS ta,
+             COUNT(*) FILTER (WHERE ${summary.inRange(previousBounds)})::int AS "previousSales",
+             COALESCE(SUM(monto_total) FILTER (WHERE ${summary.inRange(previousBounds)}), 0)::float AS "previousBilled",
+             COALESCE(SUM(ta_total) FILTER (WHERE ${summary.inRange(previousBounds)}), 0)::float AS "previousTa"
+      FROM ventas
+      WHERE ${summary.live()}`;
+
+    const advisors = query();
+    const advisorsSql = `
+      SELECT p.nombres || ' ' || p.apellidos AS name,
+             COALESCE(SUM(v.ta_total), 0)::float AS ta,
+             COUNT(v.id)::int AS sales
       FROM ventas v
       JOIN usuarios u ON v.usuario_id = u.id
       JOIN personas p ON u.persona_id = p.id
-      WHERE v.deleted_at IS NULL AND v.status <> 'anulado'
-        AND (${propio}::int IS NULL OR v.usuario_id = ${propio})
+      WHERE ${advisors.live('v.')} AND ${advisors.inRange(currentBounds, 'v.')}
       GROUP BY u.id, p.nombres, p.apellidos
-      ORDER BY "totalIngresos" DESC
-      LIMIT ${topeDe(limit)}
-    `);
-  }
+      ORDER BY ta DESC, sales DESC
+      LIMIT ${LIMIT}`;
 
-  async getCategoryDistribution({ permissionScope, user, limit = 6 } = {}) {
-    const propio = permissionScope === 'own' && user ? Number(user.id) : null;
-    return prisma.transaccion(async (tx) => tx.$queryRaw`
-      SELECT mp.nombre AS name, COUNT(v.id)::int AS value
+    const clients = query();
+    const clientsSql = `
+      SELECT p.nombres || ' ' || p.apellidos AS name,
+             COALESCE(SUM(v.monto_total), 0)::float AS total,
+             COUNT(v.id)::int AS purchases
+      FROM ventas v
+      JOIN clientes c ON v.cliente_id = c.id
+      JOIN personas p ON c.persona_id = p.id
+      WHERE ${clients.live('v.')} AND ${clients.inRange(currentBounds, 'v.')}
+      GROUP BY c.id, p.nombres, p.apellidos
+      ORDER BY total DESC, purchases DESC
+      LIMIT ${LIMIT}`;
+
+    const payments = query();
+    const paymentsSql = `
+      SELECT mp.nombre AS name, COUNT(v.id)::int AS sales
       FROM ventas v
       JOIN metodos_pago mp ON v.metodo_pago_principal_id = mp.id
-      WHERE v.deleted_at IS NULL AND v.status <> 'anulado'
-        AND (${propio}::int IS NULL OR v.usuario_id = ${propio})
+      WHERE ${payments.live('v.')} AND ${payments.inRange(currentBounds, 'v.')}
       GROUP BY mp.id, mp.nombre
-      ORDER BY value DESC
-      LIMIT ${topeDe(limit)}
-    `);
+      ORDER BY sales DESC, mp.nombre ASC
+      LIMIT ${LIMIT}`;
+
+    const [[totals], advisorRows, clientRows, paymentRows] = await prisma.transaccion(async (tx) => Promise.all([
+      tx.$queryRawUnsafe(summarySql, ...summary.params),
+      tx.$queryRawUnsafe(advisorsSql, ...advisors.params),
+      tx.$queryRawUnsafe(clientsSql, ...clients.params),
+      tx.$queryRawUnsafe(paymentsSql, ...payments.params),
+    ]));
+
+    const figures = (sales, billed, ta) => ({ sales, billed, ta, avgTicket: sales ? Math.round(billed / sales) : 0 });
+    return {
+      range: current,
+      previousRange: previous,
+      summary: figures(totals.sales, totals.billed, totals.ta),
+      previous: previous ? figures(totals.previousSales, totals.previousBilled, totals.previousTa) : null,
+      advisors: advisorRows,
+      clients: clientRows,
+      paymentMethods: paymentRows,
+    };
   }
 
   /**

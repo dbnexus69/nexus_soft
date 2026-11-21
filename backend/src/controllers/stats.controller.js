@@ -2,7 +2,7 @@ const statsService = require('../services/stats.service');
 const { success } = require('../utils/apiResponse');
 
 /**
- * Los cuatro controladores reenvían el ámbito de permisos.
+ * Todos los controladores reenvían el ámbito de permisos.
  *
  * Antes solo lo hacía `dashboard`: los demás pasaban `req.query` a secas y sus
  * rutas no tenían `authorize`, así que `req.permissionScope` llegaba undefined
@@ -24,27 +24,23 @@ exports.dashboard = async (req, res, next) => {
   }
 };
 
+// El informe de la pestaña Estadísticas (spec 053): cifras del periodo, comparación y rankings.
+exports.report = async (req, res, next) => {
+  try {
+    const data = await statsService.getPeriodReport({
+      dateFrom: req.query.dateFrom,
+      dateTo: req.query.dateTo,
+      ...ambito(req),
+    });
+    success(res, data);
+  } catch (err) {
+    next(err);
+  }
+};
+
 exports.attention = async (req, res, next) => {
   try {
     const data = await statsService.getAttention(ambito(req));
-    success(res, data);
-  } catch (err) {
-    next(err);
-  }
-};
-
-exports.asesorPerformance = async (req, res, next) => {
-  try {
-    const data = await statsService.getAsesorPerformance({ ...ambito(req), limit: req.query.limit });
-    success(res, data);
-  } catch (err) {
-    next(err);
-  }
-};
-
-exports.topClients = async (req, res, next) => {
-  try {
-    const data = await statsService.getTopClients({ ...ambito(req), limit: req.query.limit });
     success(res, data);
   } catch (err) {
     next(err);
@@ -77,15 +73,6 @@ exports.iva = async (req, res, next) => {
       ...ambito(req),
     });
     success(res, result.data, result.meta);
-  } catch (err) {
-    next(err);
-  }
-};
-
-exports.categoryDistribution = async (req, res, next) => {
-  try {
-    const data = await statsService.getCategoryDistribution({ ...ambito(req), limit: req.query.limit });
-    success(res, data);
   } catch (err) {
     next(err);
   }

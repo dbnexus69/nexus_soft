@@ -2,7 +2,7 @@
 
 Documento vivo: describe las reglas transversales de la interfaz que siguen vigentes. Las reglas de cada pantalla están en el documento de su área. Cada regla cita la spec de donde sale. Separación definida en la [spec 049](../specs/049-documentos-vivos/spec.md).
 
-Fuentes: specs [006](../specs/006-calendario-y-modales/spec.md), [008](../specs/008-accesibilidad-ui/spec.md), [010](../specs/010-calidad-y-rendimiento/spec.md), [035](../specs/035-sesion-en-el-navegador/spec.md), [050](../specs/050-tablas-compartidas/spec.md) y [052](../specs/052-sidebar-de-navegacion/spec.md). Para diseñar o revisar pantallas se usa la skill `ui-ux-pro-max` (ver `CLAUDE.md`).
+Fuentes: specs [006](../specs/006-calendario-y-modales/spec.md), [008](../specs/008-accesibilidad-ui/spec.md), [010](../specs/010-calidad-y-rendimiento/spec.md), [035](../specs/035-sesion-en-el-navegador/spec.md), [050](../specs/050-tablas-compartidas/spec.md) y [052](../specs/052-sidebar-de-navegacion/spec.md) y [053](../specs/053-informe-del-periodo/spec.md). Para diseñar o revisar pantallas se usa la skill `ui-ux-pro-max` (ver `CLAUDE.md`).
 
 ## Estilo
 
@@ -31,6 +31,7 @@ Fuentes: specs [006](../specs/006-calendario-y-modales/spec.md), [008](../specs/
 - La navegación es un único `<aside>` (`Sidebar.tsx`): en escritorio es un panel de borde a borde que se contrae a un riel de iconos con tooltip; en móvil es un cajón que abre el encabezado. Sigue al tema: blanco con texto oscuro en claro y `#0b0f19` con texto claro en oscuro, y todo su color sale de los tokens `nav`, `nav-fg`, `nav-muted`, `nav-subtle`, `nav-line` y `nav-accent` de `index.css`. Sigue siendo `<aside>` porque las reglas globales del modo oscuro excluyen `aside *` y no deben repintarlo. Los tooltips del riel son oscuros en los dos temas (052).
 - Los enlaces, quién los ve y el título de cada pantalla salen de `navigation.ts`; las reglas de visibilidad son las mismas que las guardas de ruta, nunca `isAdmin` (025, 052). Estadísticas es una pestaña del Dashboard (`/stats`) y marca Dashboard como activo (052).
 - El estado contraído se recuerda por navegador; Administración es una sección siempre visible.
+- El Dashboard tiene un solo rango de fechas, en su encabezado, que filtra Resumen y Estadísticas (`useDashboardRange`). Estadísticas es el informe del periodo: cuatro cifras frente al periodo anterior («los mismos días», calculado por el servidor) y rankings de asesores, clientes y métodos de pago en tablas y barras de un solo color (053).
 - Configuración es un submenú desplegable con sus módulos, que salen de `CATALOGS`; cada módulo tiene su URL (`/config/<sección>`) y la página ya no tiene pestañas. En el riel, el submenú es un panel flotante (052). El menú de perfil y el cajón se cierran con Escape y devuelven el foco (052).
 
 

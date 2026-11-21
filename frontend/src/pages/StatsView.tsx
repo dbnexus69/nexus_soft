@@ -1,311 +1,118 @@
-import { useState, useEffect } from "react";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  Cell,
-  ComposedChart,
-  Line,
-  CartesianGrid,
-  Legend,
-  PieChart,
-  Pie,
-} from "recharts";
-import { formatCurrency } from "../utils/formatters";
-import { Users, Award, PieChart as PieChartIcon, Loader2 } from "lucide-react";
-import { getTopClients, getAsesorPerformance, getCategoryDistribution } from "../api/stats";
+import type { ReactNode } from 'react';
+import { formatCurrency } from '../utils/formatters';
+import { useDashboardRange } from '../hooks/useDashboardRange';
+import { usePeriodReport } from '../hooks/usePeriodReport';
+import { KpiTile } from '../components/dashboard/report/KpiTile';
+import { RankingTable } from '../components/dashboard/report/RankingTable';
+import { ShareBars } from '../components/dashboard/report/ShareBars';
+import { changeOf, formatDayRange } from '../components/dashboard/report/reportFormat';
+import { SKELETON } from '../components/ui/Skeleton';
 
-// --- Estilos Compartidos de Tooltip Premium ---
-function CustomTooltip({ active, payload, label }: any) {
-  if (!active || !payload?.length) return null;
-
-  return (
-    <div className="bg-[#ffffff] dark:bg-slate-800 border border-gray-100 dark:border-slate-700 rounded-2xl shadow-[0_20px_25px_-5px_rgba(0,0,0,0.1),0_8px_10px_-6px_rgba(0,0,0,0.1)] p-5 min-w-[200px]">
-      {label && (
-        <p className="text-sm font-black text-gray-800 dark:text-slate-100 mb-3 border-b border-gray-100 dark:border-slate-700 pb-2 tracking-tight">
-          {label}
-        </p>
-      )}
-      <div className="space-y-3">
-        {payload.map((entry: any, index: number) => {
-          const nameStr = (entry.name || "").toLowerCase();
-          const isCount = nameStr.includes("cantidad") || nameStr.includes("vendidos");
-
-          let displayValue = entry.value;
-          if (!isCount) {
-            displayValue = formatCurrency(entry.value);
-          }
-
-          return (
-            <div
-              key={index}
-              className="flex items-center justify-between gap-6 text-xs font-semibold"
-            >
-              <div className="flex items-center gap-2">
-                <span
-                  className="w-3 h-3 rounded-full shadow-sm"
-                  style={{ backgroundColor: entry.color || entry.fill }}
-                />
-                <span className="text-gray-500 dark:text-slate-400 uppercase tracking-wider">{entry.name || "Valor"}</span>
-              </div>
-              <span className="font-black text-gray-800 dark:text-slate-100 text-sm">{displayValue}</span>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function TopClients() {
-  const [data, setData] = useState<{ name: string; total: number }[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    getTopClients({ limit: 8 })
-      .then((res) => {
-        if (!cancelled) {
-          setData(res.map((c) => ({
-            name: c.name,
-            total: c.total,
-          })));
-        }
-      })
-      .catch(() => {})
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
-  }, []);
-
-  return (
-    <div className="h-[300px] w-full mt-2">
-      {loading ? (
-        <div className="h-full flex items-center justify-center text-blue-500">
-          <Loader2 className="w-8 h-8 animate-spin" />
-        </div>
-      ) : data.length === 0 ? (
-        <div className="h-full flex flex-col items-center justify-center text-gray-500">
-          <div className="p-4 bg-gray-50 dark:bg-slate-800 rounded-full mb-3">
-            <Users className="w-6 h-6 text-gray-500 dark:text-slate-600" />
-          </div>
-          <span className="text-sm font-semibold">No hay clientes suficientes</span>
-        </div>
-      ) : (
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart
-            data={data}
-            layout="vertical"
-            margin={{ top: 0, right: 30, left: 10, bottom: 0 }}
-          >
-            <defs>
-              <linearGradient id="gradientClient" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.9} />
-                <stop offset="100%" stopColor="#6366f1" stopOpacity={0.9} />
-              </linearGradient>
-            </defs>
-            <XAxis type="number" hide />
-            <YAxis
-              type="category"
-              dataKey="name"
-              tick={{ fontSize: 12, fill: "#64748b", fontWeight: 700 }}
-              axisLine={false}
-              tickLine={false}
-              width={140}
-            />
-            <Tooltip cursor={{ fill: "rgba(148, 163, 184, 0.1)" }} content={<CustomTooltip />} />
-            <Bar
-              dataKey="total"
-              name="Total Invertido"
-              radius={[0, 8, 8, 0] as any}
-              barSize={24}
-              background={{ fill: "rgba(148, 163, 184, 0.15)", radius: [0, 8, 8, 0] as any }}
-            >
-              {data.map((_, index) => (
-                <Cell key={`cell-${index}`} fill="url(#gradientClient)" className="hover:opacity-80 transition-opacity cursor-pointer drop-shadow-sm" />
-              ))}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      )}
-    </div>
-  );
-}
-
-function TopAsesores() {
-  const [data, setData] = useState<{ name: string; total: number; count: number }[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    getAsesorPerformance()
-      .then((res) => {
-        if (!cancelled) {
-          const mapped = res
-            .map((a) => ({
-              name: a.asesorName,
-              total: a.totalIngresos,
-              count: a.totalVentas,
-            }))
-            .sort((a, b) => b.total - a.total)
-            .slice(0, 6);
-          setData(mapped);
-        }
-      })
-      .catch(() => {})
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
-  }, []);
-
-  return (
-    <div className="h-[340px] w-full mt-4">
-      {loading ? (
-        <div className="h-full flex items-center justify-center text-amber-500">
-          <Loader2 className="w-8 h-8 animate-spin" />
-        </div>
-      ) : data.length === 0 ? (
-        <div className="h-full flex flex-col items-center justify-center text-gray-500">
-          <div className="p-4 bg-gray-50 dark:bg-slate-800 rounded-full mb-3">
-            <Award className="w-6 h-6 text-gray-500 dark:text-slate-600" />
-          </div>
-          <span className="text-sm font-semibold">No hay ventas de asesores registradas</span>
-        </div>
-      ) : (
-        <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart
-            data={data}
-            margin={{ top: 20, right: 10, left: -10, bottom: 0 }}
-          >
-            <defs>
-              <linearGradient id="gradientAsesor" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#f59e0b" stopOpacity={0.9} />
-                <stop offset="100%" stopColor="#f97316" stopOpacity={0.6} />
-              </linearGradient>
-            </defs>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(148, 163, 184, 0.2)" />
-            <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "#64748b", fontWeight: 700 }} dy={10} />
-            <YAxis yAxisId="left" orientation="left" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "#94a3b8", fontWeight: 600 }} tickFormatter={(val) => `$${(val / 1000000).toFixed(1)}M`} />
-            <YAxis yAxisId="right" orientation="right" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "#94a3b8", fontWeight: 600 }} />
-            <Tooltip content={<CustomTooltip />} cursor={{ fill: "rgba(148, 163, 184, 0.1)" }} />
-            <Legend wrapperStyle={{ fontSize: "12px", fontWeight: 700, paddingTop: "20px" }} iconType="circle" />
-            <Bar yAxisId="left" dataKey="total" name="Ingresos Generados" fill="url(#gradientAsesor)" radius={[8, 8, 0, 0] as any} maxBarSize={50} className="hover:opacity-90 drop-shadow-sm transition-opacity cursor-pointer" />
-            <Line yAxisId="right" type="monotone" dataKey="count" name="Ventas (Cantidad)" stroke="#10b981" strokeWidth={4} dot={{ r: 6, strokeWidth: 3, fill: "#fff", className: "drop-shadow-md" }} activeDot={{ r: 8, fill: "#10b981", stroke: "#fff" }} />
-          </ComposedChart>
-        </ResponsiveContainer>
-      )}
-    </div>
-  );
-}
-
-function CategoryDistribution() {
-  const [data, setData] = useState<{ name: string; value: number }[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    getCategoryDistribution()
-      .then((res) => {
-        if (!cancelled) {
-          setData(res.filter((d) => d.value > 0));
-        }
-      })
-      .catch(() => {})
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
-  }, []);
-
-  const COLORS = ["#4f46e5", "#0ea5e9", "#10b981", "#8b5cf6", "#f43f5e", "#f59e0b"];
-
-  return (
-    <div className="h-[300px] w-full mt-2">
-      {loading ? (
-        <div className="h-full flex items-center justify-center text-emerald-500">
-          <Loader2 className="w-8 h-8 animate-spin" />
-        </div>
-      ) : data.length === 0 ? (
-        <div className="h-full flex flex-col items-center justify-center text-gray-500">
-          <div className="p-4 bg-gray-50 dark:bg-slate-800 rounded-full mb-3">
-            <PieChartIcon className="w-6 h-6 text-gray-500 dark:text-slate-600" />
-          </div>
-          <span className="text-sm font-semibold">No hay categorías registradas</span>
-        </div>
-      ) : (
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie data={data} cx="50%" cy="50%" innerRadius={85} outerRadius={110} paddingAngle={6} dataKey="value" stroke="none" cornerRadius={10}>
-              {data.map((_, index) => (
-                <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} className="drop-shadow-sm hover:opacity-80 transition-opacity cursor-pointer" />
-              ))}
-            </Pie>
-            <Tooltip content={<CustomTooltip />} />
-            <Legend iconType="circle" wrapperStyle={{ fontSize: "12px", fontWeight: 700 }} />
-          </PieChart>
-        </ResponsiveContainer>
-      )}
-    </div>
-  );
-}
-
+/**
+ * Estadísticas: el informe del periodo (spec 053). Cuatro cifras clave frente al periodo anterior y tres
+ * rankings —asesores, clientes y cómo pagan—, todo del rango que se elige en el encabezado del Dashboard.
+ *
+ * Sustituye a tres gráficos que sumaban toda la historia de la agencia: uno con dos ejes, otro con
+ * degradados y un anillo titulado «categorías» que en realidad contaba métodos de pago.
+ */
 export default function StatsView() {
+  const { params } = useDashboardRange();
+  const { report, isLoading, error, reload } = usePeriodReport(params.dateFrom, params.dateTo);
+  const loading = isLoading && !report;
+  const comparedTo = formatDayRange(report?.previousRange ?? null);
+  const summary = report?.summary;
+  const previous = report?.previous;
+  const isEmpty = !!report && report.summary.sales === 0;
+
+  if (error && !report) {
+    return (
+      <div role="alert" className="flex flex-col items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
+        <p>{error}</p>
+        <button type="button" onClick={reload} className="rounded-lg border border-current px-3 py-1.5 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600">
+          Reintentar
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-8 pb-8 animate-fade-in">
-
-      {/* El título y la descripción están en la pestaña de DashboardLayout (spec 052). */}
-
-      <div className="bg-white dark:bg-slate-800 rounded-3xl border border-gray-100 dark:border-slate-700 shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden relative group">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-amber-50 dark:bg-amber-500/10 rounded-full blur-3xl opacity-50 -z-10 group-hover:bg-amber-100 dark:group-hover:bg-amber-500/20 transition-colors duration-500"></div>
-        <div className="p-8 border-b border-gray-50 dark:border-slate-700 flex items-center gap-4">
-          <div className="p-3.5 bg-gradient-to-br from-amber-100 to-orange-100 dark:from-amber-500/20 dark:to-orange-500/20 rounded-2xl shadow-inner">
-            <Award className="w-6 h-6 text-orange-600 dark:text-orange-400" />
-          </div>
-          <div>
-            <h3 className="text-xl font-black text-gray-800 dark:text-slate-100">Líderes de Ventas</h3>
-            <span className="text-xs font-bold text-gray-500 dark:text-slate-500 uppercase tracking-widest">Ingresos vs Volumen Comercial</span>
-          </div>
-        </div>
-        <div className="p-8 pt-4">
-          <TopAsesores />
-        </div>
+    <div className="space-y-5 pb-8" aria-busy={isLoading}>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <KpiTile label="Ventas" value={String(summary?.sales ?? 0)} change={changeOf(summary?.sales ?? 0, previous?.sales)} comparedTo={comparedTo} isLoading={loading} />
+        <KpiTile label="Facturado" value={formatCurrency(summary?.billed ?? 0)} change={changeOf(summary?.billed ?? 0, previous?.billed)} comparedTo={comparedTo} isLoading={loading} />
+        <KpiTile label="Ingresos de la agencia (TA)" value={formatCurrency(summary?.ta ?? 0)} change={changeOf(summary?.ta ?? 0, previous?.ta)} comparedTo={comparedTo} isLoading={loading} />
+        {/* Sin ventas no hay ticket promedio: un 0 compararía como «−100 %». */}
+        <KpiTile
+          label="Ticket promedio"
+          value={summary?.sales ? formatCurrency(summary.avgTicket) : '—'}
+          change={summary?.sales ? changeOf(summary.avgTicket, previous?.avgTicket) : { kind: 'none' }}
+          comparedTo={comparedTo}
+          isLoading={loading}
+        />
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
-        <div className="bg-white dark:bg-slate-800 rounded-3xl border border-gray-100 dark:border-slate-700 shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden relative group">
-          <div className="absolute bottom-0 left-0 w-40 h-40 bg-blue-50 dark:bg-blue-500/10 rounded-full blur-3xl opacity-50 -z-10 group-hover:bg-blue-100 dark:group-hover:bg-blue-500/20 transition-colors duration-500"></div>
-          <div className="p-8 border-b border-gray-50 dark:border-slate-700 flex items-center gap-4">
-            <div className="p-3.5 bg-gradient-to-br from-blue-100 to-indigo-100 dark:from-blue-500/20 dark:to-indigo-500/20 rounded-2xl shadow-inner">
-              <Users className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
-            </div>
-            <div>
-              <h3 className="text-xl font-black text-gray-800 dark:text-slate-100">Top Clientes</h3>
-              <span className="text-xs font-bold text-gray-500 dark:text-slate-500 uppercase tracking-widest">Mayor Inversión Acumulada</span>
-            </div>
-          </div>
-          <div className="p-8 pt-4">
-            <TopClients />
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-slate-800 rounded-3xl border border-gray-100 dark:border-slate-700 shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden relative group">
-          <div className="absolute top-0 right-0 w-40 h-40 bg-emerald-50 dark:bg-emerald-500/10 rounded-full blur-3xl opacity-50 -z-10 group-hover:bg-emerald-100 dark:group-hover:bg-emerald-500/20 transition-colors duration-500"></div>
-          <div className="p-8 border-b border-gray-50 dark:border-slate-700 flex items-center gap-4">
-            <div className="p-3.5 bg-gradient-to-br from-emerald-100 to-teal-100 dark:from-emerald-500/20 dark:to-teal-500/20 rounded-2xl shadow-inner">
-              <PieChartIcon className="w-6 h-6 text-teal-600 dark:text-teal-400" />
-            </div>
-            <div>
-              <h3 className="text-xl font-black text-gray-800 dark:text-slate-100">Distribución</h3>
-              <span className="text-xs font-bold text-gray-500 dark:text-slate-500 uppercase tracking-widest">Participación por Categoría</span>
-            </div>
-          </div>
-          <div className="p-8 pt-4">
-            <CategoryDistribution />
-          </div>
-        </div>
+      <div className="grid gap-5 xl:grid-cols-2">
+        <ReportCard title="Asesores" note="Ordenados por TA del periodo" loading={loading} isEmpty={isEmpty}>
+          {report && (
+            <RankingTable
+              caption="Asesores ordenados por TA del periodo"
+              nameHeader="Asesor"
+              columns={['TA', 'Ventas', 'TA por venta']}
+              rows={report.advisors.map(advisor => ({
+                key: advisor.name,
+                name: advisor.name,
+                value: advisor.ta,
+                cells: [formatCurrency(advisor.ta), advisor.sales, formatCurrency(advisor.sales ? Math.round(advisor.ta / advisor.sales) : 0)],
+              }))}
+            />
+          )}
+        </ReportCard>
+        <ReportCard title="Clientes que más compran" note="Total facturado en el periodo" loading={loading} isEmpty={isEmpty}>
+          {report && (
+            <RankingTable
+              caption="Clientes ordenados por total facturado en el periodo"
+              nameHeader="Cliente"
+              columns={['Compras', 'Total']}
+              rows={report.clients.map(client => ({
+                key: client.name,
+                name: client.name,
+                value: client.total,
+                cells: [client.purchases, formatCurrency(client.total)],
+              }))}
+            />
+          )}
+        </ReportCard>
       </div>
+
+      <ReportCard title="Cómo pagan los clientes" note="Ventas por método de pago principal" loading={loading} isEmpty={isEmpty}>
+        {report && (
+          <ShareBars
+            label="Ventas por método de pago principal"
+            items={report.paymentMethods.map(method => ({ name: method.name, count: method.sales }))}
+            unit={['venta', 'ventas']}
+          />
+        )}
+      </ReportCard>
     </div>
+  );
+}
+
+function ReportCard({ title, note, loading, isEmpty, children }: { title: string; note: string; loading: boolean; isEmpty: boolean; children: ReactNode }) {
+  return (
+    <section className="flex min-w-0 flex-col gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-5 dark:border-slate-800 dark:bg-slate-900">
+      <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h2 className="font-heading text-base font-semibold text-primary dark:text-white">{title}</h2>
+        <span className="text-xs text-slate-600 dark:text-slate-400">{note}</span>
+      </header>
+      {loading ? (
+        <div className="flex flex-col gap-3" aria-hidden>
+          {[0, 1, 2, 3].map(i => <span key={i} className={`${SKELETON} h-6 w-full`} />)}
+        </div>
+      ) : isEmpty ? (
+        <p className="py-6 text-center text-sm text-slate-600 dark:text-slate-400">No hubo ventas en este periodo.</p>
+      ) : (
+        children
+      )}
+    </section>
   );
 }

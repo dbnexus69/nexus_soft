@@ -214,7 +214,8 @@ const FRAGMENTOS_PERMITIDOS = new Set([
   'fromSql',                                          // salesList.js
 ]);
 // Llamadas cuyo SQL llega en una variable en vez de una plantilla escrita en la llamada (stats.service.js).
-const SQL_EN_VARIABLE_PERMITIDO = new Set(['categorySql', 'monthlyTrendSql']);
+// getPeriodReport (spec 053): solo junta texto fijo y marcadores $n de su propio `query()`; fechas y usuario van como parámetros.
+const SQL_EN_VARIABLE_PERMITIDO = new Set(['categorySql', 'monthlyTrendSql', 'summarySql', 'advisorsSql', 'clientsSql', 'paymentsSql']);
 const sqlCrudoMalo = [];
 for (const archivo of archivos) {
   const src = sinComentarios(fs.readFileSync(archivo, 'utf8'));

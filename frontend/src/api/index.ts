@@ -33,9 +33,9 @@ export {
   getAllConfig, getConfigSection, getConfigItem, createConfigItem, updateConfigItem, deleteConfigItem,
 } from './config';
 export {
-  getDashboard, getAttention, getAsesorPerformance, getCreditBreakdown,
-  getTopClients, getCategoryDistribution, getIva,
+  getDashboard, getAttention, getCreditBreakdown, getIva, getPeriodReport,
 } from './stats';
+export type { PeriodReport, PeriodFigures, ReportRange } from './stats';
 
 // Empresas: solo el superadministrador. `getBranding` la usa cualquiera.
 export {

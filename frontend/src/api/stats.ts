@@ -2,9 +2,21 @@ import api from './client';
 import type { DashboardStats, AttentionSummary } from '../types';
 import type { Recurso } from './tipos';
 
-export interface ClienteTop { name: string; total: number }
-export interface RendimientoAsesor { asesorName: string; totalIngresos: number; totalVentas: number }
-export interface CategoriaVentas { name: string; value: number }
+/** Cifras de un periodo del informe de Estadísticas (spec 053). `billed` es lo facturado; `ta`, la TA. */
+export interface PeriodFigures { sales: number; billed: number; ta: number; avgTicket: number }
+/** Días `AAAA-MM-DD` de Bogotá, ambos incluidos; `null` si el rango no los tiene. */
+export interface ReportRange { dateFrom: string | null; dateTo: string | null }
+
+export interface PeriodReport {
+  range: ReportRange;
+  /** El periodo con el que se compara («los mismos días»); `null` sin rango o con un rango que no ha empezado. */
+  previousRange: ReportRange | null;
+  summary: PeriodFigures;
+  previous: PeriodFigures | null;
+  advisors: { name: string; ta: number; sales: number }[];
+  clients: { name: string; total: number; purchases: number }[];
+  paymentMethods: { name: string; sales: number }[];
+}
 
 export async function getDashboard(params: Record<string, unknown> = {}) {
   const res = await api.get<Recurso<DashboardStats>>('/stats/dashboard', { params });
@@ -12,13 +24,9 @@ export async function getDashboard(params: Record<string, unknown> = {}) {
 }
 
 
-export async function getAsesorPerformance(params: Record<string, unknown> = {}) {
-  const res = await api.get<Recurso<RendimientoAsesor[]>>('/stats/asesor-performance', { params });
-  return res.data.data;
-}
-
-export async function getTopClients(params: Record<string, unknown> = {}) {
-  const res = await api.get<Recurso<ClienteTop[]>>('/stats/top-clients', { params });
+/** El informe de la pestaña Estadísticas: cifras del periodo, las del periodo anterior y los rankings. */
+export async function getPeriodReport(params: { dateFrom?: string; dateTo?: string } = {}) {
+  const res = await api.get<Recurso<PeriodReport>>('/stats/report', { params });
   return res.data.data;
 }
 
@@ -29,11 +37,6 @@ export async function getTopClients(params: Record<string, unknown> = {}) {
  */
 export async function getCreditBreakdown(params: Record<string, unknown> = {}) {
   const res = await api.get('/stats/credit-breakdown', { params });
-  return res.data.data;
-}
-
-export async function getCategoryDistribution(params: Record<string, unknown> = {}) {
-  const res = await api.get<Recurso<CategoriaVentas[]>>('/stats/category-distribution', { params });
   return res.data.data;
 }
 

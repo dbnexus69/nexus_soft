@@ -75,7 +75,7 @@ Fuentes (también [022](../specs/022-cierre-de-pendientes/spec.md) y [033](../sp
 - Editar o borrar nunca es más amplio que ver: el alcance efectivo es el más estrecho de los dos. El panel desactiva las opciones más amplias que «Ver» y, al bajar «Ver», baja las demás (020).
 - Un registro que no se puede ver responde 404; uno que se ve pero cuyo alcance de la acción no cubre, 403. Vale para leer y escribir por id, incluidas las acciones secundarias (estado, avatar, cobrar, check-in) (019, 020).
 - Los botones de editar, borrar, cobrar o check-in de un registro ajeno no se muestran con alcance `own`; el servidor responde 403 igualmente (020).
-- El dashboard de un rol que no es admin nunca pasa de `own`, aunque la base diga `all` (`authorize.js`). Las siete consultas de estadísticas aplican `own` (025, 039).
+- El dashboard de un rol que no es admin nunca pasa de `own`, aunque la base diga `all` (`authorize.js`). Todas las consultas de estadísticas aplican `own`, incluido el informe de `/stats/report` (025, 039, 053).
 - Los responsables no se borran, solo se desactivan (`PATCH /responsables/:id/status`, con editar). No hay acción «borrar» en ese módulo (confirmado por el usuario, 2026-11-20; la spec 026 hablaba de `delete: 'none'`).
 - Con alcance `own` no se crea una venta ni una cotización a nombre de otro asesor (403) (025). Con responsables en `none`, poner un responsable en una venta da 403; con `own`, solo uno suyo (026).
 - Ver costos de proveedor no es un permiso aparte: quien ve una venta o cotización ve su costo. Con los valores por defecto, asesor y freelancer solo ven los de lo suyo; si el admin les da `all`, ven los ajenos (028).

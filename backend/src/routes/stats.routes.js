@@ -18,8 +18,9 @@ router.get('/dashboard', authorize('dashboard', 'view'), validateQuery(dateRange
 // —no una colección—, así que no se pagina.
 router.get('/attention', authorize('dashboard', 'view'), statsController.attention);
 
-router.get('/asesor-performance', authorize('dashboard', 'view'), statsController.asesorPerformance);
-router.get('/top-clients', authorize('dashboard', 'view'), statsController.topClients);
+// El informe de la pestaña Estadísticas (spec 053): mismo rango que /dashboard, comparado con el periodo
+// anterior. Sustituye a /asesor-performance, /top-clients y /category-distribution, que no filtraban fechas.
+router.get('/report', authorize('dashboard', 'view'), validateQuery(dateRangeSchema), statsController.report);
 
 // Acepta el mismo rango de fechas que /dashboard para que la modal muestre el
 // mismo periodo que la pantalla desde la que se abre.
@@ -27,7 +28,6 @@ router.get('/credit-breakdown', authorize('dashboard', 'view'), validateQuery(da
 
 // IVA del rango: total y lista paginada de ventas. Mismo rango que /dashboard.
 router.get('/iva', authorize('dashboard', 'view'), validateQuery(dateRangeSchema), paginate, statsController.iva);
-router.get('/category-distribution', authorize('dashboard', 'view'), statsController.categoryDistribution);
 
 // Se retiró GET /sales-history: el controlador era un placeholder que devolvía
 // `{ message: 'stats salesHistory placeholder' }` y no tenía consumidores.

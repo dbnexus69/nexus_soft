@@ -1,0 +1,400 @@
+<title>Estadísticas de Nexus</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: arriba lo que falla hoy, en medio un lienzo con la app y la propuesta elegida, abajo la comparativa. */
+:root{
+  --bg:#f4f6f9; --surface:#ffffff; --fg:#1f2233; --muted:#5d6678; --line:#dde2ea;
+  --accent:#0F7B8A; --accent-soft:#e2f2f4;
+  --f-head:"Outfit",ui-sans-serif,system-ui,sans-serif;
+  --f-body:"Plus Jakarta Sans",ui-sans-serif,system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0c0e14; --surface:#151821; --fg:#e6e9f0; --muted:#98a2b6; --line:#262b38;
+  --accent:#3FB8C7; --accent-soft:rgba(63,184,199,.14); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0c0e14; --surface:#151821; --fg:#e6e9f0; --muted:#98a2b6; --line:#262b38;
+  --accent:#3FB8C7; --accent-soft:rgba(63,184,199,.14); color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 56px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:24px}
+h1,h2,h3,h4{font-family:var(--f-head);text-wrap:balance;margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(1.5rem,3vw,2rem);font-weight:800}
+h2{font-size:1.2rem;font-weight:700}
+p{margin:0}
+.lead{color:var(--muted);max-width:74ch}
+.eyebrow{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.09em;color:var(--accent)}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.82em;background:var(--accent-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.findings{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
+.f{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.f b{font-size:.9rem}
+.f p{color:var(--muted);font-size:.85rem}
+.controls{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:flex-end;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.ctl{display:flex;flex-direction:column;gap:6px}
+.ctl>span{font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px;flex-wrap:wrap}
+.seg button{font:inherit;font-size:.85rem;font-weight:600;border:0;background:transparent;color:var(--muted);padding:6px 12px;border-radius:7px;cursor:pointer;min-height:34px}
+.seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
+.seg button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ===== Mock de la app: tokens propios con su tema ===== */
+.app{--a-bg:#f8fafc;--a-card:#ffffff;--a-border:#e2e8f0;--a-text:#2B2D42;--a-muted:#64748b;--a-faint:#94a3b8;
+  --a-hl:#0F7B8A;--a-hl-soft:#E2F2F4;--a-hl-ink:#0A5A66;--a-track:#eef1f6;--a-grid:#e8ecf2;
+  --a-good:#15803d;--a-good-soft:#dcfce7;--a-bad:#b91c1c;--a-bad-soft:#fee2e2;
+  background:var(--a-bg);color:var(--a-text);font-family:var(--f-body);font-size:14px;border:1px solid var(--line);border-radius:18px;padding:24px 26px 30px;display:flex;flex-direction:column;gap:18px;min-width:0}
+.app.dark{--a-bg:#090b11;--a-card:#1a1b22;--a-border:#262a36;--a-text:#e2e8f0;--a-muted:#8D99AE;--a-faint:#5c6577;
+  --a-hl:#3FB8C7;--a-hl-soft:rgba(63,184,199,.13);--a-hl-ink:#8fdce6;--a-track:#22242d;--a-grid:#22252f;
+  --a-good:#4ade80;--a-good-soft:rgba(74,222,128,.12);--a-bad:#f87171;--a-bad-soft:rgba(248,113,113,.12)}
+.ph{display:flex;align-items:center;gap:14px}
+.ph-ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--a-hl-soft);color:var(--a-hl-ink);flex:none}
+.ph-ic svg{width:22px;height:22px}
+.ph h3{font-size:1.6rem;font-weight:600;color:var(--a-text)}
+.ph p{color:var(--a-muted);font-size:.86rem}
+.tabs{display:flex;gap:24px;border-bottom:1px solid var(--a-border)}
+.tabs span{padding:10px 0;font-size:.86rem;font-weight:600;color:var(--a-muted);border-bottom:3px solid transparent;margin-bottom:-1px}
+.tabs span.on{color:var(--a-hl-ink);border-color:var(--a-hl)}
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chip{font:inherit;font-size:.82rem;font-weight:600;padding:6px 12px;border-radius:999px;border:1px solid var(--a-border);background:var(--a-card);color:var(--a-muted);cursor:pointer;min-height:34px}
+.chip[aria-pressed="true"]{border-color:var(--a-hl);color:var(--a-hl-ink);background:var(--a-hl-soft)}
+.chip:focus-visible{outline:2px solid var(--a-hl);outline-offset:2px}
+.range{margin-left:auto;font-size:.8rem;color:var(--a-muted)}
+.card{background:var(--a-card);border:1px solid var(--a-border);border-radius:16px;padding:18px 20px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.card h4{font-size:1rem;font-weight:700;color:var(--a-text)}
+.card .sub{font-size:.8rem;color:var(--a-muted)}
+.card-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media (max-width:820px){.grid2,.grid3{grid-template-columns:minmax(0,1fr)}}
+
+/* KPIs */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+@media (max-width:820px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:var(--a-card);border:1px solid var(--a-border);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.kpi small{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--a-muted)}
+.kpi b{font-family:var(--f-head);font-size:1.45rem;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.delta{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;font-size:.74rem;font-weight:700;padding:2px 8px;border-radius:999px;font-variant-numeric:tabular-nums}
+.delta.up{color:var(--a-good);background:var(--a-good-soft)}
+.delta.down{color:var(--a-bad);background:var(--a-bad-soft)}
+.delta span{color:var(--a-muted);font-weight:600}
+
+/* Tablas de ranking con barra en línea */
+.rank{width:100%;border-collapse:collapse;font-size:.84rem;font-variant-numeric:tabular-nums}
+.rank th{text-align:left;font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--a-muted);padding:0 8px 8px;border-bottom:1px solid var(--a-border)}
+.rank td{padding:9px 8px;border-bottom:1px solid var(--a-border);vertical-align:middle}
+.rank tr:last-child td{border-bottom:0}
+.rank .num,.rank th.num{text-align:right;white-space:nowrap}
+.rank .pos{width:28px;color:var(--a-faint);font-weight:700}
+.who{display:flex;flex-direction:column;gap:5px;min-width:0}
+.who b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.track{height:6px;border-radius:4px;background:var(--a-track);overflow:hidden}
+.fill{height:100%;border-radius:4px;background:var(--a-hl)}
+.rank tr[tabindex]:hover td,.rank tr[tabindex]:focus-visible td{background:var(--a-track)}
+.rank tr[tabindex]:focus-visible{outline:2px solid var(--a-hl);outline-offset:-2px}
+
+/* Barras horizontales */
+.hbars{display:flex;flex-direction:column;gap:10px}
+.hbar{display:grid;grid-template-columns:minmax(90px,150px) minmax(0,1fr) auto;gap:12px;align-items:center;font-size:.84rem;padding:2px 4px;border-radius:8px;cursor:default}
+.hbar:hover,.hbar:focus-visible{background:var(--a-track)}
+.hbar:focus-visible{outline:2px solid var(--a-hl);outline-offset:1px}
+.hbar .bar{height:14px;border-radius:0 4px 4px 0;background:var(--a-hl)}
+.hbar .lab{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.hbar .val{font-variant-numeric:tabular-nums;color:var(--a-muted);white-space:nowrap}
+
+/* SVG */
+.chart{width:100%;height:auto;display:block;overflow:visible}
+.chart text{font-family:var(--f-body);font-size:11px;fill:var(--a-muted)}
+.chart .gridline{stroke:var(--a-grid);stroke-width:1}
+.chart .baseline{stroke:var(--a-border);stroke-width:1}
+.chart .line{fill:none;stroke:var(--a-hl);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.chart .area{fill:var(--a-hl);opacity:.12}
+.chart .col{fill:var(--a-hl)}
+.chart .col.dim{opacity:.45}
+.chart .cross{stroke:var(--a-muted);stroke-width:1;stroke-dasharray:3 3}
+.chart .dot{fill:var(--a-hl);stroke:var(--a-card);stroke-width:2}
+.chart .hit{fill:transparent;cursor:crosshair}
+details.data{font-size:.8rem;color:var(--a-muted)}
+details.data summary{cursor:pointer;font-weight:600}
+details.data table{margin-top:8px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+details.data td,details.data th{padding:3px 10px 3px 0;text-align:left}
+
+/* Tarjetas de asesor (C) */
+.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.person{background:var(--a-card);border:1px solid var(--a-border);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.person-top{display:flex;align-items:center;gap:10px;min-width:0}
+.av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:.75rem;color:var(--a-hl-ink);background:var(--a-hl-soft);flex:none}
+.person-top b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.person-top small{display:block;font-size:.72rem;color:var(--a-muted)}
+.person .big{font-family:var(--f-head);font-size:1.25rem;font-weight:700;font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:.76rem;color:var(--a-muted)}
+.stats b{display:block;color:var(--a-text);font-size:.86rem;font-variant-numeric:tabular-nums}
+.medal{margin-left:auto;font-size:.68rem;font-weight:700;padding:2px 7px;border-radius:999px;background:var(--a-hl-soft);color:var(--a-hl-ink)}
+.dest{font-size:.74rem;color:var(--a-muted)}
+
+#tip{position:fixed;z-index:20;pointer-events:none;background:#0f172a;color:#fff;font-family:var(--f-body);font-size:.8rem;padding:8px 10px;border-radius:10px;box-shadow:0 10px 24px rgba(0,0,0,.25);max-width:240px;line-height:1.4}
+#tip b{display:block;font-size:.84rem;margin-bottom:2px}
+.sample{font-size:.74rem;color:var(--a-faint)}
+
+/* Comparativa */
+.compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.pcard{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.pcard.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.pcard ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:.88rem}
+.tag{align-self:flex-start;font-size:.68rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
+.lbl{font-size:.72rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-top:4px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header style="display:flex;flex-direction:column;gap:8px">
+    <span class="eyebrow">Nexus Soft · Dashboard</span>
+    <h1>Tres formas nuevas de ver las estadísticas</h1>
+    <p class="lead">Cada propuesta reemplaza por completo la pestaña Estadísticas. Usan las cifras que el sistema ya calcula (asesores, clientes y métodos de pago) y, donde hace falta algo nuevo, la comparativa lo dice. Todos los números son de ejemplo.</p>
+  </header>
+
+  <section style="display:flex;flex-direction:column;gap:10px" aria-labelledby="hoy">
+    <h2 id="hoy">Lo que falla en la pestaña actual</h2>
+    <div class="findings">
+      <div class="f"><b>«Participación por Categoría» no son categorías</b><p>El gráfico de anillo cuenta ventas por método de pago principal. El título engaña a quien lo lee.</p></div>
+      <div class="f"><b>No hay rango de fechas</b><p>Los tres gráficos suman toda la historia de la agencia. No se puede ver un mes ni compararlo con el anterior.</p></div>
+      <div class="f"><b>Gráfico con dos ejes</b><p>«Líderes de Ventas» mezcla ingresos y cantidad en escalas distintas: la altura de la barra y la línea no se pueden comparar.</p></div>
+      <div class="f"><b>Colores sin significado</b><p>Azul, naranja y seis colores en el anillo, con degradados, fuera de la paleta de la app.</p></div>
+    </div>
+  </section>
+
+  <div class="controls" role="group" aria-label="Opciones de la vista previa">
+    <div class="ctl"><span>Propuesta</span>
+      <div class="seg" id="c-prop">
+        <button type="button" data-p="a" aria-pressed="true">A · Informe del periodo</button>
+        <button type="button" data-p="b" aria-pressed="false">B · Tendencia primero</button>
+        <button type="button" data-p="c" aria-pressed="false">C · Equipo y clientes</button>
+      </div></div>
+    <div class="ctl"><span>Tema de la app</span>
+      <div class="seg" id="c-theme">
+        <button type="button" data-t="light" aria-pressed="true">Claro</button>
+        <button type="button" data-t="dark" aria-pressed="false">Oscuro</button>
+      </div></div>
+  </div>
+
+  <div class="app" id="app"></div>
+
+  <section style="display:flex;flex-direction:column;gap:12px" aria-labelledby="cmp">
+    <h2 id="cmp">Comparativa</h2>
+    <div class="compare" id="compare">
+      <article class="pcard" data-p="a">
+        <span class="tag">Recomendada</span>
+        <h3>A · Informe del periodo</h3>
+        <p class="lead" style="font-size:.9rem">Un filtro de periodo arriba, cuatro cifras clave con su variación y luego tres rankings en tablas con barra.</p>
+        <div class="lbl">A favor</div>
+        <ul><li>Responde de un vistazo «¿cómo vamos este mes?».</li><li>Las tablas dan el número exacto y se leen bien en móvil.</li><li>Corrige los cuatro fallos actuales.</li></ul>
+        <div class="lbl">Qué necesita del servidor</div>
+        <ul><li>Rango de fechas (<code>dateFrom</code>/<code>dateTo</code>) en los tres endpoints de estadísticas.</li><li>Totales del periodo y del periodo anterior para las variaciones.</li></ul>
+      </article>
+      <article class="pcard" data-p="b">
+        <span class="tag">Evolución</span>
+        <h3>B · Tendencia primero</h3>
+        <p class="lead" style="font-size:.9rem">Una curva grande con los ingresos de los últimos 12 meses, la cantidad de ventas en su propio gráfico debajo y rankings compactos.</p>
+        <div class="lbl">A favor</div>
+        <ul><li>Muestra temporadas altas y bajas, clave en turismo.</li><li>Separa ingresos y cantidad en dos gráficos, sin doble eje.</li></ul>
+        <div class="lbl">Qué necesita del servidor</div>
+        <ul><li>Un endpoint nuevo con ingresos y ventas por mes.</li><li>Rango de fechas en los rankings.</li></ul>
+      </article>
+      <article class="pcard" data-p="c">
+        <span class="tag">Personas</span>
+        <h3>C · Equipo y clientes</h3>
+        <p class="lead" style="font-size:.9rem">Una tarjeta por asesor con su aporte y sus cifras, y una lista de mejores clientes con su destino reciente.</p>
+        <div class="lbl">A favor</div>
+        <ul><li>Más cercana y motivadora para el equipo.</li><li>Usa el destino reciente del cliente (spec 017), que ya existe.</li></ul>
+        <div class="lbl">Qué necesita del servidor</div>
+        <ul><li>Rango de fechas en los endpoints.</li><li>Añadir el destino reciente a «mejores clientes».</li></ul>
+      </article>
+    </div>
+  </section>
+</div>
+<div id="tip" role="tooltip" hidden></div>
+
+<script>
+const COP = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
+const fmt = n => COP.format(n);
+const mill = n => `$${(n / 1e6).toLocaleString('es-CO', { maximumFractionDigits: 1 })} M`;
+const pct = n => `${n > 0 ? '+' : ''}${n.toLocaleString('es-CO', { maximumFractionDigits: 1 })} %`;
+
+// Datos de ejemplo, coherentes entre sí (noviembre de 2026 frente a octubre).
+const KPIS = [
+  { label: 'Ventas', value: '58', delta: 11.5 },
+  { label: 'Facturado', value: fmt(214380000), delta: 8.0 },
+  { label: 'Ingresos de la agencia (TA)', value: fmt(15940000), delta: 4.9 },
+  { label: 'Ticket promedio', value: fmt(3696000), delta: -3.2 },
+];
+const ADVISORS = [
+  { name: 'María Ruiz', ta: 5820000, sales: 19 }, { name: 'Andrés Gómez', ta: 4310000, sales: 16 },
+  { name: 'Laura Pineda', ta: 3050000, sales: 12 }, { name: 'Camilo Rojas', ta: 1920000, sales: 7 },
+  { name: 'Sofía Marín', ta: 840000, sales: 4 },
+];
+const CLIENTS = [
+  { name: 'Familia Ospina', total: 18450000, n: 3, dest: 'Cartagena' }, { name: 'Laura Méndez', total: 12960000, n: 2, dest: 'San Andrés' },
+  { name: 'Julián Torres', total: 9880000, n: 2, dest: 'Madrid' }, { name: 'Camila Restrepo', total: 7420000, n: 4, dest: 'Cancún' },
+  { name: 'Andrés Patiño', total: 6315000, n: 1, dest: 'Miami' }, { name: 'Valentina Gil', total: 5402800, n: 1, dest: 'Madrid' },
+];
+const PAYMENTS = [ ['Transferencia', 24], ['Tarjeta de crédito', 17], ['PSE', 9], ['Efectivo', 6], ['Tarjeta débito', 2] ];
+const MONTHS = ['dic', 'ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov'];
+const TA_BY_MONTH = [9.8, 11.2, 8.4, 9.1, 10.6, 12.3, 13.8, 14.6, 12.1, 13.2, 15.2, 15.94].map(v => v * 1e6);
+const SALES_BY_MONTH = [41, 47, 35, 38, 44, 50, 55, 59, 48, 52, 52, 58];
+const totalTA = ADVISORS.reduce((s, a) => s + a.ta, 0);
+const totalPay = PAYMENTS.reduce((s, p) => s + p[1], 0);
+
+const ICON_CHART = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z"/><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/></svg>';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+let state = { p: 'a', dark: false, period: 'Este mes' };
+try { state.dark = matchMedia('(prefers-color-scheme: dark)').matches || document.documentElement.dataset.theme === 'dark'; } catch (_) {}
+
+/* ---------- piezas ---------- */
+const pageHeader = () => `<div class="ph"><span class="ph-ic">${ICON_CHART}</span><div><h3>Dashboard</h3><p>Métricas del equipo, los clientes y los cobros.</p></div></div>
+  <div class="tabs"><span>Resumen</span><span class="on">Estadísticas</span></div>`;
+const filters = () => `<div class="filters" role="group" aria-label="Periodo">${['Este mes', 'Mes anterior', 'Trimestre', 'Este año', 'Personalizado'].map(p =>
+  `<button type="button" class="chip" data-period="${p}" aria-pressed="${state.period === p}">${p}</button>`).join('')}<span class="range">1–21 nov 2026 · frente a octubre</span></div>`;
+const kpis = () => `<div class="kpis">${KPIS.map(k => `<div class="kpi"><small>${k.label}</small><b>${k.value}</b>
+  <span class="delta ${k.delta >= 0 ? 'up' : 'down'}">${k.delta >= 0 ? '▲' : '▼'} ${pct(k.delta)} <span>vs. oct</span></span></div>`).join('')}</div>`;
+
+function advisorsTable() {
+  const max = ADVISORS[0].ta;
+  return `<table class="rank"><thead><tr><th class="pos">#</th><th>Asesor</th><th class="num">TA</th><th class="num">Ventas</th><th class="num">TA por venta</th></tr></thead><tbody>
+  ${ADVISORS.map((a, i) => `<tr tabindex="0" data-tip="<b>${esc(a.name)}</b>${fmt(a.ta)} de TA · ${a.sales} ventas<br>${Math.round(a.ta / totalTA * 100)} % del total"><td class="pos">${i + 1}</td>
+    <td><div class="who"><b>${esc(a.name)}</b><div class="track"><div class="fill" style="width:${a.ta / max * 100}%"></div></div></div></td>
+    <td class="num">${mill(a.ta)}</td><td class="num">${a.sales}</td><td class="num">${mill(a.ta / a.sales)}</td></tr>`).join('')}</tbody></table>`;
+}
+function clientsTable(withDest) {
+  const max = CLIENTS[0].total;
+  return `<table class="rank"><thead><tr><th class="pos">#</th><th>Cliente</th><th class="num">Compras</th><th class="num">Total</th></tr></thead><tbody>
+  ${CLIENTS.map((c, i) => `<tr tabindex="0" data-tip="<b>${esc(c.name)}</b>${fmt(c.total)} en ${c.n} ${c.n === 1 ? 'compra' : 'compras'}${withDest ? `<br>Último destino: ${esc(c.dest)}` : ''}"><td class="pos">${i + 1}</td>
+    <td><div class="who"><b>${esc(c.name)}</b>${withDest ? `<span class="dest">Último destino: ${esc(c.dest)}</span>` : ''}<div class="track"><div class="fill" style="width:${c.total / max * 100}%"></div></div></div></td>
+    <td class="num">${c.n}</td><td class="num">${mill(c.total)}</td></tr>`).join('')}</tbody></table>`;
+}
+function paymentBars() {
+  const max = PAYMENTS[0][1];
+  return `<div class="hbars">${PAYMENTS.map(([name, n]) => `<div class="hbar" tabindex="0" data-tip="<b>${esc(name)}</b>${n} ventas · ${Math.round(n / totalPay * 100)} %">
+    <span class="lab">${esc(name)}</span><div class="bar" style="width:${n / max * 100}%"></div><span class="val">${n} · ${Math.round(n / totalPay * 100)} %</span></div>`).join('')}</div>`;
+}
+
+/* Línea de área con cruz y tooltip; un solo eje */
+function lineChart(values, label, format) {
+  const W = 720, H = 240, L = 48, R = 12, T = 12, B = 28;
+  const max = Math.ceil(Math.max(...values) / 5e6) * 5e6;
+  const x = i => L + i * (W - L - R) / (values.length - 1);
+  const y = v => T + (H - T - B) * (1 - v / max);
+  const ticks = [0, max / 3, 2 * max / 3, max];
+  const pts = values.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}" data-line='${JSON.stringify({ values, L, R, W, T, B, H, max })}'>
+    ${ticks.map(t => `<line class="gridline" x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}"/><text x="${L - 8}" y="${y(t) + 4}" text-anchor="end">${mill(t)}</text>`).join('')}
+    <polygon class="area" points="${x(0)},${y(0)} ${pts} ${x(values.length - 1)},${y(0)}"/>
+    <polyline class="line" points="${pts}"/>
+    ${MONTHS.map((m, i) => `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${m}</text>`).join('')}
+    <circle class="dot" cx="${x(values.length - 1)}" cy="${y(values[values.length - 1])}" r="5"/>
+    <text x="${x(values.length - 1) - 8}" y="${y(values[values.length - 1]) - 10}" text-anchor="end" style="fill:var(--a-text);font-weight:700">${mill(values[values.length - 1])}</text>
+    <g class="hover" visibility="hidden"><line class="cross" y1="${T}" y2="${H - B}"/><circle class="dot" r="5"/></g>
+    <rect class="hit" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}"/>
+  </svg>`;
+}
+/* Columnas; un solo eje */
+function columnChart(values, label) {
+  const W = 720, H = 170, L = 36, R = 12, T = 10, B = 26;
+  const max = Math.ceil(Math.max(...values) / 20) * 20;
+  const bw = (W - L - R) / values.length;
+  const y = v => T + (H - T - B) * (1 - v / max);
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">
+    ${[0, max / 2, max].map(t => `<line class="gridline" x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}"/><text x="${L - 8}" y="${y(t) + 4}" text-anchor="end">${t}</text>`).join('')}
+    ${values.map((v, i) => {
+      const bx = L + i * bw + bw * 0.22, w = bw * 0.56, top = y(v), h = y(0) - top;
+      return `<path class="col${i === values.length - 1 ? '' : ' dim'}" tabindex="0" data-tip="<b>${MONTHS[i]}</b>${v} ventas" d="M${bx},${y(0)} V${top + 4} Q${bx},${top} ${bx + 4},${top} H${bx + w - 4} Q${bx + w},${top} ${bx + w},${top + 4} V${y(0)} Z"/>
+        <text x="${bx + w / 2}" y="${H - 8}" text-anchor="middle">${MONTHS[i]}</text>`;
+    }).join('')}
+    <line class="baseline" x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}"/>
+  </svg>`;
+}
+const dataTable = () => `<details class="data"><summary>Ver los datos</summary><table><thead><tr><th>Mes</th><th>TA</th><th>Ventas</th></tr></thead><tbody>
+  ${MONTHS.map((m, i) => `<tr><td>${m}</td><td>${fmt(TA_BY_MONTH[i])}</td><td>${SALES_BY_MONTH[i]}</td></tr>`).join('')}</tbody></table></details>`;
+
+/* ---------- propuestas ---------- */
+const PROPOSALS = {
+  a: () => `${filters()}${kpis()}
+    <div class="grid2">
+      <div class="card"><div class="card-head"><h4>Asesores</h4><span class="sub">Ordenados por TA del periodo</span></div>${advisorsTable()}</div>
+      <div class="card"><div class="card-head"><h4>Clientes que más compran</h4><span class="sub">Total facturado</span></div>${clientsTable(false)}</div>
+    </div>
+    <div class="card"><div class="card-head"><h4>Cómo pagan los clientes</h4><span class="sub">Ventas por método de pago principal</span></div>${paymentBars()}</div>`,
+  b: () => `${filters()}
+    <div class="card"><div class="card-head"><div><h4>Ingresos de la agencia (TA)</h4><span class="sub">Últimos 12 meses · noviembre es el mejor mes del año</span></div><span class="delta up">▲ ${pct(4.9)} <span>vs. oct</span></span></div>
+      ${lineChart(TA_BY_MONTH, 'Ingresos de la agencia por mes')}${dataTable()}</div>
+    <div class="card"><div class="card-head"><h4>Ventas por mes</h4><span class="sub">Cantidad · noviembre resaltado</span></div>${columnChart(SALES_BY_MONTH, 'Ventas por mes')}</div>
+    <div class="grid3">
+      <div class="card"><h4>Asesores</h4>${hbarsFrom(ADVISORS.map(a => [a.name, a.ta, `${mill(a.ta)}`, `${a.sales} ventas`]))}</div>
+      <div class="card"><h4>Clientes</h4>${hbarsFrom(CLIENTS.slice(0, 5).map(c => [c.name, c.total, mill(c.total), `${c.n} compras`]))}</div>
+      <div class="card"><h4>Métodos de pago</h4>${hbarsFrom(PAYMENTS.map(([n, v]) => [n, v, `${Math.round(v / totalPay * 100)} %`, `${v} ventas`]))}</div>
+    </div>`,
+  c: () => `${filters()}
+    <div class="card"><div class="card-head"><div><h4>El equipo este mes</h4><span class="sub">${fmt(totalTA)} de TA entre ${ADVISORS.length} asesores</span></div></div>
+      <div class="people">${ADVISORS.map((a, i) => `<div class="person">
+        <div class="person-top"><span class="av">${a.name.split(' ').map(w => w[0]).join('')}</span><div style="min-width:0"><b>${esc(a.name)}</b><small>${Math.round(a.ta / totalTA * 100)} % del total</small></div>${i === 0 ? '<span class="medal">1.º</span>' : ''}</div>
+        <span class="big">${mill(a.ta)}</span>
+        <div class="track" title="${Math.round(a.ta / totalTA * 100)} % del total"><div class="fill" style="width:${a.ta / totalTA * 100}%"></div></div>
+        <div class="stats"><span>Ventas<b>${a.sales}</b></span><span>TA por venta<b>${mill(a.ta / a.sales)}</b></span></div></div>`).join('')}</div></div>
+    <div class="grid2">
+      <div class="card"><div class="card-head"><h4>Mejores clientes</h4><span class="sub">Con su destino más reciente</span></div>${clientsTable(true)}</div>
+      <div class="card"><div class="card-head"><h4>Cómo pagan</h4><span class="sub">Ventas por método de pago principal</span></div>${paymentBars()}</div>
+    </div>`,
+};
+function hbarsFrom(rows) {
+  const max = Math.max(...rows.map(r => r[1]));
+  return `<div class="hbars">${rows.map(([name, v, shown, extra]) => `<div class="hbar" style="grid-template-columns:minmax(80px,110px) minmax(0,1fr) auto" tabindex="0" data-tip="<b>${esc(name)}</b>${shown} · ${extra}">
+    <span class="lab">${esc(name)}</span><div class="bar" style="width:${v / max * 100}%"></div><span class="val">${shown}</span></div>`).join('')}</div>`;
+}
+
+/* ---------- render e interacción ---------- */
+const tip = document.getElementById('tip');
+function showTip(html, x, y) {
+  tip.innerHTML = html; tip.hidden = false;
+  const r = tip.getBoundingClientRect();
+  tip.style.left = Math.min(x + 14, innerWidth - r.width - 12) + 'px';
+  tip.style.top = Math.max(12, y - r.height - 12) + 'px';
+}
+const hideTip = () => { tip.hidden = true; };
+
+function render() {
+  const app = document.getElementById('app');
+  app.className = 'app' + (state.dark ? ' dark' : '');
+  app.innerHTML = pageHeader() + PROPOSALS[state.p]() + '<p class="sample">Datos de ejemplo.</p>';
+  document.querySelectorAll('#c-prop button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.p === state.p)));
+  document.querySelectorAll('#c-theme button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.t === 'dark') === state.dark)));
+  document.querySelectorAll('#compare .pcard').forEach(c => c.classList.toggle('on', c.dataset.p === state.p));
+  bindLine(app);
+}
+function bindLine(root) {
+  root.querySelectorAll('svg[data-line]').forEach(svg => {
+    const d = JSON.parse(svg.dataset.line);
+    const g = svg.querySelector('.hover'), cross = g.querySelector('line'), dot = g.querySelector('circle');
+    const x = i => d.L + i * (d.W - d.L - d.R) / (d.values.length - 1);
+    const y = v => d.T + (d.H - d.T - d.B) * (1 - v / d.max);
+    svg.querySelector('.hit').addEventListener('pointermove', e => {
+      const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+      const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+      const i = Math.max(0, Math.min(d.values.length - 1, Math.round((p.x - d.L) / ((d.W - d.L - d.R) / (d.values.length - 1)))));
+      cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); dot.setAttribute('cx', x(i)); dot.setAttribute('cy', y(d.values[i]));
+      g.setAttribute('visibility', 'visible');
+      showTip(`<b>${MONTHS[i]}</b>${fmt(d.values[i])} de TA · ${SALES_BY_MONTH[i]} ventas`, e.clientX, e.clientY);
+    });
+    svg.querySelector('.hit').addEventListener('pointerleave', () => { g.setAttribute('visibility', 'hidden'); hideTip(); });
+  });
+}
+const app = document.getElementById('app');
+app.addEventListener('pointerover', e => { const t = e.target.closest('[data-tip]'); if (t) { const r = t.getBoundingClientRect(); showTip(t.dataset.tip, e.clientX, r.top + 4); } });
+app.addEventListener('pointerout', e => { if (e.target.closest('[data-tip]')) hideTip(); });
+app.addEventListener('focusin', e => { const t = e.target.closest('[data-tip]'); if (t) { const r = t.getBoundingClientRect(); showTip(t.dataset.tip, r.left + r.width / 2, r.top); } });
+app.addEventListener('focusout', hideTip);
+app.addEventListener('click', e => { const c = e.target.closest('[data-period]'); if (c) { state.period = c.dataset.period; render(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideTip(); });
+document.getElementById('c-prop').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.p = b.dataset.p; render(); } });
+document.getElementById('c-theme').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.dark = b.dataset.t === 'dark'; render(); } });
+render();
+</script>

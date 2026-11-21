@@ -2,7 +2,6 @@ import { ListToolbar } from "../components/ui/ListToolbar";
 import { CreateButton } from "../components/ui/CreateButton";
 import { PageHeader } from "../components/ui/PageHeader";
 import React, { useState, useMemo } from "react";
-import { ShieldCheck } from "lucide-react";
 import { useData } from "../context/DataContext";
 import { useAuth } from "../context/AuthContext";
 import { useUsersContext } from "../context/UsersContext";
@@ -18,6 +17,7 @@ import UserDetailModal from "../components/users/UserDetailModal";
 import { UserTable } from "../components/users/UserTable";
 import { UserModal } from "../components/users/UserModal";
 import { User, RolePermissions } from "../types";
+import { getLinkIcon } from '../components/layout/navigation';
 
 export default function Users() {
   const { data, fetchConfig } = useData(); // Dejamos data para referencias a config que no hemos migrado aun si las hubiera
@@ -187,7 +187,7 @@ export default function Users() {
         id="users-header"
         title="Gestión de usuarios"
         description="Administra los accesos, roles y permisos de tu equipo."
-        icon={ShieldCheck}
+        icon={getLinkIcon('/users')}
         activeTab={activeTab}
         tabs={[
           { id: 'users', label: 'Usuarios', onSelect: () => setActiveTab('users') },

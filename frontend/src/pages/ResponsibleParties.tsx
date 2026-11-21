@@ -4,7 +4,7 @@ import { DataTable } from '../components/ui/DataTable';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Eye, Pencil, UserCheck, UserX, Search, CheckCircle, TrendingUp, HandCoins, X } from 'lucide-react';
+import { Eye, Pencil, UserCheck, UserX, Search, CheckCircle, TrendingUp, X } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
@@ -25,6 +25,7 @@ import {
 
 import AvatarPicker, { AVATARS } from '../components/ui/AvatarPicker';
 import { DatePicker } from '../components/sales/forms/TicketForm';
+import { getLinkIcon } from '../components/layout/navigation';
 
 export default function ResponsibleParties() {
   const { data, addResponsable, updateResponsable, setResponsableStatus, fetchResponsables } = useData();
@@ -437,7 +438,7 @@ export default function ResponsibleParties() {
         id="responsible-parties-header"
         title="Deudores"
         description="Consulta los deudores y sus pagos pendientes."
-        icon={HandCoins}
+        icon={getLinkIcon('/responsables')}
       />
 
       <Card className="animate-fade-in">

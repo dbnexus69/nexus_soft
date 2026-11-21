@@ -7,7 +7,6 @@ import {
   ShoppingBag,
   Receipt,
   TrendingUp,
-  Wallet,
   CheckCircle2,
   CreditCard,
   FileText,
@@ -32,6 +31,7 @@ import SalePaymentsModal from "../components/sales/SalePaymentsModal";
 import SalesTable from "../components/sales/SalesTable";
 import StatCard from "../components/ui/StatCard";
 import CreditDashboard from "../components/sales/CreditDashboard";
+import { getLinkIcon } from '../components/layout/navigation';
 
 export default function Sales() {
   const { data } = useData(); // para airports, config, etc.
@@ -265,7 +265,7 @@ export default function Sales() {
         id="sales-header"
         title="Gestión de ventas"
         description="Consulta tus ventas y gestiona los pagos de tus clientes."
-        icon={Wallet}
+        icon={getLinkIcon('/sales')}
         activeTab={activeTab}
         tabs={[
           { id: 'list', label: 'Ventas', icon: FileText, onSelect: () => setActiveTab('list') },

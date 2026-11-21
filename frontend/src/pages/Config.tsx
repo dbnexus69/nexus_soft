@@ -7,8 +7,7 @@ import { useParams } from 'react-router-dom';
 import { SKELETON } from '../components/ui/Skeleton';
 import { 
   Pencil, 
-  Trash2, 
-  Settings2,
+  Trash2,
   ListTree, 
   Database, 
   Boxes, 
@@ -44,6 +43,7 @@ type ConfigSection = 'cards' | 'paymentMethods' | 'documentTypes' | 'airlines' |
 
 import { CatalogDetailModal } from '../components/config/CatalogDetailModal';
 import { CATALOGS, CATALOGO_POR_ID } from '../components/config/catalogs';
+import { getLinkIcon } from '../components/layout/navigation';
 
 /**
  * Los catálogos, su rótulo, su singular y sus columnas viven en
@@ -269,7 +269,7 @@ function ConfigCatalog({ section }: { section?: string }) {
         id="config-header"
         title="Configuración"
         description={def.desc}
-        icon={Settings2}
+        icon={getLinkIcon('/config')}
       />
 
       <section aria-label={def.etiqueta}>

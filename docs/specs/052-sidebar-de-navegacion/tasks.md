@@ -90,3 +90,12 @@ Verificación: `tsc` y `test:sidebar` correctos con 512 MB.
 - [x] P2, segunda revisión: la posición y la altura máxima se calculaban solo al abrir, así que al reducir la ventana con el panel abierto podía volver a salirse (360 → 240 px mantenía `maxHeight: 336px`). El panel se cierra ahora con `resize` y, si el foco estaba dentro, vuelve al botón. `test:sidebar` lo cubre; falla sin la corrección.
 
 Verificación: `tsc`, `test:sidebar` y `test:config-sections` correctos con 512 MB; Tailwind genera `overscroll-contain`. No se repitió el build de Vite.
+
+## Iconos de los módulos (2026-11-21)
+
+El usuario eligió un icono por módulo entre cinco candidatos de Lucide (`propuestas/iconos-sidebar.html`, con los trazos de la versión 1.31.0 instalada, sin dependencias nuevas).
+
+- [x] `navigation.ts`: Dashboard `ChartPie`, Ventas `Receipt`, Cotizaciones `FilePenLine`, Clientes `BookUser`, Vuelos `Earth`, Comisionistas `Handshake`, Usuarios `UserCog`, Configuración `Settings`; Agencias (`Building2`) y Deudores (`HandCoins`) sin cambio.
+- [x] Encabezados alineados a petición del usuario: `getLinkIcon(ruta)` en `navigation.ts` da el icono del módulo, y los `PageHeader` de Dashboard, Ventas, Cotizaciones, Clientes, Vuelos, Comisionistas, Usuarios, Deudores y Configuración lo usan, así que sidebar y encabezado no pueden separarse. Se retiran los imports de iconos que quedaron sin uso. `test:sidebar` comprueba que cada enlace da su propio icono.
+
+Verificación: `tsc` y `test:sidebar` correctos con 512 MB.

@@ -1,15 +1,16 @@
 import type { LucideIcon } from 'lucide-react';
+// Iconos elegidos por el usuario entre los candidatos de `docs/specs/052-sidebar-de-navegacion/propuestas/iconos-sidebar.html`.
 import {
-  BadgePercent,
+  BookUser,
   Building2,
-  Compass,
-  Contact,
-  FileText,
-  Globe,
+  ChartPie,
+  Earth,
+  FilePenLine,
   HandCoins,
-  Settings2,
-  Users,
-  Wallet,
+  Handshake,
+  Receipt,
+  Settings,
+  UserCog,
 } from 'lucide-react';
 import type { RolePermissions } from '../../types';
 import { CATALOGS } from '../config/catalogs';
@@ -42,20 +43,30 @@ export const CONFIG_SECTIONS: NavigationChild[] = CATALOGS.map(catalog => ({
 }));
 
 export const MAIN_LINKS: NavigationLink[] = [
-  { to: '/', icon: Compass, label: 'Dashboard', permission: 'dashboard' },
-  { to: '/sales', icon: Wallet, label: 'Ventas', permission: 'sales' },
-  { to: '/quotes', icon: FileText, label: 'Cotizaciones', permission: 'quotes' },
-  { to: '/clients', icon: Contact, label: 'Clientes', permission: 'clients' },
-  { to: '/flights', icon: Globe, label: 'Vuelos', permission: 'itineraries' },
-  { to: '/commissions', icon: BadgePercent, label: 'Comisionistas', permission: 'commissions' },
+  { to: '/', icon: ChartPie, label: 'Dashboard', permission: 'dashboard' },
+  { to: '/sales', icon: Receipt, label: 'Ventas', permission: 'sales' },
+  { to: '/quotes', icon: FilePenLine, label: 'Cotizaciones', permission: 'quotes' },
+  { to: '/clients', icon: BookUser, label: 'Clientes', permission: 'clients' },
+  { to: '/flights', icon: Earth, label: 'Vuelos', permission: 'itineraries' },
+  { to: '/commissions', icon: Handshake, label: 'Comisionistas', permission: 'commissions' },
 ];
 
 export const ADMIN_LINKS: NavigationLink[] = [
   { to: '/companies', icon: Building2, label: 'Agencias', permission: 'superadmin' },
-  { to: '/users', icon: Users, label: 'Usuarios', permission: 'users' },
+  { to: '/users', icon: UserCog, label: 'Usuarios', permission: 'users' },
   { to: '/responsables', icon: HandCoins, label: 'Deudores', permission: 'responsables' },
-  { to: '/config', icon: Settings2, label: 'Configuración', permission: 'config', children: CONFIG_SECTIONS },
+  { to: '/config', icon: Settings, label: 'Configuración', permission: 'config', children: CONFIG_SECTIONS },
 ];
+
+/**
+ * El icono de un módulo, el mismo en el sidebar y en el encabezado de su página: así no se separan.
+ * Recibe la ruta del enlace (`'/sales'`); una ruta que no está en la navegación es un error de programación.
+ */
+export function getLinkIcon(to: string): LucideIcon {
+  const link = [...MAIN_LINKS, ...ADMIN_LINKS].find(candidate => candidate.to === to);
+  if (!link) throw new Error(`No navigation link for ${to}`);
+  return link.icon;
+}
 
 interface VisibilityRules {
   canView: (module: keyof RolePermissions) => boolean;

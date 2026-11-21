@@ -28,6 +28,7 @@ import { formatCurrency, formatDate, todayStr } from "../utils/formatters";
 import { type Quote, type SaleProductId } from "../types";
 import { INITIAL_FORM, type WizardFormData, type FijarCampo } from "../components/sales/wizardData";
 import * as api from "../api";
+import { getLinkIcon } from '../components/layout/navigation';
 
 const ESTADO_BADGE: Record<string, string> = {
   borrador: "pendiente", enviada: "abonado", aceptada: "pagado", rechazada: "danger", vencida: "inactive",
@@ -346,7 +347,7 @@ export default function Quotes() {
         id="quotes-header"
         title="Cotizaciones"
         description="Prepara propuestas de viaje y compártelas con tus clientes."
-        icon={FileText}
+        icon={getLinkIcon('/quotes')}
       />
       <Card>
         <ListToolbar

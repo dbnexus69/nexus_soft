@@ -7,6 +7,7 @@ import type { CheckinCounts } from '../types';
 import { COUNTS_VACIOS } from '../components/itineraries/checkinUi';
 import { FlightCalendar } from '../components/itineraries/FlightCalendar';
 import { ListaCheckin } from '../components/itineraries/ListaCheckin';
+import { getLinkIcon } from '../components/layout/navigation';
 
 export default function Itineraries() {
   const { flightsRefreshToken } = useData();
@@ -76,7 +77,7 @@ export default function Itineraries() {
         id="flights-header"
         title="Vuelos"
         description="Consulta salidas, regresos y el check-in de tus vuelos."
-        icon={CalendarIcon}
+        icon={getLinkIcon('/flights')}
         activeTab={activeTab}
         tabs={[
           { id: 'calendar', label: 'Calendario', icon: CalendarIcon, onSelect: () => setActiveTab('calendar') },

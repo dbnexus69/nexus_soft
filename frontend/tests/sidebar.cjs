@@ -19,7 +19,7 @@ for (const extension of ['.ts', '.tsx']) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
   }).outputText, file);
 }
-const { getVisibleLinks, getPageTitle, isLinkActive, MAIN_LINKS, ADMIN_LINKS, CONFIG_SECTIONS } = require('../src/components/layout/navigation.ts');
+const { getVisibleLinks, getPageTitle, isLinkActive, getLinkIcon, MAIN_LINKS, ADMIN_LINKS, CONFIG_SECTIONS } = require('../src/components/layout/navigation.ts');
 const { CATALOGS } = require('../src/components/config/catalogs.tsx');
 const { SidebarLink } = require('../src/components/layout/SidebarLink.tsx');
 const { SidebarUserProfile } = require('../src/components/layout/SidebarUserProfile.tsx');
@@ -49,6 +49,8 @@ const screens = [...app.matchAll(/<Route path="([a-z]+)" element=\{<(?!Navigate)
 assert(screens.length >= 10, 'Se leyeron las rutas de App.tsx');
 for (const screen of ['/', ...screens]) assert.notEqual(getPageTitle(screen), 'Nexus', `Falta el título de ${screen}`);
 assert.equal(getPageTitle('/no-existe'), 'Nexus');
+for (const link of [...MAIN_LINKS, ...ADMIN_LINKS]) assert.ok(getLinkIcon(link.to) === link.icon, `El encabezado de ${link.label} usa el icono del sidebar`);
+assert.throws(() => getLinkIcon('/no-existe'), /No navigation link/);
 assert.equal(getPageTitle('/config/airlines'), 'Configuración', 'Un módulo de Configuración lleva el título de la pantalla');
 
 // --- Submenú de Configuración: un enlace por catálogo, con la URL de su sección --------------------------

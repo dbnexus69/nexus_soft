@@ -37,6 +37,7 @@ import { formatCurrency, capitalizeName, todayStr } from "../utils/formatters";
 import StatCard from "../components/ui/StatCard";
 import { TableRow, TableCell } from "../components/ui/Table";
 import { AgentDetailsModal } from "../components/commissions/AgentDetailsModal";
+import { getLinkIcon } from '../components/layout/navigation';
 
 export default function CommissionAgents() {
   const { data } = useData();
@@ -307,7 +308,7 @@ export default function CommissionAgents() {
         id="commission-agents-header"
         title="Gestión de comisionistas"
         description="Administra tus comisionistas y consulta sus comisiones y pagos."
-        icon={Coins}
+        icon={getLinkIcon('/commissions')}
         activeTab={activeTab}
         tabs={TABS.map(tab => ({ ...tab, onSelect: () => setActiveTab(tab.id) }))}
       />

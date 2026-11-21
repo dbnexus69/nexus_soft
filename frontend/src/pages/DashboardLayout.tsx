@@ -1,6 +1,7 @@
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { BarChart3, Compass, LayoutDashboard } from 'lucide-react';
+import { BarChart3, LayoutDashboard } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
+import { getLinkIcon } from '../components/layout/navigation';
 
 const DESCRIPTIONS = {
   summary: 'Ingresos del periodo, cartera por cobrar y lo que requiere atención hoy.',
@@ -24,7 +25,7 @@ export default function DashboardLayout() {
         id="dashboard"
         title="Dashboard"
         description={DESCRIPTIONS[activeTab]}
-        icon={Compass}
+        icon={getLinkIcon('/')}
         activeTab={activeTab}
         tabs={[
           { id: 'summary', label: 'Resumen', icon: LayoutDashboard, onSelect: () => navigate('/') },

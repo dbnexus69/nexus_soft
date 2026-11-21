@@ -2,7 +2,7 @@ import { ListToolbar } from "../components/ui/ListToolbar";
 import { CreateButton } from "../components/ui/CreateButton";
 import { PageHeader } from '../components/ui/PageHeader';
 import { useState, useMemo, useEffect, useCallback } from 'react';
-import { Users as UsersIcon, UserX, UserCheck } from 'lucide-react';
+import { UserX, UserCheck } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { AsyncCombobox } from '../components/ui/AsyncCombobox';
@@ -17,6 +17,7 @@ import { usePermissions } from '../context/PermissionsContext';
 import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
 import { Client } from '../types';
+import { getLinkIcon } from '../components/layout/navigation';
 
 export default function Clients() {
   const { data } = useData();
@@ -156,7 +157,7 @@ export default function Clients() {
         id="clients-header"
         title="Gestión de clientes"
         description="Administra tus viajeros y consulta su historial de compras."
-        icon={UsersIcon}
+        icon={getLinkIcon('/clients')}
       />
 
       <Card className="animate-fade-in">

@@ -18,13 +18,13 @@ interface SidebarSubmenuProps {
  * módulos. Expandido, el botón despliega la lista debajo; en el riel abre un
  * panel flotante en un portal, para que el desplazamiento del `<nav>` no lo
  * recorte. El panel se cierra con Escape (y el foco vuelve al botón), al pulsar
- * fuera, al sacar el foco de él y al elegir un módulo.
+ * fuera, al sacar el foco de él, al elegir un módulo y al redimensionar la ventana.
  */
 export function SidebarSubmenu({ link, isCollapsed, onNavigate }: SidebarSubmenuProps) {
   const { pathname } = useLocation();
   const isActive = isLinkActive(link.to, pathname);
   const [isOpen, setIsOpen] = useState(isActive);
-  const [flyoutPosition, setFlyoutPosition] = useState<{ top: number; left: number } | null>(null);
+  const [flyoutPosition, setFlyoutPosition] = useState<{ top: number; left: number; maxHeight: number } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const flyoutRef = useRef<HTMLDivElement>(null);
   const listId = useId();
@@ -53,11 +53,20 @@ export function SidebarSubmenu({ link, isCollapsed, onNavigate }: SidebarSubmenu
       const target = event.target as Node;
       if (!flyoutRef.current?.contains(target) && !buttonRef.current?.contains(target)) setFlyoutPosition(null);
     };
+    // Su posición y su altura máxima se calculan al abrirse; al cambiar el tamaño de la ventana dejarían de
+    // valer (podría volver a salirse), así que se cierra. Si el foco estaba dentro, vuelve al botón.
+    const onResize = () => {
+      const hadFocus = flyoutRef.current?.contains(document.activeElement) ?? false;
+      setFlyoutPosition(null);
+      if (hadFocus) buttonRef.current?.focus();
+    };
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('resize', onResize);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('resize', onResize);
     };
   }, [isFlyoutOpen]);
 
@@ -71,9 +80,12 @@ export function SidebarSubmenu({ link, isCollapsed, onNavigate }: SidebarSubmenu
       return;
     }
     const rect = buttonRef.current!.getBoundingClientRect();
-    // El panel no se sale por abajo: se sube lo justo para quedar a 12 px del borde de la ventana.
+    // El panel no se sale por abajo: se sube lo justo para quedar a 12 px del borde de la ventana. Si ni así
+    // cabe (una ventana baja, como un móvil en horizontal), su altura se limita a la ventana y la lista se desplaza.
+    const margin = 12;
     const estimatedHeight = 56 + link.children.length * 38;
-    setFlyoutPosition({ top: Math.max(12, Math.min(rect.top, window.innerHeight - 12 - estimatedHeight)), left: rect.right + 12 });
+    const top = Math.max(margin, Math.min(rect.top, window.innerHeight - margin - estimatedHeight));
+    setFlyoutPosition({ top, left: rect.right + margin, maxHeight: window.innerHeight - top - margin });
   };
 
   const closeAndNavigate = () => {
@@ -145,12 +157,12 @@ export function SidebarSubmenu({ link, isCollapsed, onNavigate }: SidebarSubmenu
         createPortal(
           <div
             ref={flyoutRef}
-            style={{ top: flyoutPosition.top, left: flyoutPosition.left }}
+            style={{ top: flyoutPosition.top, left: flyoutPosition.left, maxHeight: flyoutPosition.maxHeight }}
             onBlur={(event) => {
               const next = event.relatedTarget as Node | null;
               if (next && !flyoutRef.current?.contains(next) && next !== buttonRef.current) setFlyoutPosition(null);
             }}
-            className="fixed z-[60] w-60 rounded-2xl border border-nav-line bg-nav p-2 font-body shadow-xl shadow-slate-900/10 dark:shadow-black/50"
+            className="custom-scrollbar fixed z-[60] w-60 overflow-y-auto overscroll-contain rounded-2xl border border-nav-line bg-nav p-2 font-body shadow-xl shadow-slate-900/10 dark:shadow-black/50"
           >
             <p className="px-3 pb-2 pt-1 text-xs font-bold uppercase tracking-wider text-nav-subtle">{link.label}</p>
             <ul id={listId} aria-label={link.label} className="space-y-0.5">

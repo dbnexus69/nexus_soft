@@ -81,3 +81,12 @@ Verificación: `tsc` y `test:sidebar` correctos con 512 MB; Tailwind genera `hov
 - [x] `Sidebar.tsx`: el logo y el nombre de la agencia son un `Link` a `/` con `aria-label` «Ir al Dashboard de <agencia>», hover `nav-hover` y foco visible; en el riel lleva tooltip «Ir al Dashboard» y en el cajón móvil lo cierra al navegar. Las imágenes pasan a `alt=""` porque el nombre del enlace ya las describe.
 
 Verificación: `tsc` y `test:sidebar` correctos con 512 MB.
+
+## Correcciones de la revisión (2026-11-21)
+
+- [x] P1: una eliminación o edición abierta sobrevivía al cambio de `/config/:section` y se confirmaba contra el catálogo nuevo con el id del anterior (p. ej. `deleteConfigItem('paymentMethods', 7)` tras pedir borrar la tarjeta 7). `Config` monta ahora `ConfigCatalog` con `key={section}`, así que cada módulo empieza con su estado limpio. `test:config-sections` lo reproduce en jsdom con la API y los contextos simulados; falla sin la corrección.
+- [x] P2: en una ventana baja (móvil en horizontal) el panel del riel podía salirse por abajo. `SidebarSubmenu` limita su altura a la ventana (12 px de margen) y desplaza la lista (`overflow-y-auto`, `overscroll-contain`). `test:sidebar` lo comprueba con una ventana de 360 px; falla sin la corrección.
+
+- [x] P2, segunda revisión: la posición y la altura máxima se calculaban solo al abrir, así que al reducir la ventana con el panel abierto podía volver a salirse (360 → 240 px mantenía `maxHeight: 336px`). El panel se cierra ahora con `resize` y, si el foco estaba dentro, vuelve al botón. `test:sidebar` lo cubre; falla sin la corrección.
+
+Verificación: `tsc`, `test:sidebar` y `test:config-sections` correctos con 512 MB; Tailwind genera `overscroll-contain`. No se repitió el build de Vite.

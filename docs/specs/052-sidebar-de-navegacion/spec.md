@@ -31,7 +31,8 @@ Pedido por el usuario después de la variante A: «Configuración» es un menú 
 - Cada módulo tiene su URL, `/config/<sección>`, con la misma sección que ya usa la API (`payment-methods`, `airlines`…). `/config` sola lleva al primer módulo.
 - Los módulos del submenú salen de `CATALOGS` (`components/config/catalogs.tsx`), no de una lista aparte.
 - Expandido, el botón despliega la lista debajo, con `aria-expanded`/`aria-controls`. Arranca abierto dentro de un módulo y plegado fuera de ellos.
-- En el riel, el botón abre un panel flotante a la derecha, en un portal para que el desplazamiento del `<nav>` no lo recorte. Al abrirse, el foco entra en el primer módulo; se cierra con Escape (y el foco vuelve al botón), con un clic fuera, al sacar el foco del panel y al elegir un módulo.
+- Cambiar de módulo descarta lo que estuviera abierto en el anterior (una eliminación, una edición, un detalle): cada módulo es un montaje propio.
+- En el riel, el botón abre un panel flotante a la derecha, en un portal para que el desplazamiento del `<nav>` no lo recorte. Al abrirse, el foco entra en el primer módulo; se cierra con Escape (y el foco vuelve al botón), con un clic fuera, al sacar el foco del panel y al elegir un módulo. Su altura nunca pasa de la ventana: si no cabe, la lista se desplaza; y se cierra al redimensionar la ventana, porque sus límites se calculan al abrirlo.
 
 ## Problemas del flujo actual que se corrigen
 

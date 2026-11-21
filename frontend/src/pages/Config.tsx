@@ -59,7 +59,18 @@ const isOptimisticId = (item: any): boolean => {
   return item._isOptimistic === true;
 };
 
+/**
+ * Cada módulo de `/config/:section` es un montaje propio (spec 052): al cambiar
+ * de módulo con el submenú o con Atrás, la `key` descarta el estado del
+ * anterior. Si no, una eliminación o una edición abiertas sobrevivían al cambio
+ * y se confirmaban contra el catálogo nuevo con el id del viejo.
+ */
 export default function Config() {
+  const { section } = useParams();
+  return <ConfigCatalog key={section ?? ''} section={section} />;
+}
+
+function ConfigCatalog({ section }: { section?: string }) {
   // Antes leía de ConfigContext, una copia del catálogo completamente aparte de
   // la de DataContext —que es la que alimenta los selectores del asistente de
   // venta—. Dar de alta una aerolínea aquí actualizaba esa copia y la del
@@ -69,7 +80,6 @@ export default function Config() {
   const { data, addConfigItem: addContextItem, updateConfigItem: updateContextItem, deleteConfigItem: deleteContextItem, fetchConfig } = useData();
   const config = data.config;
   // El módulo sale de la URL (`/config/:section`): lo elige el submenú de Configuración del sidebar (spec 052).
-  const { section } = useParams();
   const currentSection: SectionId = (CATALOGS.find(catalog => catalog.seccion === section) ?? CATALOGS[0]).id;
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
@@ -114,7 +124,6 @@ export default function Config() {
   useEffect(() => {
     setPaginatedData([]);
     setPaginationMeta(null);
-    setSearchTerm('');
   }, [currentSection]);
 
   // Antes había además `currentData` y `filteredData`: un orden por id y una

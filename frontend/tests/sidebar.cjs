@@ -121,6 +121,26 @@ act(() => flyout().querySelector('a').click());
 assert.ok(flyout() === null, 'Elegir un módulo cierra el panel');
 rail.unmount();
 
+// Ventana baja (un móvil en horizontal): el panel no se sale; limita su altura a la ventana y se desplaza.
+Object.defineProperty(window, 'innerHeight', { value: 360, configurable: true });
+const low = mount(React.createElement(SidebarSubmenu, { link: config, isCollapsed: true }), '/sales');
+act(() => low.container.querySelector('button[aria-controls]').click());
+const lowPanel = document.getElementById(low.container.querySelector('button[aria-controls]').getAttribute('aria-controls')).parentElement;
+const top = parseFloat(lowPanel.style.top);
+const maxHeight = parseFloat(lowPanel.style.maxHeight);
+assert(top >= 12 && top + maxHeight <= 360 - 12, `El panel cabe en la ventana (top ${top}, alto máximo ${maxHeight})`);
+assert(lowPanel.className.includes('overflow-y-auto'), 'Lo que no cabe se desplaza dentro del panel');
+
+// Con el panel abierto, la ventana se reduce: sus límites ya no valen, así que se cierra y el foco vuelve al botón.
+const lowButton = low.container.querySelector('button[aria-controls]');
+assert.ok(document.activeElement !== null && lowPanel.contains(document.activeElement), 'El foco estaba dentro del panel');
+Object.defineProperty(window, 'innerHeight', { value: 240, configurable: true });
+act(() => window.dispatchEvent(new window.Event('resize')));
+assert.ok(document.getElementById(lowButton.getAttribute('aria-controls')) === null, 'Redimensionar cierra el panel');
+assert.equal(lowButton.getAttribute('aria-expanded'), 'false');
+assert.ok(document.activeElement === lowButton, 'El foco vuelve al botón');
+low.unmount();
+
 let logouts = 0;
 const profile = { nombre: 'María Fernanda Ruiz Gómez', avatar: null, rol: 'admin', detalle: null, suplantando: false };
 const menu = mount(React.createElement(SidebarUserProfile, { profile, isCollapsed: false, onLogoutClick: () => { logouts += 1; } }));

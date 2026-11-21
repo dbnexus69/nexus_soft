@@ -103,6 +103,11 @@ async function main() {
   comprobar('el asesor ve solo su venta de hoy', propio.status === 200 && propio.data?.summary?.sales === 1 && propio.data?.advisors?.length === 1,
     JSON.stringify(propio.data?.summary));
   comprobar('el admin ve también la del asesor', (delAdminHoy.data?.summary?.sales ?? 0) >= 1);
+  // La venta del asesor no tiene método principal: cuenta en el total, en su propia fila.
+  const sinMetodo = delAdminHoy.data?.paymentMethods?.find(m => m.name === 'Sin método registrado');
+  const totalMetodos = (delAdminHoy.data?.paymentMethods || []).reduce((s, m) => s + m.sales, 0);
+  comprobar('las ventas sin método cuentan como «Sin método registrado»', sinMetodo?.sales >= 1 && totalMetodos === delAdminHoy.data?.summary?.sales,
+    JSON.stringify(delAdminHoy.data?.paymentMethods));
   const asesorPeriodo = await informe(tokAsesor, range);
   comprobar('el asesor no ve las ventas del admin en el periodo', asesorPeriodo.data?.summary?.sales === 0 && asesorPeriodo.data?.clients?.length === 0,
     JSON.stringify(asesorPeriodo.data?.summary));

@@ -109,6 +109,31 @@ const flush = async () => { for (let i = 0; i < 3; i += 1) await act(async () =>
   assert.equal((text().match(/No hubo ventas en este periodo\./g) || []).length, 3, 'Los tres rankings lo dicen');
   assert.equal(container.querySelectorAll('table').length, 0);
 
+  // Con «Otros métodos» los porcentajes salen del total del periodo: siete métodos de diez ventas son 14 % cada uno.
+  act(() => setRange({ dateFrom: '2026-06-01', dateTo: '2026-06-30' }));
+  const folded = [1, 2, 3, 4, 5].map(i => ({ name: `Método ${i}`, sales: 10 })).concat({ name: 'Otros métodos', sales: 20 });
+  await act(async () => calls[5].resolve(report({ paymentMethods: folded })));
+  await flush();
+  assert(text().includes('Método 1') && text().includes('10 ventas · 14 %'), 'Porcentaje sobre el total del periodo');
+  assert(text().includes('Otros métodos') && text().includes('20 ventas · 29 %'), 'El resto agrupado con su porcentaje');
+
+  // Un periodo nuevo que falla con datos ya en pantalla: no quedan las cifras del anterior y se ofrece reintentar.
+  assert.equal(salesValue(), '58', 'Hay un informe en pantalla');
+  act(() => setRange({ dateFrom: '2026-05-01', dateTo: '2026-05-31' }));
+  assert(!text().includes('Familia Ospina'), 'Mientras carga el periodo nuevo no se ven los datos del anterior');
+  assert.equal(container.querySelector('[aria-busy]').getAttribute('aria-busy'), 'true');
+  const silenced = console.error;
+  console.error = () => {};
+  await act(async () => calls[6].reject(new Error('red caída')));
+  await flush();
+  console.error = silenced;
+  const failed = container.querySelector('[role="alert"]');
+  assert.ok(failed !== null, 'El error se ve aunque antes hubiera un informe');
+  assert(!text().includes('58') && !text().includes('Familia Ospina'), 'No quedan las cifras del periodo anterior');
+  act(() => failed.querySelector('button').click());
+  assert.equal(calls.length, 8, 'Reintentar pide el mismo periodo otra vez');
+  assert.deepEqual(calls[7].params, { dateFrom: '2026-05-01', dateTo: '2026-05-31' });
+
   // Error sin informe previo: aviso con reintento, que vuelve a pedir.
   act(() => root.unmount());
   const second = document.createElement('div');

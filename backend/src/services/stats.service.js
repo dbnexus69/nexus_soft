@@ -5,6 +5,7 @@ const prisma = require('../config/db');
 const { dashboardAggregates } = require('@prisma/client/sql');
 const { vuelosDePlan } = require('./flights.service');
 const { buildMeta } = require('../utils/paginationHelper');
+const { paymentShares } = require('../utils/ranking');
 const { rangoDeDias, bogotaParts, storedDay, momentFields, fechaEnColombia, previousPeriod } = require('../utils/fechas');
 
 // `creado_at` es `timestamp` sin zona con la hora UTC: se lee como UTC y se pasa a la hora de Bogotá.
@@ -401,13 +402,12 @@ class StatsService {
 
     const payments = query();
     const paymentsSql = `
-      SELECT mp.nombre AS name, COUNT(v.id)::int AS sales
+      SELECT mp.nombre AS name, COUNT(v.id)::int AS sales, (mp.id IS NOT NULL) AS registered
       FROM ventas v
-      JOIN metodos_pago mp ON v.metodo_pago_principal_id = mp.id
+      LEFT JOIN metodos_pago mp ON v.metodo_pago_principal_id = mp.id
       WHERE ${payments.live('v.')} AND ${payments.inRange(currentBounds, 'v.')}
       GROUP BY mp.id, mp.nombre
-      ORDER BY sales DESC, mp.nombre ASC
-      LIMIT ${LIMIT}`;
+      ORDER BY sales DESC, mp.nombre ASC`;
 
     const [[totals], advisorRows, clientRows, paymentRows] = await prisma.transaccion(async (tx) => Promise.all([
       tx.$queryRawUnsafe(summarySql, ...summary.params),
@@ -424,7 +424,10 @@ class StatsService {
       previous: previous ? figures(totals.previousSales, totals.previousBilled, totals.previousTa) : null,
       advisors: advisorRows,
       clients: clientRows,
-      paymentMethods: paymentRows,
+      // Todos los métodos (son pocos, un catálogo de la agencia), el resto en «Otros métodos» y las ventas sin
+      // método en su propia fila: los porcentajes de la pantalla se calculan sobre esta lista, así que suma
+      // todas las ventas del periodo (`LEFT JOIN`).
+      paymentMethods: paymentShares(paymentRows, LIMIT),
     };
   }
 

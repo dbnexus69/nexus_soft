@@ -24,7 +24,8 @@ export default function StatsView() {
   const previous = report?.previous;
   const isEmpty = !!report && report.summary.sales === 0;
 
-  if (error && !report) {
+  // `usePeriodReport` vacía el informe al pedir otro periodo, así que un error nunca convive con cifras viejas.
+  if (error) {
     return (
       <div role="alert" className="flex flex-col items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
         <p>{error}</p>

@@ -18,7 +18,7 @@ De arriba abajo, dentro de la pestaña Estadísticas:
 - **Cuatro cifras clave** del periodo, cada una con su variación frente al periodo anterior: ventas, facturado (suma de `monto_total`), ingresos de la agencia (suma de `ta_total`, la TA) y ticket promedio (facturado ÷ ventas). La variación lleva flecha y texto, no solo color.
 - **Asesores**: tabla ordenada por TA, con barra en línea, TA, cantidad de ventas y TA por venta.
 - **Clientes que más compran**: tabla ordenada por facturado, con barra en línea, compras y total.
-- **Cómo pagan los clientes**: barras horizontales ordenadas, con cantidad y porcentaje por método de pago principal.
+- **Cómo pagan los clientes**: barras horizontales ordenadas, con cantidad y porcentaje por método de pago principal. Las ventas sin método principal (el sistema las permite) van en su propia fila, «Sin método registrado», siempre al final. La lista no pasa de seis filas: si hay más métodos, los primeros y el resto sumado en «Otros métodos». Así los porcentajes salen sobre todas las ventas del periodo.
 
 Un solo color (el teal de `highlight`) para todas las magnitudes, un solo eje por gráfico, sin degradados. Cada valor está escrito en su celda o junto a su barra, así que no hace falta pasar el puntero para leer nada.
 
@@ -34,7 +34,7 @@ Un solo color (el teal de `highlight`) para todas las magnitudes, un solo eje po
 3. Las cuentas excluyen ventas borradas y anuladas, y respetan el alcance `own` del asesor (solo sus ventas), igual que hoy. Una agencia solo ve lo suyo (RLS).
 4. Una variación sin base (periodo anterior en cero) no muestra porcentaje: muestra «sin datos del periodo anterior».
 5. Sin ventas en el periodo, los tres rankings muestran un estado vacío que lo dice y el ticket promedio aparece como «—» (un cero compararía como «−100 %»). Las demás cifras sí son cero de verdad.
-6. Cambiar el rango recarga el informe y descarta las respuestas de peticiones anteriores.
+6. Cambiar el rango vacía el informe y lo recarga, y descarta las respuestas de peticiones anteriores: ni mientras carga ni si falla quedan en pantalla las cifras del periodo anterior. Un fallo muestra el error con «Reintentar» aunque antes hubiera datos.
 7. Se retiran `/stats/top-clients`, `/stats/asesor-performance` y `/stats/category-distribution`, sus servicios y sus envoltorios del frontend: solo los usaba la pestaña anterior.
 8. Recharts deja de usarse en Estadísticas; las barras son HTML con los tokens de la app, en los dos temas.
 

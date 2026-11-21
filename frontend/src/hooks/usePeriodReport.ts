@@ -4,7 +4,9 @@ import { getPeriodReport, type PeriodReport } from '../api/stats';
 /**
  * El informe de Estadísticas para el rango del Dashboard (spec 053). Cada petición lleva su número y solo la
  * última puede escribir el estado: si el usuario cambia de rango antes de que llegue la anterior, esa
- * respuesta tardía se descarta en vez de pintar el periodo equivocado. `reload` repite la petición.
+ * respuesta tardía se descarta en vez de pintar el periodo equivocado. Al pedir otro periodo el informe se
+ * vacía: si la petición falla, la pantalla muestra el error, no las cifras del periodo anterior. `reload`
+ * repite la petición.
  */
 export function usePeriodReport(dateFrom?: string, dateTo?: string) {
   const [report, setReport] = useState<PeriodReport | null>(null);
@@ -15,6 +17,9 @@ export function usePeriodReport(dateFrom?: string, dateTo?: string) {
 
   useEffect(() => {
     const request = ++lastRequest.current;
+    // El informe anterior es de otro periodo (o falló): no se deja en pantalla como si fuera el nuevo, ni
+    // mientras carga ni si esta petición falla.
+    setReport(null);
     setIsLoading(true);
     setError(null);
     const params: { dateFrom?: string; dateTo?: string } = {};

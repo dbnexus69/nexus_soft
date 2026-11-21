@@ -40,6 +40,7 @@
     "test:quote-filters": "node tests/quote-filters.js",
     "test:quote-filters-api": "node tests/quote-filters-api.js",
     "test:previous-period": "node tests/previous-period.js",
+    "test:ranking": "node tests/ranking.js",
     "test:estadisticas-api": "node tests/estadisticas-api.js"
   },
   "keywords": [

@@ -5,7 +5,7 @@ const { empresaActual } = require('../../config/tenant');
 const { AppError, BadRequestError, NotFoundError } = require('../../errors/AppError');
 const almacenamiento = require('../../utils/almacenamiento');
 const emailService = require('../../utils/emailService');
-const { TEMPLATE_VERSION, generar, soloUtilizable } = require('./template');
+const { TEMPLATE_VERSION, generar, soloUtilizable, saleNumber, voucherFileName } = require('./template');
 const VENTA_DE_EJEMPLO = require('./ventaDeEjemplo');
 
 /**
@@ -111,7 +111,7 @@ async function obtenerVoucher(ventaId, alcance) {
 async function urlDeDescarga(ventaId, alcance) {
   const { nombre, venta } = await obtenerVoucher(ventaId, alcance);
   const url = await almacenamiento.firmar('vouchers', nombre, DESCARGA_SEGUNDOS, {
-    descarga: `Voucher-${venta.numero ?? venta.id}.pdf`,
+    descarga: voucherFileName(venta),
   });
   return { url, expiraEn: DESCARGA_SEGUNDOS };
 }
@@ -123,12 +123,11 @@ async function enviarVoucher(ventaId, alcance) {
 
   const pdf = buffer || await almacenamiento.leer('vouchers', nombre);
   const { nombre: agencia } = await emailService.marcaDeCorreo();
-  const numero = venta.numero ?? venta.id;
   const res = await emailService.sendEmail({
     to: venta.clientEmail,
-    subject: `${agencia} · Voucher de tu reserva #${numero}`,
+    subject: `${agencia} · Voucher de tu reserva #${saleNumber(venta)}`,
     html: voucherEmailHtml({ agency: agencia, clientName: venta.clientName }),
-    attachments: [{ filename: `Voucher-${numero}.pdf`, content: pdf }],
+    attachments: [{ filename: voucherFileName(venta), content: pdf }],
   });
   if (!res.success) throw new AppError('No se pudo enviar el correo al cliente: vuelve a intentarlo', 502, 'EMAIL_SEND_FAILED');
 

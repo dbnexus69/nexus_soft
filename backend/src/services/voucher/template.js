@@ -14,7 +14,21 @@ const { imagenSana } = require('./imagenSegura');
  * `TEMPLATE_VERSION` cuando cambie el diseño invalida la caché.
  */
 // Etiquetas de alojamiento en lenguaje natural: entrada y salida.
-const TEMPLATE_VERSION = 10;
+const TEMPLATE_VERSION = 11;
+
+/** El número visible de la venta con cuatro cifras (0005), el mismo que muestra la pantalla de ventas. */
+const saleNumber = (sale) => String(sale.numero ?? sale.id).padStart(4, '0');
+
+/**
+ * Nombre del PDF al descargarlo o adjuntarlo: cliente y número («Ana Perez - 0005.pdf»). Sin tildes ni signos:
+ * viaja en la cabecera `Content-Disposition`, donde un carácter fuera de ASCII puede romper la descarga.
+ */
+function voucherFileName(sale) {
+  const client = String(sale.clientName || '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9 -]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  return `${client || 'Voucher'} - ${saleNumber(sale)}.pdf`;
+}
 
 const vfs = (vfsFuentes.pdfMake && vfsFuentes.pdfMake.vfs) || vfsFuentes.vfs || vfsFuentes;
 const fuente = (archivo) => Buffer.from(vfs[archivo], 'base64');
@@ -107,7 +121,7 @@ function definicion(venta, config, { logo = null, encabezadoImagen = null, pieIm
       36,
       medidaPie ? RESERVA_TEXTO_PIE + medidaPie.alto : 48,
     ],
-    info: { title: `Voucher ${venta.numero ?? venta.id} - ${agencia}`, author: agencia },
+    info: { title: `Voucher ${saleNumber(venta)} - ${agencia}`, author: agencia },
     defaultStyle: { font: 'Roboto', fontSize: 9, color: '#0f172a' },
     styles: {
       seccion: { fontSize: 10, bold: true, characterSpacing: 0.5 },
@@ -155,7 +169,7 @@ function definicion(venta, config, { logo = null, encabezadoImagen = null, pieIm
           { stack: [{ text: 'PASAJERO PRINCIPAL', style: 'etiqueta', color: c.tenue }, { text: venta.clientName || '—', bold: true }] },
           { stack: [{ text: 'FECHA DE EMISIÓN', style: 'etiqueta', color: c.tenue }, { text: fecha(hoy) }] },
           { stack: [{ text: 'ORDEN', style: 'etiqueta', color: c.tenue },
-            { text: [{ text: `#${venta.numero ?? venta.id}  `, bold: true, color: c.acento },
+            { text: [{ text: `#${saleNumber(venta)}  `, bold: true, color: c.acento },
               { text: String(venta.status || '').toUpperCase(), color: c.realce, bold: true, fontSize: 8 }] }] },
         ],
         margin: [0, 10, 0, 4],
@@ -198,4 +212,4 @@ function generar(venta, config, extra) {
   });
 }
 
-module.exports = { TEMPLATE_VERSION, definicion, generar, imagenUtilizable, soloUtilizable, SECCIONES };
+module.exports = { TEMPLATE_VERSION, definicion, generar, imagenUtilizable, soloUtilizable, saleNumber, voucherFileName, SECCIONES };

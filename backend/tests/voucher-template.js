@@ -31,6 +31,16 @@ for (const packageType of ['own', 'supplier']) {
 comprobar('voucher invalida los PDF que imprimían el proveedor del paquete', require('../src/services/voucher/template').TEMPLATE_VERSION >= 10);
 comprobar('cotización invalida los PDF que imprimían el proveedor del paquete', require('../src/services/quotes/template').TEMPLATE_VERSION >= 7);
 
+// Número de la venta con cuatro cifras y nombre del archivo: cliente y número.
+const { saleNumber, voucherFileName } = require('../src/services/voucher/template');
+comprobar('el número de la venta lleva cuatro cifras', saleNumber({ id: 900, numero: 5 }) === '0005' && saleNumber({ numero: 10 }) === '0010' && saleNumber({ numero: 12345 }) === '12345');
+comprobar('el archivo se llama como el cliente y el número', voucherFileName({ numero: 5, clientName: 'Ana Pérez Ñuñez' }) === 'Ana Perez Nunez - 0005.pdf', voucherFileName({ numero: 5, clientName: 'Ana Pérez Ñuñez' }));
+comprobar('sin signos que rompan la descarga', voucherFileName({ numero: 10, clientName: ' José "Pepe" / O\'Neil ' }) === 'Jose Pepe ONeil - 0010.pdf', voucherFileName({ numero: 10, clientName: ' José "Pepe" / O\'Neil ' }));
+comprobar('sin nombre de cliente, «Voucher»', voucherFileName({ numero: 7, clientName: '' }) === 'Voucher - 0007.pdf');
+const header = JSON.stringify(require('../src/services/voucher/template').definicion({ id: 900, numero: 5, clientName: 'Ana', status: 'pagado', total: 1, payments: [] }, { nombre: 'Agencia', colores: {}, terminos: [] }).content);
+comprobar('el PDF muestra el número de la agencia con cuatro cifras', header.includes('#0005') && !header.includes('#900'));
+comprobar('voucher invalida los PDF con el número sin ceros', require('../src/services/voucher/template').TEMPLATE_VERSION >= 11);
+
 // Términos del voucher: hasta 1000 caracteres por cláusula.
 const { updateCompanyProfileSchema } = require('../src/schemas/companyProfile.schema');
 const acceptsClause = (text) => updateCompanyProfileSchema.safeParse({ voucherTerminos: [{ titulo: 'Condiciones', texto: text }] }).success;

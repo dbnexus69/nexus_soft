@@ -217,7 +217,7 @@ export default function Sales() {
       setVoidConfirm(null);
       setVoidReason("");
     } catch {
-      setSuccessMessage(`Error al anular la venta #${voidConfirm.id}`);
+      setSuccessMessage(`Error al anular la venta #${formatSaleId(voidConfirm.numero ?? voidConfirm.id)}`);
       setShowSuccess(true);
       setTimeout(() => setShowSuccess(false), 3000);
     } finally {
@@ -461,7 +461,7 @@ export default function Sales() {
       >
         <div className="space-y-4">
           <p className="text-gray-600 text-sm">
-            ¿Estás seguro de que deseas anular la venta <strong>#{voidConfirm?.id}</strong>?
+            ¿Estás seguro de que deseas anular la venta <strong>#{voidConfirm && formatSaleId(voidConfirm.numero ?? voidConfirm.id)}</strong>?
             El registro se conservará pero su estado pasará a "Anulado".
           </p>
           <div>
@@ -487,7 +487,7 @@ export default function Sales() {
       >
         <div className="space-y-4">
           <p className="text-gray-600 text-sm text-center">
-            ¿Qué deseas hacer con el voucher de la venta <strong>#{voucherSale?.id}</strong>?
+            ¿Qué deseas hacer con el voucher de la venta <strong>#{voucherSale && formatSaleId(voucherSale.numero ?? voucherSale.id)}</strong>?
           </p>
           <div className="flex flex-col gap-3 mt-4">
             <Button

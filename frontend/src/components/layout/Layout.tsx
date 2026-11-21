@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
@@ -6,14 +6,38 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { stopImpersonation } from '../../api';
 import { borrarSesionLocal } from '../../utils/sesionLocal';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { readFlag, writeFlag } from '../../utils/localFlag';
+
+const COLLAPSED_KEY = 'nexus.sidebar.collapsed';
 
 export function Layout() {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(() => readFlag(COLLAPSED_KEY, false));
+  // `md` de Tailwind: desde ahí el sidebar queda fijo a la izquierda; por debajo es un cajón.
+  const isDesktop = useMediaQuery('(min-width: 768px)');
+  const isRail = isDesktop && isCollapsed;
   const { user, marca } = useAuth();
   const { error } = useToast();
   const [isStopping, setIsStopping] = useState(false);
 
-  const salirSuplantacion = async () => {
+  // Escape cierra el cajón móvil.
+  useEffect(() => {
+    if (!isMobileOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsMobileOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isMobileOpen]);
+
+  const toggleCollapsed = () => {
+    const next = !isCollapsed;
+    setIsCollapsed(next);
+    writeFlag(COLLAPSED_KEY, next);
+  };
+
+  const handleStopImpersonation = async () => {
     // Solo se exige `suplantacionId`, que es lo que de verdad hace falta para
     // salir. Pedir además `empresaId` convertía el botón en un adorno: el campo
     // no venía en la respuesta de `me`, la condición era falsa y el manejador se
@@ -39,22 +63,33 @@ export function Layout() {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#090b11] text-slate-800 dark:text-slate-200 transition-colors duration-300 relative overflow-hidden font-body">
 
-      {/* Mobile Backdrop */}
+      {/* Fondo del cajón móvil */}
       {isMobileOpen && (
-        <div 
+        <div
           className="fixed inset-0 bg-black/40 backdrop-blur-sm z-40 md:hidden transition-opacity"
           onClick={() => setIsMobileOpen(false)}
         />
       )}
 
-      <Sidebar isMobileOpen={isMobileOpen} onClose={() => setIsMobileOpen(false)} />
-      
-      <div className="pl-0 md:pl-0 md:pt-24 transition-all duration-300 relative z-10">
+      <Sidebar
+        isDesktop={isDesktop}
+        isMobileOpen={isMobileOpen}
+        isCollapsed={isRail}
+        onClose={() => setIsMobileOpen(false)}
+        onToggleCollapsed={toggleCollapsed}
+      />
+
+      {/* El contenido deja libre el ancho del sidebar, expandido o en riel. */}
+      <div
+        className={`relative z-10 transition-[padding] duration-300 ease-out motion-reduce:transition-none ${
+          isRail ? 'md:pl-[4.75rem]' : 'md:pl-64'
+        }`}
+      >
         {user?.suplantacionId && (
           <div className="bg-red-600 text-white px-4 py-2 text-center text-sm font-medium flex justify-center items-center gap-4">
             <span>Estás operando en nombre de <strong>{marca?.nombre || user.empresaSlug}</strong></span>
-            <button 
-              onClick={salirSuplantacion} 
+            <button
+              onClick={handleStopImpersonation}
               disabled={isStopping}
               className="bg-red-800 hover:bg-red-900 px-3 py-1 rounded text-xs transition-colors"
             >

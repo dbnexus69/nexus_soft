@@ -10,6 +10,7 @@
     "test:data-table": "node tests/data-table.cjs",
     "test:list-toolbar": "node tests/list-toolbar.cjs",
     "test:quotes-hook": "node tests/quotes-hook.cjs",
+    "test:sidebar": "node tests/sidebar.cjs",
     "preview": "vite preview"
   },
   "devDependencies": {

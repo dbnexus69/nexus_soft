@@ -3,6 +3,7 @@ import { CreateButton } from "../components/ui/CreateButton";
 import { DataTable } from '../components/ui/DataTable';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { useParams } from 'react-router-dom';
 import { SKELETON } from '../components/ui/Skeleton';
 import { 
   Pencil, 
@@ -67,7 +68,9 @@ export default function Config() {
   // sin aplicar todavía a config.
   const { data, addConfigItem: addContextItem, updateConfigItem: updateContextItem, deleteConfigItem: deleteContextItem, fetchConfig } = useData();
   const config = data.config;
-  const [currentSection, setCurrentSection] = useState<SectionId>('cards');
+  // El módulo sale de la URL (`/config/:section`): lo elige el submenú de Configuración del sidebar (spec 052).
+  const { section } = useParams();
+  const currentSection: SectionId = (CATALOGS.find(catalog => catalog.seccion === section) ?? CATALOGS[0]).id;
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -111,6 +114,7 @@ export default function Config() {
   useEffect(() => {
     setPaginatedData([]);
     setPaginationMeta(null);
+    setSearchTerm('');
   }, [currentSection]);
 
   // Antes había además `currentData` y `filteredData`: un orden por id y una
@@ -257,15 +261,9 @@ export default function Config() {
         title="Configuración"
         description={def.desc}
         icon={Settings2}
-        activeTab={currentSection}
-        tabs={CATALOGS.map(catalog => ({
-          id: catalog.id,
-          label: catalog.etiqueta,
-          onSelect: () => { setCurrentSection(catalog.id); setSearchTerm(''); },
-        }))}
       />
 
-      <section id="config-header-panel" role="tabpanel" aria-labelledby={`config-header-tab-${currentSection}`} tabIndex={0} className="rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-highlight">
+      <section aria-label={def.etiqueta}>
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <ListToolbar
           title={def.etiqueta}

@@ -4,11 +4,18 @@
 
 @layer base {
   :root {
-    /* El fondo de la barra de navegación. Estaba escrito como #0b0f19 en cuatro
-       sitios del Sidebar, y por eso era el único trozo de la interfaz que no
-       cambiaba con la marca de la agencia. Es el mismo valor en claro y en
-       oscuro: la barra siempre es oscura, porque siempre lleva texto blanco. */
-    --nav-rgb: 11 15 25;
+    /* Colores del sidebar (spec 052). Siguen al tema: blanco con texto oscuro en
+       claro y #0b0f19 con texto claro en oscuro. Antes la barra era oscura en los
+       dos temas; el usuario pidió que cambiara con el modo claro. El sidebar es un
+       `<aside>` y las reglas globales del modo oscuro lo excluyen, así que todo su
+       color sale de estos tokens. */
+    --nav-rgb: 255 255 255;
+    --nav-fg-rgb: 43 45 66;        /* texto fuerte: nombre, enlace activo */
+    --nav-muted-rgb: 71 85 105;    /* texto de los enlaces */
+    --nav-subtle-rgb: 100 116 139; /* rótulos de sección e iconos secundarios */
+    --nav-line-rgb: 226 232 240;   /* bordes y separadores */
+    --nav-hover-rgb: 238 241 246;  /* fondo al pasar el puntero, gris neutro (variante C) */
+    --nav-accent-rgb: 15 123 138;  /* énfasis: el teal de `highlight` */
 
     --bg-base-rgb: 248 249 250;
     --color-bg-base: rgb(var(--bg-base-rgb));
@@ -49,11 +56,15 @@
   }
 
   .dark {
-    /* El fondo de la barra de navegación. Estaba escrito como #0b0f19 en cuatro
-       sitios del Sidebar, y por eso era el único trozo de la interfaz que no
-       cambiaba con la marca de la agencia. Es el mismo valor en claro y en
-       oscuro: la barra siempre es oscura, porque siempre lleva texto blanco. */
+    /* Colores del sidebar en oscuro (ver el bloque claro). El teal claro, porque
+       el oscuro no se lee sobre #0b0f19. */
     --nav-rgb: 11 15 25;
+    --nav-fg-rgb: 255 255 255;
+    --nav-muted-rgb: 203 213 225;
+    --nav-subtle-rgb: 148 163 184;
+    --nav-line-rgb: 30 41 59;
+    --nav-hover-rgb: 34 36 45;
+    --nav-accent-rgb: 63 184 199;
 
     --bg-base-rgb: 17 18 22;
     --color-bg-base: rgb(var(--bg-base-rgb));

@@ -2,7 +2,7 @@
 
 Documento vivo: describe las reglas transversales de la interfaz que siguen vigentes. Las reglas de cada pantalla están en el documento de su área. Cada regla cita la spec de donde sale. Separación definida en la [spec 049](../specs/049-documentos-vivos/spec.md).
 
-Fuentes: specs [006](../specs/006-calendario-y-modales/spec.md), [008](../specs/008-accesibilidad-ui/spec.md), [010](../specs/010-calidad-y-rendimiento/spec.md), [035](../specs/035-sesion-en-el-navegador/spec.md) y [050](../specs/050-tablas-compartidas/spec.md). Para diseñar o revisar pantallas se usa la skill `ui-ux-pro-max` (ver `CLAUDE.md`).
+Fuentes: specs [006](../specs/006-calendario-y-modales/spec.md), [008](../specs/008-accesibilidad-ui/spec.md), [010](../specs/010-calidad-y-rendimiento/spec.md), [035](../specs/035-sesion-en-el-navegador/spec.md), [050](../specs/050-tablas-compartidas/spec.md) y [052](../specs/052-sidebar-de-navegacion/spec.md). Para diseñar o revisar pantallas se usa la skill `ui-ux-pro-max` (ver `CLAUDE.md`).
 
 ## Estilo
 
@@ -26,7 +26,13 @@ Fuentes: specs [006](../specs/006-calendario-y-modales/spec.md), [008](../specs/
 - `ListToolbar` coloca el título pequeño sobre el buscador a la izquierda, la creación a la derecha y los filtros debajo; en móvil se apilan. La búsqueda mide 40 px de alto, con texto e icono de 16 px. Búsqueda y filtros usan fondo transparente y línea inferior fina persistente con contraste de al menos 3:1; con foco, la línea pasa a 2 px del color de énfasis, también en modo oscuro (050).
 - `CreateButton` unifica las acciones «Nuevo/Nueva»: 224 × 44 px, limitado al espacio disponible, texto blanco e icono común. Se usa en Ventas, Cotizaciones, Clientes, Comisionistas, Usuarios, Deudores y Configuración, dentro de `ListToolbar` y respetando los permisos del módulo (050).
 
-## Carga
+## Navegación
+
+- La navegación es un único `<aside>` (`Sidebar.tsx`): en escritorio es un panel de borde a borde que se contrae a un riel de iconos con tooltip; en móvil es un cajón que abre el encabezado. Sigue al tema: blanco con texto oscuro en claro y `#0b0f19` con texto claro en oscuro, y todo su color sale de los tokens `nav`, `nav-fg`, `nav-muted`, `nav-subtle`, `nav-line` y `nav-accent` de `index.css`. Sigue siendo `<aside>` porque las reglas globales del modo oscuro excluyen `aside *` y no deben repintarlo. Los tooltips del riel son oscuros en los dos temas (052).
+- Los enlaces, quién los ve y el título de cada pantalla salen de `navigation.ts`; las reglas de visibilidad son las mismas que las guardas de ruta, nunca `isAdmin` (025, 052). Estadísticas es una pestaña del Dashboard (`/stats`) y marca Dashboard como activo (052).
+- El estado contraído se recuerda por navegador; Administración es una sección siempre visible.
+- Configuración es un submenú desplegable con sus módulos, que salen de `CATALOGS`; cada módulo tiene su URL (`/config/<sección>`) y la página ya no tiene pestañas. En el riel, el submenú es un panel flotante (052). El menú de perfil y el cajón se cierran con Escape y devuelven el foco (052).
+
 
 - Cada pantalla se carga al entrar en ella (`React.lazy` con `Suspense`), y las imágenes del asistente y del login van en WebP (010 T3).
 - Las imágenes que se pintan cumplen la CSP: del propio sitio, `data:`, DiceBear o Supabase (035).

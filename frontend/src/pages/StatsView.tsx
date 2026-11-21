@@ -254,18 +254,8 @@ function CategoryDistribution() {
 export default function StatsView() {
   return (
     <div className="space-y-8 pb-8 animate-fade-in">
-      
-      {/* Header Info Stats */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-2">
-        <div>
-          <h2 className="text-2xl font-extrabold text-gray-800 dark:text-slate-100 flex items-center gap-3 tracking-tight">
-            Análisis de Rendimiento
-          </h2>
-          <p className="text-gray-500 dark:text-slate-400 text-sm mt-1 font-medium">
-            Métricas detalladas sobre la efectividad del equipo y las preferencias de los clientes.
-          </p>
-        </div>
-      </div>
+
+      {/* El título y la descripción están en la pestaña de DashboardLayout (spec 052). */}
 
       <div className="bg-white dark:bg-slate-800 rounded-3xl border border-gray-100 dark:border-slate-700 shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden relative group">
         <div className="absolute top-0 right-0 w-64 h-64 bg-amber-50 dark:bg-amber-500/10 rounded-full blur-3xl opacity-50 -z-10 group-hover:bg-amber-100 dark:group-hover:bg-amber-500/20 transition-colors duration-500"></div>

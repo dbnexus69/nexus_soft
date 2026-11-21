@@ -10,6 +10,8 @@ import { QuotesProvider } from './context/QuotesContext';
 import { PermissionsProvider, usePermissions } from './context/PermissionsContext';
 import type { RolePermissions } from './types';
 import { Layout } from './components/layout/Layout';
+import DashboardLayout from './pages/DashboardLayout';
+import { CONFIG_SECTIONS } from './components/layout/navigation';
 import Login from './pages/Login';
 
 import { LoadingScreen } from './components/ui/LoadingScreen';
@@ -69,8 +71,11 @@ function AppRoutes() {
     <Routes>
       <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
       <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
-        <Route index element={<Dashboard />} />
-        <Route path="stats" element={<StatsView />} />
+        {/* Resumen y Estadísticas son pestañas de la misma página (spec 052). */}
+        <Route element={<DashboardLayout />}>
+          <Route index element={<Dashboard />} />
+          <Route path="stats" element={<StatsView />} />
+        </Route>
         <Route path="sales" element={<Sales />} />
         <Route path="quotes" element={<Quotes />} />
         <Route path="clients" element={<Clients />} />
@@ -84,7 +89,9 @@ function AppRoutes() {
         <Route path="companies" element={<SuperadminRoute><Companies /></SuperadminRoute>} />
         {/* Gestión Interna administra los catálogos: pide editar. Ver `config` lo tiene todo rol porque el asistente
             de venta lee esos catálogos, y no por eso tiene que entrar a esta pantalla. */}
-        <Route path="config" element={<PermisoRoute modulo="config" editar><Config /></PermisoRoute>} />
+        {/* Cada módulo de Configuración tiene su URL; el submenú del sidebar enlaza a ellas (spec 052). */}
+        <Route path="config" element={<Navigate to={CONFIG_SECTIONS[0].to} replace />} />
+        <Route path="config/:section" element={<PermisoRoute modulo="config" editar><Config /></PermisoRoute>} />
         <Route path="empresa" element={<Empresa />} />
         <Route path="commissions" element={<PermisoRoute modulo="commissions"><CommissionAgents /></PermisoRoute>} />
       </Route>

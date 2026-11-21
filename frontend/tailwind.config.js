@@ -46,8 +46,16 @@ export default {
           soft: "rgb(var(--highlight-soft-rgb) / <alpha-value>)",
           ink: "rgb(var(--highlight-ink-rgb) / <alpha-value>)",
         },
-        // El fondo de la barra de navegación, teñido con la marca de la agencia.
-        nav: "rgb(var(--nav-rgb) / <alpha-value>)",
+        // Colores del sidebar; cambian con el tema (spec 052).
+        nav: {
+          DEFAULT: "rgb(var(--nav-rgb) / <alpha-value>)",
+          fg: "rgb(var(--nav-fg-rgb) / <alpha-value>)",
+          muted: "rgb(var(--nav-muted-rgb) / <alpha-value>)",
+          subtle: "rgb(var(--nav-subtle-rgb) / <alpha-value>)",
+          line: "rgb(var(--nav-line-rgb) / <alpha-value>)",
+          hover: "rgb(var(--nav-hover-rgb) / <alpha-value>)",
+          accent: "rgb(var(--nav-accent-rgb) / <alpha-value>)",
+        },
         "gray-light": "rgb(var(--bg-base-rgb) / <alpha-value>)",
         "gray-border": "rgb(var(--border-main-rgb) / <alpha-value>)",
         success: "#16a34a",

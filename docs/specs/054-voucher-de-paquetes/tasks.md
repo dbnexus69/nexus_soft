@@ -5,7 +5,7 @@
 - [x] Voucher y cotización pintan cada servicio con `sectionBlock`; versiones de plantilla 12 y 8.
 - [x] `test:voucher-plantilla`: noches, duración, fichas y códigos, código vacío sin etiqueta, terrestre, paquete por proveedor y versiones.
 - [x] PDF de muestra del voucher (aéreo, terrestre sin códigos y por proveedor) y de la cotización, revisados como imagen.
-- [ ] Revisión en el navegador con una venta real.
+- [x] Revisión en el navegador con una venta real: confirmada por el usuario (2026-11-21).
 
 ## Correcciones de la revisión (2026-11-21)
 

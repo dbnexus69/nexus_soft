@@ -1,6 +1,6 @@
 # Spec 054 — Sección de paquetes del voucher
 
-Estado: implementada (2026-11-21); revisión visual en el navegador pendiente. Propuestas en `propuestas/voucher-paquetes.html`; el usuario eligió la **opción A, fichas por servicio**.
+Estado: completada (2026-11-21); confirmada en el navegador por el usuario. Propuestas en `propuestas/voucher-paquetes.html`; el usuario eligió la **opción A, fichas por servicio**.
 
 ## Problema
 

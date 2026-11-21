@@ -1,0 +1,236 @@
+<title>Voucher de alojamiento</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: página de propuestas con una hoja de voucher por opción; la hoja imita el PDF (blanca, Roboto). */
+:root {
+  --bg: #eef1f6; --fg: #0f172a; --muted: #5b6475; --line: #d8dee8; --panel: #ffffff; --chip: #e4e9f2; --pick: #2563eb;
+  --paper: #ffffff; --ink: #0f172a; --primario: #1e293b; --acento: #2563eb; --realce: #f59e0b; --tenue: #64748b; --borde: #e2e8f0; --fondo: #f1f5f9;
+  --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-doc: "Roboto", "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #11151d; --fg: #e6eaf2; --muted: #9aa4b6; --line: #2a3242; --panel: #181e29; --chip: #232b3a; --pick: #7aa2ff; color-scheme: dark; }
+}
+:root[data-theme="dark"] { --bg: #11151d; --fg: #e6eaf2; --muted: #9aa4b6; --line: #2a3242; --panel: #181e29; --chip: #232b3a; --pick: #7aa2ff; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); line-height: 1.5; }
+.wrap { max-width: 1060px; margin: 0 auto; padding-block: 32px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 28px; }
+header.intro { display: grid; gap: 8px; max-width: 70ch; }
+header.intro h1 { margin: 0; font-size: 1.75rem; letter-spacing: -0.01em; text-wrap: balance; }
+header.intro p { margin: 0; color: var(--muted); }
+.facts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.facts span { background: var(--chip); border-radius: 999px; padding: 3px 10px; font-size: 0.8rem; }
+section.option { display: grid; gap: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+.option-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+.option-head .tag { font-weight: 700; color: var(--pick); font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.option-head h2 { margin: 0; font-size: 1.2rem; }
+.option-head p { margin: 0; color: var(--muted); flex-basis: 100%; max-width: 75ch; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; font-size: 0.88rem; }
+.notes div { min-width: 0; }
+.notes h3 { margin: 0 0 4px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.notes ul { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+
+.sheet-scroll { overflow-x: auto; border-radius: 6px; }
+.sheet { min-width: 640px; background: var(--paper); color: var(--ink); font-family: var(--font-doc); font-size: 12px; line-height: 1.35; padding: 22px 26px 26px; border: 1px solid #dfe4ec; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06); }
+.sec { font-weight: 700; font-size: 13px; color: var(--acento); letter-spacing: 0.02em; margin: 0 0 8px; }
+.lbl { font-size: 8.5px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--tenue); }
+.val { font-size: 12px; }
+.num { font-variant-numeric: tabular-nums; }
+.code { font-weight: 700; letter-spacing: 0.12em; }
+.bad { background: #fef3c7; padding: 0 3px; }
+
+.now { border: 1px solid var(--borde); padding: 10px 12px 4px; display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.now div { padding-bottom: 7px; }
+
+/* Piezas comunes de las propuestas */
+.head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; padding-bottom: 8px; border-bottom: 2px solid var(--primario); }
+.name { font-size: 17px; font-weight: 900; color: var(--primario); }
+.sub { color: var(--tenue); font-size: 11px; margin-top: 2px; }
+.pills { display: flex; }
+.pill { background: var(--fondo); border: 1px solid var(--borde); padding: 3px 8px; font-size: 10px; font-weight: 700; color: var(--primario); }
+.pill + .pill { border-left: 0; }
+.card { border: 1px solid var(--borde); }
+.card-h { background: var(--fondo); padding: 6px 10px; display: flex; justify-content: space-between; align-items: baseline; }
+.card-h b { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--primario); }
+.card-h span { font-size: 10px; color: var(--tenue); }
+.card-b { padding: 10px; display: grid; gap: 10px; }
+.stay { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
+.date { font-size: 15px; font-weight: 700; }
+.time { font-size: 11px; color: var(--tenue); }
+.nights { text-align: center; font-size: 9px; color: var(--tenue); }
+.nights b { display: block; font-size: 14px; color: var(--acento); }
+.dash { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px dashed var(--borde); padding-top: 8px; }
+
+/* A */
+.a-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 12px; margin-top: 12px; }
+.a-guests { display: grid; gap: 6px; }
+.a-guest { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--borde); padding-bottom: 5px; }
+.a-guest:last-child { border-bottom: 0; padding-bottom: 0; }
+
+/* B */
+.b-top { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid var(--borde); margin-top: 12px; }
+.b-top > div { padding: 12px; }
+.b-top > div + div { border-left: 1px solid var(--borde); }
+.b-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+.b-table th { text-align: left; background: var(--fondo); font-size: 8.5px; letter-spacing: 0.06em; text-transform: uppercase; color: #334155; padding: 5px 8px; font-weight: 700; }
+.b-table td { padding: 6px 8px; border-bottom: 1px solid var(--borde); }
+
+/* C */
+.c-wrap { display: grid; grid-template-columns: 1fr 200px; border: 1px solid var(--borde); margin-top: 0; }
+.c-main { padding: 14px; display: grid; gap: 12px; }
+.c-code { background: var(--primario); color: #fff; padding: 14px; display: grid; gap: 4px; align-content: center; text-align: center; }
+.c-code .lbl { color: #cbd5e1; }
+.c-code .big { font-size: 18px; font-weight: 700; letter-spacing: 0.14em; }
+.c-code .hint { font-size: 9px; color: #cbd5e1; }
+.c-line { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; }
+.c-line i { height: 3px; background: var(--acento); opacity: 0.25; }
+.c-foot { display: flex; flex-wrap: wrap; gap: 18px; border-top: 1px solid var(--borde); padding-top: 10px; }
+
+footer.end { color: var(--muted); font-size: 0.88rem; max-width: 75ch; }
+@media (max-width: 560px) { .wrap { padding-block: 20px 40px; } section.option { padding: 14px; } }
+</style>
+
+<div class="wrap">
+  <header class="intro">
+    <h1>Voucher de alojamiento</h1>
+    <p>Tres formas de reorganizar la sección «Alojamiento» del voucher PDF, con los datos de tu captura (el nombre «test» va como «Hotel Gran Vía» y añadí un segundo huésped para ver cómo crece). Mismos colores por defecto y fuente Roboto del PDF.</p>
+    <div class="facts">
+      <span>Las noches se calculan (5)</span>
+      <span>El tipo sale con su nombre: «Hotel Turístico», no «hotel_turistico»</span>
+      <span>Mismo lenguaje que el paquete (spec 054)</span>
+    </div>
+  </header>
+
+  <section class="option" aria-labelledby="now-title">
+    <div class="option-head">
+      <span class="tag">Hoy</span>
+      <h2 id="now-title">Rejilla de pares</h2>
+      <p>Siete pares con el mismo peso; la entrada y la salida quedan separadas en filas distintas y el tipo sale con su valor interno (resaltado).</p>
+    </div>
+    <div class="sheet-scroll"><div class="sheet">
+      <p class="sec">ALOJAMIENTO</p>
+      <div class="now">
+        <div><div class="lbl">Hotel</div><div class="val">Hotel Gran Vía</div></div>
+        <div><div class="lbl">Destino</div><div class="val">Madrid, España</div></div>
+        <div><div class="lbl">Tipo</div><div class="val"><span class="bad">hotel_turistico</span></div></div>
+        <div><div class="lbl">Entrada</div><div class="val">21/11/2026, 12:00 p. m.</div></div>
+        <div><div class="lbl">Salida</div><div class="val">26/11/2026, 12:00 p. m.</div></div>
+        <div><div class="lbl">N° reserva</div><div class="val">464116516</div></div>
+        <div><div class="lbl">Huéspedes</div><div class="val">Daniela Castro, Julián Rojas</div></div>
+      </div>
+    </div></div>
+  </section>
+
+  <section class="option" aria-labelledby="a-title">
+    <div class="option-head">
+      <span class="tag">Opción A</span>
+      <h2 id="a-title">Ficha de estadía</h2>
+      <p>La misma estructura que el paquete: encabezado con el hotel, destino y tipo, y dos fichas, la estadía con su código de reserva y los huéspedes.</p>
+    </div>
+    <div class="sheet-scroll"><div class="sheet">
+      <p class="sec">ALOJAMIENTO</p>
+      <div class="head">
+        <div><div class="name">HOTEL GRAN VÍA</div><div class="sub">Madrid, España · Hotel Turístico</div></div>
+        <div class="pills"><span class="pill">5 NOCHES</span><span class="pill">2 HUÉSPEDES</span></div>
+      </div>
+      <div class="a-grid">
+        <div class="card">
+          <div class="card-h"><b>Estadía</b><span>Madrid, España</span></div>
+          <div class="card-b">
+            <div class="stay">
+              <div><div class="lbl">Entrada</div><div class="date num">21/11/2026</div><div class="time num">sáb · 12:00 p. m.</div></div>
+              <div class="nights"><b class="num">5</b>noches</div>
+              <div style="text-align:right"><div class="lbl">Salida</div><div class="date num">26/11/2026</div><div class="time num">jue · 12:00 p. m.</div></div>
+            </div>
+            <div class="dash"><span class="lbl">N° de reserva</span><span class="code num">464116516</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><b>Huéspedes</b><span>2</span></div>
+          <div class="card-b a-guests">
+            <div class="a-guest"><span>Daniela Castro</span><span class="lbl">Titular</span></div>
+            <div class="a-guest"><span>Julián Rojas</span><span></span></div>
+          </div>
+        </div>
+      </div>
+    </div></div>
+    <div class="notes">
+      <div><h3>A favor</h3><ul><li>Idéntico al paquete: el voucher se lee igual de una sección a otra.</li><li>La estadía (fechas, noches y código) es lo primero que se ve.</li></ul></div>
+      <div><h3>Datos vacíos</h3><ul><li>Sin reserva (cotización): la línea del código no aparece.</li><li>Observaciones, si las hay, debajo de las fichas a todo el ancho.</li></ul></div>
+    </div>
+  </section>
+
+  <section class="option" aria-labelledby="b-title">
+    <div class="option-head">
+      <span class="tag">Opción B</span>
+      <h2 id="b-title">Estadía y lista de huéspedes</h2>
+      <p>Una franja con el hotel a la izquierda y la estadía a la derecha, y debajo una tabla de huéspedes con su documento, como la de pasajeros del tiquete: lo que pide la recepción al llegar.</p>
+    </div>
+    <div class="sheet-scroll"><div class="sheet">
+      <p class="sec">ALOJAMIENTO</p>
+      <div class="b-top">
+        <div>
+          <div class="name" style="font-size:15px">Hotel Gran Vía</div>
+          <div class="sub">Madrid, España · Hotel Turístico</div>
+          <div class="dash" style="margin-top:12px"><span class="lbl">N° de reserva</span><span class="code num">464116516</span></div>
+        </div>
+        <div>
+          <div class="stay">
+            <div><div class="lbl">Entrada</div><div class="date num">21/11/2026</div><div class="time num">sáb · 12:00 p. m.</div></div>
+            <div class="nights"><b class="num">5</b>noches</div>
+            <div style="text-align:right"><div class="lbl">Salida</div><div class="date num">26/11/2026</div><div class="time num">jue · 12:00 p. m.</div></div>
+          </div>
+        </div>
+      </div>
+      <table class="b-table">
+        <thead><tr><th>Huésped</th><th>Documento</th></tr></thead>
+        <tbody>
+          <tr><td>Daniela Castro (titular)</td><td class="num">CC 1023456789</td></tr>
+          <tr><td>Julián Rojas</td><td class="num">CC 1098765432</td></tr>
+        </tbody>
+      </table>
+    </div></div>
+    <div class="notes">
+      <div><h3>A favor</h3><ul><li>Con muchos huéspedes crece hacia abajo sin desordenarse (la tabla puede pasar de página).</li><li>Muestra el documento, útil al registrarse en el hotel.</li></ul></div>
+      <div><h3>A tener en cuenta</h3><ul><li>Imprime documentos de identidad en el voucher, como ya hace el tiquete.</li><li>Sin documento guardado, la celda dice «—».</li></ul></div>
+    </div>
+  </section>
+
+  <section class="option" aria-labelledby="c-title">
+    <div class="option-head">
+      <span class="tag">Opción C</span>
+      <h2 id="c-title">Confirmación de hotel</h2>
+      <p>Como la confirmación que envía un hotel: el número de reserva destacado en un bloque con el color de la agencia, y al lado la estadía como una línea de entrada a salida.</p>
+    </div>
+    <div class="sheet-scroll"><div class="sheet">
+      <p class="sec">ALOJAMIENTO</p>
+      <div class="c-wrap">
+        <div class="c-main">
+          <div><div class="name">Hotel Gran Vía</div><div class="sub">Madrid, España · Hotel Turístico</div></div>
+          <div class="c-line">
+            <div><div class="lbl">Entrada</div><div class="date num">sáb 21/11/2026</div><div class="time num">12:00 p. m.</div></div>
+            <i></i>
+            <div style="text-align:right"><div class="lbl">Salida</div><div class="date num">jue 26/11/2026</div><div class="time num">12:00 p. m.</div></div>
+          </div>
+          <div class="c-foot">
+            <div><div class="lbl">Noches</div><div class="val num">5</div></div>
+            <div><div class="lbl">Huéspedes</div><div class="val">Daniela Castro, Julián Rojas</div></div>
+          </div>
+        </div>
+        <div class="c-code">
+          <div class="lbl">N° de reserva</div>
+          <div class="big num">464116516</div>
+          <div class="hint">Preséntalo en la recepción</div>
+        </div>
+      </div>
+    </div></div>
+    <div class="notes">
+      <div><h3>A favor</h3><ul><li>El dato que el viajero necesita en recepción salta a la vista.</li><li>Compacta: ocupa poco alto con uno o dos huéspedes.</li></ul></div>
+      <div><h3>A tener en cuenta</h3><ul><li>Sin número de reserva (cotización) el bloque de color desaparece y la ficha ocupa todo el ancho.</li><li>Se separa un poco del estilo del paquete.</li></ul></div>
+    </div>
+  </section>
+
+  <footer class="end">Las tres se pueden hacer con el motor del PDF actual, igual que el paquete. Varias reservas de hotel en una venta salen una debajo de otra, cada una con su bloque. Elige una y la aplico a «Alojamiento» en el voucher y en la cotización.</footer>
+</div>

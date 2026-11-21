@@ -134,9 +134,11 @@ function referenceRow(pairs, c) {
   };
 }
 
-function stayBlock(p, c) {
-  const nights = nightsBetween(p.startDate, p.endDate);
-  const end = (day, time, align) => {
+/** Entrada, noches y salida en una fila (día, día de la semana y hora); null sin fechas. */
+function stayRow(start, startTime, end, endTime, c) {
+  if (!start && !end) return null;
+  const nights = nightsBetween(start, end);
+  const side = (day, time, align) => {
     if (!day) return { text: '' };
     const at = instantOf(day, time);
     const weekday = at ? weekdayFormat.format(at).replace(/\.$/, '') : null;
@@ -145,16 +147,18 @@ function stayBlock(p, c) {
       { text: fecha(day), bold: true, fontSize: 11, alignment: align },
       { text: [weekday, clock].filter(Boolean).join(' · '), fontSize: 7.5, color: c.tenue, alignment: align }] };
   };
-  const hotel = [];
-  if (p.startDate || p.endDate) {
-    hotel.push({ columns: [
-      end(p.startDate, p.startTime, 'left'),
-      nights ? { width: 'auto', stack: [{ text: String(nights), bold: true, fontSize: 12, color: c.acento, alignment: 'center' }, { text: nights === 1 ? 'noche' : 'noches', fontSize: 7, color: c.tenue, alignment: 'center' }], margin: [4, 6, 4, 0] } : { width: 'auto', text: '' },
-      end(p.endDate, p.endTime, 'right'),
-    ], columnGap: 6 });
-  }
-  const code = referenceRow([['Código de reserva', p.reservationNumber]], c);
-  if (code) hotel.push(code);
+  return { columns: [
+    side(start, startTime, 'left'),
+    nights ? { width: 'auto', stack: [{ text: String(nights), bold: true, fontSize: 12, color: c.acento, alignment: 'center' }, { text: nights === 1 ? 'noche' : 'noches', fontSize: 7, color: c.tenue, alignment: 'center' }], margin: [4, 6, 4, 0] } : { width: 'auto', text: '' },
+    side(end, endTime, 'right'),
+  ], columnGap: 6 };
+}
+
+function stayBlock(p, c) {
+  const hotel = [
+    stayRow(p.startDate, p.startTime, p.endDate, p.endTime, c),
+    referenceRow([['Código de reserva', p.reservationNumber]], c),
+  ].filter(Boolean);
   if (!hotel.length && !p.hotelName) return null;
   if (!hotel.length) hotel.push({ text: p.hotelName, bold: true });
   return serviceCard('Hotel', p.hotelName, hotel, c);
@@ -201,20 +205,14 @@ function transportBlock(p, c) {
   return serviceCard(isLandTransport ? 'Transporte' : 'Vuelo', p.airline, body, c);
 }
 
-/** El paquete por empresa en el voucher y en la cotización (spec 054, opción A). */
-function packageBlock(p, c) {
-  const people = [
-    Number(p.adultsCount) > 0 ? plural(Number(p.adultsCount), 'adulto', 'adultos') : null,
-    Number(p.childrenCount) > 0 ? plural(Number(p.childrenCount), 'niño', 'niños') : null,
-  ].filter(Boolean);
-  const nights = nightsBetween(p.startDate, p.endDate);
-  const pills = [nights ? plural(nights, 'noche', 'noches') : null, ...people].filter(Boolean)
+/** Encabezado de un bloque (spec 054): nombre grande, subtítulo y etiquetas, sobre una línea del color principal. */
+function blockHeader(title, subtitle, tags, c) {
+  const pills = tags.filter(Boolean)
     .map(text => ({ text: text.toUpperCase(), bold: true, fontSize: 7, color: c.primario, fillColor: c.fondo, margin: [5, 2, 5, 1] }));
-  const subtitle = [p.hotelName, p.airline].filter(Boolean).join(' · ');
-  const header = {
+  return {
     table: { widths: ['*', 'auto'], body: [[
       { stack: [
-        { text: String(p.planName || p.packageName || 'Paquete').toUpperCase(), bold: true, fontSize: 13, color: c.primario },
+        { text: String(title).toUpperCase(), bold: true, fontSize: 13, color: c.primario },
         ...(subtitle ? [{ text: subtitle, fontSize: 8, color: c.tenue, margin: [0, 1, 0, 0] }] : []),
       ] },
       pills.length ? {
@@ -225,6 +223,17 @@ function packageBlock(p, c) {
     ]] },
     layout: { hLineWidth: (i) => (i === 1 ? 1.5 : 0), vLineWidth: () => 0, hLineColor: () => c.primario, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 6 },
   };
+}
+
+/** El paquete por empresa en el voucher y en la cotización (spec 054, opción A). */
+function packageBlock(p, c) {
+  const people = [
+    Number(p.adultsCount) > 0 ? plural(Number(p.adultsCount), 'adulto', 'adultos') : null,
+    Number(p.childrenCount) > 0 ? plural(Number(p.childrenCount), 'niño', 'niños') : null,
+  ].filter(Boolean);
+  const nights = nightsBetween(p.startDate, p.endDate);
+  const header = blockHeader(p.planName || p.packageName || 'Paquete', [p.hotelName, p.airline].filter(Boolean).join(' · '),
+    [nights ? plural(nights, 'noche', 'noches') : null, ...people], c);
   const cards = [stayBlock(p, c), transportBlock(p, c)].filter(Boolean);
   const grid = cards.length === 2
     ? { columns: [{ width: '44%', stack: [cards[0]] }, { width: '*', stack: [cards[1]] }], columnGap: 10 }
@@ -236,6 +245,58 @@ function packageBlock(p, c) {
     stack: [
       { stack: [header, ...(grid ? [{ ...grid, margin: [0, 8, 0, 0] }] : [])], unbreakable: true },
       ...(extra ? [{ ...extra, margin: [0, 8, 0, 0] }] : []),
+    ],
+    margin: [0, 0, 0, 10],
+  };
+}
+
+// ── El alojamiento (spec 055, opción A): el mismo lenguaje que el paquete. Encabezado con el hotel, destino y
+// tipo, una ficha de la estadía con su número de reserva y otra con los huéspedes.
+const HOTEL_TYPE_LABELS = {
+  hotel: 'Hotel', hotel_turistico: 'Hotel Turístico', resort: 'Resort / Todo Incluido', boutique: 'Hotel Boutique',
+  apartamento: 'Apartamento / AirBnB', hostal: 'Hostal / Albergue', fincas: 'Finca / Casa Rural', finca: 'Finca / Casa Rural',
+};
+// Con más huéspedes la ficha va debajo, a todo el ancho y fuera del grupo que no se parte: una lista larga puede
+// pasar de página (un bloque `unbreakable` que no cabe en una página desaparece del PDF).
+const MAX_GUESTS_BESIDE = 6;
+
+/** Los huéspedes, uno por fila; la cabecera se repite si la lista pasa de página. */
+function guestsCard(names, c) {
+  if (!names.length) return null;
+  return {
+    table: {
+      widths: ['*'], headerRows: 1,
+      body: [
+        [{ columns: [
+          { text: 'HUÉSPEDES', bold: true, fontSize: 7.5, characterSpacing: 0.8, color: c.primario },
+          { text: String(names.length), fontSize: 7.5, color: c.tenue, alignment: 'right' },
+        ], fillColor: c.fondo, margin: [8, 4, 8, 4] }],
+        ...names.map(name => [{ text: name, fontSize: 9, margin: [8, 4, 8, 4] }]),
+      ],
+    },
+    layout: { hLineColor: () => c.borde, vLineColor: () => c.borde, hLineWidth: () => 0.6, vLineWidth: () => 0.6, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 },
+  };
+}
+
+function lodgingBlock(h, c) {
+  const names = (h.guests || []).map(g => g?.name).filter(Boolean);
+  const nights = nightsBetween(h.startDate, h.endDate);
+  const typeLabel = HOTEL_TYPE_LABELS[h.hotelType] || h.hotelType;
+  const header = blockHeader(h.hotelName || 'Alojamiento', [h.destination, typeLabel].filter(Boolean).join(' · '),
+    [nights ? plural(nights, 'noche', 'noches') : null, names.length ? plural(names.length, 'huésped', 'huéspedes') : null], c);
+  const stayBody = [
+    stayRow(h.startDate, h.startTime, h.endDate, h.endTime, c),
+    referenceRow([['N° de reserva', h.reservationNumber]], c),
+  ].filter(Boolean);
+  const stay = stayBody.length ? serviceCard('Estadía', h.destination, stayBody, c) : null;
+  const guests = guestsCard(names, c);
+  const beside = Boolean(stay && guests && names.length <= MAX_GUESTS_BESIDE);
+  const grid = beside ? { columns: [{ width: '58%', stack: [stay] }, { width: '*', stack: [guests] }], columnGap: 10 } : stay;
+  const below = [beside ? null : guests, rejilla([['Observaciones', h.observations]], c)].filter(Boolean);
+  return {
+    stack: [
+      { stack: [header, ...(grid ? [{ ...grid, margin: [0, 8, 0, 0] }] : [])], unbreakable: true },
+      ...below.map(node => ({ ...node, margin: [0, 8, 0, 0] })),
     ],
     margin: [0, 0, 0, 10],
   };
@@ -253,11 +314,8 @@ const SECCIONES = [
     ['Plan', p.planName || p.packageName], ['Tipo de paquete', 'Por proveedor'],
     ['Pasajeros', nombres(p.guests)], ['Observaciones', p.observations],
   ], (p, c) => (p.packageType === 'supplier' ? null : packageBlock(p, c))],
-  ['hotelData', 'ALOJAMIENTO', (h) => [
-    ['Hotel', h.hotelName], ['Destino', h.destination], ['Tipo', h.hotelType],
-    ['Entrada', fechaHora(h.startDate, h.startTime)], ['Salida', fechaHora(h.endDate, h.endTime)],
-    ['N° reserva', h.reservationNumber || 'Pendiente'], ['Huéspedes', nombres(h.guests)], ['Observaciones', h.observations],
-  ]],
+  // Sin pares: el alojamiento siempre se pinta con su bloque (spec 055).
+  ['hotelData', 'ALOJAMIENTO', null, lodgingBlock],
   ['tourData', 'ACTIVIDADES Y TOURS', campoTour],
   ['cruiseData', 'CRUCEROS', campoCrucero],
   // `coverageAmount`/`contactNumber` es como queda una venta ya guardada; `coverage`/`phone` es el
@@ -354,7 +412,7 @@ const tarjeta = (contenido, c) => ({
 function sectionBlock([, , fields, ownBlock], item, c) {
   const own = ownBlock?.(item, c);
   if (own) return own;
-  const grid = rejilla(fields(item), c);
+  const grid = fields && rejilla(fields(item), c);
   return grid ? tarjeta([grid], c) : null;
 }
 
@@ -424,7 +482,7 @@ function bloquesDeHijos(plan, aeropuertos, c) {
     const seccion = SECCIONES.find(([clave]) => clave === responseKey);
     const items = slug === 'ticket'
       ? lista.map(t => bloqueTiquete(t, aeropuertos, c))
-      : lista.map(x => rejilla(seccion[2](x), c)).filter(Boolean).map(i => tarjeta([i], c));
+      : lista.map(x => sectionBlock(seccion, x, c)).filter(Boolean);
     if (items.length) bloques.push(titulo(`${label} incluido en ${plan.planName || plan.packageName || 'el paquete'}`, c), ...items);
   }
   return bloques;
@@ -432,5 +490,5 @@ function bloquesDeHijos(plan, aeropuertos, c) {
 
 module.exports = {
   fecha, fechaHora, dinero, nombres, hora12,
-  SECCIONES, vacio, rejilla, titulo, tarjeta, sectionBlock, packageBlock, nightsBetween, durationLabel, ruta, bloqueTiquete, bloquesDeHijos, cruiseItinerary,
+  SECCIONES, vacio, rejilla, titulo, tarjeta, sectionBlock, packageBlock, lodgingBlock, nightsBetween, durationLabel, ruta, bloqueTiquete, bloquesDeHijos, cruiseItinerary,
 };

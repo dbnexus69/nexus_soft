@@ -62,6 +62,24 @@ comprobar('paquete largo: pasajeros y observaciones pueden pasar de página', lo
 comprobar('paquete: encabezado y fichas siguen juntos', breakableAncestors(longPackage, 'HOT123').every(Boolean));
 comprobar('paquete por proveedor: conserva su tarjeta de pares', renderPackage({ packageType: 'supplier', planName: 'Crucero' }).includes('Por proveedor'));
 comprobar('voucher y cotización invalidan los PDF con el paquete anterior', require('../src/services/voucher/template').TEMPLATE_VERSION >= 12 && require('../src/services/quotes/template').TEMPLATE_VERSION >= 8);
+
+// Spec 055, opción A: el alojamiento con encabezado, ficha de estadía con su reserva y ficha de huéspedes.
+const { bloquesDeHijos } = require('../src/services/voucher/sections');
+const lodgingSection = SECCIONES.find(([key]) => key === 'hotelData');
+const hotel = { hotelName: 'Hotel Gran Vía', destination: 'Madrid, España', hotelType: 'hotel_turistico', reservationNumber: '464116516',
+  startDate: '2026-11-21', startTime: '12:00', endDate: '2026-11-26', endTime: '12:00', guests: [{ name: 'Daniela Castro' }, { name: 'Julián Rojas' }] };
+const renderLodging = (h) => sectionBlock(lodgingSection, h, colors);
+const lodgingText = JSON.stringify(renderLodging(hotel));
+comprobar('alojamiento: el tipo con su nombre, no el valor interno', lodgingText.includes('Hotel Turístico') && !lodgingText.includes('hotel_turistico'));
+comprobar('alojamiento: noches, huéspedes y reserva', ['5 NOCHES', '2 HUÉSPEDES', '"ESTADÍA"', 'N° DE RESERVA', '464116516', '"HUÉSPEDES"', 'Julián Rojas'].every(t => lodgingText.includes(t)));
+comprobar('alojamiento: sin reserva no queda la etiqueta', !JSON.stringify(renderLodging({ ...hotel, reservationNumber: '' })).includes('N° DE RESERVA'));
+comprobar('alojamiento: pocos huéspedes van al lado, dentro del grupo que no se parte', breakableAncestors(renderLodging(hotel), 'Julián Rojas').every(Boolean));
+const crowded = renderLodging({ ...hotel, guests: Array.from({ length: 60 }, (_, i) => ({ name: `Huésped ${i + 1}` })), observations: `${'texto '.repeat(330)}FINAL` });
+const crowdedFlags = [...breakableAncestors(crowded, 'Huésped 60'), ...breakableAncestors(crowded, 'FINAL')];
+comprobar('alojamiento con muchos huéspedes: la lista y las observaciones pueden pasar de página', crowdedFlags.length === 2 && crowdedFlags.every(locked => !locked), crowdedFlags.every(locked => !locked) ? '' : JSON.stringify(crowdedFlags));
+const childText = JSON.stringify(bloquesDeHijos({ planName: 'Escapada', includedProducts: { hotel: [hotel] } }, {}, colors));
+comprobar('alojamiento dentro de un paquete: el mismo bloque', childText.includes('"ESTADÍA"') && childText.includes('Hotel Turístico'));
+comprobar('voucher y cotización invalidan los PDF con el alojamiento anterior', require('../src/services/voucher/template').TEMPLATE_VERSION >= 13 && require('../src/services/quotes/template').TEMPLATE_VERSION >= 9);
 comprobar('voucher invalida los PDF que imprimían el proveedor del paquete', require('../src/services/voucher/template').TEMPLATE_VERSION >= 10);
 comprobar('cotización invalida los PDF que imprimían el proveedor del paquete', require('../src/services/quotes/template').TEMPLATE_VERSION >= 7);
 

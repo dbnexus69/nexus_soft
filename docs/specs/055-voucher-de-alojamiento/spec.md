@@ -1,6 +1,6 @@
 # Spec 055 — Sección de alojamiento del voucher
 
-Estado: implementada (2026-11-21); revisión en el navegador pendiente. Propuestas en `propuestas/alojamiento.html`; el usuario eligió la **opción A, ficha de estadía**, con el mismo lenguaje que el paquete ([spec 054](../054-voucher-de-paquetes/spec.md)).
+Estado: completada (2026-11-21); confirmada en el navegador por el usuario. Propuestas en `propuestas/alojamiento.html`; el usuario eligió la **opción A, ficha de estadía**, con el mismo lenguaje que el paquete ([spec 054](../054-voucher-de-paquetes/spec.md)).
 
 ## Problema
 

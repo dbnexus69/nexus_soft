@@ -5,4 +5,4 @@
 - [x] Versiones de plantilla: voucher 13, cotización 9.
 - [x] `test:voucher-plantilla`: tipo con su nombre, noches, huéspedes y reserva, reserva vacía, huéspedes al lado o debajo según cuántos, lista y observaciones largas que pasan de página, alojamiento dentro de un paquete y versiones. Los casos que dependen del bloque fallan con el código anterior.
 - [x] PDF de muestra (dos huéspedes, diez huéspedes con observaciones y un hotel dentro de un paquete) revisado como imagen.
-- [ ] Revisión en el navegador con una venta real.
+- [x] Revisión en el navegador: confirmada por el usuario (2026-11-21).

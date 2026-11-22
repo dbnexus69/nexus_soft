@@ -6,7 +6,7 @@
 - [x] Versiones de plantilla: voucher 14, cotización 10.
 - [x] `test:voucher-plantilla`: encabezado, duración y escala, asientos por tramo, columna de reserva, ida y regreso guardado y de cotización, internacional sin duración, sin horas, más de cuatro tramos y tiquete largo que pasa de página. El caso internacional y el largo fallan sin su protección. `check:prisma` correcto.
 - [x] PDF de muestra (el de la captura, un ida y regreso con otra aerolínea y otra reserva, y uno de cotización a Cancún) revisado como imagen.
-- [ ] Revisión en el navegador con una venta real.
+- [x] Revisión en el navegador: confirmada por el usuario (2026-11-21).
 
 ## Correcciones de la revisión (2026-11-21)
 

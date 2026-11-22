@@ -1,6 +1,6 @@
 # Spec 056 — Itinerario de vuelo del voucher
 
-Estado: implementada (2026-11-21); revisión en el navegador pendiente. Propuestas en `propuestas/itinerario.html`; el usuario eligió la **opción A, fichas como el paquete**, con la escala en gris neutro (el aviso amarillo de la propuesta parecía una alerta).
+Estado: completada (2026-11-21); confirmada en el navegador por el usuario. Propuestas en `propuestas/itinerario.html`; el usuario eligió la **opción A, fichas como el paquete**, con la escala en gris neutro (el aviso amarillo de la propuesta parecía una alerta).
 
 ## Problema
 

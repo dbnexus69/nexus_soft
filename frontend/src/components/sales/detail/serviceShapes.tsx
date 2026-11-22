@@ -151,42 +151,6 @@ const Nota = memo(function Nota({ titulo, texto }: { titulo: string; texto?: str
   );
 });
 
-/**
- * Ficha de una parte del servicio (estadía, vuelo), con la misma lógica que el
- * voucher (specs 055 y 056): cada una reúne sus fechas y sus propios códigos.
- */
-const Card = ({ icon: Icon, title, detail, children }: {
-  icon: typeof Plane; title: string; detail?: string; children?: ReactNode;
-}) => (
-  <section className="rounded-lg border border-gray-border dark:border-slate-700 bg-white dark:bg-slate-900/40 p-3.5 space-y-2.5 min-w-0">
-    {/* El detalle (aerolínea y número de vuelo) envuelve en vez de recortarse: el número no se repite en otro sitio. */}
-    <h4 className="flex items-start gap-2 text-sm">
-      <Icon size={15} className="shrink-0 mt-0.5 text-highlight" aria-hidden />
-      <span className="min-w-0 break-words">
-        <span className="font-heading font-semibold text-primary dark:text-white">{title}</span>
-        {detail ? <span className="font-medium text-primary dark:text-slate-200"> · {detail}</span> : null}
-      </span>
-    </h4>
-    {children}
-  </section>
-);
-
-/** Códigos de una ficha: monoespaciados y seleccionables de un clic, que es como se dictan o se copian. */
-const CodeList = ({ codes }: { codes: [string, any][] }) => {
-  const visible = codes.filter(([, v]) => v);
-  if (!visible.length) return null;
-  return (
-    <dl className="pt-2 border-t border-gray-border/60 dark:border-slate-800 space-y-1">
-      {visible.map(([k, v]) => (
-        <div key={k} className="flex items-baseline justify-between gap-3">
-          <dt className="text-xs text-slate-600 dark:text-slate-400 shrink-0">{k}</dt>
-          <dd className="font-mono text-sm font-semibold text-primary dark:text-white select-all break-all text-right">{v}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-};
-
 // Texto pequeño: necesita 4,5:1. Los tokens `warning`/`success`/`danger` como texto
 // sobre su propio tinte se quedan en 2–4:1, así que se usa el tono 800 en claro y el 300 en oscuro.
 const CHECKIN_COLORS: Record<string, string> = {
@@ -195,41 +159,72 @@ const CHECKIN_COLORS: Record<string, string> = {
   cancelado: "text-red-800 bg-red-50 border-red-200 dark:text-red-300 dark:bg-red-500/10 dark:border-red-500/30",
 };
 
+/** Noches entre dos días `AAAA-MM-DD`; null si falta alguno o no cuadran. */
+const nightsBetween = (start?: string | null, end?: string | null) => {
+  if (!start || !end) return null;
+  const n = Math.round((Date.parse(end.slice(0, 10)) - Date.parse(start.slice(0, 10))) / 86_400_000);
+  return n > 0 ? `${n} ${n === 1 ? "noche" : "noches"}` : null;
+};
+
+/** Salida → llegada de un trayecto; si se llega el mismo día, la llegada lleva solo la hora. */
+const legTimes = (day?: string | null, time?: string | null, arrivalDay?: string | null, arrivalTime?: string | null) => {
+  if (!day) return null;
+  const start = formatDayTime(day, time);
+  const end = !arrivalDay ? null
+    : arrivalDay === day && arrivalTime ? formatTime(arrivalTime)
+    : formatDayTime(arrivalDay, arrivalTime);
+  return end ? `${start} → ${end}` : start;
+};
+
+/** Duración de un trayecto («1 h 55»), si se conocen salida y llegada completas. */
+const legDuration = (day?: string | null, time?: string | null, arrivalDay?: string | null, arrivalTime?: string | null) => {
+  if (!day || !time || !arrivalTime) return null;
+  const min = Math.round((Date.parse(`${arrivalDay || day}T${arrivalTime}`) - Date.parse(`${day}T${time}`)) / 60_000);
+  if (!(min > 0)) return null;
+  const h = Math.floor(min / 60), m = min % 60;
+  return h ? `${h} h${m ? ` ${String(m).padStart(2, "0")}` : ""}` : `${m} min`;
+};
+
 /**
- * Un trayecto (ida o regreso): salida → llegada en una sola línea, con su
- * check-in. Si se llega el mismo día, la llegada muestra solo la hora.
+ * Un paso del itinerario: el paquete se lee en el orden en que se viaja
+ * (ida → hotel → regreso), unido por un hilo vertical. Cada código va en la
+ * línea de abajo del paso al que pertenece.
  */
-const ServiceLeg = ({ label, departure, departureTime, arrival, arrivalTime, checkin, reason }: {
-  label: string; departure?: string | null; departureTime?: string | null;
-  arrival?: string | null; arrivalTime?: string | null; checkin?: string | null; reason?: string | null;
+const TimelineStep = ({ icon: Icon, title, extra, checkin, reason, detail, codes }: {
+  icon: typeof Plane; title: string | null; extra?: string | null;
+  checkin?: string | null; reason?: string | null;
+  detail?: string; codes: [string, any][];
 }) => {
-  if (!departure) return null;
-  const end = !arrival ? null
-    : arrival === departure && arrivalTime ? formatTime(arrivalTime)
-    : formatDayTime(arrival, arrivalTime);
+  const visibleCodes = codes.filter(([, v]) => v);
   return (
-    <div className="space-y-0.5">
+    <li className="relative pl-8 pb-4 last:pb-0">
+      <span className="absolute left-0 top-0 grid place-items-center w-[22px] h-[22px] rounded-full bg-highlight-soft dark:bg-highlight-soft/40 text-highlight">
+        <Icon size={13} aria-hidden />
+      </span>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <span className="text-xs text-slate-600 dark:text-slate-400">{label}</span>
+        <p className="text-sm font-medium text-primary dark:text-white tabular-nums">
+          {title}
+          {extra ? <span className="font-normal text-slate-600 dark:text-slate-400"> · {extra}</span> : null}
+        </p>
         {checkin && ESTADO_CHECKIN[checkin] ? (
           <span className={`text-xs font-medium border rounded-full px-2 py-0.5 ${CHECKIN_COLORS[checkin] || ""}`}>
             {ESTADO_CHECKIN[checkin]}{checkin === "cancelado" && reason ? `: ${reason}` : ""}
           </span>
         ) : null}
       </div>
-      <p className="text-sm font-medium text-primary dark:text-white tabular-nums">
-        {formatDayTime(departure, departureTime)}
-        {end ? <><span className="text-accent mx-1.5" aria-label="llega">→</span>{end}</> : null}
-      </p>
-    </div>
+      {detail || visibleCodes.length ? (
+        <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 break-words">
+          {detail}
+          {visibleCodes.map(([k, v], i) => (
+            <span key={k}>
+              {detail || i > 0 ? " · " : ""}{k}{" "}
+              <span className="font-mono text-[13px] font-semibold text-primary dark:text-white select-all">{v}</span>
+            </span>
+          ))}
+        </p>
+      ) : null}
+    </li>
   );
-};
-
-/** Noches entre dos días `AAAA-MM-DD`; null si falta alguno o no cuadran. */
-const nightsBetween = (start?: string | null, end?: string | null) => {
-  if (!start || !end) return null;
-  const n = Math.round((Date.parse(end.slice(0, 10)) - Date.parse(start.slice(0, 10))) / 86_400_000);
-  return n > 0 ? `${n} ${n === 1 ? "noche" : "noches"}` : null;
 };
 
 const Bloque = ({ children }: { children: ReactNode }) => (
@@ -390,47 +385,56 @@ export const FORMAS: Record<string, Forma> = {
       const isGround = p.transportType === "Terrestre";
       const hasTransport = p.airline || p.flightNumber || p.flightDepartureDate || p.flightReturnDate || p.ticketNumber || p.confirmationNumber;
       const hasStay = p.hotelName || p.destination || p.startDate || p.reservationNumber;
-      // Fechas, destino y viajeros van aquí aunque la cabecera ya los diga: en
-      // móvil la columna de fechas se oculta, y un segundo paquete no tiene cabecera.
-      // Cada código va en la ficha donde lo pide `PlanForm`: la reserva con el hotel; tiquete y confirmación con el transporte.
+      const carrier = unir([p.airline, p.flightNumber], " ") || undefined;
+      // Tiquete y confirmación son del vuelo entero, no de un trayecto: van juntos en el paso de ida.
+      // Cada código va donde lo pide `PlanForm`: la reserva con el hotel.
+      const transportCodes: [string, any][] = isGround
+        ? [["Silla / puesto", p.ticketNumber], ["Código de reserva", p.confirmationNumber]]
+        : [["Tiquete", p.ticketNumber], ["Confirmación", p.confirmationNumber]];
+      // Fechas y viajeros van aquí aunque la cabecera ya los diga: en móvil la
+      // columna de fechas se oculta, y un segundo paquete no tiene cabecera.
       return (
         <Bloque>
           {hasStay || hasTransport ? (
-            <div className={`grid gap-3 ${hasStay && hasTransport ? "sm:grid-cols-2" : ""}`}>
-              {hasStay ? (
-                <Card icon={BedDouble} title={p.hotelName ? "Estadía" : "Destino"}>
-                  <div>
-                    <p className="text-sm font-medium text-primary dark:text-white">{p.hotelName || p.destination}</p>
-                    {p.hotelName && p.destination ? (
-                      <p className="text-xs text-slate-600 dark:text-slate-400">{p.destination}</p>
-                    ) : null}
-                  </div>
-                  <p className="text-sm text-primary dark:text-slate-200 tabular-nums">
-                    {unir([formatRange(p.startDate, p.endDate), nightsBetween(p.startDate, p.endDate),
-                           !people?.length && viajeros ? `${viajeros} viajeros` : null])}
-                  </p>
-                  <CodeList codes={[["Reserva", p.reservationNumber]]} />
-                </Card>
-              ) : null}
+            <ol className="relative before:absolute before:left-[10.5px] before:top-3 before:bottom-3 before:w-px before:bg-highlight/30">
               {hasTransport ? (
-                <Card icon={isGround ? Car : Plane} title={isGround ? "Terrestre" : "Vuelo"}
-                      detail={unir([p.airline, p.flightNumber], " ") || undefined}>
-                  <div className="space-y-1.5">
-                    <ServiceLeg label="Ida" departure={p.flightDepartureDate} departureTime={p.flightDepartureTime}
-                      arrival={p.flightDepartureArrivalDate} arrivalTime={p.flightDepartureArrivalTime}
-                      checkin={p.checkinStatusOutbound} reason={p.checkinReasonOutbound} />
-                    <ServiceLeg label="Regreso" departure={p.flightReturnDate} departureTime={p.flightReturnTime}
-                      arrival={p.flightReturnArrivalDate} arrivalTime={p.flightReturnArrivalTime}
-                      checkin={p.checkinStatusReturn} reason={p.checkinReasonReturn} />
-                  </div>
-                  <CodeList codes={isGround
-                    ? [["Silla / puesto", p.ticketNumber], ["Código de reserva", p.confirmationNumber]]
-                    : [["Tiquete", p.ticketNumber], ["Confirmación", p.confirmationNumber]]} />
-                </Card>
+                <TimelineStep icon={isGround ? Car : Plane}
+                  title={legTimes(p.flightDepartureDate, p.flightDepartureTime, p.flightDepartureArrivalDate, p.flightDepartureArrivalTime) || (isGround ? "Ida" : "Vuelo de ida")}
+                  extra={legDuration(p.flightDepartureDate, p.flightDepartureTime, p.flightDepartureArrivalDate, p.flightDepartureArrivalTime)}
+                  checkin={p.checkinStatusOutbound} reason={p.checkinReasonOutbound}
+                  detail={unir([isGround ? "Ida terrestre" : "Ida", carrier])} codes={transportCodes} />
               ) : null}
-            </div>
+              {hasStay ? (
+                <TimelineStep icon={BedDouble} title={p.hotelName || p.destination || "Estadía"}
+                  extra={nightsBetween(p.startDate, p.endDate)}
+                  detail={unir([p.hotelName ? p.destination : null, formatRange(p.startDate, p.endDate)])}
+                  codes={[["Reserva", p.reservationNumber]]} />
+              ) : null}
+              {p.flightReturnDate ? (
+                <TimelineStep icon={isGround ? Car : Plane}
+                  title={legTimes(p.flightReturnDate, p.flightReturnTime, p.flightReturnArrivalDate, p.flightReturnArrivalTime)}
+                  extra={legDuration(p.flightReturnDate, p.flightReturnTime, p.flightReturnArrivalDate, p.flightReturnArrivalTime)}
+                  checkin={p.checkinStatusReturn} reason={p.checkinReasonReturn}
+                  detail={unir([isGround ? "Regreso terrestre" : "Regreso", carrier])} codes={[]} />
+              ) : null}
+            </ol>
           ) : null}
-          <Personas titulo={people?.length ? `Viajeros · ${people.length}` : "Viajeros"} gente={people} />
+          {people?.length ? (
+            <p className="text-sm text-primary dark:text-slate-200">
+              <span className="text-xs text-slate-600 dark:text-slate-400 mr-1.5">Viajeros</span>
+              {people.map((v, i) => {
+                const doc = v.docNumber || v.nroDocumento;
+                return (
+                  <span key={doc || v.id || i}>
+                    {i > 0 ? ", " : ""}{v.name || v.nombreCompleto || guion}
+                    {doc ? <span className="text-slate-600 dark:text-slate-400"> ({doc})</span> : null}
+                  </span>
+                );
+              })}
+            </p>
+          ) : viajeros ? (
+            <p className="text-sm text-primary dark:text-slate-200">{viajeros} viajeros</p>
+          ) : null}
           <Nota titulo="Observaciones" texto={p.observations} />
           {incluidos.map(([slug, items]) => {
             const forma = FORMAS[slug];

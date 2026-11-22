@@ -12,6 +12,7 @@ export default function Login() {
   const { login, avisoSesion, limpiarAvisoSesion } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
 
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -79,7 +80,7 @@ export default function Login() {
     e.preventDefault();
     setIsLoading(true);
 
-    const result = await login(email, password, false);
+    const result = await login(email, password, rememberMe);
     
     setIsLoading(false);
 
@@ -256,8 +257,22 @@ export default function Login() {
                 </div>
               </FormField>
 
-              <div className="flex items-center justify-end">
-                <button 
+              {/* Se quitó en 06716ed «para permitir sesiones indefinidas», que el servidor nunca dio: sin ella
+                  todos entraban con 30 min de inactividad. Con ella, 7 días sin uso y 30 de tope. */}
+              <div className="flex items-center justify-between gap-4">
+                <label className="flex items-center gap-2 cursor-pointer group">
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={e => setRememberMe(e.target.checked)}
+                    disabled={isLoading}
+                    className="w-4 h-4 rounded border-slate-300 dark:border-slate-700 accent-primary focus:ring-2 focus:ring-primary/30"
+                  />
+                  <span className="text-sm text-slate-600 dark:text-slate-300 group-hover:text-primary transition-colors font-medium">
+                    Recordarme
+                  </span>
+                </label>
+                <button
                   type="button" 
                   onClick={() => { setView('forgot'); setErrorToastMessage(''); setResetEmail(email); }}
                   className="text-xs text-primary font-bold hover:underline tracking-wide hover:text-primary-dark transition-colors"

@@ -28,8 +28,27 @@ function leer(hash) {
   return entrada.user;
 }
 
-function recordar(hash, user) {
-  AUTH_CACHE.set(hash, { user, expiresAt: Date.now() + CACHE_TTL_MS });
+/**
+ * Una entrada vencida solo se borraba al volver a leer ese mismo token, y un
+ * token que se deja de usar (navegador cerrado, sesión caducada) no vuelve: la
+ * caché crecía mientras viviera el proceso, y con ella el recorrido de
+ * `olvidarUsuario`/`olvidarEmpresa`. Al guardar se barren las vencidas, como
+ * mucho una vez por TTL, así que el coste se reparte entre muchas entradas.
+ */
+let nextSweepAt = 0;
+
+function sweepExpired(now) {
+  if (now < nextSweepAt) return;
+  nextSweepAt = now + CACHE_TTL_MS;
+  for (const [hash, entry] of AUTH_CACHE) {
+    if (entry.expiresAt <= now) AUTH_CACHE.delete(hash);
+  }
+}
+
+function remember(hash, user) {
+  const now = Date.now();
+  sweepExpired(now);
+  AUTH_CACHE.set(hash, { user, expiresAt: now + CACHE_TTL_MS });
 }
 
 /** Al cerrar una sesión: solo esa. */
@@ -73,4 +92,4 @@ function olvidarTodo() {
   AUTH_CACHE.clear();
 }
 
-module.exports = { AUTH_CACHE, CACHE_TTL_MS, leer, recordar, olvidarToken, olvidarUsuario, olvidarEmpresa, olvidarTodo };
+module.exports = { AUTH_CACHE, CACHE_TTL_MS, leer, remember, olvidarToken, olvidarUsuario, olvidarEmpresa, olvidarTodo };

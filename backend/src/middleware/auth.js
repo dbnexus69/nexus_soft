@@ -1,10 +1,10 @@
 const crypto = require('crypto');
-const { verifyToken, tokenDe, VENTANA_INACTIVIDAD_MS } = require('../utils/tokenUtils');
+const { verifyToken, tokenDe, idleWindowMs } = require('../utils/tokenUtils');
 const prisma = require('../config/db');
 const { error } = require('../utils/apiResponse');
 // La caché vive en su propio archivo: quien cierra sesión o cambia una
 // contraseña necesita invalidarla sin importar este middleware.
-const { AUTH_CACHE, leer, recordar } = require('./authCache');
+const { AUTH_CACHE, leer, remember } = require('./authCache');
 const { conEmpresa } = require('../config/tenant');
 
 /**
@@ -77,13 +77,14 @@ async function auth(req, res, next) {
       // Una contraseña cambiada o un usuario dado de baja tampoco cortaban las
       // sesiones abiertas. Ahora la fila de `sesiones` es lo que manda.
       //
-      // Y en el mismo viaje se RENUEVA: la sesión caduca tras 30 minutos sin
-      // actividad, no a los 30 minutos de entrar. Solo se llega aquí cuando la
-      // caché (5 min) no tiene la sesión, así que un usuario activo la alarga
-      // cada pocos minutos sin una escritura por petición. `GREATEST` no acorta
-      // nunca: una sesión con "recordarme" (7 días) queda igual. El JWT sigue
-      // caducando a su hora (1 día, o 1 hora al suplantar), así que la
-      // renovación no estira una sesión más allá de su token.
+      // Y en el mismo viaje se RENUEVA: la sesión caduca tras un tiempo sin
+      // actividad (30 min, o 7 días con "recordarme"), no a ese tiempo de
+      // entrar. Solo se llega aquí cuando la caché (5 min) no tiene la sesión,
+      // así que un usuario activo la alarga cada pocos minutos sin una
+      // escritura por petición, y la inactividad real queda entre 25 y 30 min.
+      // `GREATEST` no acorta nunca. El JWT sigue caducando a su hora (12 h, 30
+      // días con "recordarme", 1 hora al suplantar), así que la renovación no
+      // estira una sesión más allá de su token: ese es su tope.
       const enSegundoPlano = req.get(CABECERA_SEGUNDO_PLANO) === '1';
       const [sesion] = enSegundoPlano
         ? await prisma.$queryRaw`
@@ -93,7 +94,7 @@ async function auth(req, res, next) {
            AND expires_at > (now() AT TIME ZONE 'UTC')`
         : await prisma.$queryRaw`
         UPDATE sesiones
-           SET expires_at = GREATEST(expires_at, (now() AT TIME ZONE 'UTC') + make_interval(secs => ${VENTANA_INACTIVIDAD_MS / 1000}))
+           SET expires_at = GREATEST(expires_at, (now() AT TIME ZONE 'UTC') + make_interval(secs => ${idleWindowMs(decoded.remember === true) / 1000}))
          WHERE usuario_id = ${decoded.userId}
            AND token_hash = ${tokenHash}
            AND expires_at > (now() AT TIME ZONE 'UTC')
@@ -141,7 +142,7 @@ async function auth(req, res, next) {
       };
 
       // 4. Guardar en RAM Cache para la próxima vez (no desde una consulta automática: ver arriba).
-      if (!enSegundoPlano) recordar(tokenHash, userData);
+      if (!enSegundoPlano) remember(tokenHash, userData);
 
       req.user = userData;
       // A partir de aquí se trabaja en la empresa de destino. Si no se suplanta,
@@ -149,7 +150,12 @@ async function auth(req, res, next) {
       return conEmpresa(decoded.empresaId, () => next(), { esSuperadmin: decoded.role === 'superadmin' });
     }, { esSuperadmin: decoded.role === 'superadmin' });
   } catch (err) {
-    if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
+    // Un token caducado es una sesión que llegó a su tope, por mucho que se
+    // usara: se dice así, no como un token "inválido", que suena a fallo.
+    if (err.name === 'TokenExpiredError') {
+      return error(res, 'Tu sesión llegó a su duración máxima. Vuelve a iniciar sesión', 401, 'SESSION_MAX_AGE');
+    }
+    if (err.name === 'JsonWebTokenError') {
       return error(res, 'Token inválido o expirado', 401, 'INVALID_TOKEN');
     }
     next(err);

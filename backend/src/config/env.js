@@ -17,8 +17,6 @@ const env = {
   port: parseInt(process.env.PORT, 10) || 3000,
   databaseUrl: process.env.DATABASE_URL,
   jwtSecret: process.env.JWT_SECRET || 'nexus-jwt-secret-change-in-production',
-  jwtExpiresIn: '1d',
-  jwtRememberExpiresIn: '7d',
   // Los únicos orígenes que acepta CORS: FRONTEND_URL, una URL o varias separadas por comas, sin barra
   // final. Sin valor por defecto: `index.js` no arranca sin ella (ningún origen vive en el código).
   frontendOrigins: (process.env.FRONTEND_URL || '').split(',').map((url) => url.trim().replace(/\/+$/, '')).filter(Boolean),

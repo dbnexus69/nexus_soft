@@ -2,7 +2,7 @@ const { resetCodeEmailHtml } = require('../utils/emailTemplates');
 const { storedDay } = require('../utils/fechas');
 const bcrypt = require('bcryptjs');
 const prisma = require('../config/db');
-const { generateToken, getExpiryTime } = require('../utils/tokenUtils');
+const { generateToken, idleWindowMs } = require('../utils/tokenUtils');
 const { UnauthorizedError, NotFoundError, BadRequestError } = require('../errors/AppError');
 const emailService = require('../utils/emailService');
 const { olvidarToken, olvidarUsuario } = require('../middleware/authCache');
@@ -97,9 +97,14 @@ class AuthService {
     }
 
     const token = generateToken({ userId: usuario.id, role: usuario.roles.nombre, empresaId: usuario.empresa_id }, remember);
-    const expiresAt = new Date(getExpiryTime(remember));
+    const expiresAt = new Date(Date.now() + idleWindowMs(remember));
 
     await conEmpresa(usuario.empresa_id, async () => {
+      // Las sesiones vencidas no las borraba nadie: solo cerrar sesión o una
+      // revocación quitan filas, y quien cierra el navegador sin salir deja la
+      // suya para siempre. Se limpian las del propio usuario al entrar, que es
+      // cuando se va a escribir una nueva; así no hace falta un proceso aparte.
+      await prisma.sesiones.deleteMany({ where: { usuario_id: usuario.id, expires_at: { lte: new Date() } } });
       await prisma.sesiones.create({
         data: { id: crypto.randomUUID(), usuario_id: usuario.id, token_hash: hashToken(token), expires_at: expiresAt, user_agent: userAgent || null }
       });

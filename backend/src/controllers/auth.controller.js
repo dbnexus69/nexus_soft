@@ -2,7 +2,7 @@ const authService = require('../services/auth.service');
 const { conEmpresa } = require('../config/tenant');
 const { success } = require('../utils/apiResponse');
 const { getEffectivePermissions } = require('../middleware/authorize');
-const { COOKIE_SESION, COOKIE_ORIGINAL, DURACION_RECORDAR_MS, opcionesCookie, tokenDe } = require('../utils/tokenUtils');
+const { COOKIE_SESION, COOKIE_ORIGINAL, REMEMBER_MAX_MS, opcionesCookie, tokenDe } = require('../utils/tokenUtils');
 
 exports.login = async (req, res, next) => {
   try {
@@ -15,7 +15,7 @@ exports.login = async (req, res, next) => {
     });
     // El token va solo en la cookie, nunca en el cuerpo: lo que llega al
     // JavaScript de la página es lo que un XSS podría llevarse (spec 035).
-    res.cookie(COOKIE_SESION, token, opcionesCookie(remember ? DURACION_RECORDAR_MS : undefined));
+    res.cookie(COOKIE_SESION, token, opcionesCookie(remember ? REMEMBER_MAX_MS : undefined));
     res.clearCookie(COOKIE_ORIGINAL, opcionesCookie());
     success(res, data);
   } catch (err) {

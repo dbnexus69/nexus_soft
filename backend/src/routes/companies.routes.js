@@ -31,7 +31,7 @@ router.put('/:id/logo', uploadLogo.single('logo'), companiesController.setLogo);
 // Entrar en una agencia es crear un recurso —la entrada queda registrada—, y
 // salir es borrarlo. Igual que la anulación de una venta, que también es un
 // recurso y no un verbo.
-router.post('/:id/impersonations', validate(suplantacionSchema), companiesController.iniciarSuplantacion);
-router.delete('/:id/impersonations/:suplantacionId', companiesController.terminarSuplantacion);
+router.post('/:id/impersonations', validate(suplantacionSchema), companiesController.startImpersonation);
+router.delete('/:id/impersonations/:suplantacionId', companiesController.endImpersonation);
 
 module.exports = router;

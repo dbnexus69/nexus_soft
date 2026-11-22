@@ -17,7 +17,7 @@ Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [010](..
 
 ## Sesión y cabeceras del navegador
 
-- El token va en la cookie `nexus_sesion`, `httpOnly; SameSite=Strict; Path=/api`, y `Secure` en producción; nunca en el cuerpo del login. Con «recordarme» dura 7 días; sin él, es una cookie de sesión del navegador. Al suplantar, la del superadmin se guarda en `nexus_sesion_original` (035).
+- El token va en la cookie `nexus_sesion`, `httpOnly; SameSite=Strict; Path=/api`, y `Secure` en producción; nunca en el cuerpo del login. Con «recordarme» dura 30 días, lo mismo que su JWT; sin él, es una cookie de sesión del navegador. Al suplantar, la del superadmin se guarda en `nexus_sesion_original` y al salir vuelve a `nexus_sesion`, las dos con lo que le quede a su token si era de «recordarme» (`cookieOptionsForToken`; antes volvía como cookie de sesión del navegador, 035).
 - `Authorization: Bearer` sigue valiendo; lo usan las suites de prueba. Si hay cookie, manda la cookie (035).
 - El navegador solo guarda en `localStorage` la empresa y el usuario de la sesión, para las claves de las cachés (035).
 - `vercel.json` pone una Content-Security-Policy estricta (`script-src 'self'`; imágenes solo del propio sitio, `data:`, DiceBear y Supabase), más `X-Content-Type-Options: nosniff` y `Referrer-Policy` (035).

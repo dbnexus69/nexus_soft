@@ -14,7 +14,7 @@ const { imagenSana } = require('./imagenSegura');
  * `TEMPLATE_VERSION` cuando cambie el diseño invalida la caché.
  */
 // Etiquetas de alojamiento en lenguaje natural: entrada y salida.
-const TEMPLATE_VERSION = 15;
+const TEMPLATE_VERSION = 19;
 
 /** El número visible de la venta con cuatro cifras (0005), el mismo que muestra la pantalla de ventas. */
 const saleNumber = (sale) => String(sale.numero ?? sale.id).padStart(4, '0');
@@ -82,6 +82,36 @@ function definicion(venta, config, { logo = null, encabezadoImagen = null, pieIm
   const agencia = config.nombre || 'Agencia';
   const contacto = [config.nit && `NIT ${config.nit}`, config.direccion, config.telefono, config.emailContacto, config.sitioWeb]
     .filter(Boolean).join('  ·  ');
+  // Spec 057: con imagen de encabezado la banda de color (logo, nombre y contacto) no se pinta. Los datos van al pie
+  // de cada página, salvo que la agencia diga que su imagen ya los muestra; el texto del pie pasa al final.
+  const companyInFooter = Boolean(encabezadoImagen) && !config.imagenConDatos;
+  // Dos columnas de igual ancho y una línea por dato de contacto, con cortes suaves (un espacio de ancho cero) tras
+  // «@», «.» y «/» y cada 24 caracteres seguidos sin espacio: así un dato largo se parte dentro de su columna y no la
+  // desborda ni empuja a la otra. La altura del pie se mide (abajo) y se reserva en el margen: con una altura fija o
+  // estimada, el final de un dato o el número de página quedaban fuera de la página (spec 057).
+  const softBreaks = (text) => String(text)
+    .replace(/([@./])/g, '$1\u200B')
+    .replace(/([^\s\u200B]{24})(?=[^\s\u200B])/g, '$1\u200B');
+  const companyRight = [config.telefono, config.emailContacto, config.sitioWeb].filter(Boolean);
+  const companyFooter = (page, total) => ({
+    table: { widths: ['*', '*'], body: [[
+      { stack: [
+        { text: [{ text: softBreaks(agencia), bold: true, color: c.primario }, ...(config.nit ? [{ text: `  ·  NIT ${config.nit}` }] : [])] },
+        ...(config.direccion ? [{ text: softBreaks(config.direccion) }] : []),
+      ] },
+      { stack: [
+        ...companyRight.map(text => ({ text: softBreaks(text), alignment: 'right' })),
+        { text: `${page} / ${total}`, alignment: 'right' },
+      ] },
+    ]] },
+    layout: { hLineWidth: (i) => (i === 0 ? 0.6 : 0), vLineWidth: () => 0, hLineColor: () => c.borde, paddingLeft: (i) => (i === 1 ? 6 : 0), paddingRight: (i) => (i === 0 ? 6 : 0), paddingTop: () => 4, paddingBottom: () => 0 },
+    fontSize: 6.5, color: c.tenue, margin: [36, 10, 36, 0],
+  });
+  // La altura que reserva el pie es la que ocupa de verdad: se maqueta una vez, con el número de página más ancho, y
+  // se lee dónde queda una marca puesta debajo. Estimarla por caracteres fallaba con cortes suaves y letras anchas.
+  const footerReserve = companyInFooter
+    ? Math.max(RESERVA_TEXTO_PIE, Math.ceil(measuredHeight(companyFooter(999, 999))) + 6)
+    : RESERVA_TEXTO_PIE;
   const pagado = (venta.payments || []).reduce((s, p) => s + (Number(p.amount) || 0), 0);
   const terminos = (Array.isArray(config.terminos) ? config.terminos : TERMINOS_POR_DEFECTO)
     .map(t => ({ titulo: t.titulo, texto: String(t.texto).replaceAll('{agencia}', agencia) }));
@@ -120,7 +150,7 @@ function definicion(venta, config, { logo = null, encabezadoImagen = null, pieIm
       36,
       medidaEncabezado ? medidaEncabezado.alto + SEPARACION_ENCABEZADO : 36,
       36,
-      medidaPie ? RESERVA_TEXTO_PIE + medidaPie.alto : 48,
+      medidaPie ? footerReserve + medidaPie.alto : Math.max(48, companyInFooter ? footerReserve : 48),
     ],
     info: { title: `Voucher ${saleNumber(venta)} - ${agencia}`, author: agencia },
     defaultStyle: { font: 'Roboto', fontSize: 9, color: '#0f172a' },
@@ -136,7 +166,7 @@ function definicion(venta, config, { logo = null, encabezadoImagen = null, pieIm
     } : {}),
     footer: (pagina, total) => ({
       stack: [
-        {
+        companyInFooter ? companyFooter(pagina, total) : {
           columns: [
             { text: config.pie || `© ${hoy.getFullYear()} ${agencia}. Documento generado electrónicamente.`, fontSize: 7, color: c.tenue },
             { text: `${pagina} / ${total}`, alignment: 'right', fontSize: 7, color: c.tenue },
@@ -147,7 +177,7 @@ function definicion(venta, config, { logo = null, encabezadoImagen = null, pieIm
         // borde. Dentro del flujo quedaba un hueco abajo, y con un texto largo la imagen desaparecía sin aviso.
         ...(medidaPie ? [{
           image: pieImagen, width: medidaPie.ancho, height: medidaPie.alto,
-          absolutePosition: { x: centrado(medidaPie), y: RESERVA_TEXTO_PIE },
+          absolutePosition: { x: centrado(medidaPie), y: footerReserve },
         }] : []),
       ],
     }),
@@ -197,8 +227,21 @@ function definicion(venta, config, { logo = null, encabezadoImagen = null, pieIm
         margin: [0, 0, 0, 6],
         unbreakable: true,
       })),
+      // Con los datos en el pie, el texto del pie de la agencia cierra el voucher.
+      ...(companyInFooter && config.pie ? [{ text: config.pie, fontSize: 7.5, color: c.tenue, alignment: 'center', margin: [0, 10, 0, 0] }] : []),
     ],
   };
+}
+
+/**
+ * Alto en puntos que ocupa un bloque maquetado a todo el ancho de la página: pdfmake anota la posición de cada nodo
+ * al maquetarlo, así que se pone una marca debajo y se lee su `top`. Lo usa el pie con los datos de la empresa
+ * (spec 057), cuyo alto depende del texto de cada agencia.
+ */
+function measuredHeight(node) {
+  const marker = { text: ' ', fontSize: 1 };
+  impresora.createPdfKitDocument({ pageSize: 'LETTER', pageMargins: [0, 0, 0, 0], defaultStyle: { font: 'Roboto' }, content: [node, marker] }).end();
+  return marker.positions?.[0]?.top ?? 0;
 }
 
 /** El PDF como Buffer. */
@@ -213,4 +256,4 @@ function generar(venta, config, extra) {
   });
 }
 
-module.exports = { TEMPLATE_VERSION, definicion, generar, imagenUtilizable, soloUtilizable, saleNumber, voucherFileName, SECCIONES };
+module.exports = { TEMPLATE_VERSION, definicion, generar, imagenUtilizable, soloUtilizable, saleNumber, voucherFileName, measuredHeight, SECCIONES };

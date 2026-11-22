@@ -201,6 +201,9 @@ model empresas {
   voucher_encabezado_imagen String?
   /// Imagen propia para el pie del voucher, además del texto de `voucher_pie`. Igual que la de arriba.
   voucher_pie_imagen        String?
+  /// Spec 057: la imagen de encabezado ya muestra los datos de la empresa. Si es false (por defecto) y hay
+  /// imagen de encabezado, el voucher imprime el nombre, NIT y contacto en el pie de cada página.
+  voucher_imagen_con_datos  Boolean        @default(false)
   /// Licenciamiento (spec 029): tope de usuarios activos que el servidor hace cumplir al crear uno
   /// (`users.service.js::createUser`); nulo = sin límite (plan Deluxe). `nombre_plan`/`precio_plan`
   /// son solo para que el panel de superadmin los muestre — el servidor no los usa para nada.

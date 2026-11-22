@@ -21,10 +21,12 @@ export interface PerfilEmpresa {
   voucherPie: string | null;
   /** null = la agencia usa los términos por defecto. */
   voucherTerminos: Clausula[] | null;
-  /** Si está, reemplaza del todo la banda de color + logo + nombre del voucher. */
+  /** Si está, reemplaza la banda de color + logo + nombre del voucher (los datos van al pie, spec 057). */
   voucherEncabezadoImagenUrl: string | null;
   /** Se agrega sobre el texto de `voucherPie`, que sigue aparte. */
   voucherPieImagenUrl: string | null;
+  /** Spec 057: true = la imagen de encabezado ya muestra los datos; si no, el voucher los imprime en el pie. */
+  voucherImagenConDatos: boolean;
 }
 
 export type CambiosPerfil = Partial<Omit<PerfilEmpresa, 'slug' | 'nombre' | 'logoUrl' | 'voucherEncabezadoImagenUrl' | 'voucherPieImagenUrl'>>;

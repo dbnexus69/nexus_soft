@@ -33,7 +33,7 @@ const almacenamiento = require('../utils/almacenamiento');
  * firmada de 5 minutos. Uno de antes de la spec, que solo existía en el disco, responde 404.
  *
  * Los logos NO pasan por aquí: están en el bucket privado `logos` de Supabase
- * Storage y se entregan con URL firmada (`perfilEmpresa.service.js`, spec 011).
+ * Storage y se entregan con URL firmada (`companyProfile.service.js`, spec 011).
  */
 router.get('/:fichero', auth, async (req, res, next) => {
   try {

@@ -3,7 +3,7 @@ const { momentFields } = require('../utils/fechas');
 const crypto = require('crypto');
 const { randomUUID } = require('crypto');
 const { generateTokenConCaducidad } = require('../utils/tokenUtils');
-const perfilEmpresa = require('./perfilEmpresa.service');
+const companyProfile = require('./companyProfile.service');
 const prisma = require('../config/db');
 const { conEmpresa, empresaActual } = require('../config/tenant');
 const { olvidarToken, olvidarEmpresa } = require('../middleware/authCache');
@@ -126,7 +126,7 @@ const aFicha = async (e) => ({
   slug: e.slug,
   nombre: e.nombre,
   nombreComercial: e.nombre_comercial,
-  logoUrl: await perfilEmpresa.urlDelLogo(e.id, e.logo_url),
+  logoUrl: await companyProfile.urlDelLogo(e.id, e.logo_url),
   colorPrimario: e.color_primario,
   colorAcento: e.color_acento,
   colorRealce: e.color_realce,
@@ -318,9 +318,9 @@ class CompaniesService {
     return soloLoPedido(await this.getById(empresa.id), datos, CAMPOS_DE_RESPUESTA);
   }
 
-  /** Guarda el logo en el bucket (`perfilEmpresa.guardarLogo`) y devuelve solo su URL firmada (spec 034). */
+  /** Guarda el logo en el bucket (`companyProfile.guardarLogo`) y devuelve solo su URL firmada (spec 034). */
   async setLogo(id, fichero) {
-    const empresa = await perfilEmpresa.guardarLogo(id, fichero);
+    const empresa = await companyProfile.guardarLogo(id, fichero);
     const { logoUrl } = await this.getById(empresa.id);
     return { id: empresa.id, logoUrl };
   }
@@ -450,7 +450,7 @@ class CompaniesService {
     return {
       slug: empresa.slug,
       nombre: empresa.nombre_comercial || empresa.nombre,
-      logoUrl: await perfilEmpresa.urlDelLogo(empresa.id, empresa.logo_url),
+      logoUrl: await companyProfile.urlDelLogo(empresa.id, empresa.logo_url),
       colores: {
         primario: empresa.color_primario,
         acento: empresa.color_acento,

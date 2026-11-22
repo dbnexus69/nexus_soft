@@ -46,6 +46,8 @@ const updateCompanyProfileSchema = z.object({
   voucherPie: texto(300),
   // null = volver a los términos por defecto.
   voucherTerminos: z.array(clausula).max(15, 'Máximo 15 cláusulas').nullable().optional(),
+  // Spec 057: la imagen de encabezado ya muestra los datos de la empresa.
+  voucherImagenConDatos: z.boolean().optional(),
 });
 
 module.exports = { updateCompanyProfileSchema };

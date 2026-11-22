@@ -40,6 +40,8 @@ async function empresaYConfig(borrador = {}) {
       },
       pie: valor('voucherPie', 'voucher_pie'),
       terminos: Array.isArray(terminos) ? terminos : null,
+      // Spec 057: con imagen de encabezado, los datos van al pie salvo que la imagen ya los muestre.
+      imagenConDatos: Boolean(valor('voucherImagenConDatos', 'voucher_imagen_con_datos')),
     },
     // Un `logo_url` de antes del bucket (`/uploads/…`) no se usa: se vuelve a subir.
     logo: e.logo_url && !e.logo_url.startsWith('/') ? e.logo_url : null,

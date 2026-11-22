@@ -3,7 +3,7 @@ const { AppError } = require('../errors/AppError');
 const { conservarContexto } = require('./conservarContexto');
 
 // El logo va al bucket `logos` de Supabase Storage (spec 011): se guarda en memoria y lo sube
-// `perfilEmpresa.service.js`. Sin SVG: el bucket no lo admite y un SVG puede llevar scripts.
+// `companyProfile.service.js`. Sin SVG: el bucket no lo admite y un SVG puede llevar scripts.
 // Sin WebP: van al PDF del voucher, y su motor solo entiende PNG y JPG.
 const TIPOS = ['image/png', 'image/jpeg'];
 

@@ -1,0 +1,166 @@
+<title>Encabezado y datos</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: propuestas lado a lado; cada una muestra la primera página del voucher en miniatura y, debajo, qué cambia. */
+:root {
+  --bg: #eef1f6; --fg: #0f172a; --muted: #5b6475; --line: #d8dee8; --panel: #ffffff; --chip: #e4e9f2; --pick: #2563eb; --ok: #15803d;
+  --paper: #ffffff; --ink: #0f172a; --primario: #1e293b; --acento: #2563eb; --realce: #f59e0b; --tenue: #64748b; --borde: #e2e8f0; --fondo: #f1f5f9;
+  --img-head: #0e7490; --img-foot: #f59e0b;
+  --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-doc: "Roboto", "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #11151d; --fg: #e6eaf2; --muted: #9aa4b6; --line: #2a3242; --panel: #181e29; --chip: #232b3a; --pick: #7aa2ff; --ok: #4ade80; color-scheme: dark; }
+}
+:root[data-theme="dark"] { --bg: #11151d; --fg: #e6eaf2; --muted: #9aa4b6; --line: #2a3242; --panel: #181e29; --chip: #232b3a; --pick: #7aa2ff; --ok: #4ade80; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); line-height: 1.5; }
+.wrap { max-width: 1160px; margin: 0 auto; padding-block: 32px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 28px; }
+header.intro { display: grid; gap: 8px; max-width: 74ch; }
+header.intro h1 { margin: 0; font-size: 1.75rem; letter-spacing: -0.01em; text-wrap: balance; }
+header.intro p { margin: 0; color: var(--muted); }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; align-items: start; }
+.option { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 12px; min-width: 0; }
+.option .tag { font-weight: 700; color: var(--pick); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.option h2 { margin: 0; font-size: 1.08rem; }
+.option p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+.option ul { margin: 0; padding-left: 18px; font-size: 0.86rem; display: grid; gap: 2px; }
+.option h3 { margin: 0; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.now { border-color: #f59e0b; }
+
+/* Hoja en miniatura (proporción carta) */
+.page { background: var(--paper); color: var(--ink); font-family: var(--font-doc); aspect-ratio: 8.5 / 11; max-width: 100%; border: 1px solid #dfe4ec; box-shadow: 0 1px 3px rgba(15,23,42,0.08); display: flex; flex-direction: column; font-size: 7.5px; line-height: 1.35; overflow: hidden; }
+.img { color: #fff; display: grid; place-items: center; font-size: 8px; letter-spacing: 0.06em; text-transform: uppercase; font-weight: 700; }
+.img.head { background: var(--img-head); height: 17%; }
+.img.foot { background: var(--img-foot); height: 7%; }
+.body { padding: 10px 14px; flex: 1; display: grid; align-content: start; gap: 7px; }
+.row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.lbl { font-size: 5.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--tenue); }
+.sec { color: var(--acento); font-weight: 700; font-size: 7.5px; letter-spacing: 0.03em; }
+.ph { height: 6px; background: var(--fondo); border-radius: 2px; }
+.ph.w60 { width: 60%; } .ph.w80 { width: 80%; } .ph.w40 { width: 40%; }
+.box { border: 1px solid var(--borde); padding: 6px; display: grid; gap: 4px; }
+.foottext { display: flex; justify-content: space-between; padding: 0 14px 4px; color: var(--tenue); font-size: 5.5px; }
+.missing { border: 1.5px dashed #dc2626; color: #b91c1c; font-size: 6.5px; padding: 3px 6px; text-align: center; background: #fef2f2; }
+
+/* A · franja */
+.strip { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; padding: 5px 14px; border-bottom: 1px solid var(--borde); background: var(--fondo); }
+.strip b { font-size: 8px; color: var(--primario); }
+.strip span { font-size: 5.8px; color: var(--tenue); text-align: right; }
+/* B · pie */
+.footdata { margin: 0 14px; padding: 4px 0; border-top: 1px solid var(--borde); display: flex; justify-content: space-between; gap: 6px; font-size: 5.6px; color: var(--tenue); }
+.footdata b { color: var(--primario); font-size: 6.2px; }
+/* C · lado a lado */
+.side { display: grid; grid-template-columns: 1fr 34%; height: 17%; }
+.side .img.head { height: auto; }
+.side .data { background: var(--primario); color: #fff; padding: 6px 8px; display: grid; align-content: center; gap: 2px; font-size: 5.6px; }
+.side .data b { font-size: 7.5px; letter-spacing: 0.03em; }
+
+/* Control en Mi empresa */
+.settings { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 12px; max-width: 640px; }
+.settings h2 { margin: 0; font-size: 1.05rem; }
+.settings .hint { color: var(--muted); font-size: 0.88rem; margin: 0; }
+.radio { display: grid; gap: 8px; }
+.radio label { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+.radio label:has(input:checked) { border-color: var(--pick); box-shadow: 0 0 0 1px var(--pick) inset; }
+.radio input { margin-top: 3px; accent-color: var(--pick); }
+.radio b { display: block; font-size: 0.92rem; }
+.radio span { color: var(--muted); font-size: 0.84rem; }
+.radio input:focus-visible { outline: 2px solid var(--pick); outline-offset: 2px; }
+.size { font-size: 0.84rem; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 10px; }
+footer.end { color: var(--muted); font-size: 0.9rem; max-width: 78ch; }
+</style>
+
+<div class="wrap">
+  <header class="intro">
+    <h1>Encabezado y datos de la empresa</h1>
+    <p>Hoy, si la agencia sube una imagen de encabezado, el voucher deja de imprimir el nombre, NIT, dirección, teléfono, correo, web y logo: la imagen ocupa su lugar. Lo comprobé con un PDF de prueba. Estas son tres formas de que convivan, más un control para la pantalla «Mi empresa».</p>
+  </header>
+
+  <div class="grid">
+    <section class="option now" aria-labelledby="now-t">
+      <span class="tag">Hoy</span>
+      <h2 id="now-t">La imagen reemplaza los datos</h2>
+      <div class="page" aria-hidden="true">
+        <div class="img head">Tu imagen de encabezado</div>
+        <div class="body">
+          <div class="missing">Nombre, NIT, dirección, teléfono, correo y web: no se imprimen</div>
+          <div class="row3"><div><div class="lbl">Pasajero</div>Ana Pérez</div><div><div class="lbl">Emisión</div>21/11/2026</div><div><div class="lbl">Orden</div>#0005</div></div>
+          <div class="sec">ALOJAMIENTO</div><div class="box"><div class="ph w80"></div><div class="ph w60"></div></div>
+          <div class="sec">RESUMEN DE PAGO</div><div class="box"><div class="ph w60"></div></div>
+        </div>
+        <div class="foottext"><span>Gracias por viajar con nosotros.</span><span>1 / 1</span></div>
+        <div class="img foot">Tu imagen de pie</div>
+      </div>
+    </section>
+
+    <section class="option" aria-labelledby="a-t">
+      <span class="tag">Opción A · recomendada</span>
+      <h2 id="a-t">Franja de datos bajo la imagen</h2>
+      <div class="page" aria-hidden="true">
+        <div class="img head">Tu imagen de encabezado</div>
+        <div class="strip"><b>VIAJES DEL SOL</b><span>NIT 900123456-7 · Cra 7 # 72-10, Bogotá<br>601 555 0101 · reservas@viajesdelsol.co · viajesdelsol.co</span></div>
+        <div class="body">
+          <div class="row3"><div><div class="lbl">Pasajero</div>Ana Pérez</div><div><div class="lbl">Emisión</div>21/11/2026</div><div><div class="lbl">Orden</div>#0005</div></div>
+          <div class="sec">ALOJAMIENTO</div><div class="box"><div class="ph w80"></div><div class="ph w60"></div></div>
+          <div class="sec">RESUMEN DE PAGO</div><div class="box"><div class="ph w60"></div></div>
+        </div>
+        <div class="foottext"><span>Gracias por viajar con nosotros.</span><span>1 / 1</span></div>
+        <div class="img foot">Tu imagen de pie</div>
+      </div>
+      <h3>Cómo queda</h3>
+      <ul><li>La imagen sigue de borde a borde, intacta.</li><li>Debajo, una franja gris fina con el nombre y los datos de contacto, en la primera página.</li><li>Nada se monta: la franja empieza donde acaba la imagen, sea cual sea su alto.</li></ul>
+    </section>
+
+    <section class="option" aria-labelledby="b-t">
+      <span class="tag">Opción B</span>
+      <h2 id="b-t">Datos en el pie de cada página</h2>
+      <div class="page" aria-hidden="true">
+        <div class="img head">Tu imagen de encabezado</div>
+        <div class="body">
+          <div class="row3"><div><div class="lbl">Pasajero</div>Ana Pérez</div><div><div class="lbl">Emisión</div>21/11/2026</div><div><div class="lbl">Orden</div>#0005</div></div>
+          <div class="sec">ALOJAMIENTO</div><div class="box"><div class="ph w80"></div><div class="ph w60"></div></div>
+          <div class="sec">RESUMEN DE PAGO</div><div class="box"><div class="ph w60"></div></div>
+        </div>
+        <div class="footdata"><span><b>Viajes del Sol</b> · NIT 900123456-7<br>Cra 7 # 72-10, Bogotá</span><span style="text-align:right">601 555 0101 · reservas@viajesdelsol.co<br>viajesdelsol.co · 1 / 1</span></div>
+        <div class="img foot">Tu imagen de pie</div>
+      </div>
+      <h3>Cómo queda</h3>
+      <ul><li>El encabezado queda limpio, solo la imagen.</li><li>Los datos van en el pie, en todas las páginas, junto al número de página.</li><li>El texto «Pie del voucher» pasa a la última página, sobre los términos.</li></ul>
+    </section>
+
+    <section class="option" aria-labelledby="c-t">
+      <span class="tag">Opción C</span>
+      <h2 id="c-t">Imagen y datos lado a lado</h2>
+      <div class="page" aria-hidden="true">
+        <div class="side">
+          <div class="img head">Tu imagen</div>
+          <div class="data"><b>VIAJES DEL SOL</b>NIT 900123456-7<br>Cra 7 # 72-10, Bogotá<br>601 555 0101<br>reservas@viajesdelsol.co</div>
+        </div>
+        <div class="body">
+          <div class="row3"><div><div class="lbl">Pasajero</div>Ana Pérez</div><div><div class="lbl">Emisión</div>21/11/2026</div><div><div class="lbl">Orden</div>#0005</div></div>
+          <div class="sec">ALOJAMIENTO</div><div class="box"><div class="ph w80"></div><div class="ph w60"></div></div>
+          <div class="sec">RESUMEN DE PAGO</div><div class="box"><div class="ph w60"></div></div>
+        </div>
+        <div class="foottext"><span>Gracias por viajar con nosotros.</span><span>1 / 1</span></div>
+        <div class="img foot">Tu imagen de pie</div>
+      </div>
+      <h3>Cómo queda</h3>
+      <ul><li>La imagen ocupa dos tercios del ancho; el tercio derecho es un bloque del color principal con los datos.</li><li>A tener en cuenta: una imagen pensada para todo el ancho se achica y puede verse con franjas.</li></ul>
+    </section>
+  </div>
+
+  <section class="settings" aria-labelledby="s-t">
+    <h2 id="s-t">Control en «Mi empresa» (va con cualquier opción)</h2>
+    <p class="hint">Muchas agencias diseñan su encabezado con el NIT y el contacto ya escritos: imprimirlos otra vez los duplicaría. Una pregunta en la tarjeta «Encabezado y pie del voucher» lo resuelve:</p>
+    <div class="radio" role="radiogroup" aria-label="Datos de la empresa con imagen de encabezado">
+      <label for="r1"><input type="radio" name="datos" id="r1" checked><span><b>Mostrar mis datos junto a la imagen</b><span>El voucher añade el nombre, NIT y contacto (según la opción elegida).</span></span></label>
+      <label for="r2"><input type="radio" name="datos" id="r2"><span><b>Mi imagen ya incluye mis datos</b><span>El voucher solo muestra la imagen, como hoy.</span></span></label>
+    </div>
+    <p class="size">Además, una guía junto al botón de subir: «Encabezado: 2550 × 450 px (proporción 17:3). Pie: 2550 × 250 px. PNG o JPG.» Hoy la pantalla no dice qué tamaño usar.</p>
+  </section>
+
+  <footer class="end">Las tres opciones se hacen con el motor del PDF actual, sin superponer nada sobre la imagen. El PDF de la cotización no usa estas imágenes (siempre lleva su banda de color con los datos), así que no cambia. Elige una opción (y si quieres el control de «Mi empresa») y la aplico.</footer>
+</div>

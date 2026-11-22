@@ -25,12 +25,14 @@ const CAMPOS: Array<[keyof CambiosPerfil, string, string?]> = [
   ['sitioWeb', 'Sitio web', 'https://agencia.com'],
 ];
 
-type Formulario = Record<'nombreComercial' | 'nit' | 'direccion' | 'telefono' | 'emailContacto' | 'sitioWeb' | 'voucherPie', string> & {
+type ProfileForm = Record<'nombreComercial' | 'nit' | 'direccion' | 'telefono' | 'emailContacto' | 'sitioWeb' | 'voucherPie', string> & {
   colores: typeof COLORES_POR_DEFECTO;
   terminos: Clausula[] | null;
+  /** Spec 057: la imagen de encabezado ya muestra los datos de la empresa. */
+  imageHasCompanyData: boolean;
 };
 
-const aFormulario = (p: PerfilEmpresa): Formulario => ({
+const toForm = (p: PerfilEmpresa): ProfileForm => ({
   nombreComercial: p.nombreComercial ?? '', nit: p.nit ?? '', direccion: p.direccion ?? '', telefono: p.telefono ?? '',
   emailContacto: p.emailContacto ?? '', sitioWeb: p.sitioWeb ?? '', voucherPie: p.voucherPie ?? '',
   colores: {
@@ -39,13 +41,15 @@ const aFormulario = (p: PerfilEmpresa): Formulario => ({
     realce: p.colorRealce ?? COLORES_POR_DEFECTO.realce,
   },
   terminos: p.voucherTerminos,
+  imageHasCompanyData: p.voucherImagenConDatos,
 });
 
-const aCambios = (f: Formulario): CambiosPerfil => ({
+const toChanges = (f: ProfileForm): CambiosPerfil => ({
   nombreComercial: f.nombreComercial, nit: f.nit, direccion: f.direccion, telefono: f.telefono,
   emailContacto: f.emailContacto, sitioWeb: f.sitioWeb, voucherPie: f.voucherPie,
   colorPrimario: f.colores.primario, colorAcento: f.colores.acento, colorRealce: f.colores.realce,
   voucherTerminos: f.terminos,
+  voucherImagenConDatos: f.imageHasCompanyData,
 });
 
 /** Los errores 422 por campo; los de una cláusula (`voucherTerminos.2.texto`) se juntan en `voucherTerminos`. */
@@ -65,7 +69,7 @@ export default function CompanyProfile() {
   const puedeEditar = user?.role === 'admin' || user?.role === 'superadmin';
   const [pestana, setPestana] = useState<'perfil' | 'configuracion'>('perfil');
   const [perfil, setPerfil] = useState<PerfilEmpresa | null>(null);
-  const [form, setForm] = useState<Formulario | null>(null);
+  const [form, setForm] = useState<ProfileForm | null>(null);
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [guardando, setGuardando] = useState(false);
   const [subiendo, setSubiendo] = useState(false);
@@ -78,7 +82,7 @@ export default function CompanyProfile() {
 
   useEffect(() => {
     api.getCompanyProfile()
-      .then(p => { setPerfil(p); setForm(aFormulario(p)); })
+      .then(p => { setPerfil(p); setForm(toForm(p)); })
       .catch(() => toast.error('No se pudo cargar el perfil de la empresa'));
     return () => { if (urlPrevia.current) URL.revokeObjectURL(urlPrevia.current); };
   }, []);
@@ -87,7 +91,7 @@ export default function CompanyProfile() {
     return <div className="flex justify-center py-20 text-slate-500"><Loader2 className="animate-spin" aria-label="Cargando" /></div>;
   }
 
-  const poner = <K extends keyof Formulario>(campo: K, valor: Formulario[K]) => {
+  const poner = <K extends keyof ProfileForm>(campo: K, valor: ProfileForm[K]) => {
     setForm(f => (f ? { ...f, [campo]: valor } : f));
     setErrores(e => ({ ...e, [campo === 'terminos' ? 'voucherTerminos' : campo]: '' }));
   };
@@ -103,8 +107,8 @@ export default function CompanyProfile() {
   const guardar = async () => {
     setGuardando(true);
     try {
-      const p = await api.updateCompanyProfile(aCambios(form));
-      setPerfil(p); setForm(aFormulario(p)); setErrores({});
+      const p = await api.updateCompanyProfile(toChanges(form));
+      setPerfil(p); setForm(toForm(p)); setErrores({});
       await refrescarMarca();
       toast.success('Cambios guardados');
     } catch (err) {
@@ -170,7 +174,7 @@ export default function CompanyProfile() {
   const verPrevia = async () => {
     setGenerando(true);
     try {
-      const pdf = await api.previewVoucher(aCambios(form));
+      const pdf = await api.previewVoucher(toChanges(form));
       if (urlPrevia.current) URL.revokeObjectURL(urlPrevia.current);
       urlPrevia.current = URL.createObjectURL(pdf);
       setPrevia(urlPrevia.current);
@@ -246,8 +250,8 @@ export default function CompanyProfile() {
               <CardBody className="grid gap-x-4 sm:grid-cols-2">
                 {CAMPOS.map(([campo, etiqueta, ejemplo]) => (
                   <FormField key={campo} label={etiqueta} error={errores[campo]}>
-                    <Input value={form[campo as keyof Formulario] as string} placeholder={ejemplo}
-                      onChange={e => poner(campo as keyof Formulario, e.target.value as never)} />
+                    <Input value={form[campo as keyof ProfileForm] as string} placeholder={ejemplo}
+                      onChange={e => poner(campo as keyof ProfileForm, e.target.value as never)} />
                   </FormField>
                 ))}
               </CardBody>
@@ -278,7 +282,7 @@ export default function CompanyProfile() {
               <CardBody className="space-y-5">
                 <p className="text-xs text-slate-500">
                   Si ya tenés tu propio diseño, subí tus imágenes acá en vez de usar el logo y los colores. La de
-                  encabezado reemplaza entera la banda de arriba; la de pie se agrega encima del texto de abajo.
+                  encabezado reemplaza la banda de arriba; la de pie se agrega debajo del texto de abajo.
                 </p>
                 <div className="flex items-center gap-4">
                   {perfil.voucherEncabezadoImagenUrl && (
@@ -312,7 +316,30 @@ export default function CompanyProfile() {
                     </Button>
                   )}
                 </div>
-                <span className="text-xs text-slate-500">PNG o JPG, hasta 2 MB cada una. Se ven en la vista previa de al lado.</span>
+                <p className="text-xs text-slate-500">
+                  PNG o JPG, hasta 2 MB cada una. Tamaño recomendado: encabezado de 2550 × 450 px y pie de 2550 × 250 px
+                  (el ancho de una hoja carta). Se ven en la vista previa de al lado.
+                </p>
+                {/* Spec 057: con imagen de encabezado la banda de color no se pinta; los datos van al pie del voucher. */}
+                {perfil.voucherEncabezadoImagenUrl && (
+                  <fieldset className="space-y-2">
+                    <legend className="mb-1 text-sm font-medium text-slate-700 dark:text-slate-200">Datos de la empresa con tu encabezado</legend>
+                    {([
+                      [false, 'Mostrar mis datos en el pie del voucher', 'El nombre, NIT, dirección y contacto van al pie de cada página, junto al número de página.'],
+                      [true, 'Mi imagen ya incluye mis datos', 'El voucher solo muestra tu imagen, sin repetir los datos.'],
+                    ] as const).map(([value, title, hint]) => (
+                      <label key={String(value)} htmlFor={`company-data-${value}`}
+                        className={`flex cursor-pointer gap-3 rounded-xl border p-3 ${form.imageHasCompanyData === value ? 'border-primary ring-1 ring-primary' : 'border-gray-border dark:border-slate-700'}`}>
+                        <input type="radio" id={`company-data-${value}`} name="company-data" className="mt-1"
+                          checked={form.imageHasCompanyData === value} onChange={() => poner('imageHasCompanyData', value)} />
+                        <span>
+                          <span className="block text-sm font-medium">{title}</span>
+                          <span className="block text-xs text-slate-500">{hint}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </fieldset>
+                )}
               </CardBody>
             </Card>
 

@@ -34,6 +34,7 @@ const COLUMNAS = {
   colorRealce: 'color_realce',
   voucherPie: 'voucher_pie',
   voucherTerminos: 'voucher_terminos',
+  voucherImagenConDatos: 'voucher_imagen_con_datos',
 };
 
 /**
@@ -59,7 +60,7 @@ async function empresaDelContexto() {
   return empresa;
 }
 
-async function aPerfil(e) {
+async function toProfile(e) {
   return {
     slug: e.slug,
     nombre: e.nombre,
@@ -80,11 +81,13 @@ async function aPerfil(e) {
     // usuario, 2026-11-07); el de pie se suma al texto de `voucherPie`, que sigue aparte.
     voucherEncabezadoImagenUrl: await urlDelLogo(e.id, e.voucher_encabezado_imagen),
     voucherPieImagenUrl: await urlDelLogo(e.id, e.voucher_pie_imagen),
+    // Spec 057: true = la imagen de encabezado ya muestra los datos; si no, van en el pie del voucher.
+    voucherImagenConDatos: Boolean(e.voucher_imagen_con_datos),
   };
 }
 
 async function perfil() {
-  return aPerfil(await empresaDelContexto());
+  return toProfile(await empresaDelContexto());
 }
 
 async function actualizar(datos) {
@@ -98,7 +101,7 @@ async function actualizar(datos) {
     data.voucher_terminos = Prisma.DbNull;
   }
   const actualizada = await prisma.empresas.update({ where: { id: empresa.id }, data });
-  return aPerfil(actualizada);
+  return toProfile(actualizada);
 }
 
 /**

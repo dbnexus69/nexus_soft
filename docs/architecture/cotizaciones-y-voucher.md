@@ -2,7 +2,7 @@
 
 Documento vivo: describe cómo funcionan hoy las cotizaciones, el voucher de una venta, el perfil de la agencia («Mi empresa») y el correo saliente. Cada regla cita la spec de donde sale; la historia y el detalle están en esa spec. Cómo se crea una venta va en [ventas](ventas.md); los importes y el IVA, en [dinero e IVA](dinero-e-iva.md). Separación definida en la [spec 049](../specs/049-documentos-vivos/spec.md).
 
-Fuentes: specs [007](../specs/007-cotizaciones/spec.md) (de Darío), [011](../specs/011-perfil-y-voucher-de-la-empresa/spec.md), [015](../specs/015-servicios-dentro-del-paquete/spec.md), [021](../specs/021-imagenes-en-cotizaciones/spec.md) (de Darío), [023](../specs/023-cerrar-imagenes-en-cotizaciones/spec.md), [039](../specs/039-revision-de-logica-y-permisos/spec.md), [040](../specs/040-imagenes-de-encabezado-y-pie-del-voucher/spec.md), [041](../specs/041-iva-opcional-por-servicio/spec.md), [043](../specs/043-correo-transaccional/spec.md) [044](../specs/044-correcciones-auditoria-042-043/spec.md) [051](../specs/051-filtros-de-cotizaciones/spec.md) [054](../specs/054-voucher-de-paquetes/spec.md) [055](../specs/055-voucher-de-alojamiento/spec.md) y [056](../specs/056-voucher-de-tiquetes/spec.md).
+Fuentes: specs [007](../specs/007-cotizaciones/spec.md) (de Darío), [011](../specs/011-perfil-y-voucher-de-la-empresa/spec.md), [015](../specs/015-servicios-dentro-del-paquete/spec.md), [021](../specs/021-imagenes-en-cotizaciones/spec.md) (de Darío), [023](../specs/023-cerrar-imagenes-en-cotizaciones/spec.md), [039](../specs/039-revision-de-logica-y-permisos/spec.md), [040](../specs/040-imagenes-de-encabezado-y-pie-del-voucher/spec.md), [041](../specs/041-iva-opcional-por-servicio/spec.md), [043](../specs/043-correo-transaccional/spec.md) [044](../specs/044-correcciones-auditoria-042-043/spec.md) [051](../specs/051-filtros-de-cotizaciones/spec.md) [054](../specs/054-voucher-de-paquetes/spec.md) [055](../specs/055-voucher-de-alojamiento/spec.md) [056](../specs/056-voucher-de-tiquetes/spec.md) y [057](../specs/057-encabezado-y-datos-de-la-empresa/spec.md).
 
 ## Cotizaciones
 
@@ -57,7 +57,8 @@ Fuentes: specs [007](../specs/007-cotizaciones/spec.md) (de Darío), [011](../sp
 ### Imágenes de encabezado y pie
 
 - La agencia puede subir su propia imagen de encabezado y de pie desde «Mi empresa»; el superadmin no las sube desde `/companies` (040, decisión 6).
-- El encabezado reemplaza entera la banda de color con logo y nombre, y se repite en cada página. El pie se añade debajo del texto de pie, que se sigue viendo (040; 039, tercera tanda).
+- El encabezado reemplaza la banda de color con logo y nombre, y se repite en cada página. El pie se añade debajo del texto de pie, que se sigue viendo (040; 039, tercera tanda).
+- Con encabezado propio, los datos de la empresa (nombre, NIT, dirección, teléfono, correo, web) van al pie de cada página, junto al número de página, y el texto de pie pasa al final del voucher. Si la agencia marca «Mi imagen ya incluye mis datos» (`voucher_imagen_con_datos`), no se imprimen (057).
 - Las dos van de borde a borde de la hoja, y su alto sale de la proporción real de la imagen, con un mínimo y un máximo (040, decisiones 4 y 5).
 - Se pueden quitar con «Quitar» (039 H24). Solo PNG o JPG (039 H23).
 - Cuerpo, tramos, pasajeros, precios y términos los genera siempre el sistema: no se acepta un PDF propio de la agencia, para que el voucher refleje siempre la venta real (040, decisión 1).
@@ -65,7 +66,7 @@ Fuentes: specs [007](../specs/007-cotizaciones/spec.md) (de Darío), [011](../sp
 ## Mi empresa
 
 - El módulo «Mi empresa» tiene dos pestañas. **Perfil** es de solo lectura y lo ve cualquiera de la agencia. **Configuración** es solo del admin y del superadmin suplantando; no hay permiso aparte en la matriz (011).
-- En Configuración se editan NIT (con su dígito de verificación), dirección, teléfono, correo de contacto, sitio web, nombre comercial, logo, tres colores, las cláusulas del voucher (hasta 15, que se agregan, quitan y reordenan, con «Restaurar los de por defecto»), el texto de pie y las imágenes de encabezado y pie. Antes de guardar se puede ver una vista previa del voucher (011, 040).
+- En Configuración se editan NIT (con su dígito de verificación), dirección, teléfono, correo de contacto, sitio web, nombre comercial, logo, tres colores, las cláusulas del voucher (hasta 15, que se agregan, quitan y reordenan, con «Restaurar los de por defecto»), el texto de pie, las imágenes de encabezado y pie (con una guía de tamaño) y, con encabezado, si la imagen ya incluye los datos de la empresa. Antes de guardar se puede ver una vista previa del voucher (011, 040).
 - El nombre legal, el slug, el remitente de correo y el plan siguen siendo del superadmin, en `/companies` (011, 029, 043).
 - El logo vive en el bucket privado `logos`, en la carpeta de la agencia; se entrega con URL firmada de 1 hora. Solo PNG o JPG (011, 039 H23).
 - Toda ruta de Storage sale de la empresa de la sesión, nunca de la URL ni del cuerpo, y la arma un solo helper (`utils/almacenamiento.js`). Solo el backend habla con Storage, con la clave de servicio (011).

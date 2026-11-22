@@ -140,6 +140,7 @@ const { updateCompanyProfileSchema } = require('../src/schemas/companyProfile.sc
 const acceptsClause = (text) => updateCompanyProfileSchema.safeParse({ voucherTerminos: [{ titulo: 'Condiciones', texto: text }] }).success;
 comprobar('una cláusula de 1000 caracteres vale', acceptsClause('a'.repeat(1000)));
 comprobar('una cláusula de 1001 caracteres se rechaza', !acceptsClause('a'.repeat(1001)));
+comprobar('«Mi imagen ya incluye mis datos» es un sí o no', updateCompanyProfileSchema.safeParse({ voucherImagenConDatos: true }).success && !updateCompanyProfileSchema.safeParse({ voucherImagenConDatos: 'si' }).success);
 
 function chunk(tipo, datos) {
   const largo = Buffer.alloc(4);
@@ -259,6 +260,50 @@ async function main() {
   comprobar('con IVA no enseña el monto', !conIva.includes('190'));
   const sinIva = textoDe({ ...venta, iva: 0 });
   comprobar('sin IVA no hay fila de IVA', !sinIva.includes('"IVA"') && !sinIva.includes('Incluido'));
+
+  // Spec 057: con imagen de encabezado, los datos de la empresa van al pie de cada página, salvo que la imagen ya los muestre.
+  console.log('\n  Datos de la empresa con encabezado propio');
+  const brand = { nombre: 'Viajes del Sol', nit: '900123456-7', direccion: 'Cra 7 # 72-10', telefono: '601 555 0101', emailContacto: 'reservas@sol.co', colores: {}, pie: 'Gracias por viajar', terminos: [] };
+  const footerText = (cfg, extra) => {
+    const doc = definicion(venta, cfg, extra);
+    // Sin los espacios de ancho cero que permiten partir correo y web.
+    return JSON.stringify([doc.footer(1, 2), doc.content]).replaceAll('\u200B', '');
+  };
+  const withHeader = footerText(brand, { encabezadoImagen: panoramica });
+  comprobar('con encabezado: nombre, NIT, dirección y contacto en el pie', ['Viajes del Sol', 'NIT 900123456-7', 'Cra 7 # 72-10', 'reservas@sol.co', '1 / 2'].every(t => withHeader.includes(t)));
+  comprobar('con encabezado: el texto del pie cierra el voucher', JSON.stringify(definicion(venta, brand, { encabezadoImagen: panoramica }).content.at(-1)).includes('Gracias por viajar'));
+  const imageHasData = footerText({ ...brand, imagenConDatos: true }, { encabezadoImagen: panoramica });
+  comprobar('si la imagen ya incluye los datos, no se repiten', !imageHasData.includes('NIT 900123456-7') && !imageHasData.includes('reservas@sol.co'));
+  const noHeader = definicion(venta, brand, {});
+  comprobar('sin encabezado: los datos siguen en la banda y el pie no cambia', JSON.stringify(noHeader.content[0]).includes('NIT 900123456-7') && !JSON.stringify(noHeader.footer(1, 1)).includes('NIT'));
+  // Revisión: con contactos largos (válidos para el esquema) el NIT y la dirección quedaban fuera de la página.
+  const longBrand = { ...brand, nombre: 'Agencia de Viajes y Turismo Internacional del Caribe y los Andes SAS',
+    direccion: 'Carrera 7 # 72-10, Edificio Torre Empresarial Pacific, oficina 1203, barrio Chapinero Alto, Bogotá D.C.',
+    emailContacto: 'reservas.corporativas.internacionales@agenciadeviajesdelcaribeylosandes.com.co',
+    sitioWeb: 'https://www.agenciadeviajesdelcaribeylosandes.com.co/paquetes-turisticos/temporada-alta' };
+  const shortDoc = definicion(venta, brand, { encabezadoImagen: panoramica });
+  const longDoc = definicion(venta, longBrand, { encabezadoImagen: panoramica });
+  const longFooter = longDoc.footer(1, 1).stack[0];
+  comprobar('pie con datos largos: dos columnas iguales', JSON.stringify(longFooter.table.widths) === '["*","*"]');
+  comprobar('pie con datos largos: un dato de contacto por línea', longFooter.table.body[0][1].stack.length === 4);
+  const { measuredHeight: heightOf } = require('../src/services/voucher/template');
+  comprobar('pie con datos largos: reserva más alto que con datos cortos y lo que mide el pie', longDoc.pageMargins[3] > shortDoc.pageMargins[3] && longDoc.pageMargins[3] >= heightOf(longDoc.footer(999, 999).stack[0]), `${shortDoc.pageMargins[3]} → ${longDoc.pageMargins[3]}`);
+  const withFooterImage = definicion(venta, longBrand, { encabezadoImagen: panoramica, pieImagen: panoramica });
+  const footerImage = withFooterImage.footer(1, 1).stack[1];
+  comprobar('pie con datos largos e imagen: la imagen baja lo que suben los datos', footerImage.absolutePosition.y === withFooterImage.pageMargins[3] - footerImage.height && footerImage.absolutePosition.y > 56);
+  // Revisión 2: una dirección con saltos de línea y segmentos largos sin separadores.
+  const multiline = definicion(venta, { ...brand, direccion: 'Carrera 7 # 72-10\nEdificio Torre\nOficina 1203\nChapinero\nBogotá\nColombia\nZona Norte' }, { encabezadoImagen: panoramica });
+  comprobar('pie con dirección en varias líneas: reserva lo que mide el pie', multiline.pageMargins[3] >= heightOf(multiline.footer(999, 999).stack[0]) && multiline.pageMargins[3] > shortDoc.pageMargins[3], String(multiline.pageMargins[3]));
+  const longRun = definicion(venta, { ...brand, sitioWeb: `https://agencia.co/${'promocionesdetemporada'.repeat(8)}` }, { encabezadoImagen: panoramica });
+  const runs = JSON.stringify(longRun.footer(1, 1)).match(/[^\s"\u200B]+/g) || [];
+  comprobar('pie con segmentos largos: ninguno pasa de 24 caracteres sin corte', !runs.some(run => run.includes('promociones') && run.length > 30), runs.filter(r => r.includes('promociones')).sort((x, y) => y.length - x.length)[0]);
+  // Revisión 3: letras anchas y cortes suaves dan más líneas que cualquier estimación por caracteres.
+  const { measuredHeight } = require('../src/services/voucher/template');
+  const wide = { ...brand, emailContacto: `${'W'.repeat(64)}@${'M'.repeat(63)}.${'W'.repeat(45)}.co`, sitioWeb: `https://${'MWMWMWMWMW'.repeat(19)}` };
+  const wideDoc = definicion(venta, wide, { encabezadoImagen: panoramica });
+  const wideHeight = measuredHeight(wideDoc.footer(999, 999).stack[0]);
+  comprobar('pie con letras anchas: el margen reserva el alto medido del pie', wideDoc.pageMargins[3] >= wideHeight, `${wideDoc.pageMargins[3]} ≥ ${wideHeight}`);
+  comprobar('voucher invalida los PDF sin los datos en el pie', require('../src/services/voucher/template').TEMPLATE_VERSION >= 19);
 
   console.log(fallos ? `\n${fallos} comprobación(es) fallida(s)\n` : '\nTodo en orden\n');
   process.exit(fallos ? 1 : 0);

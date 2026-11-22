@@ -1,7 +1,7 @@
 const PdfPrinter = require('pdfmake');
 const vfsFuentes = require('pdfmake/build/vfs_fonts.js');
 const { META } = require('../../catalog/products');
-const { fecha, dinero, SECCIONES, titulo, sectionBlock, bloqueTiquete } = require('../voucher/sections');
+const { fecha, dinero, SECCIONES, titulo, sectionBlock, ticketBlock } = require('../voucher/sections');
 
 /**
  * El PDF de una cotización (spec 007): cotización + configuración de la agencia → definición de
@@ -15,7 +15,7 @@ const { fecha, dinero, SECCIONES, titulo, sectionBlock, bloqueTiquete } = requir
  * (un voucher de venta no la tiene). Subir `TEMPLATE_VERSION` invalida la caché.
  */
 // Etiquetas de alojamiento en lenguaje natural: entrada y salida.
-const TEMPLATE_VERSION = 9;
+const TEMPLATE_VERSION = 11;
 
 const vfs = (vfsFuentes.pdfMake && vfsFuentes.pdfMake.vfs) || vfsFuentes.vfs || vfsFuentes;
 const fuente = (archivo) => Buffer.from(vfs[archivo], 'base64');
@@ -72,7 +72,7 @@ function bloqueImagenes(rutas, porRuta) {
  *                    clientName, estado, fechaVencimiento, observations, creadoAt, lines:
  *                    [{categoria, descripcion, detalle, precio}], totals: { total } }
  * @param config      { nombre, nit, direccion, telefono, emailContacto, sitioWeb, colores, pie }
- * @param extra       { logo: Buffer|null, aeropuertos: { BOG: 'Bogotá' }, imagenes: { ruta: Buffer }, hoy: Date }
+ * @param extra       { logo: Buffer|null, aeropuertos: { BOG: { city: 'Bogotá', country: 'Colombia' } }, imagenes: { ruta: Buffer }, hoy: Date }
  */
 function definicion(cotizacion, config, { logo = null, aeropuertos = {}, imagenes = {}, hoy = new Date() } = {}) {
   const c = {
@@ -92,7 +92,7 @@ function definicion(cotizacion, config, { logo = null, aeropuertos = {}, imagene
   if (grupos.ticket?.length) {
     cuerpo.push(titulo('ITINERARIO DE VUELO', c));
     for (const t of grupos.ticket) {
-      cuerpo.push(bloqueTiquete(t, aeropuertos, c), ...bloqueImagenes(t.images, imagenes));
+      cuerpo.push(ticketBlock(t, aeropuertos, c), ...bloqueImagenes(t.images, imagenes));
     }
   }
   for (const section of SECCIONES) {

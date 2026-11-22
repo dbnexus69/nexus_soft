@@ -6,6 +6,7 @@
  */
 const { META } = require('../../catalog/products');
 const { parseCruiseStopDate, enHoraColombia } = require('../../utils/fechas');
+const { roundTripDirections } = require('../../utils/flightDirections');
 
 // ── Formatos (hora de Bogotá, como el resto de la aplicación)
 const ZONA = 'America/Bogota';
@@ -27,12 +28,6 @@ const fechaHora = (v, time) => {
 };
 const dinero = (v) => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Number(v) || 0);
 const nombres = (lista) => (lista || []).map(p => p?.name).filter(Boolean).join(', ');
-const hora12 = (h) => {
-  if (!h) return null;
-  const [hh, mm] = String(h).split(':');
-  const n = Number(hh);
-  return `${((n + 11) % 12) + 1}:${mm} ${n >= 12 ? 'PM' : 'AM'}`;
-};
 
 // Un tour: va en su sección, o dentro del paquete al que pertenece.
 // `tourName` es como queda una venta ya guardada (la transforma `catalog/products.js`); `selectedTour`
@@ -416,61 +411,179 @@ function sectionBlock([, , fields, ownBlock], item, c) {
   return grid ? tarjeta([grid], c) : null;
 }
 
-// La flecha "→" no está en la Roboto que incrusta pdfmake: se perdía y el voucher decía "MDE CTG12B".
-// La raya (–) sí está.
-const ruta = (l) => `${l.origin} – ${l.destination}`;
 
-function bloqueTiquete(t, aeropuertos, c) {
-  const tramos = (t.legs?.length ? [...t.legs, ...(t.outboundStops || []), ...(t.returnLeg ? [t.returnLeg] : []), ...(t.returnStops || [])] : []);
-  const ciudad = (codigo) => (aeropuertos[codigo] ? ` (${aeropuertos[codigo]})` : '');
-  const filas = tramos.map(l => [
-    { text: `${l.origin}${ciudad(l.origin)} – ${l.destination}${ciudad(l.destination)}`, bold: true },
-    l.flightNumber || '—',
-    [fecha(l.date), hora12(l.time)].filter(Boolean).join(' ') || '—',
-    [fecha(l.arrivalDate || l.date), hora12(l.arrivalTime)].filter(Boolean).join(' ') || '—',
-    l.airline || t.airlineName || '—',
-  ]);
-  const contenido = [
-    rejilla([['Reserva', t.reservationNumber], ['Aerolínea', t.airlineName], ['Equipaje', t.baggagePlanName]], c),
-  ];
-  if (filas.length) {
-    contenido.push({
-      table: { headerRows: 1, widths: ['*', 'auto', 'auto', 'auto', 'auto'],
-        body: [['Ruta', 'Vuelo', 'Salida', 'Llegada', 'Aerolínea'].map(h => ({ text: h, style: 'cabecera', fillColor: c.fondo })), ...filas] },
-      layout: 'lightHorizontalLines', fontSize: 8, margin: [0, 2, 0, 6],
-    });
+// ── El itinerario de un tiquete (spec 056, opción A): el mismo lenguaje que paquete y alojamiento. Encabezado con
+// la ruta, la aerolínea y la reserva; una ficha de vuelos con una fila por tramo (duración calculada) y la escala
+// entre tramos seguidos; y una ficha de pasajeros con un asiento por tramo. Las rutas van con raya (–): la flecha
+// no está en la Roboto que incrusta pdfmake.
+const MAX_SEAT_COLUMNS = 4;
+
+/**
+ * Los tramos de un tiquete en orden, cada uno con la clave de su asiento (`asientos[].tramo`, spec 012) y su
+ * sentido. Una venta guardada trae todos en `legs` y, si es ida y vuelta, se parten por el mayor hueco, como en
+ * el calendario de vuelos; el formulario (cotización) los trae ya partidos en ida, escalas y regreso.
+ */
+function ticketLegs(t) {
+  const formShape = Boolean(t.outboundStops?.length || t.returnLeg || t.returnStops?.length);
+  const all = [...(t.legs || []), ...(t.outboundStops || []), ...(t.returnLeg ? [t.returnLeg] : []), ...(t.returnStops || [])]
+    .map((leg, k) => ({ ...leg, seatKey: Number(leg.orden ?? k + 1) }));
+  const departure = (l) => instantOf(l.date, l.time ?? l.departureTime);
+  const arrival = (l) => instantOf(l.arrivalDate || l.date, l.arrivalTime);
+  let returnFrom = all.length;
+  if (formShape) {
+    returnFrom = (t.legs?.length || 0) + (t.outboundStops?.length || 0);
+  } else if (t.flightMode === 'round_trip' && all.length > 1) {
+    const directions = roundTripDirections(all.map((l, k) => ({ id: k, orden: l.seatKey, salida: departure(l) || 0, llegada: arrival(l) })));
+    const first = all.findIndex((_, k) => directions[k] === 'regreso');
+    if (first > 0) returnFrom = first;
   }
-  if (t.passengers?.length) {
-    // El asiento de cada pasajero en cada tramo (spec 012), emparejado por el `orden` del tramo, que es lo
-    // que guarda `asientos[].tramo`. En ventas anteriores: el del tramo, o el del pasajero en el primero.
-    // Una línea por tramo, con la ruta en gris y el asiento en negrita; con un solo tramo, solo el asiento.
-    const asientosDe = (p) => {
-      const lineas = tramos.map((l, k) => {
-        const propio = (Array.isArray(p.asientos) ? p.asientos : [])
-          .find(a => Number(a.tramo) === Number(l.orden ?? k + 1))?.asiento;
-        const asiento = propio || l.seat || (k === 0 ? p.asiento : null);
-        if (!asiento) return null;
-        return tramos.length === 1
-          ? { text: asiento, bold: true }
-          : { text: [{ text: `${ruta(l)}  `, color: c.tenue }, { text: asiento, bold: true }], noWrap: true };
-      }).filter(Boolean);
-      return lineas.length ? { stack: lineas } : '—';
-    };
-    // La reserva es de cada pasajero; sin la suya (ventas anteriores), la del titular o la del tiquete,
-    // igual que al guardar (`saleProducts.js`).
-    const titular = t.passengers.find(p => p.esTitular) || t.passengers[0];
-    const reservaDe = (p) => p.nroReserva || titular?.nroReserva || t.reservationNumber || '—';
-    contenido.push({
-      table: { headerRows: 1, widths: ['*', 'auto', 'auto', 'auto', 'auto'],
-        body: [['Pasajero', 'Documento', 'Reserva', 'Tiquete', tramos.length === 1 ? 'Asiento' : 'Asientos'].map(h => ({ text: h, style: 'cabecera', fillColor: c.fondo })),
-          ...t.passengers.map(p => [
-            `${p.name || p.nombreCompleto || '—'}${p.esTitular ? ' (titular)' : ''}`,
-            p.docNumber || p.nroDocumento || '—', reservaDe(p), p.nroTiquete || '—', asientosDe(p),
-          ])] },
-      layout: 'lightHorizontalLines', fontSize: 8, margin: [0, 0, 0, 6],
-    });
-  }
-  return tarjeta(contenido.filter(Boolean), c);
+  return { all, outbound: all.slice(0, returnFrom), inbound: all.slice(returnFrom), departure, arrival };
+}
+
+/** Los tiquetes de una venta: los sueltos y los que van dentro de un paquete (`includedProducts.ticket`). */
+const ticketsOf = (sale) => [...(sale.ticketData || []), ...(sale.planData || []).flatMap(plan => plan.includedProducts?.ticket || [])];
+
+function ticketBlock(t, airports, c) {
+  const { all, outbound, inbound, departure, arrival } = ticketLegs(t);
+  const roundTrip = t.flightMode === 'round_trip' || inbound.length > 0;
+  const info = (code) => airports[code] || {};
+  const city = (code, fallback) => info(code).city || fallback || code || '—';
+  // La base no guarda el huso de cada aeropuerto y las horas son las locales: entre dos husos la resta daría una
+  // duración falsa. Solo se calcula dentro de Colombia, que tiene uno solo. La escala sí es fiable siempre: sus
+  // dos horas son del mismo aeropuerto.
+  const sameZone = (l) => [l.origin, l.destination].every(code => String(info(code).country || '').trim().toLowerCase() === 'colombia');
+  // Una venta guardada trae los nombres en `airlineName`/`baggagePlanName` (y en `airline`/`baggagePlan` sus ids);
+  // el formulario de una cotización trae los nombres en `airline`/`baggagePlan`.
+  const named = (v) => (v && !/^\d+$/.test(String(v)) ? String(v) : null);
+  const mainAirline = t.airlineName || named(t.airline) || all.map(l => named(l.airline)).find(Boolean) || null;
+  const baggage = t.baggagePlanName || named(t.baggagePlan);
+  const first = outbound[0];
+  const last = outbound[outbound.length - 1];
+  const title = first && last ? `${city(first.origin, first.originCity)} – ${city(last.destination, last.destinationCity)}` : 'Tiquete aéreo';
+  const stops = [outbound, inbound].reduce((sum, group) => sum + Math.max(0, group.length - 1), 0);
+  const people = t.passengers || [];
+  const header = blockHeader(title,
+    [mainAirline, t.reservationNumber ? `Reserva ${t.reservationNumber}` : null, baggage ? `Equipaje ${baggage}` : null].filter(Boolean).join(' · '),
+    [all.length ? (roundTrip ? 'Ida y regreso' : 'Solo ida') : null, all.length ? (stops ? plural(stops, 'escala', 'escalas') : 'Directo') : null,
+      people.length ? plural(people.length, 'pasajero', 'pasajeros') : null], c);
+
+  // Vuelos: por cada sentido, una fila con su nombre y su fecha, sus tramos y, entre dos tramos, la escala.
+  const rows = [];
+  const dayOf = (l) => [departure(l) ? weekdayFormat.format(departure(l)).replace(/\.$/, '') : null, fecha(l.date)].filter(Boolean).join(' ');
+  const groupRow = (name, l) => rows.push([{ text: [name, l?.date ? dayOf(l) : null].filter(Boolean).join(' · ').toUpperCase(), colSpan: 4, ...LABEL, color: c.primario, margin: [0, 6, 0, 0] }, {}, {}, {}]);
+  const point = (code, cityName, day, time, otherDay, align) => {
+    const at = instantOf(day, time);
+    const clock = at && hasTime(day, time) ? clockFormat.format(at) : null;
+    const extraDay = day && otherDay && day !== otherDay ? fecha(day) : null;
+    return { stack: [
+      { text: code || '—', bold: true, fontSize: 13, alignment: align },
+      { text: [clock, extraDay].filter(Boolean).join(' · ') || ' ', fontSize: 8.5, alignment: align },
+      { text: cityName || ' ', fontSize: 7.5, color: c.tenue, alignment: align },
+    ] };
+  };
+  const legRow = (l, groupDay) => {
+    const time = l.time ?? l.departureTime;
+    const duration = sameZone(l) && hasTime(l.date, time) && hasTime(l.arrivalDate || l.date, l.arrivalTime) ? durationLabel(departure(l), arrival(l)) : null;
+    const otherAirline = named(l.airline) && named(l.airline) !== mainAirline ? named(l.airline) : null;
+    rows.push([
+      { stack: [{ text: l.flightNumber || '—', bold: true, fontSize: 9, color: c.acento }, ...(otherAirline ? [{ text: otherAirline, fontSize: 7, color: c.tenue }] : [])], margin: [0, 3, 0, 0] },
+      point(l.origin, city(l.origin, l.originCity), l.date, time, groupDay, 'left'),
+      duration ? {
+        table: { widths: ['*'], body: [[{ text: duration, fontSize: 7, color: c.tenue, alignment: 'center' }]] },
+        layout: { hLineWidth: (i) => (i === 1 ? 0.6 : 0), vLineWidth: () => 0, hLineColor: () => c.borde, paddingTop: () => 6, paddingBottom: () => 1 },
+        margin: [6, 0, 6, 0],
+      } : { text: '' },
+      point(l.destination, city(l.destination, l.destinationCity), l.arrivalDate || l.date, l.arrivalTime, l.date, 'right'),
+    ]);
+  };
+  // La escala es la espera en el aeropuerto entre dos tramos seguidos del mismo sentido; sin horas, solo el lugar.
+  const layoverRow = (prev, next) => {
+    const wait = hasTime(prev.arrivalDate || prev.date, prev.arrivalTime) && hasTime(next.date, next.time ?? next.departureTime)
+      ? durationLabel(arrival(prev), departure(next)) : null;
+    rows.push([{ text: `Escala en ${city(next.origin, next.originCity)}${wait ? ` · ${wait} entre vuelos` : ''}`, colSpan: 4, fontSize: 7.5, color: c.tenue, alignment: 'center', margin: [0, 1, 0, 1] }, {}, {}, {}]);
+  };
+  const addGroup = (name, group) => {
+    if (!group.length) return;
+    groupRow(name, group[0]);
+    group.forEach((l, k) => { if (k) layoverRow(group[k - 1], l); legRow(l, group[0].date); });
+  };
+  addGroup(roundTrip ? 'Ida' : null, outbound);
+  addGroup('Regreso', inbound);
+  // Una sola tabla, con la cabecera repetida: un itinerario largo, o una página con imágenes altas de encabezado
+  // y pie, pasa de página entre filas. Agrupado en un bloque que no se parte desaparecía del PDF.
+  const flights = rows.length ? {
+    table: {
+      headerRows: 1, widths: [52, 'auto', '*', 'auto'],
+      body: [
+        [{ columns: [
+          { text: 'VUELOS', bold: true, fontSize: 7.5, characterSpacing: 0.8, color: c.primario },
+          { text: plural(all.length, 'tramo', 'tramos'), fontSize: 7.5, color: c.tenue, alignment: 'right' },
+        ], colSpan: 4, fillColor: c.fondo, margin: [4, 2, 4, 2] }, {}, {}, {}],
+        ...rows,
+      ],
+    },
+    layout: {
+      hLineWidth: (i, node) => (i === 0 || i === node.table.body.length ? 0.6 : 0),
+      vLineWidth: (i, node) => (i === 0 || i === node.table.widths.length ? 0.6 : 0),
+      hLineColor: () => c.borde, vLineColor: () => c.borde,
+      paddingLeft: (i) => (i === 0 ? 8 : 0), paddingRight: (i, node) => (i === node.table.widths.length - 1 ? 8 : 0), paddingTop: () => 2, paddingBottom: () => 2,
+    },
+  } : null;
+
+  return {
+    stack: [
+      { ...header, unbreakable: true },
+      ...(flights ? [{ ...flights, margin: [0, 8, 0, 0] }] : []),
+      ...(people.length ? [{ ...passengersCard(t, all, c), margin: [0, 8, 0, 0] }] : []),
+    ],
+    margin: [0, 0, 0, 10],
+  };
+}
+
+/**
+ * Los pasajeros del tiquete: documento, tiquete y un asiento por tramo (una columna por tramo hasta cuatro; con
+ * más, una columna con todos). La reserva de cada uno solo sale si alguno no tiene la del tiquete (spec 012: sin
+ * la suya, la del titular o la del tiquete). Columnas sin ningún dato no se pintan.
+ */
+function passengersCard(t, legs, c) {
+  const people = t.passengers || [];
+  const holder = people.find(p => p.esTitular) || people[0];
+  const reservationOf = (p) => p.nroReserva || holder?.nroReserva || t.reservationNumber || null;
+  const seatOf = (p, l, k) => {
+    const own = (Array.isArray(p.asientos) ? p.asientos : []).find(a => Number(a.tramo) === l.seatKey)?.asiento;
+    return own || l.seat || (k === 0 ? p.asiento : null) || null;
+  };
+  const docOf = (p) => p.docNumber || p.nroDocumento || null;
+  const anySeat = people.some(p => legs.some((l, k) => seatOf(p, l, k)));
+  const columns = [
+    { title: 'Pasajero', width: '*', cell: (p) => ({ text: [{ text: p.name || p.nombreCompleto || '—' }, ...(p.esTitular ? [{ text: '  · titular', color: c.tenue, fontSize: 7.5 }] : [])] }) },
+    people.some(docOf) && { title: 'Documento', width: 'auto', cell: (p) => docOf(p) || '—' },
+    people.some(p => reservationOf(p) && reservationOf(p) !== t.reservationNumber) && { title: 'Reserva', width: 'auto', cell: (p) => reservationOf(p) || '—' },
+    people.some(p => p.nroTiquete) && { title: 'Tiquete', width: 'auto', cell: (p) => p.nroTiquete || '—' },
+    ...(anySeat && legs.length <= MAX_SEAT_COLUMNS
+      ? legs.map((l, k) => ({ title: `${l.origin || '—'} – ${l.destination || '—'}`, width: 'auto', align: 'center', cell: (p) => (seatOf(p, l, k) ? { text: seatOf(p, l, k), bold: true } : { text: '—', color: c.tenue }) }))
+      : anySeat ? [{ title: 'Asientos', width: 'auto', cell: (p) => {
+        const lines = legs.map((l, k) => (seatOf(p, l, k) ? { text: [{ text: `${l.origin} – ${l.destination}  `, color: c.tenue }, { text: seatOf(p, l, k), bold: true }], noWrap: true } : null)).filter(Boolean);
+        return lines.length ? { stack: lines } : { text: '—', color: c.tenue };
+      } }] : []),
+  ].filter(Boolean);
+  const titleRow = [{ columns: [
+    { text: 'PASAJEROS', bold: true, fontSize: 7.5, characterSpacing: 0.8, color: c.primario },
+    { text: String(people.length), fontSize: 7.5, color: c.tenue, alignment: 'right' },
+  ], colSpan: columns.length, fillColor: c.fondo, margin: [4, 2, 4, 2] }, ...columns.slice(1).map(() => ({}))];
+  const headRow = columns.map(col => ({ text: col.title.toUpperCase(), ...LABEL, color: c.tenue, alignment: col.align || 'left' }));
+  return {
+    table: {
+      headerRows: 2, widths: columns.map(col => col.width),
+      body: [titleRow, headRow, ...people.map(p => columns.map(col => ({ fontSize: 8.5, alignment: col.align || 'left', ...(() => { const v = col.cell(p); return typeof v === 'string' ? { text: v } : v; })() })))],
+    },
+    layout: {
+      hLineWidth: (i, node) => (i === 0 || i === node.table.body.length ? 0.6 : i > 2 ? 0.4 : 0),
+      vLineWidth: (i, node) => (i === 0 || i === node.table.widths.length ? 0.6 : 0),
+      hLineColor: () => c.borde, vLineColor: () => c.borde,
+      paddingLeft: () => 6, paddingRight: () => 6, paddingTop: () => 4, paddingBottom: () => 4,
+    },
+  };
 }
 
 // Lo que cuelga de un paquete (`includedProducts`, por slug): cada servicio con el formato de su sección.
@@ -481,7 +594,7 @@ function bloquesDeHijos(plan, aeropuertos, c) {
     const { label, responseKey } = META[slug];
     const seccion = SECCIONES.find(([clave]) => clave === responseKey);
     const items = slug === 'ticket'
-      ? lista.map(t => bloqueTiquete(t, aeropuertos, c))
+      ? lista.map(t => ticketBlock(t, aeropuertos, c))
       : lista.map(x => sectionBlock(seccion, x, c)).filter(Boolean);
     if (items.length) bloques.push(titulo(`${label} incluido en ${plan.planName || plan.packageName || 'el paquete'}`, c), ...items);
   }
@@ -489,6 +602,6 @@ function bloquesDeHijos(plan, aeropuertos, c) {
 }
 
 module.exports = {
-  fecha, fechaHora, dinero, nombres, hora12,
-  SECCIONES, vacio, rejilla, titulo, tarjeta, sectionBlock, packageBlock, lodgingBlock, nightsBetween, durationLabel, ruta, bloqueTiquete, bloquesDeHijos, cruiseItinerary,
+  fecha, fechaHora, dinero, nombres,
+  SECCIONES, vacio, rejilla, titulo, tarjeta, sectionBlock, packageBlock, lodgingBlock, nightsBetween, durationLabel, ticketBlock, ticketsOf, bloquesDeHijos, cruiseItinerary,
 };

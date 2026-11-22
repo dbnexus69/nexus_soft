@@ -1,0 +1,262 @@
+<title>Itinerario del voucher</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: página de propuestas con una hoja de voucher por opción; la hoja imita el PDF (blanca, Roboto). */
+:root {
+  --bg: #eef1f6; --fg: #0f172a; --muted: #5b6475; --line: #d8dee8; --panel: #ffffff; --chip: #e4e9f2; --pick: #2563eb;
+  --paper: #ffffff; --ink: #0f172a; --primario: #1e293b; --acento: #2563eb; --realce: #f59e0b; --tenue: #64748b; --borde: #e2e8f0; --fondo: #f1f5f9;
+  --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-doc: "Roboto", "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #11151d; --fg: #e6eaf2; --muted: #9aa4b6; --line: #2a3242; --panel: #181e29; --chip: #232b3a; --pick: #7aa2ff; color-scheme: dark; }
+}
+:root[data-theme="dark"] { --bg: #11151d; --fg: #e6eaf2; --muted: #9aa4b6; --line: #2a3242; --panel: #181e29; --chip: #232b3a; --pick: #7aa2ff; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); line-height: 1.5; }
+.wrap { max-width: 1060px; margin: 0 auto; padding-block: 32px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 28px; }
+header.intro { display: grid; gap: 8px; max-width: 72ch; }
+header.intro h1 { margin: 0; font-size: 1.75rem; letter-spacing: -0.01em; text-wrap: balance; }
+header.intro p { margin: 0; color: var(--muted); }
+.facts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.facts span { background: var(--chip); border-radius: 999px; padding: 3px 10px; font-size: 0.8rem; }
+section.option { display: grid; gap: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+.option-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+.option-head .tag { font-weight: 700; color: var(--pick); font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.option-head h2 { margin: 0; font-size: 1.2rem; }
+.option-head p { margin: 0; color: var(--muted); flex-basis: 100%; max-width: 75ch; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; font-size: 0.88rem; }
+.notes div { min-width: 0; }
+.notes h3 { margin: 0 0 4px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.notes ul { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+
+.sheet-scroll { overflow-x: auto; border-radius: 6px; }
+.sheet { min-width: 660px; background: var(--paper); color: var(--ink); font-family: var(--font-doc); font-size: 12px; line-height: 1.35; padding: 22px 26px 26px; border: 1px solid #dfe4ec; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06); }
+.sec { font-weight: 700; font-size: 13px; color: var(--acento); letter-spacing: 0.02em; margin: 0 0 8px; }
+.lbl { font-size: 8.5px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--tenue); }
+.num { font-variant-numeric: tabular-nums; }
+.code { font-weight: 700; letter-spacing: 0.12em; }
+.muted { color: var(--tenue); }
+
+/* Tablas del PDF */
+table.t { width: 100%; border-collapse: collapse; }
+table.t th { text-align: left; background: var(--fondo); font-size: 8.5px; letter-spacing: 0.06em; text-transform: uppercase; color: #334155; padding: 5px 8px; font-weight: 700; }
+table.t td { padding: 6px 8px; border-bottom: 1px solid var(--borde); vertical-align: top; }
+table.t tr:last-child td { border-bottom: 0; }
+table.t .c { text-align: center; }
+table.now th { background: var(--fondo); border-bottom: 2px solid #0f172a; }
+
+/* Piezas comunes (spec 054/055) */
+.head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; padding-bottom: 8px; border-bottom: 2px solid var(--primario); }
+.name { font-size: 17px; font-weight: 900; color: var(--primario); letter-spacing: 0.02em; }
+.sub { color: var(--tenue); font-size: 11px; margin-top: 2px; }
+.pills { display: flex; }
+.pill { background: var(--fondo); border: 1px solid var(--borde); padding: 3px 8px; font-size: 10px; font-weight: 700; color: var(--primario); }
+.pill + .pill { border-left: 0; }
+.card { border: 1px solid var(--borde); }
+.card-h { background: var(--fondo); padding: 6px 10px; display: flex; justify-content: space-between; align-items: baseline; }
+.card-h b { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--primario); }
+.card-h span { font-size: 10px; color: var(--tenue); }
+.card-b { padding: 4px 10px 8px; }
+
+/* A · filas por tramo */
+.leg { display: grid; grid-template-columns: 70px 1fr 120px 1fr; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--borde); }
+.leg:last-child { border-bottom: 0; }
+.leg .fl { font-size: 9px; font-weight: 700; color: var(--acento); letter-spacing: 0.06em; }
+.leg .fl small { display: block; color: var(--tenue); font-weight: 400; letter-spacing: 0; font-size: 9px; }
+.pt .iata { font-size: 15px; font-weight: 700; }
+.pt .t { font-size: 11px; }
+.pt .d { font-size: 9px; color: var(--tenue); }
+.pt.r { text-align: right; }
+.dur { text-align: center; font-size: 9px; color: var(--tenue); }
+.dur i { display: block; height: 1px; background: var(--borde); margin-top: 3px; }
+.stop { text-align: center; font-size: 9px; color: #92400e; background: #fffbeb; border: 1px dashed #fcd34d; padding: 3px; margin: 2px 0; }
+.dir { font-size: 9px; font-weight: 700; letter-spacing: 0.08em; color: var(--primario); padding: 8px 0 0; }
+
+/* B · pase por tramo */
+.bp { display: grid; grid-template-columns: 1fr 170px; border: 1px solid var(--borde); }
+.bp + .bp { margin-top: 0; border-top: 0; }
+.bp-main { padding: 12px 14px; display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; }
+.bp-main .iata { font-size: 26px; font-weight: 900; color: var(--primario); line-height: 1; }
+.bp-main .city { font-size: 9px; color: var(--tenue); }
+.bp-main .time { font-size: 11px; font-weight: 700; margin-top: 4px; }
+.bp-mid { text-align: center; font-size: 9px; color: var(--tenue); }
+.bp-mid i { display: block; border-top: 1px dashed var(--tenue); margin: 4px 0; }
+.bp-stub { border-left: 1px dashed var(--tenue); background: var(--fondo); padding: 10px 12px; display: grid; gap: 6px; align-content: start; }
+.bp-stub .row { display: flex; justify-content: space-between; font-size: 10px; }
+.bp-band { background: var(--primario); color: #fff; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; }
+.bp-band b { font-size: 14px; letter-spacing: 0.04em; }
+.bp-band span { font-size: 10px; opacity: 0.85; }
+.layover { border: 1px solid var(--borde); border-top: 0; text-align: center; font-size: 9.5px; color: var(--tenue); padding: 4px; background: repeating-linear-gradient(90deg, transparent 0 6px, rgba(100,116,139,0.06) 6px 12px); }
+
+/* C · tablas ordenadas */
+.c-meta { display: flex; gap: 22px; padding: 8px 0 10px; border-bottom: 2px solid var(--primario); margin-bottom: 8px; }
+.c-group { font-size: 9px; font-weight: 700; letter-spacing: 0.08em; color: var(--acento); padding: 6px 8px 2px; }
+
+footer.end { color: var(--muted); font-size: 0.88rem; max-width: 75ch; }
+@media (max-width: 560px) { .wrap { padding-block: 20px 40px; } section.option { padding: 14px; } }
+</style>
+
+<div class="wrap">
+  <header class="intro">
+    <h1>Itinerario del voucher</h1>
+    <p>Tres formas de reorganizar la sección «Itinerario de vuelo» del voucher PDF, con la venta de tu captura: Bogotá a Santa Marta con conexión en Medellín, dos pasajeros y asientos por tramo.</p>
+    <div class="facts">
+      <span>Duración de cada tramo y espera de la conexión, calculadas (2 h en MDE)</span>
+      <span>Asientos en una columna por tramo, no apilados</span>
+      <span>La reserva del pasajero solo aparece si no es la del tiquete</span>
+    </div>
+  </header>
+
+  <section class="option" aria-labelledby="now-title">
+    <div class="option-head">
+      <span class="tag">Hoy</span>
+      <h2 id="now-title">Pares y dos tablas</h2>
+      <p>La reserva se repite en cada pasajero, la aerolínea en cada tramo, la conexión no se ve y los asientos se apilan con la ruta en una sola celda.</p>
+    </div>
+    <div class="sheet-scroll"><div class="sheet">
+      <p class="sec">ITINERARIO DE VUELO</p>
+      <div style="border:1px solid var(--borde);padding:10px 12px">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:8px">
+          <div><div class="lbl">Reserva</div>AVX123</div><div><div class="lbl">Aerolínea</div>Avianca</div>
+        </div>
+        <table class="t now">
+          <tr><th>Ruta</th><th>Vuelo</th><th>Salida</th><th>Llegada</th><th>Aerolínea</th></tr>
+          <tr><td><b>BOG (Bogotá) – MDE (Medellín)</b></td><td>AV101</td><td class="num">02/03/2027 6:00 AM</td><td class="num">02/03/2027 7:00 AM</td><td>Avianca</td></tr>
+          <tr><td><b>MDE (Medellín) – SMR (Santa Marta)</b></td><td>AV102</td><td class="num">02/03/2027 9:00 AM</td><td class="num">02/03/2027 10:20 AM</td><td>Avianca</td></tr>
+        </table>
+        <table class="t now" style="margin-top:8px">
+          <tr><th>Pasajero</th><th>Documento</th><th>Reserva</th><th>Tiquete</th><th>Asientos</th></tr>
+          <tr><td>Andrés Gómez (titular)</td><td class="num">1046101</td><td>AVX123</td><td class="num">134-001</td><td><span class="muted">BOG – MDE</span> <b>3A</b><br><span class="muted">MDE – SMR</span> <b>4A</b></td></tr>
+          <tr><td>Laura Gómez</td><td class="num">1046110</td><td>AVX123</td><td class="num">134-002</td><td><span class="muted">BOG – MDE</span> <b>3B</b></td></tr>
+        </table>
+      </div>
+    </div></div>
+  </section>
+
+  <section class="option" aria-labelledby="a-title">
+    <div class="option-head">
+      <span class="tag">Opción A</span>
+      <h2 id="a-title">Fichas como el paquete</h2>
+      <p>El mismo lenguaje que paquete y alojamiento: encabezado con la ruta completa, una ficha de vuelos con una fila por tramo y la conexión marcada entre ellos, y una ficha de pasajeros con un asiento por tramo.</p>
+    </div>
+    <div class="sheet-scroll"><div class="sheet">
+      <p class="sec">ITINERARIO DE VUELO</p>
+      <div class="head">
+        <div><div class="name">BOGOTÁ – SANTA MARTA</div><div class="sub">Avianca · Reserva <b class="code" style="color:var(--ink)">AVX123</b></div></div>
+        <div class="pills"><span class="pill">SOLO IDA</span><span class="pill">1 ESCALA</span><span class="pill">2 PASAJEROS</span></div>
+      </div>
+      <div class="card" style="margin-top:10px">
+        <div class="card-h"><b>Vuelos</b><span class="num">martes 02/03/2027</span></div>
+        <div class="card-b">
+          <div class="leg">
+            <div class="fl">AV101<small>Avianca</small></div>
+            <div class="pt"><div class="iata">BOG</div><div class="t num">6:00 a. m.</div><div class="d">Bogotá</div></div>
+            <div class="dur num">1 h<i></i></div>
+            <div class="pt r"><div class="iata">MDE</div><div class="t num">7:00 a. m.</div><div class="d">Medellín</div></div>
+          </div>
+          <div class="stop num">Conexión en Medellín · 2 h de espera</div>
+          <div class="leg">
+            <div class="fl">AV102<small>Avianca</small></div>
+            <div class="pt"><div class="iata">MDE</div><div class="t num">9:00 a. m.</div><div class="d">Medellín</div></div>
+            <div class="dur num">1 h 20 min<i></i></div>
+            <div class="pt r"><div class="iata">SMR</div><div class="t num">10:20 a. m.</div><div class="d">Santa Marta</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:10px">
+        <div class="card-h"><b>Pasajeros</b><span>2</span></div>
+        <table class="t">
+          <tr><th>Pasajero</th><th>Documento</th><th>Tiquete</th><th class="c">BOG – MDE</th><th class="c">MDE – SMR</th></tr>
+          <tr><td>Andrés Gómez <span class="muted">· titular</span></td><td class="num">1046101</td><td class="num">134-001</td><td class="c"><b>3A</b></td><td class="c"><b>4A</b></td></tr>
+          <tr><td>Laura Gómez</td><td class="num">1046110</td><td class="num">134-002</td><td class="c"><b>3B</b></td><td class="c muted">—</td></tr>
+        </table>
+      </div>
+    </div></div>
+    <div class="notes">
+      <div><h3>A favor</h3><ul><li>Todo el voucher se lee igual: paquete, alojamiento e itinerario.</li><li>La conexión y su espera se ven sin hacer cuentas.</li></ul></div>
+      <div><h3>Ida y regreso</h3><ul><li>Los tramos se separan en «IDA» y «REGRESO» con su fecha (el corte es el mismo del calendario de vuelos: el mayor hueco).</li><li>Con más de cuatro tramos, los asientos pasan a una columna «Asientos» con «BOG–MDE 3A · MDE–SMR 4A».</li></ul></div>
+    </div>
+  </section>
+
+  <section class="option" aria-labelledby="b-title">
+    <div class="option-head">
+      <span class="tag">Opción B</span>
+      <h2 id="b-title">Pase por tramo</h2>
+      <p>Una banda con la reserva y cada tramo como un pase de abordar: los códigos de aeropuerto grandes, horas y duración en el centro y un talón con el asiento de cada pasajero en ese tramo.</p>
+    </div>
+    <div class="sheet-scroll"><div class="sheet">
+      <p class="sec">ITINERARIO DE VUELO</p>
+      <div class="bp-band"><b>RESERVA AVX123</b><span>Avianca · solo ida · 2 pasajeros</span></div>
+      <div class="bp">
+        <div class="bp-main">
+          <div><div class="iata">BOG</div><div class="city">Bogotá</div><div class="time num">6:00 a. m.</div></div>
+          <div class="bp-mid num">AV101 · mar 02/03/2027<i></i>1 h</div>
+          <div style="text-align:right"><div class="iata">MDE</div><div class="city">Medellín</div><div class="time num">7:00 a. m.</div></div>
+        </div>
+        <div class="bp-stub">
+          <div class="lbl">Asientos</div>
+          <div class="row"><span>Andrés Gómez</span><b>3A</b></div>
+          <div class="row"><span>Laura Gómez</span><b>3B</b></div>
+        </div>
+      </div>
+      <div class="layover num">Conexión en Medellín · 2 h de espera</div>
+      <div class="bp" style="border-top:0">
+        <div class="bp-main">
+          <div><div class="iata">MDE</div><div class="city">Medellín</div><div class="time num">9:00 a. m.</div></div>
+          <div class="bp-mid num">AV102 · mar 02/03/2027<i></i>1 h 20 min</div>
+          <div style="text-align:right"><div class="iata">SMR</div><div class="city">Santa Marta</div><div class="time num">10:20 a. m.</div></div>
+        </div>
+        <div class="bp-stub">
+          <div class="lbl">Asientos</div>
+          <div class="row"><span>Andrés Gómez</span><b>4A</b></div>
+          <div class="row"><span>Laura Gómez</span><span class="muted">—</span></div>
+        </div>
+      </div>
+      <table class="t" style="margin-top:10px">
+        <tr><th>Pasajero</th><th>Documento</th><th>Tiquete</th></tr>
+        <tr><td>Andrés Gómez <span class="muted">· titular</span></td><td class="num">1046101</td><td class="num">134-001</td></tr>
+        <tr><td>Laura Gómez</td><td class="num">1046110</td><td class="num">134-002</td></tr>
+      </table>
+    </div></div>
+    <div class="notes">
+      <div><h3>A favor</h3><ul><li>La más visual: en el aeropuerto el viajero mira un tramo y tiene todo.</li><li>El asiento va pegado al vuelo al que pertenece.</li></ul></div>
+      <div><h3>A tener en cuenta</h3><ul><li>Ocupa más alto: cada tramo es un pase (un ida y regreso con conexiones son cuatro).</li><li>Con muchos pasajeros, el talón crece; a partir de seis los asientos pasan a la tabla de abajo.</li></ul></div>
+    </div>
+  </section>
+
+  <section class="option" aria-labelledby="c-title">
+    <div class="option-head">
+      <span class="tag">Opción C</span>
+      <h2 id="c-title">Tablas ordenadas</h2>
+      <p>Conserva las dos tablas, que ya conoces, pero ordenadas: reserva, aerolínea y equipaje una sola vez arriba; tramos con código y ciudad separados, duración y la conexión como una fila; asientos en columnas por tramo.</p>
+    </div>
+    <div class="sheet-scroll"><div class="sheet">
+      <p class="sec">ITINERARIO DE VUELO</p>
+      <div class="c-meta">
+        <div><div class="lbl">Reserva</div><div class="code">AVX123</div></div>
+        <div><div class="lbl">Aerolínea</div><div>Avianca</div></div>
+        <div><div class="lbl">Tipo</div><div>Solo ida · 1 escala</div></div>
+      </div>
+      <table class="t">
+        <tr><th>Vuelo</th><th>Desde</th><th>Hacia</th><th>Salida</th><th>Llegada</th><th>Duración</th></tr>
+        <tr><td class="code">AV101</td><td><b>BOG</b> <span class="muted">Bogotá</span></td><td><b>MDE</b> <span class="muted">Medellín</span></td><td class="num">mar 02/03 · 6:00 a. m.</td><td class="num">7:00 a. m.</td><td class="num">1 h</td></tr>
+        <tr><td colspan="6" class="num" style="font-size:9.5px;color:#92400e;background:#fffbeb">Conexión en Medellín · 2 h de espera</td></tr>
+        <tr><td class="code">AV102</td><td><b>MDE</b> <span class="muted">Medellín</span></td><td><b>SMR</b> <span class="muted">Santa Marta</span></td><td class="num">mar 02/03 · 9:00 a. m.</td><td class="num">10:20 a. m.</td><td class="num">1 h 20 min</td></tr>
+      </table>
+      <table class="t" style="margin-top:10px">
+        <tr><th>Pasajero</th><th>Documento</th><th>Tiquete</th><th class="c">BOG – MDE</th><th class="c">MDE – SMR</th></tr>
+        <tr><td>Andrés Gómez <span class="muted">· titular</span></td><td class="num">1046101</td><td class="num">134-001</td><td class="c"><b>3A</b></td><td class="c"><b>4A</b></td></tr>
+        <tr><td>Laura Gómez</td><td class="num">1046110</td><td class="num">134-002</td><td class="c"><b>3B</b></td><td class="c muted">—</td></tr>
+      </table>
+    </div></div>
+    <div class="notes">
+      <div><h3>A favor</h3><ul><li>El cambio más pequeño y el más denso: entra mucho en poco alto.</li><li>Con ida y regreso, una fila «IDA» y otra «REGRESO» separan los grupos.</li></ul></div>
+      <div><h3>A tener en cuenta</h3><ul><li>Se parece menos al paquete y al alojamiento, que ya usan fichas.</li></ul></div>
+    </div>
+  </section>
+
+  <footer class="end">En las tres: la llegada solo repite la fecha si es otro día, la aerolínea por tramo solo aparece si cambia, la columna de reserva del pasajero solo si alguno tiene una distinta y el equipaje, si lo hay, va junto a la aerolínea. Las tres se pueden hacer con el motor del PDF actual. Elige una y la aplico al voucher y a la cotización.</footer>
+</div>

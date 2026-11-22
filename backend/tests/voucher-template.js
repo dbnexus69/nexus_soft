@@ -80,6 +80,48 @@ comprobar('alojamiento con muchos huéspedes: la lista y las observaciones puede
 const childText = JSON.stringify(bloquesDeHijos({ planName: 'Escapada', includedProducts: { hotel: [hotel] } }, {}, colors));
 comprobar('alojamiento dentro de un paquete: el mismo bloque', childText.includes('"ESTADÍA"') && childText.includes('Hotel Turístico'));
 comprobar('voucher y cotización invalidan los PDF con el alojamiento anterior', require('../src/services/voucher/template').TEMPLATE_VERSION >= 13 && require('../src/services/quotes/template').TEMPLATE_VERSION >= 9);
+
+// Spec 056, opción A: el itinerario con encabezado, ficha de vuelos (escalas y duración) y pasajeros con un asiento por tramo.
+const { ticketBlock } = require('../src/services/voucher/sections');
+const co = (city) => ({ city, country: 'Colombia' });
+const airports = { BOG: co('Bogotá'), MDE: co('Medellín'), SMR: co('Santa Marta'), CTG: co('Cartagena'), MAD: { city: 'Madrid', country: 'España' } };
+const leg = (orden, origin, destination, flightNumber, date, time, arrivalTime, extra = {}) => ({ orden, origin, destination, flightNumber, date, time, arrivalDate: date, arrivalTime, airline: 'Avianca', ...extra });
+const ticket = { reservationNumber: 'AVX123', airlineName: 'Avianca', flightMode: 'one_way',
+  legs: [leg(1, 'BOG', 'MDE', 'AV101', '2027-03-02', '06:00', '07:00'), leg(2, 'MDE', 'SMR', 'AV102', '2027-03-02', '09:00', '10:20')],
+  passengers: [
+    { name: 'Andrés Gómez', esTitular: true, docNumber: '1046101', nroReserva: 'AVX123', nroTiquete: '134-001', asientos: [{ tramo: 1, asiento: '3A' }, { tramo: 2, asiento: '4A' }] },
+    { name: 'Laura Gómez', docNumber: '1046110', nroReserva: 'AVX123', nroTiquete: '134-002', asientos: [{ tramo: 1, asiento: '3B' }] }] };
+const renderTicket = (t, a = airports) => JSON.stringify(ticketBlock(t, a, colors));
+const ticketText = renderTicket(ticket);
+comprobar('tiquete: ruta, tipo, escalas y pasajeros en el encabezado', ['BOGOTÁ – SANTA MARTA', 'SOLO IDA', '1 ESCALA', '2 PASAJEROS', 'Reserva AVX123'].every(t => ticketText.includes(t)));
+comprobar('tiquete: duración de cada tramo y espera de la escala', ['"1 h"', '1 h 20 min', 'Escala en Medellín · 2 h entre vuelos'].every(t => ticketText.includes(t)));
+comprobar('tiquete: un asiento por tramo, en su columna', ['BOG – MDE', 'MDE – SMR', '"3A"', '"4A"', '"3B"'].every(t => ticketText.includes(t)));
+comprobar('tiquete: sin columna de reserva si todos tienen la del tiquete', !ticketText.includes('"RESERVA"'));
+const ownReservation = renderTicket({ ...ticket, passengers: [ticket.passengers[0], { ...ticket.passengers[1], nroReserva: 'XYZ999' }] });
+comprobar('tiquete: columna de reserva si alguno tiene otra', ownReservation.includes('"RESERVA"') && ownReservation.includes('XYZ999'));
+const roundTripText = renderTicket({ ...ticket, flightMode: 'round_trip', legs: [...ticket.legs, leg(3, 'SMR', 'BOG', 'LA4051', '2027-03-09', '21:40', '23:10', { airline: 'LATAM' })] });
+comprobar('tiquete ida y vuelta: ida y regreso por el mayor hueco', ['IDA Y REGRESO', 'IDA · MAR 02/03/2027', 'REGRESO · MAR 09/03/2027', 'LATAM'].every(t => roundTripText.includes(t)));
+const formShape = renderTicket({ airlineName: 'Wingo', flightMode: 'round_trip', legs: [leg(undefined, 'BOG', 'CTG', 'P5 1', '2027-06-01', '07:00', '08:30')], returnLeg: leg(undefined, 'CTG', 'BOG', 'P5 2', '2027-06-08', '12:00', '13:30') });
+comprobar('tiquete de cotización: ida y regreso como los trae el formulario', ['IDA · MAR 01/06/2027', 'REGRESO · MAR 08/06/2027', 'DIRECTO'].every(t => formShape.includes(t)) && !formShape.includes('PASAJEROS'));
+const abroad = renderTicket({ ...ticket, legs: [leg(1, 'BOG', 'MAD', 'AV10', '2027-03-02', '18:00', '11:00', { arrivalDate: '2027-03-03' })], passengers: [] });
+comprobar('tiquete internacional: sin duración (las horas son locales de cada aeropuerto)', !/"\d+ h[^"]*"/.test(abroad) && abroad.includes('03/03/2027'));
+const noTimes = renderTicket({ ...ticket, legs: ticket.legs.map(l => ({ ...l, time: '', arrivalTime: '' })) });
+comprobar('tiquete sin horas: ni duración ni espera inventadas', noTimes.includes('Escala en Medellín"') && !/"\d+ h[^"]*"/.test(noTimes));
+const manyLegs = ticketBlock({ ...ticket, legs: Array.from({ length: 10 }, (_, k) => leg(k + 1, 'BOG', 'MDE', `AV${k}`, '2027-03-02', '06:00', '07:00')),
+  passengers: Array.from({ length: 60 }, (_, k) => ({ name: `Viajero ${k + 1}`, asientos: [{ tramo: 1, asiento: '1A' }] })) }, airports, colors);
+comprobar('tiquete con más de cuatro tramos: una sola columna de asientos', JSON.stringify(manyLegs).includes('"ASIENTOS"'));
+comprobar('tiquete largo: tramos y pasajeros pueden pasar de página', [...breakableAncestors(manyLegs, 'AV9'), ...breakableAncestors(manyLegs, 'Viajero 60')].every(locked => !locked));
+// Revisión de la spec 056.
+comprobar('tiquete: los vuelos pueden pasar de página (con imágenes altas no cabían en un bloque)', breakableAncestors(ticketBlock(ticket, airports, colors), 'AV101').every(locked => !locked));
+const nextDay = renderTicket({ ...ticket, legs: [ticket.legs[0], { ...ticket.legs[1], date: '2027-03-03', arrivalDate: '2027-03-03', time: '05:00', arrivalTime: '06:20' }] });
+comprobar('tiquete: la conexión al día siguiente muestra su fecha', nextDay.includes('03/03/2027') && nextDay.includes('22 h entre vuelos'));
+const quoteForm = renderTicket({ airline: 'Wingo', baggagePlan: 'Wingo - Go Plus', legs: [leg(undefined, 'BOG', 'CTG', 'P5 1', '2027-06-01', '07:00', '08:30', { airline: 'Wingo' })] });
+comprobar('tiquete de cotización: aerolínea y equipaje del formulario', quoteForm.includes('Wingo · Equipaje Wingo - Go Plus'));
+const savedIds = renderTicket({ ...ticket, airlineName: null, airline: '12', baggagePlan: '7', legs: ticket.legs.map(l => ({ ...l, airline: null })) });
+comprobar('tiquete guardado: un id de aerolínea o equipaje no se imprime', !/"(12|7)"|Equipaje 7/.test(savedIds));
+const { ticketsOf } = require('../src/services/voucher/sections');
+comprobar('voucher: los aeropuertos de los tiquetes dentro de un paquete también se consultan', ticketsOf({ ticketData: [ticket], planData: [{ includedProducts: { ticket: [{ legs: [] }] } }] }).length === 2);
+comprobar('voucher y cotización invalidan los PDF con el itinerario anterior', require('../src/services/voucher/template').TEMPLATE_VERSION >= 15 && require('../src/services/quotes/template').TEMPLATE_VERSION >= 11);
 comprobar('voucher invalida los PDF que imprimían el proveedor del paquete', require('../src/services/voucher/template').TEMPLATE_VERSION >= 10);
 comprobar('cotización invalida los PDF que imprimían el proveedor del paquete', require('../src/services/quotes/template').TEMPLATE_VERSION >= 7);
 

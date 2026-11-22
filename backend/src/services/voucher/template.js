@@ -1,7 +1,7 @@
 const PdfPrinter = require('pdfmake');
 const vfsFuentes = require('pdfmake/build/vfs_fonts.js');
 const TERMINOS_POR_DEFECTO = require('./terminosPorDefecto');
-const { fecha, dinero, SECCIONES, titulo, tarjeta, rejilla, sectionBlock, bloqueTiquete, bloquesDeHijos } = require('./sections');
+const { fecha, dinero, SECCIONES, titulo, tarjeta, rejilla, sectionBlock, ticketBlock, bloquesDeHijos } = require('./sections');
 const { dimensiones } = require('./dimensionesImagen');
 const { imagenSana } = require('./imagenSegura');
 
@@ -14,7 +14,7 @@ const { imagenSana } = require('./imagenSegura');
  * `TEMPLATE_VERSION` cuando cambie el diseño invalida la caché.
  */
 // Etiquetas de alojamiento en lenguaje natural: entrada y salida.
-const TEMPLATE_VERSION = 13;
+const TEMPLATE_VERSION = 15;
 
 /** El número visible de la venta con cuatro cifras (0005), el mismo que muestra la pantalla de ventas. */
 const saleNumber = (sale) => String(sale.numero ?? sale.id).padStart(4, '0');
@@ -70,7 +70,7 @@ function soloUtilizable(buffer, etiqueta) {
  * La definición del documento.
  * @param venta   la venta como la devuelve `getSaleById` + `getSaleProducts`
  * @param config  { nombre, nit, direccion, telefono, emailContacto, sitioWeb, colores: { primario, acento, realce }, pie, terminos }
- * @param extra   { logo, encabezadoImagen, pieImagen: Buffer|null, aeropuertos: { BOG: 'Bogotá' } , hoy: Date }
+ * @param extra   { logo, encabezadoImagen, pieImagen: Buffer|null, aeropuertos: { BOG: { city: 'Bogotá', country: 'Colombia' } }, hoy: Date }
  */
 function definicion(venta, config, { logo = null, encabezadoImagen = null, pieImagen = null, aeropuertos = {}, hoy = new Date() } = {}) {
   const c = {
@@ -88,7 +88,7 @@ function definicion(venta, config, { logo = null, encabezadoImagen = null, pieIm
 
   const cuerpo = [];
   if (venta.ticketData?.length) {
-    cuerpo.push(titulo('ITINERARIO DE VUELO', c), ...venta.ticketData.map(t => bloqueTiquete(t, aeropuertos, c)));
+    cuerpo.push(titulo('ITINERARIO DE VUELO', c), ...venta.ticketData.map(t => ticketBlock(t, aeropuertos, c)));
   }
   for (const section of SECCIONES) {
     const [clave, nombre] = section;

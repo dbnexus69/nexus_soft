@@ -6,6 +6,7 @@ const { AppError, BadRequestError, NotFoundError } = require('../../errors/AppEr
 const almacenamiento = require('../../utils/almacenamiento');
 const emailService = require('../../utils/emailService');
 const { TEMPLATE_VERSION, generar, soloUtilizable, saleNumber, voucherFileName } = require('./template');
+const { ticketsOf } = require('./sections');
 const VENTA_DE_EJEMPLO = require('./ventaDeEjemplo');
 
 /**
@@ -54,7 +55,7 @@ async function empresaYConfig(borrador = {}) {
  * Toma el array de tiquetes directamente (no una venta completa) para poder reutilizarse
  * también en el PDF de una cotización (spec 007), que no tiene venta.
  */
-async function ciudades(tickets) {
+async function airportInfo(tickets) {
   const codigos = new Set();
   for (const t of tickets || []) {
     for (const l of [...(t.legs || []), ...(t.outboundStops || []), ...(t.returnLeg ? [t.returnLeg] : []), ...(t.returnStops || [])]) {
@@ -64,9 +65,10 @@ async function ciudades(tickets) {
   }
   if (!codigos.size) return {};
   const filas = await prisma.aeropuertos.findMany({
-    where: { codigo_iata: { in: [...codigos] } }, select: { codigo_iata: true, ciudad: true },
+    where: { codigo_iata: { in: [...codigos] } }, select: { codigo_iata: true, ciudad: true, pais: true },
   });
-  return Object.fromEntries(filas.filter(f => f.ciudad).map(f => [f.codigo_iata, f.ciudad]));
+  // La ciudad, para nombrar el aeropuerto, y el país, para saber si la duración de un tramo es fiable (spec 056).
+  return Object.fromEntries(filas.map(f => [f.codigo_iata, { city: f.ciudad || null, country: f.pais || null }]));
 }
 
 async function ventaCompleta(ventaId, alcance) {
@@ -81,7 +83,7 @@ async function generarCon(venta, { config, logo, encabezadoImagen, pieImagen }) 
     logo ? almacenamiento.leer('logos', logo) : null,
     encabezadoImagen ? almacenamiento.leer('logos', encabezadoImagen) : null,
     pieImagen ? almacenamiento.leer('logos', pieImagen) : null,
-    ciudades(venta.ticketData),
+    airportInfo(ticketsOf(venta)),
   ]);
   return generar(venta, config, {
     logo: soloUtilizable(logoBuffer, 'logo'),
@@ -149,4 +151,4 @@ async function vistaPrevia(borrador) {
 
 // `empresaYConfig` se reexporta para `services/quotes/index.js` (spec 007): la marca de la agencia
 // se lee una sola vez, no se duplica la lectura del perfil para el PDF de la cotización.
-module.exports = { obtenerVoucher, urlDeDescarga, enviarVoucher, vistaPrevia, empresaYConfig, ciudades };
+module.exports = { obtenerVoucher, urlDeDescarga, enviarVoucher, vistaPrevia, empresaYConfig, airportInfo };

@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const almacenamiento = require('../../utils/almacenamiento');
 const { TEMPLATE_VERSION, generar } = require('./template');
 const { soloUtilizable } = require('../voucher/template');
-const { empresaYConfig, ciudades } = require('../voucher');
+const { empresaYConfig, airportInfo } = require('../voucher');
 const quotesService = require('../quotes.service');
 
 /**
@@ -27,7 +27,7 @@ async function generarCon(cotizacion, { config, logo }) {
   const tiquetes = cotizacion.lines.filter(l => l.categoria === 'ticket' && l.detalle).map(l => l.detalle);
   const [buffer, aeropuertos, imagenes] = await Promise.all([
     logo ? almacenamiento.leer('logos', logo) : null,
-    ciudades(tiquetes),
+    airportInfo(tiquetes),
     imagenesDeLineas(cotizacion.lines),
   ]);
   return generar(cotizacion, config, { logo: soloUtilizable(buffer, 'logo'), aeropuertos, imagenes });

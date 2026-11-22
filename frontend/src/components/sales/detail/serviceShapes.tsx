@@ -176,10 +176,15 @@ const legTimes = (day?: string | null, time?: string | null, arrivalDay?: string
   return end ? `${start} → ${end}` : start;
 };
 
-/** Duración de un trayecto («1 h 55»), si se conocen salida y llegada completas. */
+/**
+ * Duración de un trayecto («1 h 55»), solo si se conocen salida y llegada completas (día y hora).
+ * Los dos extremos son horas de reloj de Bogotá (sin cambio de horario), así que se leen como UTC
+ * explícito: la resta no depende de la zona del navegador. `slice` por si el día llega como ISO completo.
+ */
 const legDuration = (day?: string | null, time?: string | null, arrivalDay?: string | null, arrivalTime?: string | null) => {
-  if (!day || !time || !arrivalTime) return null;
-  const min = Math.round((Date.parse(`${arrivalDay || day}T${arrivalTime}`) - Date.parse(`${day}T${time}`)) / 60_000);
+  if (!day || !time || !arrivalDay || !arrivalTime) return null;
+  const at = (d: string, t: string) => Date.parse(`${d.slice(0, 10)}T${t}Z`);
+  const min = Math.round((at(arrivalDay, arrivalTime) - at(day, time)) / 60_000);
   if (!(min > 0)) return null;
   const h = Math.floor(min / 60), m = min % 60;
   return h ? `${h} h${m ? ` ${String(m).padStart(2, "0")}` : ""}` : `${m} min`;

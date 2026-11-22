@@ -2,7 +2,7 @@
 
 Documento vivo: describe cómo se calculan hoy los importes de una venta, el IVA, los cobros, las comisiones, la cartera y las cifras de dinero del dashboard. Cada regla cita la spec de donde sale; la historia y el detalle están en esa spec. Cómo se crea y se corrige una venta va en [ventas](ventas.md); quién puede ver o tocar cada cosa, en [multitenencia y permisos](multitenencia-y-permisos.md). Separación definida en la [spec 049](../specs/049-documentos-vivos/spec.md).
 
-Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [005](../specs/005-iva-sobre-ta/spec.md), [013](../specs/013-iva-en-dashboard/spec.md), [018](../specs/018-cartera-asesor-y-contacto/spec.md), [026](../specs/026-rol-freelancer/spec.md), [037](../specs/037-facturacion-electronica/spec.md), [039](../specs/039-revision-de-logica-y-permisos/spec.md), [041](../specs/041-iva-opcional-por-servicio/spec.md) y [045](../specs/045-corregir-servicios-venta/spec.md).
+Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [005](../specs/005-iva-sobre-ta/spec.md), [013](../specs/013-iva-en-dashboard/spec.md), [018](../specs/018-cartera-asesor-y-contacto/spec.md), [026](../specs/026-rol-freelancer/spec.md), [037](../specs/037-facturacion-electronica/spec.md), [039](../specs/039-revision-de-logica-y-permisos/spec.md), [041](../specs/041-iva-opcional-por-servicio/spec.md), [045](../specs/045-corregir-servicios-venta/spec.md) y [058](../specs/058-notificaciones/spec.md).
 
 ## Importes de un servicio y de la venta
 
@@ -56,6 +56,11 @@ Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [005](..
 
 - Cada venta a crédito de un cliente muestra el asesor que la atendió (oculto con alcance `own`), el número de venta de la agencia, el último abono con fecha y monto, y accesos para llamar, escribir por WhatsApp o enviar un correo al cliente (018).
 - Un móvil colombiano de 10 dígitos sin «+» recibe el prefijo 57 para WhatsApp (018).
+- «Hoy» en la cartera (días de mora, tramos y estados «urgente» y «pendiente») y en el crédito vencido del panel «Requiere atención» es el día de Bogotá (`(now() AT TIME ZONE 'America/Bogota')::date`), no `CURRENT_DATE`: la base está en UTC y desde las 19:00 de Bogotá un crédito salía vencido un día antes (058).
+- La búsqueda de la cartera encuentra por nombre y documento del cliente y, si se escriben solo cifras («14» o «0014»), por el número de venta de la agencia exacto; el id global no entra (058).
+- `GET /sales/credit?clientId=<id>` muestra un solo cliente, y también acota los totales. La pantalla lo usa con `/sales?tab=credit&client=<id>&sale=<id>`: ese cliente solo, sin búsqueda ni tramo, con su fila abierta mostrando solo la venta del aviso (`GET /sales/credit/:clientId?saleId=`, que acota la lista pero no el resumen del cliente), «Ver todos sus créditos» y «Ver toda la cartera» (058).
+- Los créditos de un cliente desplegado se traen de 50 en 50, con «Ver más créditos»; antes los que pasaban de 50 no se veían (058).
+- La campana de avisos lista los créditos con saldo de ventas vigentes que vencen entre hoy y hoy más `empresas.aviso_credito_dias` (3 por defecto, de 0 a 60), y los ya vencidos, con la misma definición de crédito y saldo que la cartera y el alcance de ver `sales`. Uno sin fecha de vencimiento no se avisa. Desaparece al pagarse el saldo o anularse la venta (058, supuestos S1 y S4).
 
 ## Dashboard
 

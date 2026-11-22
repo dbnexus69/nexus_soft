@@ -138,8 +138,9 @@ export default function Dashboard() {
     primeraCarga.current = false;
 
     // Refresco en segundo plano. Si un atajo cambia de día o de mes, lo actualiza `DashboardLayout` y el
-    // nuevo rango vuelve a correr este efecto.
-    const t = setInterval(() => fetchDashboard(dateParams, true), 300_000);
+    // nuevo rango vuelve a correr este efecto. Es automático: no renueva la sesión (spec 058). La primera carga
+    // de arriba sí, aunque se pinte en segundo plano, porque es el usuario entrando a la pantalla.
+    const t = setInterval(() => fetchDashboard(dateParams, true, true), 300_000);
     return () => clearInterval(t);
     // `dashboardData` fuera de las dependencias a propósito: solo se consulta
     // para decidir si el primer refresco es en segundo plano, y ponerlo aquí

@@ -2,7 +2,7 @@
 
 Documento vivo: describe cómo funciona hoy una venta, desde el asistente hasta su corrección, con sus servicios, vuelos y check-in. Cada regla cita la spec de donde sale; la historia y el detalle están en esa spec. El dinero (totales, IVA, cobros, comisiones, cartera) va en el documento de dinero e IVA; quién puede ver o tocar cada venta, en [multitenencia y permisos](multitenencia-y-permisos.md). Separación definida en la [spec 049](../specs/049-documentos-vivos/spec.md).
 
-Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [004](../specs/004-vuelos-y-checkin/spec.md), [012](../specs/012-tiquete-por-pasajero/spec.md), [014](../specs/014-ajustes-del-asistente-de-venta/spec.md), [016](../specs/016-filtros-de-ventas-sin-siigo/spec.md), [039](../specs/039-revision-de-logica-y-permisos/spec.md), [042](../specs/042-cruceros/spec.md), [045](../specs/045-corregir-servicios-venta/spec.md) y [047](../specs/047-venta-con-fecha-anterior/spec.md). Reglas de código en `backend/CLAUDE.md`.
+Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [004](../specs/004-vuelos-y-checkin/spec.md), [012](../specs/012-tiquete-por-pasajero/spec.md), [014](../specs/014-ajustes-del-asistente-de-venta/spec.md), [016](../specs/016-filtros-de-ventas-sin-siigo/spec.md), [039](../specs/039-revision-de-logica-y-permisos/spec.md), [042](../specs/042-cruceros/spec.md), [045](../specs/045-corregir-servicios-venta/spec.md), [047](../specs/047-venta-con-fecha-anterior/spec.md) y [058](../specs/058-notificaciones/spec.md). Reglas de código en `backend/CLAUDE.md`.
 
 ## Crear una venta
 
@@ -57,6 +57,9 @@ Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [004](..
 - Si el correo de check-in sale y la transacción falla después, el tramo sigue pendiente y reintentar reenvía el correo. Se deja así: invertir el orden podría dar por hecho un check-in que el cliente no recibió (039 H20).
 - Un fallo de carga se muestra como fallo, con «Reintentar», y un correo no enviado se avisa (004).
 - Los vuelos de una venta con fecha anterior aparecen como pendientes (047, efecto aceptado).
+- «Crítico» es un check-in pendiente cuya salida cae entre ahora y la ventana de la agencia (`empresas.aviso_checkin_horas`, 48 h por defecto, de 1 a 168), no 48 h fijas. La misma ventana usan el filtro «crítico» de Itinerarios (que la devuelve en `meta.criticalHours`), el panel «Requiere atención» del Dashboard y la campana de avisos; se lee con `utils/noticeWindows.js` (058, supuesto S3).
+- La campana de avisos (`GET /notifications`) lista los check-ins críticos con la misma consulta que el filtro «crítico», con el alcance de ver `itineraries`. Un check-in hecho, cancelado, de una venta anulada o cuyo vuelo ya salió no se avisa. El aviso no se guarda: desaparece al hacer el check-in (058).
+- `/flights?tab=checkin&status=critico` abre la pestaña Check-in con el filtro «crítico» y sin búsqueda, también al volver a pulsar el mismo enlace (058).
 
 ## Listado y filtros
 

@@ -30,6 +30,9 @@ type ProfileForm = Record<'nombreComercial' | 'nit' | 'direccion' | 'telefono' |
   terminos: Clausula[] | null;
   /** Spec 057: la imagen de encabezado ya muestra los datos de la empresa. */
   imageHasCompanyData: boolean;
+  /** Spec 058: anticipación de los avisos, como texto mientras se escribe. */
+  checkinNoticeHours: string;
+  creditNoticeDays: string;
 };
 
 const toForm = (p: PerfilEmpresa): ProfileForm => ({
@@ -42,7 +45,12 @@ const toForm = (p: PerfilEmpresa): ProfileForm => ({
   },
   terminos: p.voucherTerminos,
   imageHasCompanyData: p.voucherImagenConDatos,
+  checkinNoticeHours: String(p.checkinNoticeHours),
+  creditNoticeDays: String(p.creditNoticeDays),
 });
+
+/** Un campo numérico vacío no se envía (se queda como está); uno escrito va como número y lo valida el servidor. */
+const numberOrSkip = (texto: string) => (texto.trim() === '' ? undefined : Number(texto));
 
 const toChanges = (f: ProfileForm): CambiosPerfil => ({
   nombreComercial: f.nombreComercial, nit: f.nit, direccion: f.direccion, telefono: f.telefono,
@@ -50,6 +58,8 @@ const toChanges = (f: ProfileForm): CambiosPerfil => ({
   colorPrimario: f.colores.primario, colorAcento: f.colores.acento, colorRealce: f.colores.realce,
   voucherTerminos: f.terminos,
   voucherImagenConDatos: f.imageHasCompanyData,
+  checkinNoticeHours: numberOrSkip(f.checkinNoticeHours),
+  creditNoticeDays: numberOrSkip(f.creditNoticeDays),
 });
 
 /** Los errores 422 por campo; los de una cláusula (`voucherTerminos.2.texto`) se juntan en `voucherTerminos`. */
@@ -254,6 +264,23 @@ export default function CompanyProfile() {
                       onChange={e => poner(campo as keyof ProfileForm, e.target.value as never)} />
                   </FormField>
                 ))}
+              </CardBody>
+            </Card>
+
+            <Card>
+              <CardHeader>Avisos</CardHeader>
+              <CardBody className="grid gap-x-4 sm:grid-cols-2">
+                <p className="text-sm text-slate-500 dark:text-slate-400 sm:col-span-2 mb-4">
+                  Con cuánta anticipación avisa la campana. Las horas del check-in son también la ventana de «crítico» en Itinerarios y en el Dashboard.
+                </p>
+                <FormField label="Check-in pendiente (horas antes del vuelo)" error={errores.checkinNoticeHours}>
+                  <Input type="number" inputMode="numeric" min={1} max={168} step={1} value={form.checkinNoticeHours}
+                    onChange={e => poner('checkinNoticeHours', e.target.value)} />
+                </FormField>
+                <FormField label="Crédito por vencer (días antes)" error={errores.creditNoticeDays}>
+                  <Input type="number" inputMode="numeric" min={0} max={60} step={1} value={form.creditNoticeDays}
+                    onChange={e => poner('creditNoticeDays', e.target.value)} />
+                </FormField>
               </CardBody>
             </Card>
 

@@ -43,11 +43,13 @@ function ctesDeCredito(extraSql) {
           v.fecha_vence_credito,
           (COALESCE(v.monto_pagado_credito, 0) >= v.monto_total) AS liquidada,
           -- El ::date es obligatorio: fecha_vence_credito es timestamp, y
-          -- restarlo de CURRENT_DATE devuelve un interval que no castea a int.
+          -- restarlo de una fecha devuelve un interval que no castea a int.
+          -- «Hoy» es el día de Bogotá, no CURRENT_DATE: la base está en UTC y
+          -- desde las 19:00 de Bogotá ya sería mañana (spec 058).
           CASE
             WHEN v.fecha_vence_credito IS NOT NULL
-             AND v.fecha_vence_credito::date < CURRENT_DATE
-            THEN (CURRENT_DATE - v.fecha_vence_credito::date)
+             AND v.fecha_vence_credito::date < (now() AT TIME ZONE 'America/Bogota')::date
+            THEN ((now() AT TIME ZONE 'America/Bogota')::date - v.fecha_vence_credito::date)
           END AS dias_mora
         FROM ventas v
         JOIN clientes c ON v.cliente_id = c.id
@@ -122,9 +124,9 @@ const CTE_POR_CLIENTE = `
           CASE
             WHEN ("aging1_30" + "aging31_60" + "aging61_90" + "aging90plus") > 0 THEN 'overdue'
             WHEN pc."nextDueDate" IS NOT NULL
-             AND pc."nextDueDate" <= CURRENT_DATE + INTERVAL '3 days' THEN 'urgent'
+             AND pc."nextDueDate" <= (now() AT TIME ZONE 'America/Bogota')::date + INTERVAL '3 days' THEN 'urgent'
             WHEN pc."nextDueDate" IS NOT NULL
-             AND pc."nextDueDate" <= CURRENT_DATE + INTERVAL '7 days' THEN 'pending'
+             AND pc."nextDueDate" <= (now() AT TIME ZONE 'America/Bogota')::date + INTERVAL '7 days' THEN 'pending'
             ELSE 'ok'
           END AS estado
         FROM por_cliente pc
@@ -183,7 +185,7 @@ function mapearResumenCliente(f) {
  * array del LIMIT, así que `?status=overdue` devolvía 0 filas informando de
  * `meta.total: 2` y todas las páginas salían vacías.
  */
-async function getCreditPortfolio({ pagination, search, status, bucket, sortBy, sortOrder, permissionScope, viewScope, user }) {
+async function getCreditPortfolio({ pagination, search, status, bucket, clientId, sortBy, sortOrder, permissionScope, viewScope, user }) {
   const { page, perPage, skip } = pagination;
   const ESTADOS = ['overdue', 'urgent', 'pending', 'ok'];
 
@@ -224,9 +226,20 @@ async function getCreditPortfolio({ pagination, search, status, bucket, sortBy, 
   };
 
   if (soloLasSuyas({ permissionScope, viewScope, user })) push('v.usuario_id = ?', user.id);
+  // Spec 058: el enlace de un aviso de crédito trae al cliente solo. Va en el mismo filtro que la búsqueda, así
+  // que también acota los totales de la cabecera.
+  if (clientId) push('v.cliente_id = ?', clientId);
   if (search) {
     const q = `%${search}%`;
-    push(`((cp.nombres || ' ' || cp.apellidos) ILIKE ? OR cp.documento ILIKE ? OR CAST(v.id AS TEXT) ILIKE ?)`, q, q, q);
+    // El número de venta es el de la agencia (`v.numero`, el que se ve como «0120»), no el id global: buscar el
+    // id con ILIKE no encontraba la venta por su número visible, y «12» traía también cualquier id que lo contuviera.
+    // Solo cifras (con ceros a la izquierda o no) se comparan además como número exacto.
+    const texto = String(search).trim();
+    if (/^\d{1,9}$/.test(texto)) {
+      push(`((cp.nombres || ' ' || cp.apellidos) ILIKE ? OR cp.documento ILIKE ? OR v.numero = ?)`, q, q, Number(texto));
+    } else {
+      push(`((cp.nombres || ' ' || cp.apellidos) ILIKE ? OR cp.documento ILIKE ?)`, q, q);
+    }
   }
   const extraSql = filtros.length ? 'AND ' + filtros.join(' AND ') : '';
   const baseSql = `${ctesDeCredito(extraSql)},${CTE_POR_CLIENTE}`;
@@ -358,10 +371,16 @@ async function getCreditPortfolio({ pagination, search, status, bucket, sortBy, 
  * `meta.totalPages`, y el estado se calculaba con una tercera copia de la
  * regla. Aquí van ya clasificados por el MISMO SQL que el listado.
  */
-async function getClientCredits(clientId, { pagination, permissionScope, viewScope, user } = {}) {
+async function getClientCredits(clientId, { pagination, saleId, permissionScope, viewScope, user } = {}) {
   const id = Number(clientId);
   if (!Number.isInteger(id) || id <= 0) {
     throw new BadRequestError('El identificador del cliente debe ser un número entero');
+  }
+  // Spec 058: el aviso de un crédito pide solo esa venta, para que no quede fuera de la primera página. Acota la
+  // lista y su conteo, no el resumen del cliente, que sigue siendo el de todos sus créditos.
+  const venta = saleId === undefined || saleId === null || saleId === '' ? null : Number(saleId);
+  if (venta !== null && (!Number.isInteger(venta) || venta <= 0)) {
+    throw new BadRequestError('El identificador de la venta debe ser un número entero');
   }
   const { page = 1, perPage = 20, skip = 0 } = pagination || {};
 
@@ -414,16 +433,18 @@ async function getClientCredits(clientId, { pagination, permissionScope, viewSco
           ORDER BY p.fecha_pago DESC LIMIT 1
         ) ult ON true
         WHERE NOT pc.liquidada
+          AND ($${params.length + 3}::int IS NULL OR pc.venta_id = $${params.length + 3}::int)
         -- Lo más atrasado primero, que es el orden en que se cobra. Los sin
         -- fecha van al final: no tienen vencimiento con el que ordenarlos.
         ORDER BY pc.dias_mora DESC NULLS LAST, pc.fecha_vence_credito ASC NULLS LAST, pc.venta_id ASC
         LIMIT $${params.length + 1} OFFSET $${params.length + 2}
-      `, ...params, perPage, skip),
+      `, ...params, perPage, skip, venta),
 
       tx.$queryRawUnsafe(`
         ${baseSql}
-        SELECT COUNT(*)::int AS total FROM por_credito WHERE NOT liquidada
-      `, ...params),
+        SELECT COUNT(*)::int AS total FROM por_credito
+         WHERE NOT liquidada AND ($${params.length + 1}::int IS NULL OR venta_id = $${params.length + 1}::int)
+      `, ...params, venta),
     ]);
   });
 

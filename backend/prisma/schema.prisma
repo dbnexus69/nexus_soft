@@ -204,6 +204,11 @@ model empresas {
   /// Spec 057: la imagen de encabezado ya muestra los datos de la empresa. Si es false (por defecto) y hay
   /// imagen de encabezado, el voucher imprime el nombre, NIT y contacto en el pie de cada página.
   voucher_imagen_con_datos  Boolean        @default(false)
+  /// Spec 058: horas de anticipación del aviso de un check-in pendiente (1–168, `CHECK` en la BD). También es la
+  /// ventana de «crítico» en itinerarios y en el panel del dashboard.
+  aviso_checkin_horas       Int            @default(48)
+  /// Spec 058: días de anticipación del aviso de un crédito con saldo antes de su vencimiento (0–60, `CHECK`).
+  aviso_credito_dias        Int            @default(3)
   /// Licenciamiento (spec 029): tope de usuarios activos que el servidor hace cumplir al crear uno
   /// (`users.service.js::createUser`); nulo = sin límite (plan Deluxe). `nombre_plan`/`precio_plan`
   /// son solo para que el panel de superadmin los muestre — el servidor no los usa para nada.

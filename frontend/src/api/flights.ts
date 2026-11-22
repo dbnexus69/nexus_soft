@@ -19,7 +19,7 @@ export async function listCruisesCalendar(params: Record<string, unknown>) {
  * `listFlights` con filtros distintos.
  */
 export async function listCheckins(params: Record<string, unknown>) {
-  const res = await api.get<Pagina<Flight, { counts?: CheckinCounts }>>('/flights/checkins', { params });
+  const res = await api.get<Pagina<Flight, { counts?: CheckinCounts; criticalHours?: number }>>('/flights/checkins', { params });
   return res.data;
 }
 

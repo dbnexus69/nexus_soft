@@ -4,6 +4,7 @@ const prisma = require('../config/db');
 // columna mal escrita rompe el build en vez de la petición.
 const { dashboardAggregates } = require('@prisma/client/sql');
 const { vuelosDePlan } = require('./flights.service');
+const { noticeWindows } = require('../utils/noticeWindows');
 const { buildMeta } = require('../utils/paginationHelper');
 const { paymentShares } = require('../utils/ranking');
 const { rangoDeDias, bogotaParts, storedDay, momentFields, fechaEnColombia, previousPeriod } = require('../utils/fechas');
@@ -445,7 +446,9 @@ class StatsService {
   async getAttention({ permissionScope, user } = {}) {
     const propio = permissionScope === 'own' && user ? Number(user.id) : null;
     const ahora = new Date();
-    const en48h = new Date(ahora.getTime() + 48 * 60 * 60 * 1000);
+    // La ventana de crítico es la de la agencia (spec 058), la misma que usa GET /flights/checkins.
+    const { checkinHours } = await noticeWindows();
+    const finVentana = new Date(ahora.getTime() + checkinHours * 60 * 60 * 1000);
 
     const ventaVigente = {
       deleted_at: null,
@@ -459,19 +462,20 @@ class StatsService {
     // ~1100 ms por un viaje de más.
     const whereCheckin = {
       OR: [{ checkin_status: 'pendiente' }, { checkin_status: null }],
-      salida: { gte: ahora, lte: en48h },
+      salida: { gte: ahora, lte: finVentana },
       prod_tiqueteria: { detalle_venta: { ventas: ventaVigente } },
     };
 
     // Los vuelos de un paquete también tienen check-in, y el panel no los contaba (spec 004, T7): se usa la
     // misma regla que GET /flights/checkins?status=critico. Va en paralelo con lo demás.
     const criticosDePlan = vuelosDePlan({
-      status: 'critico', dateFrom: ahora.toISOString(), dateTo: en48h.toISOString(), permissionScope, user,
-    }, ahora);
+      status: 'critico', dateFrom: ahora.toISOString(), dateTo: finVentana.toISOString(), permissionScope, user,
+    }, ahora, checkinHours);
 
     const [vencidos, checkins, sinRevisar, checkinsCount] = await prisma.transaccion(async (tx) => {
       return Promise.all([
-        // Crédito vencido: la fecha de vencimiento ya pasó y queda saldo.
+        // Crédito vencido: la fecha de vencimiento ya pasó y queda saldo. «Hoy» es el día de Bogotá: la base
+        // está en UTC y con CURRENT_DATE, desde las 19:00 de Bogotá, ya era mañana (spec 058).
         tx.$queryRaw`
           SELECT COUNT(*)::int AS count,
                  COALESCE(SUM(v.monto_total - COALESCE(v.monto_pagado_credito, 0)), 0)::float AS amount,
@@ -481,11 +485,11 @@ class StatsService {
             AND v.status <> 'anulado'
             AND (v.es_credito = true OR v.status IN ('credito', 'abonado'))
             AND v.fecha_vence_credito IS NOT NULL
-            AND v.fecha_vence_credito < CURRENT_DATE
+            AND v.fecha_vence_credito::date < (now() AT TIME ZONE 'America/Bogota')::date
             AND v.monto_total - COALESCE(v.monto_pagado_credito, 0) > 0
             AND (${propio}::int IS NULL OR v.usuario_id = ${propio})
         `,
-        // Check-ins críticos: pendientes con salida en las próximas 48 h. Misma
+        // Check-ins críticos: pendientes con salida dentro de la ventana de la agencia. Misma
         // regla que usa GET /flights/checkins?status=critico.
         tx.tramos_vuelo.findMany({
           where: whereCheckin,
@@ -528,6 +532,7 @@ class StatsService {
       },
       criticalCheckins: {
         count: checkinsCount + planesCriticos.length,
+        windowHours: checkinHours,
         next: proximo ? { origin: proximo.origin, destination: proximo.destination, ...momentFields('departure', proximo.departure) } : null,
       },
       unreviewedSales: {

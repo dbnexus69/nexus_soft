@@ -14,6 +14,7 @@ const { nombreUnico } = require('../middleware/upload');
 const { enHoraColombia, fechaEnColombia, diaDeColombia, rangoDeDias, parseCruiseStopDate, momentFields } = require('../utils/fechas');
 const { alcanceDeEscritura } = require('../utils/alcancePermisos');
 const { roundTripDirections } = require('../utils/flightDirections');
+const { noticeWindows } = require('../utils/noticeWindows');
 
 // El check-in con el alcance de EDITAR (spec 020), con el tope de ver: no el de ver solo.
 const escribeSoloLasSuyas = (alcance = {}) => alcanceDeEscritura(alcance) === 'own' && Boolean(alcance.user);
@@ -67,9 +68,12 @@ function documentosDePasajeros(dv, persona) {
 /** Una venta anulada o borrada no aparece en itinerarios ni acepta check-in. */
 const VENTA_VIGENTE = { deleted_at: null, status: { not: 'anulado' } };
 
-/** Ventana de "crítico": el check-in urgente son las próximas 48 horas. */
-const HORAS_CRITICAS = 48;
-const MS_CRITICOS = HORAS_CRITICAS * 60 * 60 * 1000;
+/**
+ * Ventana de "crítico": el check-in urgente son las próximas `horas`, que fija cada agencia
+ * (`empresas.aviso_checkin_horas`, spec 058; antes eran 48 fijas). La leen los métodos de entrada con
+ * `noticeWindows()` y la pasan hacia abajo, para que el listado, sus contadores y el panel usen el mismo número.
+ */
+const finDeVentana = (ahora, horas) => new Date(ahora.getTime() + horas * 60 * 60 * 1000);
 
 // `checkin_status` es nullable, y la salida hace `|| 'pendiente'`. Si el filtro
 // fuese solo la igualdad, una fila con NULL se mostraría como pendiente pero no
@@ -88,22 +92,22 @@ const PRED_CANCELADO = { checkin_status: 'cancelado' };
  * si excluyera a los críticos de la lista de pendientes, los vuelos más
  * urgentes desaparecerían justo de la pantalla que sirve para no olvidarlos.
  */
-function predCritico(ahora) {
+function predCritico(ahora, horas) {
   return {
     AND: [
       PRED_PENDIENTE,
-      { salida: { gte: ahora, lte: new Date(ahora.getTime() + MS_CRITICOS) } },
+      { salida: { gte: ahora, lte: finDeVentana(ahora, horas) } },
     ],
   };
 }
 
 const ESTADOS_FILTRABLES = ['pendiente', 'realizado', 'critico', 'cancelado'];
 
-function predicadoEstado(status, ahora) {
+function predicadoEstado(status, ahora, horas) {
   if (!status) return null;
   if (status === 'pendiente') return PRED_PENDIENTE;
   if (status === 'realizado') return PRED_REALIZADO;
-  if (status === 'critico') return predCritico(ahora);
+  if (status === 'critico') return predCritico(ahora, horas);
   if (status === 'cancelado') return PRED_CANCELADO;
   throw new BadRequestError(
     `Estado de check-in inválido: ${status}. Válidos: ${ESTADOS_FILTRABLES.join(', ')}`
@@ -553,7 +557,7 @@ function enRango(vuelo, { desde, hasta }) {
  * Se decide en memoria porque `critico` depende de la hora y de la fecha de
  * CADA sentido, no de la fila.
  */
-function cumpleEstado(vuelo, status, ahora) {
+function cumpleEstado(vuelo, status, ahora, horas) {
   if (!status) return true;
   const pendiente = vuelo._estado === 'pendiente';
   if (status === 'pendiente') return pendiente;
@@ -562,7 +566,7 @@ function cumpleEstado(vuelo, status, ahora) {
   if (status === 'critico') {
     return pendiente
       && vuelo._salida >= ahora
-      && vuelo._salida <= new Date(ahora.getTime() + MS_CRITICOS);
+      && vuelo._salida <= finDeVentana(ahora, horas);
   }
   return true;
 }
@@ -595,7 +599,11 @@ async function todosLosPlanes(where) {
   }
 }
 
-async function vuelosDePlan({ status, dateFrom, dateTo, search, permissionScope, viewScope, user, planId }, ahora) {
+/**
+ * `horas` es la ventana de crítico de la agencia; `null` solo para quien no filtra por estado ni lee los
+ * contadores (`getFlightById`), y entonces el contador de críticos queda en 0.
+ */
+async function vuelosDePlan({ status, dateFrom, dateTo, search, permissionScope, viewScope, user, planId }, ahora, horas) {
   const rango = rangoDeDias(dateFrom, dateTo);
   const where = construirWherePlanes({ search, permissionScope, viewScope, user, rango });
   const planes = await todosLosPlanes(planId ? { AND: [where, { id: planId }] } : where);
@@ -611,11 +619,11 @@ async function vuelosDePlan({ status, dateFrom, dateTo, search, permissionScope,
   for (const v of todos) {
     counts[cuboDe(v)] += 1;
     counts.total += 1;
-    if (cumpleEstado(v, 'critico', ahora)) counts.critico += 1;
+    if (horas && cumpleEstado(v, 'critico', ahora, horas)) counts.critico += 1;
   }
 
   const filas = todos
-    .filter(v => cumpleEstado(v, status, ahora))
+    .filter(v => cumpleEstado(v, status, ahora, horas))
     .sort(ordenarPorSalida);
 
   return { filas, counts };
@@ -695,7 +703,7 @@ class FlightsService {
     const dePlan = descomponerIdPlan(id);
     if (dePlan) {
       // Solo ese plan: leer todos para quedarse con uno costaba un viaje por cada lote.
-      const { filas } = await vuelosDePlan({ permissionScope, viewScope, user, planId: dePlan.planId }, new Date());
+      const { filas } = await vuelosDePlan({ permissionScope, viewScope, user, planId: dePlan.planId }, new Date(), null);
       const vuelo = filas.find(v => v.id === String(id));
       if (!vuelo) throw new NotFoundError('Vuelo no encontrado');
       const { _salida, _estado, ...fila } = vuelo;
@@ -714,8 +722,9 @@ class FlightsService {
   async listFlights({ pagination, dateFrom, dateTo, checkinStatus, search, permissionScope, viewScope, user }) {
     const { page, perPage, skip } = pagination;
     const ahora = new Date();
+    const { checkinHours } = await noticeWindows();
     const whereBase = construirWhereBase({ dateFrom, dateTo, search, permissionScope, viewScope, user });
-    const where = combinar(whereBase, predicadoEstado(checkinStatus, ahora));
+    const where = combinar(whereBase, predicadoEstado(checkinStatus, ahora, checkinHours));
 
     // El count y las filas comparten el mismo `where`: si divergen, una
     // búsqueda sin resultados sigue informando de que hay N registros.
@@ -725,7 +734,7 @@ class FlightsService {
     const [total, tramos, planes] = await Promise.all([
       prisma.tramos_vuelo.count({ where }),
       buscarTramos(where, 0, skip + perPage),
-      vuelosDePlan({ status: checkinStatus, dateFrom, dateTo, search, permissionScope, viewScope, user }, ahora),
+      vuelosDePlan({ status: checkinStatus, dateFrom, dateTo, search, permissionScope, viewScope, user }, ahora, checkinHours),
     ]);
 
     const tipos = await resolverTipos(tramos);
@@ -742,9 +751,10 @@ class FlightsService {
   async listCheckins({ pagination, status, dateFrom, dateTo, search, permissionScope, viewScope, user }) {
     const { page, perPage, skip } = pagination;
     const ahora = new Date();
+    const { checkinHours } = await noticeWindows();
 
     const whereBase = construirWhereBase({ dateFrom, dateTo, search, permissionScope, viewScope, user });
-    const where = combinar(whereBase, predicadoEstado(status, ahora));
+    const where = combinar(whereBase, predicadoEstado(status, ahora, checkinHours));
 
     // Tres consultas, no cuatro: el `count` para `meta.total` sobraba, porque
     // cuenta exactamente lo mismo que el contador del estado pedido. Derivarlo
@@ -763,10 +773,10 @@ class FlightsService {
       }),
       // `critico` no puede salir del groupBy: no es un valor almacenado, así
       // que agrupar por la columna daría siempre 0.
-      prisma.tramos_vuelo.count({ where: { AND: [whereBase, predCritico(ahora)] } }),
+      prisma.tramos_vuelo.count({ where: { AND: [whereBase, predCritico(ahora, checkinHours)] } }),
       // Los vuelos vendidos dentro de un plan, que no son tramos y hasta ahora
       // no salían en ninguna de las dos pantallas.
-      vuelosDePlan({ status, dateFrom, dateTo, search, permissionScope, viewScope, user }, ahora),
+      vuelosDePlan({ status, dateFrom, dateTo, search, permissionScope, viewScope, user }, ahora, checkinHours),
     ]);
 
     const counts = { pendiente: 0, realizado: 0, cancelado: 0, critico: criticos, total: 0 };
@@ -791,7 +801,8 @@ class FlightsService {
     const tipos = await resolverTipos(tramos);
     const data = paginarMezcla(tramos.map(t => mapearTramo(t, tipos[t.id])), planes.filas, skip, perPage);
 
-    return { data, meta: { ...buildMeta(total, page, perPage), counts } };
+    // `criticalHours`: la pantalla lo usa para el texto de «crítico» y la marca de urgente (spec 058).
+    return { data, meta: { ...buildMeta(total, page, perPage), counts, criticalHours: checkinHours } };
   }
 
   /**

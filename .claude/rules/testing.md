@@ -21,7 +21,7 @@ No ejecutar pruebas por rutina. Elige la comprobación más pequeña que cubra e
 - Cambios en las reglas espejo de datos personales entre frontend/backend: `pnpm test:reglas-espejo`.
 - Cambios frontend: `pnpm build` en `frontend/` para comprobar TypeScript y build, si está permitido.
 - Cambios de multitenencia, RLS, autenticación o permisos: `pnpm test:aislamiento` y/o `pnpm test:aislamiento-api`; ambas necesitan permiso por tocar la BD. La prueba API levanta su propio servidor.
-- Cambios en vuelos/check-in: `pnpm test:vuelos-api` requiere permiso por usar la API y la BD.
+- Cambios en vuelos/check-in: `pnpm test:vuelos-api` requiere permiso por usar la API y la BD. Si tocan la ventana de «crítico» o los avisos (spec 058), también `pnpm test:notificaciones`.
 - Cambios en filtros de ventas: `pnpm test:ventas-filtros`, con permiso.
 - Cambios en destinos preferidos de clientes: `pnpm test:clientes-destinos`, con permiso.
 - Cambios en perfil/logo/vouchers: `pnpm test:voucher`, con permiso.
@@ -55,6 +55,7 @@ Desde `backend/`. Las que levantan servidor usan el montaje común `tests/montaj
 - `test:correccion-venta` — spec 045 sin BD: el permiso `sales.correct`, la ida y vuelta formulario → filas → formulario de las 16 categorías, las reglas de bloqueo, dinero y diferencias, y que `escribirProductos` guarda lo mismo que `lineRows`.
 - `test:quote-filters-api` — filtros del listado de cotizaciones (spec 051) por la API: dos agencias y un asesor; búsqueda por cliente, nombre y número visible, rango de vencimiento, 422 por campo, alcance del asesor y aislamiento entre agencias; con BD.
 - `test:estadisticas-api` — informe de Estadísticas (spec 053) por la API: dos agencias y un asesor; totales y rankings del periodo, periodo anterior, anuladas fuera, alcance `own`, aislamiento y 422 por fecha; con BD.
+- `test:notificaciones` — avisos de la campana (spec 058) por la API: dos agencias y un asesor; ventana de check-in (47 h / 49 h, realizado, cancelado, anulada, ya salido), cambio a 72 h reflejado en la campana, en `status=critico` y en `/stats/attention`, créditos vencidos y por vencer (hoy, +3, +4, pagado, anulado), alcance `own`, asesor sin ver ventas y aislamiento; con BD.
 - `test:ranking` — el agrupado en «Otros métodos» del informe (spec 053): sin cambios hasta el máximo y el total del periodo conservado; sin BD.
 - `test:previous-period` — el periodo con el que se compara el informe (spec 053): mes en curso, mes completo, febrero, bisiesto, cambio de año y rangos sueltos; sin BD.
 - `test:quote-filters` — filtros del listado de cotizaciones (spec 051) sin BD: el `where` de búsqueda (cliente, nombre, número visible) y vencimiento, y `listQuotesQuerySchema`.

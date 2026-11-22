@@ -67,6 +67,7 @@ Fuentes: specs [007](../specs/007-cotizaciones/spec.md) (de Darío), [011](../sp
 
 - El módulo «Mi empresa» tiene dos pestañas. **Perfil** es de solo lectura y lo ve cualquiera de la agencia. **Configuración** es solo del admin y del superadmin suplantando; no hay permiso aparte en la matriz (011).
 - En Configuración se editan NIT (con su dígito de verificación), dirección, teléfono, correo de contacto, sitio web, nombre comercial, logo, tres colores, las cláusulas del voucher (hasta 15, que se agregan, quitan y reordenan, con «Restaurar los de por defecto»), el texto de pie, las imágenes de encabezado y pie (con una guía de tamaño) y, con encabezado, si la imagen ya incluye los datos de la empresa. Antes de guardar se puede ver una vista previa del voucher (011, 040).
+- En Configuración, la tarjeta «Avisos» fija con cuántas horas antes del vuelo avisa un check-in (1 a 168, también la ventana de «crítico») y con cuántos días antes un crédito por vencer (0 a 60). Solo el admin; fuera de rango, 422 en el campo ([058](../specs/058-notificaciones/spec.md)).
 - El nombre legal, el slug, el remitente de correo y el plan siguen siendo del superadmin, en `/companies` (011, 029, 043).
 - El logo vive en el bucket privado `logos`, en la carpeta de la agencia; se entrega con URL firmada de 1 hora. Solo PNG o JPG (011, 039 H23).
 - Toda ruta de Storage sale de la empresa de la sesión, nunca de la URL ni del cuerpo, y la arma un solo helper (`utils/almacenamiento.js`). Solo el backend habla con Storage, con la clave de servicio (011).

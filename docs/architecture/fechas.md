@@ -2,7 +2,7 @@
 
 Documento vivo: describe cómo se guardan, viajan, filtran y muestran hoy las fechas. Cada regla cita la spec de donde sale; la historia y el detalle están en esa spec. Separación definida en la [spec 049](../specs/049-documentos-vivos/spec.md).
 
-Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/plan.md) (plan, decisión 13), [004](../specs/004-vuelos-y-checkin/spec.md), [016](../specs/016-filtros-de-ventas-sin-siigo/spec.md), [039](../specs/039-revision-de-logica-y-permisos/spec.md), [044](../specs/044-correcciones-auditoria-042-043/spec.md), [047](../specs/047-venta-con-fecha-anterior/spec.md) y [048](../specs/048-fechas-dia-y-hora/spec.md); diseño [vuelos-fechas-de-bogota-y-direccion](../designs/vuelos-fechas-de-bogota-y-direccion.md). El código vive en `backend/src/utils/fechas.js` y `frontend/src/utils/formatters.ts`.
+Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/plan.md) (plan, decisión 13), [004](../specs/004-vuelos-y-checkin/spec.md), [016](../specs/016-filtros-de-ventas-sin-siigo/spec.md), [039](../specs/039-revision-de-logica-y-permisos/spec.md), [044](../specs/044-correcciones-auditoria-042-043/spec.md), [047](../specs/047-venta-con-fecha-anterior/spec.md) y [048](../specs/048-fechas-dia-y-hora/spec.md) y [058](../specs/058-notificaciones/spec.md); diseño [vuelos-fechas-de-bogota-y-direccion](../designs/vuelos-fechas-de-bogota-y-direccion.md). El código vive en `backend/src/utils/fechas.js` y `frontend/src/utils/formatters.ts`.
 
 ## La zona es siempre Bogotá
 
@@ -37,7 +37,8 @@ Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/plan.md) (plan, de
 - **Paradas de un crucero:** `date` es un día real `AAAA-MM-DD` o un día y hora `AAAA-MM-DDTHH:mm[:ss]` que se entiende siempre como hora de Bogotá, sin zona; una fecha inexistente o con zona da 422. El calendario usa la parte del día tal cual, y el voucher muestra la hora como se escribió (044; `parseCruiseStopDate`).
 - **Vencimiento de una cotización:** día a medianoche UTC; se lee con `storedDay` (con `fechaEnColombia` salía vencida en su último día). Al duplicarla, el nuevo vencimiento se cuenta desde hoy en Bogotá (048).
 - **Tendencia mensual del dashboard:** meses y año de Bogotá, con `creado_at` pasado a hora de Bogotá en el SQL (048).
-- **Vuelos:** el día de hoy y el estado vencido o urgente del check-in se calculan en hora de Bogotá (004).
+- **Vuelos:** el día de hoy y el estado vencido o urgente del check-in se calculan en hora de Bogotá (004). La ventana de «urgente» es la de la agencia, que manda el servidor (058).
+- **Hoy en SQL:** una consulta que compara con «hoy» usa el día de Bogotá, `(now() AT TIME ZONE 'America/Bogota')::date` o el día calculado en JavaScript con `fechaEnColombia`, nunca `CURRENT_DATE`, porque la base está en UTC (058).
 - **Mínimo «hoy»:** las fechas de los servicios no admiten días pasados, salvo en una venta con fecha anterior y con permiso. Seis campos lo conservan siempre (047; detalle en [ventas](ventas.md)).
 
 ## Preguntas abiertas

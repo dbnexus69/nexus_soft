@@ -35,6 +35,8 @@ const COLUMNAS = {
   voucherPie: 'voucher_pie',
   voucherTerminos: 'voucher_terminos',
   voucherImagenConDatos: 'voucher_imagen_con_datos',
+  checkinNoticeHours: 'aviso_checkin_horas',
+  creditNoticeDays: 'aviso_credito_dias',
 };
 
 /**
@@ -83,6 +85,9 @@ async function toProfile(e) {
     voucherPieImagenUrl: await urlDelLogo(e.id, e.voucher_pie_imagen),
     // Spec 057: true = la imagen de encabezado ya muestra los datos; si no, van en el pie del voucher.
     voucherImagenConDatos: Boolean(e.voucher_imagen_con_datos),
+    // Spec 058: anticipación de los avisos de la campana y ventana de «crítico» de los check-ins.
+    checkinNoticeHours: e.aviso_checkin_horas,
+    creditNoticeDays: e.aviso_credito_dias,
   };
 }
 

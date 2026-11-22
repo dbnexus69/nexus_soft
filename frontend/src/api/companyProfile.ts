@@ -27,6 +27,10 @@ export interface PerfilEmpresa {
   voucherPieImagenUrl: string | null;
   /** Spec 057: true = la imagen de encabezado ya muestra los datos; si no, el voucher los imprime en el pie. */
   voucherImagenConDatos: boolean;
+  /** Spec 058: horas de anticipación del aviso de check-in (1–168) y ventana de «crítico» de itinerarios. */
+  checkinNoticeHours: number;
+  /** Spec 058: días de anticipación del aviso de un crédito por vencer (0–60). */
+  creditNoticeDays: number;
 }
 
 export type CambiosPerfil = Partial<Omit<PerfilEmpresa, 'slug' | 'nombre' | 'logoUrl' | 'voucherEncabezadoImagenUrl' | 'voucherPieImagenUrl'>>;

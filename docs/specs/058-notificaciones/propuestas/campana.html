@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Campana de avisos</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+/* Spec 058, T6: dónde va la campana y cómo se ve su panel. Tres ubicaciones (A, B, C) con el mismo panel. */
+:root {
+  --bg: #eef1f6; --fg: #0f172a; --muted: #5b6475; --line: #d8dee8; --panel: #ffffff; --pick: #2563eb;
+  /* Tokens del sidebar real (index.css, spec 052) */
+  --nav: #ffffff; --nav-fg: #2b2d42; --nav-muted: #475569; --nav-subtle: #64748b; --nav-line: #e2e8f0; --nav-hover: #eef1f6; --nav-accent: #0f7b8a;
+  --page: #f8fafc; --card: #ffffff;
+  --danger: #b91c1c; --danger-bg: #fef2f2; --warn: #b45309; --warn-bg: #fffbeb; --info-bg: #ecfeff;
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11151d; --fg: #e6eaf2; --muted: #9aa4b6; --line: #2a3242; --panel: #181e29; --pick: #7aa2ff;
+    --nav: #0b0f19; --nav-fg: #ffffff; --nav-muted: #cbd5e1; --nav-subtle: #94a3b8; --nav-line: #1e293b; --nav-hover: #22242d; --nav-accent: #3fb8c7;
+    --page: #090b11; --card: #121722;
+    --danger: #f87171; --danger-bg: #2a1215; --warn: #fbbf24; --warn-bg: #2a2110; --info-bg: #0e2a2f;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11151d; --fg: #e6eaf2; --muted: #9aa4b6; --line: #2a3242; --panel: #181e29; --pick: #7aa2ff;
+  --nav: #0b0f19; --nav-fg: #ffffff; --nav-muted: #cbd5e1; --nav-subtle: #94a3b8; --nav-line: #1e293b; --nav-hover: #22242d; --nav-accent: #3fb8c7;
+  --page: #090b11; --card: #121722;
+  --danger: #f87171; --danger-bg: #2a1215; --warn: #fbbf24; --warn-bg: #2a2110; --info-bg: #0e2a2f;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font); line-height: 1.5; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 32px 16px 64px; display: grid; gap: 28px; }
+header.intro { display: grid; gap: 8px; max-width: 76ch; }
+header.intro h1 { margin: 0; font-size: 1.7rem; letter-spacing: -0.01em; }
+header.intro p { margin: 0; color: var(--muted); }
+h2.sec { margin: 8px 0 0; font-size: 1.15rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 18px; align-items: start; }
+.option { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 12px; min-width: 0; }
+.option.rec { border-color: var(--pick); box-shadow: 0 0 0 1px var(--pick); }
+.tag { font-weight: 700; color: var(--pick); font-size: .76rem; letter-spacing: .08em; text-transform: uppercase; }
+.option h3 { margin: 0; font-size: 1.05rem; }
+.option p, .option li { color: var(--muted); font-size: .88rem; }
+.option p { margin: 0; }
+.option ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+.option h4 { margin: 0; font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+
+/* Pantalla en miniatura: sidebar + contenido */
+.screen { position: relative; height: 330px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; display: flex; background: var(--page); font-size: 11px; }
+.side { width: 120px; flex: none; background: var(--nav); border-right: 1px solid var(--nav-line); display: flex; flex-direction: column; color: var(--nav-muted); }
+.brand { display: flex; align-items: center; gap: 6px; padding: 10px 8px 8px; }
+.logo { width: 22px; height: 22px; border-radius: 6px; background: linear-gradient(135deg, #0f7b8a, #2b2d42); flex: none; }
+.bname { font-weight: 800; color: var(--nav-fg); font-size: 10.5px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav { padding: 2px 6px; display: grid; gap: 2px; flex: 1; }
+.nav span { display: block; padding: 5px 6px; border-radius: 7px; }
+.nav span.on { background: var(--nav-hover); color: var(--nav-fg); font-weight: 600; }
+.foot { border-top: 1px solid var(--nav-line); padding: 6px; display: grid; gap: 5px; }
+.tools { display: flex; gap: 4px; }
+.tool { height: 24px; min-width: 24px; border-radius: 7px; background: color-mix(in srgb, var(--nav-fg) 5%, transparent); display: grid; place-items: center; color: var(--nav-muted); font-size: 10px; padding: 0 5px; }
+.tool.grow { flex: 1; }
+.user { display: flex; gap: 5px; align-items: center; font-size: 10px; color: var(--nav-fg); }
+.avatar { width: 18px; height: 18px; border-radius: 50%; background: #cbd5e1; flex: none; }
+.content { flex: 1; min-width: 0; padding: 12px; display: grid; gap: 8px; align-content: start; }
+.ph { height: 18px; width: 45%; border-radius: 5px; background: var(--line); }
+.ph.sm { width: 70%; height: 10px; opacity: .7; }
+.cardph { height: 70px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); }
+.topbar { position: absolute; top: 0; left: 120px; right: 0; height: 34px; border-bottom: 1px solid var(--line); background: var(--card); display: flex; align-items: center; justify-content: flex-end; padding: 0 10px; gap: 8px; }
+.topbar + .content { margin-top: 34px; }
+
+/* La campana */
+.bell { position: relative; width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; color: var(--nav-muted); flex: none; }
+.bell.active { background: var(--nav-hover); color: var(--nav-fg); outline: 2px solid var(--nav-accent); outline-offset: 1px; }
+.bell svg { width: 14px; height: 14px; }
+.badge { position: absolute; top: -4px; right: -5px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 9px; font-weight: 700; display: grid; place-items: center; border: 2px solid var(--nav); }
+
+/* El panel (mismo en las tres) */
+.pop { position: absolute; width: 212px; background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 30px rgba(15,23,42,.18); font-size: 10px; overflow: hidden; z-index: 2; }
+.pop .hd { display: flex; align-items: center; justify-content: space-between; padding: 7px 9px; border-bottom: 1px solid var(--line); font-weight: 700; font-size: 11px; }
+.pop .hd small { font-weight: 500; color: var(--muted); font-size: 9px; }
+.grp { padding: 6px 9px 4px; display: grid; gap: 3px; }
+.grp + .grp { border-top: 1px solid var(--line); }
+.gt { display: flex; justify-content: space-between; font-weight: 700; font-size: 9px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.row { display: grid; grid-template-columns: 14px 1fr; gap: 6px; padding: 4px 5px; border-radius: 6px; }
+.row:hover { background: var(--nav-hover); }
+.row .ic { width: 14px; height: 14px; border-radius: 4px; display: grid; place-items: center; font-size: 8px; }
+.row b { display: block; font-weight: 600; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row i { font-style: normal; color: var(--muted); }
+.ic.fly { background: var(--info-bg); color: var(--nav-accent); }
+.ic.late { background: var(--danger-bg); color: var(--danger); }
+.ic.soon { background: var(--warn-bg); color: var(--warn); }
+.more { font-size: 9px; color: var(--nav-accent); font-weight: 600; padding: 2px 5px 4px; }
+.pill { font-size: 8.5px; padding: 0 5px; border-radius: 999px; font-weight: 700; }
+.pill.late { background: var(--danger-bg); color: var(--danger); }
+.pill.soon { background: var(--warn-bg); color: var(--warn); }
+
+/* Detalle del panel a tamaño real */
+.detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; align-items: start; }
+.big { position: static; width: 100%; max-width: 380px; font-size: 13px; box-shadow: 0 1px 3px rgba(15,23,42,.08); }
+.big .hd { font-size: 14px; padding: 12px 14px; }
+.big .hd small { font-size: 12px; }
+.big .grp { padding: 10px 14px 8px; gap: 4px; }
+.big .gt { font-size: 11px; }
+.big .row { grid-template-columns: 26px 1fr; gap: 10px; padding: 7px 8px; }
+.big .row .ic { width: 26px; height: 26px; font-size: 12px; border-radius: 7px; }
+.big .more { font-size: 12px; padding: 4px 8px 6px; }
+.big .pill { font-size: 11px; padding: 1px 7px; }
+.state { padding: 22px 14px; text-align: center; display: grid; gap: 6px; justify-items: center; color: var(--muted); }
+.state strong { color: var(--fg); font-size: 14px; }
+.btn { border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 8px; padding: 5px 12px; font: inherit; font-weight: 600; font-size: 12px; }
+.notes { display: grid; gap: 6px; font-size: .9rem; color: var(--muted); }
+.notes strong { color: var(--fg); }
+code { font-size: .85em; background: color-mix(in srgb, var(--fg) 7%, transparent); padding: 1px 4px; border-radius: 4px; }
+@media (max-width: 420px) { .screen { height: 360px; } }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="intro">
+    <h1>Campana de avisos — dónde va y cómo se ve</h1>
+    <p>Spec 058, T6. En escritorio no hay barra superior: solo el sidebar (spec 052). Por eso la pregunta es dónde poner la campana. El panel que abre es el mismo en las tres opciones y se ve en detalle más abajo. Los datos de las miniaturas son de ejemplo.</p>
+  </header>
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+  </svg>
+
+  <section class="grid" aria-label="Propuestas de ubicación">
+    <!-- A -->
+    <article class="option">
+      <div class="tag">Propuesta A</div>
+      <h3>En el pie del sidebar, junto a Actualizar y el tema</h3>
+      <div class="screen" aria-hidden="true">
+        <div class="side">
+          <div class="brand"><span class="logo"></span><span class="bname">Viajes Sol</span></div>
+          <div class="nav"><span class="on">Dashboard</span><span>Ventas</span><span>Cotizaciones</span><span>Itinerarios</span><span>Clientes</span></div>
+          <div class="foot">
+            <div class="tools"><span class="tool grow">↻ Actualizar</span><span class="bell active"><svg><use href="#bell"/></svg><span class="badge">7</span></span><span class="tool">☾</span></div>
+            <div class="user"><span class="avatar"></span>Ana Pérez</div>
+          </div>
+        </div>
+        <div class="content"><div class="ph"></div><div class="ph sm"></div><div class="cardph"></div><div class="cardph"></div></div>
+        <div class="pop" style="left:126px; bottom:10px;">
+          <div class="hd">Avisos <small>7 pendientes</small></div>
+          <div class="grp"><div class="gt">Check-ins · 48 h <span>3</span></div>
+            <div class="row"><span class="ic fly">✈</span><span><b>BOG → MDE · Luis Rojas</b><i>mañana 06:10</i></span></div></div>
+          <div class="grp"><div class="gt">Créditos <span class="pill late">1 vencido</span></div>
+            <div class="row"><span class="ic late">$</span><span><b>Venta 0120 · Juan Gómez</b><i>venció hace 2 días</i></span></div></div>
+        </div>
+      </div>
+      <h4>A favor</h4>
+      <ul><li>Va con las herramientas que ya están ahí; en el riel queda en la misma columna.</li><li>No cambia la parte de arriba de ninguna pantalla.</li></ul>
+      <h4>En contra</h4>
+      <ul><li>Abajo a la izquierda es donde menos se mira: un aviso urgente pasa desapercibido.</li><li>El panel se abre hacia arriba desde el pie y tapa contenido de la página.</li></ul>
+    </article>
+
+    <!-- B -->
+    <article class="option rec">
+      <div class="tag">Propuesta B · recomendada</div>
+      <h3>Arriba, en la fila del logo de la agencia</h3>
+      <div class="screen" aria-hidden="true">
+        <div class="side">
+          <div class="brand"><span class="logo"></span><span class="bname">Viajes Sol</span><span class="bell active"><svg><use href="#bell"/></svg><span class="badge">7</span></span></div>
+          <div class="nav"><span class="on">Dashboard</span><span>Ventas</span><span>Cotizaciones</span><span>Itinerarios</span><span>Clientes</span></div>
+          <div class="foot">
+            <div class="tools"><span class="tool grow">↻ Actualizar</span><span class="tool">☾</span></div>
+            <div class="user"><span class="avatar"></span>Ana Pérez</div>
+          </div>
+        </div>
+        <div class="content"><div class="ph"></div><div class="ph sm"></div><div class="cardph"></div><div class="cardph"></div></div>
+        <div class="pop" style="left:126px; top:8px;">
+          <div class="hd">Avisos <small>7 pendientes</small></div>
+          <div class="grp"><div class="gt">Check-ins · 48 h <span>3</span></div>
+            <div class="row"><span class="ic fly">✈</span><span><b>BOG → MDE · Luis Rojas</b><i>mañana 06:10</i></span></div>
+            <div class="row"><span class="ic fly">✈</span><span><b>CTG → BOG · Marta Díaz</b><i>mañana 18:40</i></span></div></div>
+          <div class="grp"><div class="gt">Créditos <span class="pill late">1 vencido</span></div>
+            <div class="row"><span class="ic late">$</span><span><b>Venta 0120 · Juan Gómez</b><i>venció hace 2 días</i></span></div>
+            <div class="row"><span class="ic soon">$</span><span><b>Venta 0134 · Sara León</b><i>vence en 2 días</i></span></div></div>
+        </div>
+      </div>
+      <h4>A favor</h4>
+      <ul><li>Arriba a la izquierda es donde empieza la lectura: se ve sin buscarla.</li><li>El panel se abre hacia abajo, a la derecha del sidebar, sin tapar el título de la página.</li><li>En el riel queda debajo del logo; en móvil, a la derecha de la barra de arriba que ya existe.</li></ul>
+      <h4>En contra</h4>
+      <ul><li>Con el sidebar expandido, el nombre de la agencia tiene menos ancho (se corta antes con «…»).</li></ul>
+    </article>
+
+    <!-- C -->
+    <article class="option">
+      <div class="tag">Propuesta C</div>
+      <h3>Una barra superior nueva en escritorio</h3>
+      <div class="screen" aria-hidden="true">
+        <div class="side">
+          <div class="brand"><span class="logo"></span><span class="bname">Viajes Sol</span></div>
+          <div class="nav"><span class="on">Dashboard</span><span>Ventas</span><span>Cotizaciones</span><span>Itinerarios</span><span>Clientes</span></div>
+          <div class="foot">
+            <div class="tools"><span class="tool grow">↻ Actualizar</span><span class="tool">☾</span></div>
+            <div class="user"><span class="avatar"></span>Ana Pérez</div>
+          </div>
+        </div>
+        <div class="topbar"><span class="bell active" style="color:var(--fg)"><svg><use href="#bell"/></svg><span class="badge" style="border-color:var(--card)">7</span></span></div>
+        <div class="content"><div class="ph"></div><div class="ph sm"></div><div class="cardph"></div></div>
+        <div class="pop" style="right:8px; top:40px;">
+          <div class="hd">Avisos <small>7 pendientes</small></div>
+          <div class="grp"><div class="gt">Check-ins · 48 h <span>3</span></div>
+            <div class="row"><span class="ic fly">✈</span><span><b>BOG → MDE · Luis Rojas</b><i>mañana 06:10</i></span></div></div>
+          <div class="grp"><div class="gt">Créditos <span class="pill late">1 vencido</span></div>
+            <div class="row"><span class="ic late">$</span><span><b>Venta 0120 · Juan Gómez</b><i>venció hace 2 días</i></span></div></div>
+        </div>
+      </div>
+      <h4>A favor</h4>
+      <ul><li>Es el lugar más habitual de una campana en otras aplicaciones.</li></ul>
+      <h4>En contra</h4>
+      <ul><li>Agrega una barra de ~56 px a todas las pantallas solo para un botón; la spec 052 la quitó a propósito.</li><li>Compite con el botón «Nuevo» y las acciones del encabezado de cada página.</li></ul>
+    </article>
+  </section>
+
+  <h2 class="sec">El panel, a tamaño real</h2>
+  <section class="detail" aria-label="Estados del panel">
+    <div class="pop big" aria-hidden="true">
+      <div class="hd">Avisos <small>7 pendientes</small></div>
+      <div class="grp">
+        <div class="gt">Check-ins en las próximas 48 h <span>3</span></div>
+        <div class="row"><span class="ic fly">✈</span><span><b>BOG → MDE · Luis Rojas</b><i>Mañana, 06:10 · reserva K7QX2P</i></span></div>
+        <div class="row"><span class="ic fly">✈</span><span><b>CTG → BOG · Marta Díaz y 2 más</b><i>Mañana, 18:40 · reserva PL0Z8A</i></span></div>
+        <div class="row"><span class="ic fly">✈</span><span><b>BOG → MIA · Pedro Ruiz</b><i>Pasado mañana, 05:15 · reserva NOCHE1</i></span></div>
+        <div class="more">Ver los 3 en Itinerarios →</div>
+      </div>
+      <div class="grp">
+        <div class="gt">Créditos <span><span class="pill late">1 vencido</span> <span class="pill soon">3 por vencer</span></span></div>
+        <div class="row"><span class="ic late">$</span><span><b>Venta 0120 · Juan Gómez</b><i>Saldo $300.000 · venció hace 2 días</i></span></div>
+        <div class="row"><span class="ic soon">$</span><span><b>Venta 0134 · Sara León</b><i>Saldo $1.250.000 · vence hoy</i></span></div>
+        <div class="row"><span class="ic soon">$</span><span><b>Venta 0141 · Iván Mora</b><i>Saldo $480.000 · vence en 2 días</i></span></div>
+        <div class="more">Ver la cartera →</div>
+      </div>
+    </div>
+
+    <div style="display:grid; gap:18px">
+      <div class="pop big" aria-hidden="true">
+        <div class="hd">Avisos <small>al día</small></div>
+        <div class="state"><strong>Todo al día</strong>No hay check-ins en las próximas 48 h ni créditos vencidos o por vencer.</div>
+      </div>
+      <div class="pop big" aria-hidden="true">
+        <div class="hd">Avisos</div>
+        <div class="state"><strong>No se pudieron cargar los avisos</strong>Los últimos que se cargaron siguen abajo, si los había.<button class="btn" type="button" tabindex="-1">Reintentar</button></div>
+      </div>
+    </div>
+
+    <div class="notes">
+      <p><strong>Contador.</strong> Rojo si hay algún crédito vencido; si no, con el color de énfasis del sidebar. Con 0 no se pinta. Más de 99 se muestra «99+».</p>
+      <p><strong>Lector de pantalla.</strong> El botón dice «Avisos: 7 pendientes» (no solo «7»), y un cambio del contador se anuncia una vez con ese mismo texto, sin mover el foco.</p>
+      <p><strong>Teclado.</strong> El panel se abre con Enter o Espacio, se recorre con Tab, se cierra con Escape o al hacer clic fuera y devuelve el foco a la campana.</p>
+      <p><strong>Cada fila lleva</strong> a la venta (créditos) o al filtro «crítico» de Itinerarios (check-ins). Las horas son de Bogotá y el título del grupo usa la ventana de la agencia («próximas 72 h» si la cambió).</p>
+      <p><strong>Actualización.</strong> Al cargar, al volver a la pestaña y cada 5 minutos con la pestaña visible. Hasta 10 filas por grupo; el resto, en su pantalla.</p>
+      <p><strong>Sin permiso.</strong> Si el usuario no puede ver ventas, el grupo de créditos no aparece (y lo mismo con itinerarios).</p>
+    </div>
+  </section>
+</main>
+</body>
+</html>

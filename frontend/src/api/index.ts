@@ -36,6 +36,9 @@ export {
   getDashboard, getAttention, getCreditBreakdown, getIva, getPeriodReport,
 } from './stats';
 export type { PeriodReport, PeriodFigures, ReportRange } from './stats';
+// Avisos de la campana (spec 058).
+export { getNotifications } from './notifications';
+export type { NotificationSummary, CreditNotice } from './notifications';
 
 // Empresas: solo el superadministrador. `getBranding` la usa cualquiera.
 export {

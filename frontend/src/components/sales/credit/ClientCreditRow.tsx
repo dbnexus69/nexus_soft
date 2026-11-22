@@ -44,7 +44,20 @@ interface ClientCreditRowProps {
   tokenRefresco: number;
   /** Con alcance "solo las suyas" todas son del mismo asesor: no hace falta decirlo. */
   mostrarAsesor: boolean;
+  /**
+   * La venta de un aviso de crédito (spec 058): la fila muestra solo ese crédito, para que no quede fuera de la
+   * primera página, con un botón para ver todos los del cliente.
+   */
+  onlySaleId?: number | null;
+  /**
+   * `location.key` de la navegación desde la campana. Cambia en cada clic aunque el aviso sea el mismo, así que
+   * volver a pulsarlo después de «Ver todos sus créditos» vuelve a mostrar solo esa venta.
+   */
+  noticeKey?: string;
 }
+
+/** Créditos por página al desplegar un cliente; «Ver más» trae la siguiente. */
+const CREDITOS_POR_PAGINA = 50;
 
 /**
  * Enlace de WhatsApp. ponytail: un móvil colombiano de 10 dígitos (3xx) recibe el 57;
@@ -69,10 +82,24 @@ export const ClientCreditRow = memo(function ClientCreditRow({
   onCobrar,
   tokenRefresco,
   mostrarAsesor,
+  onlySaleId = null,
+  noticeKey,
 }: ClientCreditRowProps) {
   const [creditos, setCreditos] = useState<Credito[] | null>(null);
   const [cargando, setCargando] = useState(false);
+  const [pagina, setPagina] = useState(1);
+  const [totalPaginas, setTotalPaginas] = useState(1);
+  // Con una venta de un aviso, primero solo esa; «Ver todos sus créditos» quita el filtro.
+  const [verTodos, setVerTodos] = useState(false);
+  useEffect(() => { setVerTodos(false); }, [onlySaleId, noticeKey]);
+  const soloLaDelAviso = Boolean(onlySaleId) && !verTodos;
   const peticion = useRef(0);
+
+  const pedir = (page: number) => api.getClientCredits(fila.client.id, {
+    page,
+    perPage: CREDITOS_POR_PAGINA,
+    ...(soloLaDelAviso ? { saleId: onlySaleId } : {}),
+  });
 
   // Los créditos se piden solo al abrir la fila, no con el listado: la mayoría
   // de las filas nunca se abren, y pedirlos todos por adelantado sería una
@@ -81,14 +108,31 @@ export const ClientCreditRow = memo(function ClientCreditRow({
     if (!abierta) return;
     const mia = ++peticion.current;
     setCargando(true);
-    api.getClientCredits(fila.client.id, { perPage: 50 })
+    pedir(1)
       .then((res) => {
         if (mia !== peticion.current) return;
         setCreditos(res?.data || []);
+        setPagina(1);
+        setTotalPaginas(res?.meta?.totalPages || 1);
       })
       .catch(() => { if (mia === peticion.current) setCreditos([]); })
       .finally(() => { if (mia === peticion.current) setCargando(false); });
-  }, [abierta, fila.client.id, tokenRefresco]);
+  }, [abierta, fila.client.id, tokenRefresco, soloLaDelAviso, onlySaleId]);
+
+  // Antes solo se pedían los primeros 50 y el resto no se veía nunca.
+  const verMas = () => {
+    const mia = ++peticion.current;
+    setCargando(true);
+    pedir(pagina + 1)
+      .then((res) => {
+        if (mia !== peticion.current) return;
+        setCreditos(actuales => [...(actuales || []), ...(res?.data || [])]);
+        setPagina(p => p + 1);
+        setTotalPaginas(res?.meta?.totalPages || 1);
+      })
+      .catch(() => {})
+      .finally(() => { if (mia === peticion.current) setCargando(false); });
+  };
 
   const tramo = TRAMO[fila.agingBucket];
   const vencimiento = textoVencimiento(fila.nextDueDate, fila.daysOverdue);
@@ -188,6 +232,15 @@ export const ClientCreditRow = memo(function ClientCreditRow({
                 )}
               </div>
             )}
+            {soloLaDelAviso && (
+              <div className="flex flex-wrap items-center gap-2 py-2 pl-6 text-xs text-slate-600 dark:text-slate-300">
+                <span>Solo la venta del aviso.</span>
+                <button type="button" onClick={() => setVerTodos(true)}
+                  className="rounded px-1 font-semibold text-highlight hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-highlight">
+                  Ver todos sus créditos
+                </button>
+              </div>
+            )}
             {cargando && !creditos ? (
               <div className="space-y-2 py-2">
                 {[0, 1].map(i => (
@@ -250,6 +303,14 @@ export const ClientCreditRow = memo(function ClientCreditRow({
                     </div>
                   );
                 })}
+                {pagina < totalPaginas && (
+                  <div className="py-2 pl-6">
+                    <button type="button" onClick={verMas} disabled={cargando}
+                      className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-primary hover:text-primary disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:border-accent dark:hover:text-accent">
+                      {cargando ? 'Cargando…' : 'Ver más créditos'}
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
               <p className="py-3 pl-6 text-sm text-slate-500 dark:text-slate-400">

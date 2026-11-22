@@ -430,6 +430,21 @@ if (emailTemplatesExist) {
   comprobar('hora: el formato anterior (instante con zona, sin hora aparte) se sigue aceptando', hotel({ startDate: '2026-12-12T15:00:00-05:00' }));
 }
 
+// Spec 058: anticipación de los avisos en el perfil de la agencia (mismo rango que el CHECK de la base).
+{
+  const { updateCompanyProfileSchema } = require('../src/schemas/companyProfile.schema');
+  const valido = (datos) => updateCompanyProfileSchema.safeParse(datos).success;
+  const campoDelError = (datos) => updateCompanyProfileSchema.safeParse(datos).error?.issues?.[0]?.path?.join('.');
+  comprobar('avisos: sin los campos no se tocan', valido({}));
+  comprobar('avisos: 1 y 168 horas son válidas', valido({ checkinNoticeHours: 1 }) && valido({ checkinNoticeHours: 168 }));
+  comprobar('avisos: 0 y 169 horas no', !valido({ checkinNoticeHours: 0 }) && !valido({ checkinNoticeHours: 169 }));
+  comprobar('avisos: 0 y 60 días son válidos', valido({ creditNoticeDays: 0 }) && valido({ creditNoticeDays: 60 }));
+  comprobar('avisos: -1 y 61 días no', !valido({ creditNoticeDays: -1 }) && !valido({ creditNoticeDays: 61 }));
+  comprobar('avisos: un decimal no', !valido({ checkinNoticeHours: 12.5 }) && !valido({ creditNoticeDays: 1.5 }));
+  comprobar('avisos: un texto o null no', !valido({ checkinNoticeHours: '48' }) && !valido({ creditNoticeDays: null }));
+  comprobar('avisos: el error señala su campo', campoDelError({ creditNoticeDays: 61 }) === 'creditNoticeDays');
+}
+
 // Columnas del documento de un proveedor (sin tocar la base en estos casos).
 const { columnasDeDocumento } = require('../src/utils/tipoDocumento');
 

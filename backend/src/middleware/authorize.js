@@ -125,6 +125,19 @@ function getActionScope(permissions, modulo, accion) {
   return false;
 }
 
+/**
+ * El alcance de VER un módulo, con los mismos campos que `authorize(modulo, 'view')` deja en `req`, o `null`
+ * si no puede verlo. Para una ruta que junta varios módulos y no puede llevar un solo `authorize`
+ * (`GET /notifications`, spec 058): cada sección pide el suyo y se omite con `null`.
+ */
+function viewScopeOf(user, modulo) {
+  const { permissions } = getEffectivePermissions(user);
+  const permissionScope = getActionScope(permissions, modulo, 'view');
+  if (permissionScope === false) return null;
+  const alcanceDeVer = permissions?.[modulo]?.view;
+  return { permissionScope, viewScope: typeof alcanceDeVer === 'string' ? alcanceDeVer : null, user };
+}
+
 function authorize(modulo, accion) {
   return (req, res, next) => {
     if (!req.user) {
@@ -169,6 +182,6 @@ function authorize(modulo, accion) {
 // desde la MISMA fuente que usa `authorize` para decidir. Copiarlas en el
 // servicio de empresas sería garantizar que un día discrepen.
 module.exports = {
-  authorize, getEffectivePermissions, getActionScope,
+  authorize, viewScopeOf, getEffectivePermissions, getActionScope,
   ADMIN_PERMISSIONS, SUPERADMIN_PERMISSIONS, ROLE_DEFAULT_PERMISSIONS,
 };

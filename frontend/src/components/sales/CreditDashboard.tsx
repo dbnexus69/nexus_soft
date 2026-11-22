@@ -1,6 +1,7 @@
 import { DataTable } from '../ui/DataTable';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import * as api from '../../api';
 import { usePermissions } from '../../context/PermissionsContext';
 import { useAuth } from '../../context/AuthContext';
@@ -90,6 +91,28 @@ export default function CreditDashboard() {
 
   useEffect(() => { setPage(1); }, [busqueda, filtro, orden]);
 
+  // `?client=<id>` llega desde un aviso de crédito de la campana (spec 058): la cartera muestra solo ese cliente,
+  // sin la búsqueda ni el tramo que hubiera, y con su fila abierta para ver la venta. Se aplica en cada clic
+  // (`location.key`), aunque la URL no cambie.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { key: locationKey } = useLocation();
+  const clienteDelAviso = Number(searchParams.get('client')) || null;
+  // Y la venta del aviso: la fila de ese cliente muestra solo ese crédito, aunque tenga más de una página.
+  const ventaDelAviso = clienteDelAviso ? Number(searchParams.get('sale')) || null : null;
+  useEffect(() => {
+    if (!clienteDelAviso) return;
+    setFiltro('all');
+    setBusqueda('');
+    setPage(1);
+    setAbierta(clienteDelAviso);
+  }, [clienteDelAviso, locationKey]);
+  const verTodaLaCartera = () => setSearchParams(prev => {
+    const next = new URLSearchParams(prev);
+    next.delete('client');
+    next.delete('sale');
+    return next;
+  });
+
   useEffect(() => {
     let vivo = true;
     setCargando(true);
@@ -99,6 +122,7 @@ export default function CreditDashboard() {
         perPage: PER_PAGE,
         search: busqueda.trim() || undefined,
         bucket: filtro !== 'all' ? filtro : undefined,
+        clientId: clienteDelAviso ?? undefined,
         sortBy: orden.por || undefined,
         sortOrder: orden.por ? orden.sentido : undefined,
       })
@@ -112,7 +136,7 @@ export default function CreditDashboard() {
         .finally(() => { if (vivo) setCargando(false); });
     }, busqueda ? 300 : 0);
     return () => { vivo = false; clearTimeout(t); };
-  }, [page, busqueda, filtro, orden, tokenRefresco]);
+  }, [page, busqueda, filtro, orden, tokenRefresco, clienteDelAviso]);
 
   // Primer clic: el sentido natural de la columna. Segundo: el contrario.
   // Tercero: se vuelve al orden por defecto, para poder deshacer sin recargar.
@@ -198,6 +222,15 @@ export default function CreditDashboard() {
       </div>
 
       {/* ── Tabla ── */}
+      {clienteDelAviso && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-highlight/30 bg-highlight/5 px-4 py-2.5 text-sm text-slate-700 dark:text-slate-200">
+          <span>Solo el cliente del aviso. Las cifras de arriba son las suyas.</span>
+          <button type="button" onClick={verTodaLaCartera}
+            className="rounded-lg px-2 py-1 font-semibold text-highlight hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-highlight">
+            Ver toda la cartera
+          </button>
+        </div>
+      )}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
           <div className="relative w-full sm:w-72">
@@ -292,6 +325,8 @@ export default function CreditDashboard() {
               onCobrar={setCobrando}
               tokenRefresco={tokenRefresco}
               mostrarAsesor={mostrarAsesor}
+              onlySaleId={fila.client.id === clienteDelAviso ? ventaDelAviso : null}
+              noticeKey={fila.client.id === clienteDelAviso ? locationKey : undefined}
             />
           ))}
         </DataTable>

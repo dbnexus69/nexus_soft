@@ -36,7 +36,8 @@ interface DataContextType {
   data: AppData;
   dashboardData: DashboardStats | null;
   dashboardLoading: boolean;
-  fetchDashboard: (params?: Record<string, unknown>, isBackgroundRefresh?: boolean) => Promise<void>;
+  /** `automatic`: el refresco periódico, que no es actividad del usuario y no renueva la sesión (spec 058). */
+  fetchDashboard: (params?: Record<string, unknown>, isBackgroundRefresh?: boolean, automatic?: boolean) => Promise<void>;
   invalidateDashboard: () => void;
   fetchClients: () => Promise<void>;
   fetchResponsables: () => Promise<void>;
@@ -112,7 +113,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   // solo la más reciente pinta; una respuesta que llega tarde se ignora.
   const dashboardRequestRef = useRef(0);
 
-  const fetchDashboard = useCallback(async (params: Record<string, unknown> = {}, isBackgroundRefresh = false) => {
+  const fetchDashboard = useCallback(async (params: Record<string, unknown> = {}, isBackgroundRefresh = false, automatic = false) => {
     const request = ++dashboardRequestRef.current;
     const isLatest = () => request === dashboardRequestRef.current;
 
@@ -120,7 +121,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setDashboardLoading(true);
     }
     try {
-      const result = await api.getDashboard(params);
+      const result = await api.getDashboard(params, { automatic });
       if (!isLatest()) return;
       setDashboardData(result);
 

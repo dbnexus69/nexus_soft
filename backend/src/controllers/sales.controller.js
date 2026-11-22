@@ -83,6 +83,8 @@ exports.creditPortfolio = async (req, res, next) => {
       status: req.query.status,
       // Tramo del informe de antigüedad: 'overdue' agrupa los cuatro de mora.
       bucket: req.query.bucket,
+      // Spec 058: solo ese cliente (validado por `creditQuerySchema`).
+      clientId: req.query.clientId ? Number(req.query.clientId) : undefined,
       // Del query, no de `req.sortBy`/`req.sortOrder`: el middleware `paginate`
       // los rellena con 'creadoAt' y 'desc', que aquí no significan nada. Hace
       // falta distinguir "no lo pidió" para poder aplicar el sentido natural de
@@ -104,6 +106,8 @@ exports.creditByClient = async (req, res, next) => {
   try {
     const result = await salesService.getClientCredits(req.params.clientId, {
       pagination: req.pagination,
+      // Spec 058: solo esa venta, desde un aviso de crédito.
+      saleId: req.query.saleId,
       permissionScope: req.permissionScope,
       viewScope: req.viewScope,
       user: req.user,

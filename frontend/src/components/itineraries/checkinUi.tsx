@@ -27,7 +27,7 @@ export const TITULOS_CHECKIN: Record<CheckinStatusFilter, string> = {
 /** Cómo se nombra cada estado dentro del mensaje de lista vacía. */
 export const VACIO_CHECKIN: Record<CheckinStatusFilter, string> = {
   pendiente: 'pendiente para los próximos vuelos',
-  critico: 'crítico en las próximas 48 horas',
+  critico: 'crítico',
   realizado: 'realizado',
   cancelado: 'cancelado',
 };
@@ -172,7 +172,16 @@ export const EsqueletoVacio = memo(function EsqueletoVacio() {
 });
 
 /** En qué punto está el check-in de un vuelo: lo guardado manda, y la fecha (de Bogotá) matiza a los pendientes. */
-export function getFlightStatus(flight: Flight) {
+/** El texto de lista vacía, con la ventana de «crítico» de la agencia cuando ya se conoce (spec 058). */
+export function emptyCheckinLabel(status: CheckinStatusFilter, criticalHours: number | null) {
+  return status === 'critico' && criticalHours ? `crítico en las próximas ${criticalHours} horas` : VACIO_CHECKIN[status];
+}
+
+/**
+ * `criticalHours` es la ventana de «crítico» de la agencia (`meta.criticalHours`, spec 058). Sin ella
+ * (el calendario, que no pinta urgentes) nada sale urgente.
+ */
+export function getFlightStatus(flight: Flight, criticalHours: number | null = null) {
   // Cancelado manda sobre todo lo demás: un vuelo cancelado no está vencido
   // ni urgente, ya no hay nada que hacer con él.
   if (flight.checkin === 'cancelado') {
@@ -187,6 +196,7 @@ export function getFlightStatus(flight: Flight) {
   const flightDateTime = new Date(`${flight.date}T${flight.time || '00:00'}:00-05:00`);
   const now = new Date();
   const isVencido = flightDateTime < now;
-  const isUrgente = !isVencido && (flightDateTime.getTime() <= now.getTime() + (48 * 60 * 60 * 1000));
+  const isUrgente = criticalHours !== null && !isVencido
+    && flightDateTime.getTime() <= now.getTime() + criticalHours * 60 * 60 * 1000;
   return { isCancelado: false, isRealizado: false, isVencido, isUrgente };
 }

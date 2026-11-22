@@ -186,7 +186,11 @@ const listSalesQuerySchema = z.object({
 );
 
 /** `GET /sales/credit`: estado, tramo y orden ya los valida el servicio; aquí, el largo de la búsqueda. */
-const creditQuerySchema = z.object({ search: busqueda }).passthrough();
+const creditQuerySchema = z.object({
+  search: busqueda,
+  // Spec 058: un solo cliente, para que un aviso de la campana lleve a su crédito.
+  clientId: z.coerce.number({ invalid_type_error: 'Debe ser un número' }).int('Debe ser un número entero').positive('Debe ser mayor que cero').optional(),
+}).passthrough();
 
 module.exports = {
   correctLineSchema,

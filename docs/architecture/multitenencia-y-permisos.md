@@ -53,7 +53,7 @@ Fuentes (también [022](../specs/022-cierre-de-pendientes/spec.md) y [033](../sp
 
 ## Sesión
 
-- La sesión caduca tras 30 minutos sin actividad; cada petición la renueva. «Recordarme» la mantiene 7 días. El JWT caduca a su hora: 1 día, 7 con «recordarme», 1 hora al suplantar (002 B19; `tokenUtils.js`, `env.js`).
+- La sesión caduca tras 30 minutos sin actividad; cada petición la renueva, salvo las que el navegador hace solo con `X-Nexus-Background: 1` (el sondeo de la campana y el refresco del dashboard cada 5 minutos), que validan la sesión sin renovarla ni dejarla en la caché de `auth`: dejar la aplicación abierta no la mantiene viva. Entrar a una pantalla o abrir el panel sí renueva (058). «Recordarme» la mantiene 7 días. El JWT caduca a su hora: 1 día, 7 con «recordarme», 1 hora al suplantar (002 B19; `tokenUtils.js`, `env.js`).
 - Cuando la sesión caduca, la pantalla vuelve al login y muestra el motivo. Cerrar sesión borra la fila de `sesiones` (002 B19).
 - Cambiar la contraseña o desactivar a un usuario cierra sus sesiones. Cambiarle el rol invalida su caché, y el rol nuevo vale desde la siguiente petición, sin cerrar la sesión (039 H2, decisión 2).
 - Al cerrar sesión a mano se borran los borradores de venta y cotización del navegador; al caducar por inactividad se conservan (039 H14, decisión 8). La cookie `httpOnly` y la CSP son de la spec 035 (área de infraestructura).
@@ -65,6 +65,7 @@ Fuentes (también [022](../specs/022-cierre-de-pendientes/spec.md) y [033](../sp
 - Un permiso solo se aplica si su acción existe en la plantilla de `authorize.js`; si no, se guarda y se ignora en silencio. Por eso un módulo o acción nueva se añade en tres sitios: `roles.service.js`, `authorize.js` y `frontend/src/types/index.tsx` (020, 025; ver `.claude/rules/security.md`).
 - Hay una sola lectura de un valor guardado (`leerValor` en `utils/alcancePermisos.js`), la que usan `authorize` y el panel. Un valor que no se reconoce no da acceso: `none` o `false` (027).
 - Solo el superadmin reescribe la matriz de un rol (`permissions.edit`); el admin de la agencia solo la ve (002 T20). El cambio se aplica al instante en el servidor; la pantalla de quien ya estaba dentro lo ve al recargar (002 T20).
+- Una ruta que junta varios módulos no lleva un solo `authorize`: `GET /notifications` resuelve el alcance de ver `itineraries` y `sales` con `viewScopeOf` (`authorize.js`), que lee los permisos igual que `authorize`, y omite la sección que el usuario no puede ver (058).
 - La pantalla lee los permisos efectivos de `GET /auth/me/permissions`, lo mismo que aplica `authorize`; `GET /roles/:rol/permissions` es solo para el panel (027).
 - Ruta y menú de cada módulo dependen de `canView` de ese módulo, también Usuarios, Gestión Interna, Responsables y Comisiones (025 H3).
 

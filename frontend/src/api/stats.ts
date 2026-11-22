@@ -1,6 +1,7 @@
 import api from './client';
 import type { DashboardStats, AttentionSummary } from '../types';
 import type { Recurso } from './tipos';
+import { automaticHeaders } from './automatic';
 
 /** Cifras de un periodo del informe de Estadísticas (spec 053). `billed` es lo facturado; `ta`, la TA. */
 export interface PeriodFigures { sales: number; billed: number; ta: number; avgTicket: number }
@@ -18,8 +19,9 @@ export interface PeriodReport {
   paymentMethods: { name: string; sales: number }[];
 }
 
-export async function getDashboard(params: Record<string, unknown> = {}) {
-  const res = await api.get<Recurso<DashboardStats>>('/stats/dashboard', { params });
+/** `automatic`: el refresco cada 5 minutos, que no renueva la sesión (spec 058). */
+export async function getDashboard(params: Record<string, unknown> = {}, { automatic = false }: { automatic?: boolean } = {}) {
+  const res = await api.get<Recurso<DashboardStats>>('/stats/dashboard', { params, headers: automaticHeaders(automatic) });
   return res.data.data;
 }
 

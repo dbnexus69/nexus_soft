@@ -97,9 +97,8 @@ export function Layout() {
             </button>
           </div>
         )}
-        <div className="md:hidden">
-          <Header onMenuToggle={() => setIsMobileOpen(true)} />
-        </div>
+        {/* Móvil: menú, título y campana. Escritorio: solo la campana (spec 058, propuesta C). */}
+        <Header onMenuToggle={() => setIsMobileOpen(true)} />
         <main className="p-4 md:p-6 min-h-[calc(100vh-90px)]">
           <Outlet />
         </main>

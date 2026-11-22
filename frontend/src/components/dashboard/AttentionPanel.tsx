@@ -114,7 +114,7 @@ export const AttentionPanel = memo(function AttentionPanel({
       filas.push({
         Icono: PlaneTakeoff,
         urgente: true,
-        titulo: k.count === 1 ? "1 check-in en 48 horas" : `${k.count} check-ins en 48 horas`,
+        titulo: k.count === 1 ? `1 check-in en ${k.windowHours} horas` : `${k.count} check-ins en ${k.windowHours} horas`,
         detalle: n
           ? `${n.origin || "???"} → ${n.destination || "???"}, ${formatDayTime(n.departure, n.departureTime)}`
           : null,

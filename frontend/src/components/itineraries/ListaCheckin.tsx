@@ -12,7 +12,7 @@ import * as api from '../../api';
 import type { Flight, CheckinCounts, CheckinStatusFilter } from '../../types';
 import { ModalEnviarCheckin, ModalCancelarCheckin, MOTIVO_MIN } from './CheckinModals';
 import {
-  FILTROS_CHECKIN, COUNTS_VACIOS, TITULOS_CHECKIN, VACIO_CHECKIN, ESTADO_FILA, claveEstadoFila,
+  FILTROS_CHECKIN, COUNTS_VACIOS, TITULOS_CHECKIN, emptyCheckinLabel, ESTADO_FILA, claveEstadoFila,
   InsigniaEstado, ESQUELETO_POR_DEFECTO, FilaEsqueleto, EsqueletoVacio, getFlightStatus,
 } from './checkinUi';
 
@@ -27,10 +27,17 @@ interface Props {
   /** Los contadores por estado, para la insignia de la pestaña. */
   onContadores: (c: CheckinCounts) => void;
   avisar: (ok: boolean, mensaje: string, ms?: number) => void;
+  /** Estado pedido por la URL (`?status=critico`, desde la campana de avisos, spec 058); uno desconocido se ignora. */
+  requestedStatus?: string | null;
+  /**
+   * `location.key` de la navegación que lo pidió. Cambia en cada clic aunque la URL sea la misma, así que volver
+   * a pulsar un aviso vuelve a aplicar el filtro después de haber elegido otro.
+   */
+  requestKey?: string;
 }
 
 /** La gestión de check-in: lista paginada y filtrada en el servidor, sus acciones y los dos diálogos. */
-export function ListaCheckin({ refresco, onCambio, onContadores, avisar }: Props) {
+export function ListaCheckin({ refresco, onCambio, onContadores, avisar, requestedStatus, requestKey }: Props) {
   const { data, updateFlight } = useData();
   const { canEdit: canEditItinerary } = usePermissions();
   const { scopeOf } = usePermissions();
@@ -58,6 +65,8 @@ export function ListaCheckin({ refresco, onCambio, onContadores, avisar }: Props
   const [pendingPage, setPendingPage] = useState(1);
   const [pendingLoading, setPendingLoading] = useState(false);
   const [counts, setCounts] = useState<CheckinCounts>(COUNTS_VACIOS);
+  // Ventana de «crítico» de la agencia; llega con la primera respuesta (spec 058).
+  const [criticalHours, setCriticalHours] = useState<number | null>(null);
   /**
    * Si los contadores en memoria sirven para predecir la próxima respuesta.
    *
@@ -92,6 +101,15 @@ export function ListaCheckin({ refresco, onCambio, onContadores, avisar }: Props
     setPrediccionValida(false);
   };
 
+  // Un enlace de la campana (`/flights?tab=checkin&status=critico`) deja la lista como para ver los avisos: su
+  // filtro y sin búsqueda. Corre en cada navegación (`requestKey`), también si la URL no cambió.
+  useEffect(() => {
+    const pedido = FILTROS_CHECKIN.find(f => f.id === requestedStatus);
+    if (!pedido) return;
+    cambiarEstado(pedido.id);
+    if (checkinSearch) cambiarBusqueda('');
+  }, [requestedStatus, requestKey]);
+
   useEffect(() => {
     let vivo = true;
     setPendingLoading(true);
@@ -116,6 +134,7 @@ export function ListaCheckin({ refresco, onCambio, onContadores, avisar }: Props
           setPending(res?.data || []);
           setPendingMeta({ total: res?.meta?.total || 0, totalPages: totalPaginas });
           setCounts(res?.meta?.counts || COUNTS_VACIOS);
+          setCriticalHours(res?.meta?.criticalHours ?? null);
           setPrediccionValida(true);
         })
         .catch((err: any) => {
@@ -344,7 +363,7 @@ export function ListaCheckin({ refresco, onCambio, onContadores, avisar }: Props
                 ) : filteredPending.length > 0 ? (
                   <div className="divide-y divide-gray-border">
                     {filteredPending.map(flight => {
-                      const { isVencido, isUrgente } = getFlightStatus(flight);
+                      const { isVencido, isUrgente } = getFlightStatus(flight, criticalHours);
                       const claveEstado = claveEstadoFila(flight.checkin, isVencido, isUrgente);
 
                       return (
@@ -480,8 +499,8 @@ export function ListaCheckin({ refresco, onCambio, onContadores, avisar }: Props
                     </p>
                     <p className="text-sm">
                       {checkinSearch
-                        ? `Ningún check-in ${VACIO_CHECKIN[checkinStatus]} coincide con la búsqueda.`
-                        : `No hay check-ins ${VACIO_CHECKIN[checkinStatus]}.`}
+                        ? `Ningún check-in ${emptyCheckinLabel(checkinStatus, criticalHours)} coincide con la búsqueda.`
+                        : `No hay check-ins ${emptyCheckinLabel(checkinStatus, criticalHours)}.`}
                     </p>
                   </div>
                 )}
@@ -510,7 +529,9 @@ export function ListaCheckin({ refresco, onCambio, onContadores, avisar }: Props
                   <div className="p-3 bg-white/20 dark:bg-slate-800/50 rounded-xl">
                     <Clock size={24} />
                   </div>
-                  <Badge variant="accent" className="bg-white/20 dark:bg-slate-800 text-white dark:text-slate-200 border-none">PRÓXIMAS 48H</Badge>
+                  {criticalHours !== null && (
+                    <Badge variant="accent" className="bg-white/20 dark:bg-slate-800 text-white dark:text-slate-200 border-none">PRÓXIMAS {criticalHours}H</Badge>
+                  )}
                 </div>
                 <h3 className="text-sm font-medium text-white/80 dark:text-slate-300 uppercase tracking-wider">Check-ins Críticos</h3>
                 <p className="text-3xl font-bold mt-1">

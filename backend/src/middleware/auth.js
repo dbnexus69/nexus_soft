@@ -19,6 +19,14 @@ const { conEmpresa } = require('../config/tenant');
  * sea legible y para saber qué marca pintar, pero quien manda es el token
  * firmado; la comprobación de que una cosa y otra coinciden se hace aparte.
  */
+/**
+ * Una consulta que el navegador hace sola (la campana cada 5 minutos, el refresco del dashboard) no es actividad
+ * del usuario: valida la sesión pero no la renueva, y no deja la sesión en caché (spec 058). Si la dejara, la
+ * siguiente acción real la encontraría en caché y tampoco renovaría, y alguien activo podría caducar. Sin la
+ * cabecera, todo sigue como antes. La cabecera solo puede acortar una sesión, nunca alargarla.
+ */
+const CABECERA_SEGUNDO_PLANO = 'x-nexus-background';
+
 async function auth(req, res, next) {
   try {
     const token = tokenDe(req);
@@ -76,7 +84,14 @@ async function auth(req, res, next) {
       // nunca: una sesión con "recordarme" (7 días) queda igual. El JWT sigue
       // caducando a su hora (1 día, o 1 hora al suplantar), así que la
       // renovación no estira una sesión más allá de su token.
-      const [sesion] = await prisma.$queryRaw`
+      const enSegundoPlano = req.get(CABECERA_SEGUNDO_PLANO) === '1';
+      const [sesion] = enSegundoPlano
+        ? await prisma.$queryRaw`
+        SELECT id FROM sesiones
+         WHERE usuario_id = ${decoded.userId}
+           AND token_hash = ${tokenHash}
+           AND expires_at > (now() AT TIME ZONE 'UTC')`
+        : await prisma.$queryRaw`
         UPDATE sesiones
            SET expires_at = GREATEST(expires_at, (now() AT TIME ZONE 'UTC') + make_interval(secs => ${VENTANA_INACTIVIDAD_MS / 1000}))
          WHERE usuario_id = ${decoded.userId}
@@ -125,8 +140,8 @@ async function auth(req, res, next) {
 
       };
 
-      // 4. Guardar en RAM Cache para la próxima vez
-      recordar(tokenHash, userData);
+      // 4. Guardar en RAM Cache para la próxima vez (no desde una consulta automática: ver arriba).
+      if (!enSegundoPlano) recordar(tokenHash, userData);
 
       req.user = userData;
       // A partir de aquí se trabaja en la empresa de destino. Si no se suplanta,

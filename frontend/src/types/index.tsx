@@ -1279,6 +1279,8 @@ export interface AttentionSummary {
   overdueCredit: { count: number; amount: number; oldestDueDate: string | null };
   criticalCheckins: {
     count: number;
+    /** Ventana de «crítico» de la agencia, en horas (spec 058). */
+    windowHours: number;
     next: { departure: string; departureTime: string; origin: string | null; destination: string | null } | null;
   };
   unreviewedSales: { count: number; amount: number };

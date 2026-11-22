@@ -1,5 +1,6 @@
 import { PageHeader } from '../components/ui/PageHeader';
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { X, Calendar as CalendarIcon, UserCheck, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { usePermissions } from '../context/PermissionsContext';
@@ -20,6 +21,14 @@ export default function Itineraries() {
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [counts, setCounts] = useState<CheckinCounts>(COUNTS_VACIOS);
+  // `?tab=checkin&status=critico` llega desde la campana de avisos (spec 058).
+  // `location.key` cambia en cada clic, aunque la URL sea la misma: volver a pulsar un aviso vuelve a esta pestaña.
+  const [searchParams] = useSearchParams();
+  const { key: locationKey } = useLocation();
+  const requestedTab = searchParams.get('tab');
+  useEffect(() => {
+    if (requestedTab === 'checkin' || requestedTab === 'calendar') setActiveTab(requestedTab);
+  }, [requestedTab, locationKey]);
 
   const avisar = useCallback((ok: boolean, mensaje: string, ms = ok ? 3000 : 5000) => {
     if (ok) {
@@ -104,7 +113,7 @@ export default function Itineraries() {
         <FlightCalendar refresco={refresco} />
       </div>
       <div className={activeTab === 'checkin' ? '' : 'hidden'}>
-        <ListaCheckin refresco={refresco} onCambio={releer} onContadores={setCounts} avisar={avisar} />
+        <ListaCheckin refresco={refresco} onCambio={releer} onContadores={setCounts} avisar={avisar} requestedStatus={searchParams.get('status')} requestKey={locationKey} />
       </div>
       </section>
     </div>

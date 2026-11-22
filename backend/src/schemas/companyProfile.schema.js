@@ -28,6 +28,13 @@ const clausula = z.object({
   texto: z.string().trim().min(1, 'El texto es obligatorio').max(1000, 'Máximo 1000 caracteres'),
 });
 
+/** Un entero entre `min` y `max`, con el mismo rango que el `CHECK` de la base (spec 058). */
+const enteroEntre = (min, max, unidad) => z.number({ invalid_type_error: 'Debe ser un número' })
+  .int('Debe ser un número entero')
+  .min(min, `Mínimo ${min} ${unidad}`)
+  .max(max, `Máximo ${max} ${unidad}`)
+  .optional();
+
 const updateCompanyProfileSchema = z.object({
   nombreComercial: texto(120),
   nit: conRegla(normalizarDocumento, (v) => mensajeDocumento('NIT', v)),
@@ -48,6 +55,9 @@ const updateCompanyProfileSchema = z.object({
   voucherTerminos: z.array(clausula).max(15, 'Máximo 15 cláusulas').nullable().optional(),
   // Spec 057: la imagen de encabezado ya muestra los datos de la empresa.
   voucherImagenConDatos: z.boolean().optional(),
+  // Spec 058: anticipación de los avisos. Horas de un check-in pendiente y días de un crédito por vencer.
+  checkinNoticeHours: enteroEntre(1, 168, 'horas'),
+  creditNoticeDays: enteroEntre(0, 60, 'días'),
 });
 
 module.exports = { updateCompanyProfileSchema };

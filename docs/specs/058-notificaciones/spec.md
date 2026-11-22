@@ -1,6 +1,6 @@
 # Spec 058 — Notificaciones de check-in y crédito
 
-**Estado:** completada (2026-11-22): `test:notificaciones`, `test:ventas-filtros`, `test:aislamiento-api`, `check:prisma` y build correctos; migración aplicada en local; confirmada en el navegador por el usuario · **Rama:** `feat-bayrol` · **Relacionadas:** [004](../004-vuelos-y-checkin/spec.md), [018](../018-cartera-asesor-y-contacto/spec.md), [020](../020-alcance-de-editar-y-borrar/spec.md), [048](../048-fechas-dia-y-hora/spec.md), [052](../052-sidebar-de-navegacion/spec.md)
+**Estado:** completada (2026-11-22): `test:notificaciones`, `test:ventas-filtros`, `test:aislamiento-api`, `check:prisma` y build correctos; migración aplicada en local; confirmada en el navegador por el usuario; migración aplicada en producción el 2026-11-22 por orden del usuario · **Rama:** `feat-bayrol` · **Relacionadas:** [004](../004-vuelos-y-checkin/spec.md), [018](../018-cartera-asesor-y-contacto/spec.md), [020](../020-alcance-de-editar-y-borrar/spec.md), [048](../048-fechas-dia-y-hora/spec.md), [052](../052-sidebar-de-navegacion/spec.md)
 
 Qué tiene que pasar y cómo se comprueba. El *cómo* está en `plan.md`; lo hecho y lo pendiente, en `tasks.md`.
 

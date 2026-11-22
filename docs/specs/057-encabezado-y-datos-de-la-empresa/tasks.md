@@ -6,7 +6,7 @@
 - [x] `voucher/template.js`: `companyFooter` en el pie con encabezado y sin la marca; el texto del pie al final del contenido. Versión 16.
 - [x] `CompanyProfile.tsx`: el control (solo con imagen de encabezado) y la guía de tamaño. `Formulario`, `aFormulario` y `aCambios` pasan a `ProfileForm`, `toForm` y `toChanges`.
 - [x] `test:voucher-plantilla`: datos en el pie con encabezado, texto del pie al final, sin duplicar con la marca, sin cambios sin encabezado, esquema booleano y versión. Los dos primeros fallan sin el cambio. `tsc` y `check:prisma` correctos.
-- [x] Migración aplicada en la base local y cliente de Prisma regenerado (2026-11-21, con permiso del usuario). En producción se aplica al pasar `feat-bayrol` a `main`.
+- [x] Migración aplicada en la base local y cliente de Prisma regenerado (2026-11-21, con permiso del usuario). Aplicada en producción el 2026-11-22, por orden del usuario, junto con la de la spec 058 (`pnpm db:migrate:produ`); columna comprobada después.
 - [x] Revisión en el navegador: confirmada por el usuario (2026-11-21). `test:voucher` con BD no se corrió.
 
 ## Correcciones de la revisión (2026-11-21)

@@ -1,6 +1,6 @@
 # Spec 057 — Encabezado propio y datos de la empresa en el voucher
 
-Estado: completada (2026-11-21); confirmada en el navegador por el usuario y migración aplicada en la base local. En producción se aplica al pasar a `main`. Propuestas en `propuestas/encabezado-y-datos.html`; el usuario eligió la **opción B (datos en el pie) con el control en «Mi empresa»**.
+Estado: completada (2026-11-21); confirmada en el navegador por el usuario y migración aplicada en la base local. Migración aplicada en producción el 2026-11-22, por orden del usuario, junto con la de la spec 058. Propuestas en `propuestas/encabezado-y-datos.html`; el usuario eligió la **opción B (datos en el pie) con el control en «Mi empresa»**.
 
 ## Problema
 

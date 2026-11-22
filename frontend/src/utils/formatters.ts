@@ -50,9 +50,13 @@ export function formatDayTime(day?: string | null, time?: string | null): string
   if (!day) return '-';
   if (day.includes('T')) return formatDateTime(day);
   if (!time) return formatDate(day);
+  return `${formatDate(day)}, ${formatTime(time)}`;
+}
+
+/** Hora `HH:MM` en formato de 12 horas de Colombia (`02:15 p. m.`). */
+export function formatTime(time: string): string {
   const [h, m] = time.split(':').map(Number);
-  const hora = new Date(Date.UTC(2000, 0, 1, h, m)).toLocaleTimeString('es-CO', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hour12: true });
-  return `${formatDate(day)}, ${hora}`;
+  return new Date(Date.UTC(2000, 0, 1, h, m)).toLocaleTimeString('es-CO', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hour12: true });
 }
 
 /**

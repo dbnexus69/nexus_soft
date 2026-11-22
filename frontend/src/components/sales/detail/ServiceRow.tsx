@@ -120,12 +120,17 @@ export const ServiceRow = memo(function ServiceRow({
                     ))}
                   </div>
                 ) : null}
-                {item.supplier ? (
-                  <p className="text-xs text-accent dark:text-slate-500 mt-3">
-                    Proveedor: <span className="text-primary dark:text-slate-300">{item.supplier}</span>
-                  </p>
+                {/* Pie del servicio: el proveedor a la izquierda y la acción a la derecha, en una sola fila. */}
+                {item.supplier || (onCorrect && item.detalleId) ? (
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                    {item.supplier ? (
+                      <p className="text-xs text-accent dark:text-slate-500">
+                        Proveedor: <span className="text-primary dark:text-slate-300">{item.supplier}</span>
+                      </p>
+                    ) : <span />}
+                    {onCorrect && item.detalleId ? <BotonCorregir onClick={() => onCorrect(item)} /> : null}
+                  </div>
                 ) : null}
-                {onCorrect && item.detalleId ? <div className="mt-3"><BotonCorregir onClick={() => onCorrect(item)} /></div> : null}
               </div>
             ))
           )}

@@ -165,6 +165,14 @@ const DEFAULT_ROLE_VALUES = {
   },
 };
 
+/**
+ * El tipo de una acción en la matriz: 'scope' (todas / solo las propias / ninguna) o 'boolean'.
+ * Lo usan el esquema que pinta la pantalla y la validación del guardado (`schemas/roles.schema.js`),
+ * para que lo que se muestra y lo que se acepta no puedan discrepar.
+ */
+const tipoDeAccion = (modulo, accion) =>
+  (accion === 'view' ? SCOPED_VIEW_MODULES.includes(modulo) : tieneAlcance(modulo, accion)) ? 'scope' : 'boolean';
+
 function parseValor(accion, modulo, valor, role) {
   const efectivo = leerValor(modulo, accion, valor);
   // El dashboard de toda la agencia es solo de un rol administrativo.
@@ -196,7 +204,10 @@ class RolesService {
     const accion = (clave) => (a) => ({
       key: a,
       label: ETIQUETAS_ACCION[a] || a,
-      type: (a === 'view' ? SCOPED_VIEW_MODULES.includes(clave) : tieneAlcance(clave, a)) ? 'scope' : 'boolean',
+      type: tipoDeAccion(clave, a),
+      // El alcance más amplio que se puede guardar. Solo se editan roles no administrativos, y para
+      // ellos `parseValor` (y `authorize.js`) bajan el panel de toda la agencia a 'own' (spec 059).
+      ...(clave === 'dashboard' && a === 'view' ? { maxScope: 'own' } : {}),
     });
     const modules = Object.entries(MODULE_ACTIONS).map(([clave, acciones]) => ({
       key: clave,
@@ -257,49 +268,26 @@ class RolesService {
       const m = pr.permisos.modulo;
       const a = pr.permisos.accion;
       const v = pr.valor != null ? pr.valor : 'true';
-      if (!grouped[m]) grouped[m] = {};
+      // Una fila de un permiso que ya no se declara no se devuelve: no da acceso a nada, y la
+      // pantalla la reenviaría en el PUT, que solo acepta la lista declarada (spec 059).
+      if (!MODULE_ACTIONS[m]?.includes(a)) continue;
       grouped[m][a] = parseValor(a, m, v, role);
     }
 
     return grouped;
   }
 
+  /**
+   * Reemplaza todos los permisos de un rol. La forma la valida la ruta con
+   * `updateRolePermissionsSchema` (spec 059): están todos los declarados, cada uno con su
+   * tipo, y nada más. Antes se validaba a mano y una clave inventada creaba su fila en el
+   * catálogo `permisos`, que comparten todas las agencias; un envío incompleto se rechaza
+   * porque el PUT borraría lo que no menciona.
+   */
   async updatePermissions(role, permissions) {
-    // Validar ANTES de borrar nada. El borrado corría primero, así que un body
-    // mal formado dejaba el rol sin ningún permiso y luego reventaba.
-    if (!permissions || typeof permissions !== 'object' || Array.isArray(permissions)) {
-      throw new BadRequestError('Se esperaba un objeto de permisos por módulo');
-    }
-    const entradas = Object.entries(permissions).filter(
-      ([, accs]) => accs && typeof accs === 'object' && !Array.isArray(accs)
-    );
-    if (entradas.length === 0) {
-      throw new BadRequestError('El objeto de permisos está vacío');
-    }
-
     if (ROLES_FIJOS.includes(role)) {
       throw new BadRequestError(
         `El rol ${role} no es editable: sus permisos están fijados en el código.`
-      );
-    }
-
-    // El PUT reemplaza TODAS las filas del rol, así que un envío incompleto
-    // borra los permisos que no menciona. Es exactamente lo que hacía la
-    // pantalla: su plantilla conocía 21 de los 26 y guardaba sin los otros
-    // cinco, que desaparecían de la base sin que nadie los hubiera tocado.
-    //
-    // Ahora se rechaza. Un PUT es un reemplazo completo por definición, así que
-    // si falta algo es un error del cliente, no una instrucción de borrarlo.
-    const declarados = [];
-    for (const [modulo, acciones] of Object.entries(MODULE_ACTIONS)) {
-      for (const accion of acciones) {
-        if (permissions[modulo]?.[accion] === undefined) declarados.push(`${modulo}.${accion}`);
-      }
-    }
-    if (declarados.length) {
-      throw new BadRequestError(
-        `Faltan ${declarados.length} permisos en el envío: ${declarados.join(', ')}. ` +
-        'Un PUT reemplaza todos los permisos del rol, así que tienen que venir completos.'
       );
     }
 
@@ -309,9 +297,10 @@ class RolesService {
     // Los permisos que falten se crean fuera de la transacción: son un catálogo
     // compartido y no deben deshacerse si la escritura del rol falla.
     const aEscribir = [];
-    for (const [modulo, accs] of entradas) {
+    for (const [modulo, accs] of Object.entries(permissions)) {
       for (const [accion, value] of Object.entries(accs)) {
         let permiso = await prisma.permisos.findFirst({ where: { modulo, accion } });
+        // Solo puede faltar un permiso recién declarado que aún no tiene su fila en el catálogo.
         if (!permiso) {
           permiso = await prisma.permisos.create({
             data: { modulo, accion, descripcion: `${modulo} - ${accion}` }
@@ -344,5 +333,6 @@ const servicio = new RolesService();
 servicio.ROLES_FIJOS = ROLES_FIJOS;
 servicio.ROLES_ADMINISTRATIVOS = ROLES_ADMINISTRATIVOS;
 servicio.MODULE_ACTIONS = MODULE_ACTIONS;
+servicio.tipoDeAccion = tipoDeAccion;
 servicio.DEFAULT_ROLE_VALUES = DEFAULT_ROLE_VALUES;
 module.exports = servicio;

@@ -23,7 +23,7 @@ paths:
 - La pantalla de cada rol toma sus permisos de `GET /auth/me/permissions` (lo que aplica `authorize`), no de `GET /roles/:rol/permissions`, que es el panel de edición y requiere `permissions.view` (spec 027).
 - Una escritura con alcance nunca es más amplia que ver: `authorize` pone la más estrecha de las dos en `req.permissionScope` (403 con `none`), `PUT /roles/:rol/permissions` la guarda recortada, y un `true`/`false` guardado se lee como `all`/`none`.
 - Comprobación de propiedad: se lee con `viewScope` (404) y se escribe con `alcanceDeEscritura` (403) — `ventasAlcance.js`, `quotesAlcance.js`, `clients.service.js`, `flights.service.js`, `responsables.service.js`, `products.controller.js`.
-- `PUT /roles/:rol/permissions` **reemplaza** el conjunto entero del rol, no lo mezcla.
+- `PUT /roles/:rol/permissions` **reemplaza** el conjunto entero del rol, no lo mezcla. Su cuerpo lo valida `schemas/roles.schema.js`, armado desde `MODULE_ACTIONS` y `tipoDeAccion` (lo mismo que `GET /roles/schema`): todos los permisos declarados, cada uno con su tipo, y nada más (422). Un módulo o acción nueva entra sola en la validación al declararla (spec 059).
 - Un rechazo que vuelve como 404/422 en lugar de 403 delata que `authorize` no corrió en esa ruta.
 
 ## Superadministrador, ficheros y la tabla `empresas`

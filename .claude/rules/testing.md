@@ -13,11 +13,12 @@ No ejecutar pruebas por rutina. Elige la comprobación más pequeña que cubra e
 ## Permisos
 - Las pruebas que acceden a la BD, levantan servidores o escriben datos requieren permiso expreso del usuario. Corren contra la base local en Docker (spec 038): `pnpm local:up` y `pnpm local:preparar`, y se niegan si la base o Storage no son locales (`scripts/localOnly.js`).
 - No ejecutes pruebas en navegador ni levantes servidores sin permiso.
-- Sin permiso, las comprobaciones habituales que no levantan servicios ni tocan la BD son `pnpm check:prisma`, `pnpm test:validaciones`, `pnpm test:voucher-plantilla`, `pnpm test:reglas-espejo`, `pnpm test:correccion-venta` y `pnpm test:quote-filters` en `backend/`, y `pnpm build` en `frontend/`. Verifica el alcance real del script antes de ejecutarlo si hay dudas.
+- Sin permiso, las comprobaciones habituales que no levantan servicios ni tocan la BD son `pnpm check:prisma`, `pnpm test:validaciones`, `pnpm test:voucher-plantilla`, `pnpm test:reglas-espejo`, `pnpm test:correccion-venta`, `pnpm test:quote-filters` y `pnpm test:roles-schema` en `backend/`, y `pnpm build` en `frontend/`. Verifica el alcance real del script antes de ejecutarlo si hay dudas.
 
 ## Selección de pruebas
 - Cambios de consultas Prisma: `pnpm check:prisma` en `backend/`, si está permitido.
 - Cambios de reglas de datos personales: `pnpm test:validaciones`.
+- Cambios en los módulos o acciones de permisos, o en el guardado de un rol: `pnpm test:roles-schema`, y `pnpm test:roles-api` con permiso.
 - Cambios en las reglas espejo de datos personales entre frontend/backend: `pnpm test:reglas-espejo`.
 - Cambios frontend: `pnpm build` en `frontend/` para comprobar TypeScript y build, si está permitido.
 - Cambios de multitenencia, RLS, autenticación o permisos: `pnpm test:aislamiento` y/o `pnpm test:aislamiento-api`; ambas necesitan permiso por tocar la BD. La prueba API levanta su propio servidor.
@@ -59,6 +60,8 @@ Desde `backend/`. Las que levantan servidor usan el montaje común `tests/montaj
 - `test:ranking` — el agrupado en «Otros métodos» del informe (spec 053): sin cambios hasta el máximo y el total del periodo conservado; sin BD.
 - `test:previous-period` — el periodo con el que se compara el informe (spec 053): mes en curso, mes completo, febrero, bisiesto, cambio de año y rangos sueltos; sin BD.
 - `test:quote-filters` — filtros del listado de cotizaciones (spec 051) sin BD: el `where` de búsqueda (cliente, nombre, número visible) y vencimiento, y `listQuotesQuerySchema`.
+- `test:roles-schema` — lo que acepta `PUT /roles/:rol/permissions` (spec 059): todos los permisos declarados con su tipo, 422 con el campo si falta uno, sobra un módulo o una acción, o un valor no es del tipo; y que el tipo de cada acción coincide con `GET /roles/schema`; sin BD.
+- `test:roles-api` — guardar los permisos de un rol por la API (spec 059): asesor y freelancer vuelven igual tras guardar, el recorte a ver, 422 sin tocar la base ni el catálogo `permisos`, y que una fila de un permiso no declarado no se devuelve y el guardado la borra; con BD.
 - `test:validaciones` — reglas de datos de personas y el cuadre de precio con y sin IVA; sin BD.
 - `test:voucher-plantilla` (`tests/voucher-template.js`) — qué imágenes puede usar el PDF y dónde quedan en la página, que el paquete no imprima el proveedor, el bloque del paquete por empresa (spec 054: noches, duración, fichas con sus códigos, terrestre, códigos vacíos), el bloque de alojamiento (spec 055: tipo con su nombre, huéspedes al lado o debajo, listas largas que pasan de página, dentro de un paquete), el itinerario (spec 056: escala y duración, asientos por tramo, ida y regreso, internacional sin duración, tiquetes largos), los datos de la empresa en el pie con encabezado propio (spec 057), el número de la venta con cuatro cifras (0005), el nombre del archivo (cliente y número) y el máximo de 1000 caracteres por cláusula de los términos; sin BD.
 - `test:reglas-espejo` — compila `frontend/src/utils/datosPersona.ts` y lo compara con la copia del servidor en ~800 entradas; sin BD.

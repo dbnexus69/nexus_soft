@@ -637,8 +637,10 @@ async function main() {
       `HTTP ${misSup.status}, ${JSON.stringify([misSup.json?.data?.sales?.view, misSup.json?.data?.permissions?.view])}`);
     const sinAsesor = await pedir('POST', '/sales', tokSup, ventaMinima(cliB.id));
     comprobar('suplantando, crear una venta sin asesor da 400 claro, no 500', sinAsesor.status === 400, `HTTP ${sinAsesor.status}`);
+    // Con el rol completo: uno parcial ya no llega al servicio, la validación lo corta con 422 (spec 059).
+    const permisosAdmin = (await pedir('GET', '/roles/admin/permissions', tokSup)).json?.data;
     comprobar('suplantando, el rol admin no se reescribe: 400',
-      (await pedir('PUT', '/roles/admin/permissions', tokSup, { permissions: { users: { view: true } } })).status === 400);
+      (await pedir('PUT', '/roles/admin/permissions', tokSup, { permissions: permisosAdmin })).status === 400);
     // Spec 026: el creador de un responsable es de la agencia de origen; se guarda vacío.
     const respSup = await pedir('POST', '/responsables', tokSup, { firstName: 'Resp', lastName: 'Suplantado' });
     const creadorSup = (await pedir('GET', `/responsables/${respSup.json?.data?.id}`, tokB)).json?.data?.createdBy;

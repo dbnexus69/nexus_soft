@@ -42,7 +42,9 @@
     "test:quote-filters-api": "node tests/quote-filters-api.js",
     "test:previous-period": "node tests/previous-period.js",
     "test:ranking": "node tests/ranking.js",
-    "test:estadisticas-api": "node tests/estadisticas-api.js"
+    "test:estadisticas-api": "node tests/estadisticas-api.js",
+    "test:roles-schema": "node tests/roles-schema.js",
+    "test:roles-api": "node tests/roles-api.js"
   },
   "keywords": [
     "nexus",

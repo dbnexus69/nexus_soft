@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matriz de permisos</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+/* Spec 059: rediseño de la matriz de permisos por rol (PermissionsGrid.tsx). Estado actual + tres propuestas. */
+:root {
+  /* Tokens reales de index.css en claro */
+  --page: #f8f9fa; --card: #ffffff; --line: #e2e8f0; --line-soft: #eef1f5;
+  --fg: #2b2d42; --muted: #64748b; --faint: #94a3b8; --brand-accent: #8d99ae;
+  --hl: #0f7b8a; --hl-soft: #e2f2f4; --hl-ink: #0a5a66; --hover: #f1f5f9;
+  --pick: #2563eb; --off: #f1f5f9;
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #111216; --card: #161a22; --line: #252732; --line-soft: #1e212a;
+    --fg: #f1f5f9; --muted: #94a3b8; --faint: #64748b; --brand-accent: #7e8a9f;
+    --hl: #3fb8c7; --hl-soft: #10323a; --hl-ink: #8fdde6; --hover: #1c202a;
+    --pick: #7aa2ff; --off: #1d212b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --page: #111216; --card: #161a22; --line: #252732; --line-soft: #1e212a;
+  --fg: #f1f5f9; --muted: #94a3b8; --faint: #64748b; --brand-accent: #7e8a9f;
+  --hl: #3fb8c7; --hl-soft: #10323a; --hl-ink: #8fdde6; --hover: #1c202a;
+  --pick: #7aa2ff; --off: #1d212b;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--fg); font-family: var(--font); line-height: 1.5; }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 32px 16px 64px; display: grid; gap: 28px; }
+header.intro { display: grid; gap: 10px; max-width: 80ch; }
+header.intro h1 { margin: 0; font-size: 1.7rem; letter-spacing: -0.01em; }
+header.intro p { margin: 0; color: var(--muted); }
+.themes { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; width: max-content; }
+.themes button { border: 0; background: var(--card); color: var(--muted); font: inherit; font-size: .85rem; padding: 6px 14px; cursor: pointer; }
+.themes button[aria-pressed="true"] { background: var(--fg); color: var(--card); font-weight: 600; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 600px), 1fr)); gap: 20px; align-items: start; }
+.option { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 12px; min-width: 0; }
+.option.rec { border-color: var(--pick); box-shadow: 0 0 0 1px var(--pick); }
+.tag { font-weight: 700; color: var(--pick); font-size: .74rem; letter-spacing: .08em; text-transform: uppercase; }
+.tag.ref { color: var(--muted); }
+.option h3 { margin: 0; font-size: 1.08rem; }
+.option > p, .option li { color: var(--muted); font-size: .88rem; }
+.option > p { margin: 0; }
+.option ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+.option h4 { margin: 4px 0 0; font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.stage { border: 1px solid var(--line); border-radius: 12px; padding: 16px; background: var(--card); overflow-x: auto; }
+.stage-h { display: flex; justify-content: space-between; align-items: start; gap: 12px; margin-bottom: 12px; }
+.stage-h b { display: block; font-size: .95rem; }
+.stage-h small { color: var(--muted); font-size: .78rem; }
+.save { border: 0; border-radius: 999px; background: var(--off); color: var(--muted); font: inherit; font-size: .75rem; font-weight: 600; padding: 6px 12px; white-space: nowrap; }
+.notes { display: grid; gap: 8px; font-size: .92rem; color: var(--muted); max-width: 90ch; }
+.notes strong { color: var(--fg); }
+.notes h2 { color: var(--fg); margin: 0; font-size: 1.15rem; }
+code { font-size: .85em; background: color-mix(in srgb, var(--fg) 7%, transparent); padding: 1px 4px; border-radius: 4px; }
+button:focus-visible { outline: 2px solid var(--hl); outline-offset: 1px; }
+
+/* ---------- Estado actual (réplica de la captura) ---------- */
+.cur { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 13px; }
+.cur th, .cur td { padding: 9px 8px; text-align: center; }
+.cur thead th { font-size: 11px; font-weight: 600; color: var(--fg); }
+.cur thead th:first-child, .cur tbody th { text-align: left; }
+.cur tbody tr { border-top: 1px solid var(--line); }
+.cur tbody tr.sub { border-top: 0; }
+.cur tbody th { font-weight: 600; }
+.cur tr.sub th { font-weight: 500; font-size: 11px; padding-left: 22px; }
+.cur .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+.cur .seg button { border: 0; background: transparent; color: var(--brand-accent); font: inherit; font-size: 10.5px; padding: 3px 6px; white-space: nowrap; cursor: pointer; }
+.cur .seg button.on { background: var(--hl); color: #fff; }
+.cur .seg button:disabled { opacity: .4; cursor: not-allowed; }
+.cur .box { width: 20px; height: 20px; border-radius: 5px; border: 1px solid var(--line); background: transparent; color: transparent; display: inline-grid; place-items: center; cursor: pointer; padding: 0; }
+.cur .box.on { background: var(--hl); border-color: var(--hl); color: #fff; }
+.cur .na { color: var(--line); }
+
+/* ---------- Comunes a las propuestas ---------- */
+.ico { width: 14px; height: 14px; flex: none; }
+.switch { --w: 34px; width: var(--w); height: 20px; border-radius: 999px; border: 0; padding: 2px; background: var(--line); cursor: pointer; display: inline-flex; transition: background .15s; }
+.switch::after { content: ""; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+.switch[aria-checked="true"] { background: var(--hl); }
+.switch[aria-checked="true"]::after { transform: translateX(14px); }
+/* Selector de alcance: el valor elegido se tiñe según su amplitud */
+.lvl { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--off); }
+.lvl button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 500; padding: 4px 9px; border-radius: 6px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
+.lvl button:hover:not(:disabled):not(.on) { color: var(--fg); }
+.lvl button:disabled { opacity: .35; cursor: not-allowed; }
+.lvl button.on.all { background: var(--hl); color: #fff; font-weight: 600; }
+.lvl button.on.own { background: var(--card); color: var(--hl-ink); font-weight: 600; box-shadow: 0 0 0 1px var(--hl) inset; }
+.lvl button.on.none { background: var(--card); color: var(--fg); font-weight: 600; box-shadow: 0 1px 2px rgba(15,23,42,.12); }
+.chip { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; font-size: 11.5px; font-weight: 600; padding: 2px 9px; white-space: nowrap; }
+.chip.all { background: var(--hl); color: #fff; }
+.chip.own { background: var(--hl-soft); color: var(--hl-ink); }
+.chip.yes { background: var(--hl-soft); color: var(--hl-ink); }
+.chip.none { background: transparent; color: var(--faint); border: 1px dashed var(--line); font-weight: 500; }
+.modname { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 13.5px; }
+.modname .ic { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--off); color: var(--muted); flex: none; }
+.modname.granted .ic { background: var(--hl-soft); color: var(--hl); }
+.group-t { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+
+/* ---------- A: matriz agrupada con niveles ---------- */
+.ma { width: 100%; min-width: 720px; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.ma thead th { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 0 10px 10px; text-align: center; }
+.ma thead th:first-child { text-align: left; }
+.ma td, .ma tbody th { padding: 10px; text-align: center; border-top: 1px solid var(--line-soft); }
+.ma tbody th { text-align: left; font-weight: 600; }
+.ma tr.grp td { padding: 18px 10px 6px; border-top: 0; text-align: left; }
+.ma tr.grp:first-child td { padding-top: 4px; }
+.ma tr.sub th, .ma tr.sub td { border-top: 0; padding-top: 2px; }
+.ma tr.sub th { font-weight: 500; font-size: 12px; color: var(--muted); padding-left: 47px; }
+.ma tbody tr:not(.grp):hover > * { background: var(--hover); }
+.ma .blank { color: transparent; }
+.ma .sublbl { display: inline-flex; align-items: center; gap: 6px; }
+.ma .sublbl::before { content: ""; width: 10px; height: 10px; border-left: 1.5px solid var(--line); border-bottom: 1.5px solid var(--line); border-bottom-left-radius: 4px; margin-top: -6px; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 11.5px; color: var(--muted); margin-top: 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ---------- B: lista con resumen y edición en línea ---------- */
+.lb { display: grid; gap: 6px; min-width: 520px; }
+.lb .group-t { margin: 12px 0 2px; }
+.lb .group-t:first-child { margin-top: 0; }
+.lb .item { border: 1px solid var(--line); border-radius: 10px; }
+.lb .item.open { border-color: var(--hl); box-shadow: 0 0 0 1px var(--hl); }
+.lb .head { width: 100%; display: grid; grid-template-columns: 170px 1fr auto; align-items: center; gap: 12px; padding: 10px 12px; background: transparent; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 10px; }
+.lb .head:hover { background: var(--hover); }
+.lb .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.lb .chev { color: var(--muted); transition: transform .15s; }
+.lb .open .chev { transform: rotate(180deg); }
+.lb .body { border-top: 1px solid var(--line-soft); padding: 8px 12px 12px 49px; display: grid; gap: 2px; }
+.lb .act { display: grid; grid-template-columns: 170px 1fr; align-items: center; gap: 12px; padding: 6px 0; font-size: 13px; }
+.lb .act.extra { font-size: 12.5px; color: var(--muted); }
+.lb .act .hint { font-size: 11px; color: var(--faint); }
+.lb .sep { border-top: 1px dashed var(--line); margin: 6px 0 2px; padding-top: 4px; font-size: 10.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+
+/* ---------- C: tarjetas por módulo ---------- */
+.gc { display: grid; gap: 10px; min-width: 0; }
+.gc .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.gc .card { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 8px; align-content: start; }
+.gc .card.none { background: color-mix(in srgb, var(--off) 50%, transparent); }
+.gc .ch { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.gc .badge { font-size: 10.5px; font-weight: 600; border-radius: 999px; padding: 1px 8px; }
+.gc .badge.full { background: var(--hl); color: #fff; }
+.gc .badge.part { background: var(--hl-soft); color: var(--hl-ink); }
+.gc .badge.zero { color: var(--faint); border: 1px solid var(--line); }
+.gc .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; min-height: 30px; }
+.gc .row.extra { color: var(--muted); font-size: 12px; }
+.gc .rows { display: grid; border-top: 1px solid var(--line-soft); padding-top: 6px; }
+.gc .rows .sep { border-top: 1px dashed var(--line); margin-top: 4px; padding-top: 4px; }
+.gc .lvl button { padding: 3px 7px; font-size: 11px; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="intro">
+    <h1>Matriz de permisos por rol — tres propuestas</h1>
+    <p>Spec 059. Pestaña Usuarios › Permisos, rol Asesor. Los datos son los de la captura: diez módulos, Ver/Crear/Editar/Eliminar, alcances Todas/Solo las propias/Ninguna y las subfilas de Ventas. <strong>Todas las versiones son interactivas y comparten el mismo estado</strong>: cambia algo en una y se refleja en las demás. La regla de la spec 020 funciona en todas: bajar Ver baja Editar y Eliminar, y las opciones más amplias que Ver se desactivan.</p>
+    <div class="themes" role="group" aria-label="Tema">
+      <button type="button" data-t="auto" aria-pressed="true">Sistema</button>
+      <button type="button" data-t="light" aria-pressed="false">Claro</button>
+      <button type="button" data-t="dark" aria-pressed="false">Oscuro</button>
+    </div>
+  </header>
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-panel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.2 15.9A10 10 0 1 1 8 2.8"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></symbol>
+    <symbol id="i-sales" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M14 8h-3a1.5 1.5 0 0 0 0 3h2a1.5 1.5 0 0 1 0 3h-3M12 6.5v1.5M12 14v1.5"/></symbol>
+    <symbol id="i-quote" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M9 14l2 2 4-4"/></symbol>
+    <symbol id="i-client" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M7 18a5 5 0 0 1 10 0"/></symbol>
+    <symbol id="i-debt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-plane" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></symbol>
+    <symbol id="i-hand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.9-3.9a3 3 0 0 0-4.2 0l-.9.9a1 1 0 1 1-3-3l2.8-2.8a5.8 5.8 0 0 1 7.1-.9l.5.3a2 2 0 0 0 1.4.3L21 4"/><path d="m21 3 1 11h-2M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3M3 4h8"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><circle cx="18" cy="15" r="3"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.7 9a1 1 0 0 1-.6 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.2-2.7a1.2 1.2 0 0 1 1.6 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z"/><circle cx="12" cy="11" r="2"/><path d="M12 13v3"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20a6 6 0 0 1 12 0M15 15.5a5 5 0 0 1 6.5 4.5"/></symbol>
+    <symbol id="i-me" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M5 21a7 7 0 0 1 14 0"/></symbol>
+    <symbol id="i-ban" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+  </svg>
+
+  <section class="grid" aria-label="Estado actual y propuestas">
+    <article class="option">
+      <div class="tag ref">Referencia</div>
+      <h3>Estado actual</h3>
+      <p>Réplica de la captura. Cada celda de alcance repite «Todas · Solo las propias · Ninguna» con el mismo peso; el valor elegido es un bloque teal igual sea «Todas» o «Ninguna», así que «Ninguna» se lee como concedido. Las etiquetas no elegidas usan <code>accent</code> (#8d99ae), por debajo de 4.5:1 en claro.</p>
+      <div class="stage">
+        <div class="stage-h"><div><b>Qué puede hacer un Asesor</b><small>Se aplica a todos los usuarios con este rol. Se guarda en la base de datos.</small></div><span class="save">Guardar cambios</span></div>
+        <div id="v-cur"></div>
+      </div>
+    </article>
+
+    <article class="option rec">
+      <div class="tag">Propuesta A · recomendada</div>
+      <h3>Matriz agrupada, con el alcance teñido por amplitud</h3>
+      <p>La misma tabla, ordenada: módulos en dos grupos, cabeceras discretas, filas más aireadas y el alcance como un control segmentado suave cuya opción elegida cambia de peso según cuánto concede.</p>
+      <div class="stage">
+        <div class="stage-h"><div><b>Qué puede hacer un Asesor</b><small>Se aplica a todos los usuarios con este rol.</small></div><span class="save">Guardar cambios</span></div>
+        <div id="v-a"></div>
+      </div>
+      <h4>Qué cambia</h4>
+      <ul>
+        <li><strong>Todas</strong> = teal sólido; <strong>Solo las propias</strong> = contorno teal; <strong>Ninguna</strong> = neutro. Bajando por una columna se ve cuánto concede el rol sin leer etiquetas.</li>
+        <li>Iconos en las opciones (grupo, persona, prohibido) y «Propias» en lugar de «Solo las propias»: los controles caben sin apretar la tabla.</li>
+        <li>Grupos «Operación» y «Administración»; las acciones que no existen quedan en blanco en vez de «–».</li>
+        <li>Casillas → interruptores: la diferencia sí/no se ve más que con un contorno tenue.</li>
+        <li>Subfilas de Ventas con conector en «L», alineadas con la columna Ver.</li>
+      </ul>
+    </article>
+
+    <article class="option">
+      <div class="tag">Propuesta B</div>
+      <h3>Lista de módulos con resumen; se edita al abrir</h3>
+      <p>Cada módulo es una fila que resume lo concedido en chips («Ver: propias», «Crear»…). Al pulsarla se abre y muestra los controles con su etiqueta. Solo uno abierto a la vez.</p>
+      <div class="stage">
+        <div class="stage-h"><div><b>Qué puede hacer un Asesor</b><small>Pulsa un módulo para cambiarlo.</small></div><span class="save">Guardar cambios</span></div>
+        <div id="v-b"></div>
+      </div>
+      <h4>A favor y en contra</h4>
+      <ul>
+        <li>La más legible: el resumen se lee como una frase y «Sin acceso» queda explícito.</li>
+        <li>Funciona igual en móvil, sin scroll horizontal.</li>
+        <li>Comparar el mismo permiso entre módulos cuesta más; cambiar varios módulos exige abrirlos uno por uno.</li>
+      </ul>
+    </article>
+
+    <article class="option">
+      <div class="tag">Propuesta C</div>
+      <h3>Una tarjeta por módulo</h3>
+      <p>Cuadrícula de tarjetas; cada una lista sus acciones con la etiqueta a la izquierda y el control a la derecha, y lleva una insignia «Completo / Parcial / Sin acceso».</p>
+      <div class="stage">
+        <div class="stage-h"><div><b>Qué puede hacer un Asesor</b><small>Se aplica a todos los usuarios con este rol.</small></div><span class="save">Guardar cambios</span></div>
+        <div id="v-c"></div>
+      </div>
+      <h4>A favor y en contra</h4>
+      <ul>
+        <li>Todo visible y etiquetado; no hay «no aplica» porque cada tarjeta solo tiene sus acciones.</li>
+        <li>Se adapta solo al ancho (1 a 4 columnas).</li>
+        <li>Ocupa más altura y se pierde la lectura por columnas; con diez módulos la pantalla se alarga.</li>
+      </ul>
+    </article>
+  </section>
+
+  <section class="notes">
+    <h2>Recomendación: A</h2>
+    <p><strong>Por qué.</strong> En una pantalla de permisos lo que más se hace es comparar: «¿quién puede editar qué?». La tabla es la mejor forma para eso, y el problema de la actual no es la forma sino el peso: treinta controles iguales y un «Ninguna» que se pinta igual que «Todas». A lo arregla sin cambiar cómo se usa la pantalla.</p>
+    <p><strong>Coste.</strong> Solo cambia <code>PermissionsGrid.tsx</code>: estilos de <code>Alcance</code> y <code>Casilla</code>, filas de grupo y la celda vacía. La lógica (tope de Ver, bajada en cascada, esquema de <code>GET /roles/schema</code>) no se toca. Los grupos son la única decisión nueva: o una lista fija en el frontend con los <code>key</code> de módulo (los que no estén caen en «Otros»), o un campo <code>group</code> en el esquema del backend. Propongo la lista en el frontend para no tocar la API.</p>
+    <p><strong>Si se prefiere B</strong> (más legible, mejor en móvil) se puede combinar después: A en escritorio y B por debajo de 768 px. No lo incluyo en A para no duplicar la vista sin necesidad.</p>
+    <p><strong>Accesibilidad en las tres.</strong> Se conservan <code>radiogroup</code>/<code>radio</code> y <code>switch</code> con <code>aria-checked</code>, el foco visible y el aviso «No puede ser más amplio que Ver» en <code>title</code> y <code>aria-description</code>. El texto secundario pasa de <code>accent</code> a un gris con contraste ≥ 4.5:1. El color nunca va solo: cada alcance lleva icono y texto.</p>
+  </section>
+</main>
+
+<script>
+/* Datos de la captura (rol Asesor). Tipos y orden como en GET /roles/schema. */
+const ACTIONS = [{ key: 'view', label: 'Ver' }, { key: 'create', label: 'Crear' }, { key: 'edit', label: 'Editar' }, { key: 'delete', label: 'Eliminar' }];
+const SCOPES = [{ value: 'all', label: 'Todas', short: 'Todas', icon: 'i-globe' }, { value: 'own', label: 'Solo las propias', short: 'Propias', icon: 'i-me' }, { value: 'none', label: 'Ninguna', short: 'Ninguna', icon: 'i-ban' }];
+const S = 'scope', B = 'boolean';
+const MODULES = [
+  { key: 'dashboard', label: 'Panel', icon: 'i-panel', group: 'op', actions: { view: S } },
+  { key: 'sales', label: 'Ventas', icon: 'i-sales', group: 'op', actions: { view: S, create: B, edit: S, delete: S },
+    extra: [{ key: 'correct', label: 'Corregir servicios', type: S }, { key: 'backdate', label: 'Registrar con fecha anterior', type: B }] },
+  { key: 'quotes', label: 'Cotizaciones', icon: 'i-quote', group: 'op', actions: { view: S, create: B, edit: S, delete: S } },
+  { key: 'clients', label: 'Clientes', icon: 'i-client', group: 'op', actions: { view: S, create: B, edit: S } },
+  { key: 'debtors', label: 'Deudores', icon: 'i-debt', group: 'op', actions: { view: S, create: B, edit: S } },
+  { key: 'flights', label: 'Vuelos', icon: 'i-plane', group: 'op', actions: { view: S, edit: S } },
+  { key: 'agents', label: 'Comisionistas', icon: 'i-hand', group: 'adm', actions: { view: B, create: B, edit: B, delete: B } },
+  { key: 'users', label: 'Usuarios', icon: 'i-users', group: 'adm', actions: { view: B, create: B, edit: B, delete: B } },
+  { key: 'settings', label: 'Configuración', icon: 'i-gear', group: 'adm', actions: { view: B, edit: B } },
+  { key: 'roles', label: 'Permisos de rol', icon: 'i-shield', group: 'adm', actions: { view: B, edit: B } },
+];
+const GROUPS = [{ key: 'op', label: 'Operación' }, { key: 'adm', label: 'Administración' }];
+const state = {
+  dashboard: { view: 'own' },
+  sales: { view: 'own', create: true, edit: 'own', delete: 'none', correct: 'none', backdate: false },
+  quotes: { view: 'own', create: true, edit: 'own', delete: 'none' },
+  clients: { view: 'own', create: true, edit: 'own' },
+  debtors: { view: 'none', create: false, edit: 'none' },
+  flights: { view: 'own', edit: 'none' },
+  agents: { view: false, create: false, edit: false, delete: false },
+  users: { view: false, create: false, edit: false, delete: false },
+  settings: { view: true, edit: false },
+  roles: { view: false, edit: false },
+};
+const RANK = { none: 0, own: 1, all: 2 };
+const CAP = 'No puede ser más amplio que Ver';
+let openB = 'sales';
+
+function set(mod, act, val) {
+  const m = MODULES.find(x => x.key === mod), cur = state[mod];
+  cur[act] = val;
+  if (act === 'view' && typeof val === 'string') {
+    for (const [k, t] of [...Object.entries(m.actions), ...(m.extra || []).map(e => [e.key, e.type])])
+      if (k !== 'view' && t === S && RANK[cur[k]] > RANK[val]) cur[k] = val;
+  }
+  render();
+}
+const cap = (m, act) => (act !== 'view' && m.actions.view === S) ? state[m.key].view : null;
+const svg = (id, cls = 'ico') => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
+const esc = s => s.replace(/"/g, '&quot;');
+
+/* Controles */
+function curSeg(m, act, label) {
+  const v = state[m.key][act], max = cap(m, act);
+  return `<div class="seg" role="radiogroup" aria-label="${esc(m.label + ': ' + label)}">` + SCOPES.map(s => {
+    const over = max && RANK[s.value] > RANK[max];
+    return `<button type="button" role="radio" aria-checked="${v === s.value}" class="${v === s.value ? 'on' : ''}" ${over ? `disabled title="${CAP}"` : ''} data-set="${m.key}|${act}|${s.value}">${s.label}</button>`;
+  }).join('') + '</div>';
+}
+function curBox(m, act, label) {
+  const v = state[m.key][act];
+  return `<button type="button" role="switch" aria-checked="${v}" aria-label="${esc(m.label + ': ' + label)}" class="box ${v ? 'on' : ''}" data-tog="${m.key}|${act}">${svg('i-check')}</button>`;
+}
+function lvl(m, act, label) {
+  const v = state[m.key][act], max = cap(m, act);
+  return `<div class="lvl" role="radiogroup" aria-label="${esc(m.label + ': ' + label)}">` + SCOPES.map(s => {
+    const over = max && RANK[s.value] > RANK[max], on = v === s.value;
+    return `<button type="button" role="radio" aria-checked="${on}" class="${on ? 'on ' + s.value : ''}" ${over ? `disabled title="${CAP}"` : `title="${s.label}"`} data-set="${m.key}|${act}|${s.value}">${svg(s.icon)}${s.short}</button>`;
+  }).join('') + '</div>';
+}
+function sw(m, act, label) {
+  return `<button type="button" role="switch" class="switch" aria-checked="${state[m.key][act]}" aria-label="${esc(m.label + ': ' + label)}" data-tog="${m.key}|${act}"></button>`;
+}
+const ctl = (m, act, type, label, styleOld) => type === S ? (styleOld ? curSeg : lvl)(m, act, label) : (styleOld ? curBox : sw)(m, act, label);
+const granted = m => Object.values(state[m.key]).some(v => v === true || v === 'all' || v === 'own');
+
+/* Estado actual */
+function vCur() {
+  let h = '<table class="cur"><thead><tr><th>Módulo</th>' + ACTIONS.map(a => `<th>${a.label}</th>`).join('') + '</tr></thead><tbody>';
+  for (const m of MODULES) {
+    h += `<tr><th scope="row">${m.label}</th>` + ACTIONS.map(a => `<td>${m.actions[a.key] ? ctl(m, a.key, m.actions[a.key], a.label, true) : '<span class="na">–</span>'}</td>`).join('') + '</tr>';
+    for (const e of m.extra || []) h += `<tr class="sub"><th scope="row">↳ ${e.label}</th><td colspan="4" style="text-align:left">${ctl(m, e.key, e.type, e.label, true)}</td></tr>`;
+  }
+  return h + '</tbody></table>';
+}
+
+/* A */
+function vA() {
+  let h = '<table class="ma"><thead><tr><th>Módulo</th>' + ACTIONS.map(a => `<th>${a.label}</th>`).join('') + '</tr></thead><tbody>';
+  for (const g of GROUPS) {
+    h += `<tr class="grp"><td colspan="5"><span class="group-t">${g.label}</span></td></tr>`;
+    for (const m of MODULES.filter(x => x.group === g.key)) {
+      h += `<tr><th scope="row"><span class="modname ${granted(m) ? 'granted' : ''}"><span class="ic">${svg(m.icon)}</span>${m.label}</span></th>` +
+        ACTIONS.map(a => `<td>${m.actions[a.key] ? ctl(m, a.key, m.actions[a.key], a.label) : '<span class="blank" aria-label="No aplica">·</span>'}</td>`).join('') + '</tr>';
+      for (const e of m.extra || []) h += `<tr class="sub"><th scope="row"><span class="sublbl">${e.label}</span></th><td>${ctl(m, e.key, e.type, e.label)}</td><td colspan="3"></td></tr>`;
+    }
+  }
+  h += '</tbody></table>';
+  h += `<div class="legend"><span><span class="chip all">${svg('i-globe')}Todas</span> de cualquier asesor</span><span><span class="chip own">${svg('i-me')}Propias</span> solo las que creó o tiene asignadas</span><span><span class="chip none">${svg('i-ban')}Ninguna</span> sin acceso</span></div>`;
+  return h;
+}
+
+/* B */
+function summary(m) {
+  const chips = [];
+  const all = [...ACTIONS.map(a => [a.key, a.label, m.actions[a.key]]), ...(m.extra || []).map(e => [e.key, e.label, e.type])];
+  for (const [k, label, t] of all) {
+    if (!t) continue;
+    const v = state[m.key][k];
+    if (t === S && v !== 'none') chips.push(`<span class="chip ${v}">${svg(v === 'all' ? 'i-globe' : 'i-me')}${label}: ${v === 'all' ? 'todas' : 'propias'}</span>`);
+    if (t === B && v) chips.push(`<span class="chip yes">${svg('i-check')}${label}</span>`);
+  }
+  return chips.length ? chips.join('') : `<span class="chip none">${svg('i-ban')}Sin acceso</span>`;
+}
+function vB() {
+  let h = '<div class="lb">';
+  for (const g of GROUPS) {
+    h += `<div class="group-t">${g.label}</div>`;
+    for (const m of MODULES.filter(x => x.group === g.key)) {
+      const open = openB === m.key;
+      h += `<div class="item ${open ? 'open' : ''}"><button type="button" class="head" aria-expanded="${open}" data-open="${m.key}"><span class="modname ${granted(m) ? 'granted' : ''}"><span class="ic">${svg(m.icon)}</span>${m.label}</span><span class="chips">${summary(m)}</span>${svg('i-chev', 'ico chev')}</button>`;
+      if (open) {
+        h += '<div class="body">';
+        for (const a of ACTIONS) if (m.actions[a.key]) {
+          const hint = cap(m, a.key) ? '<div class="hint">Hasta lo que permite Ver</div>' : '';
+          h += `<div class="act"><div>${a.label}${hint}</div><div>${ctl(m, a.key, m.actions[a.key], a.label)}</div></div>`;
+        }
+        if (m.extra) {
+          h += '<div class="sep">Además, en Ventas</div>';
+          for (const e of m.extra) h += `<div class="act extra"><div>${e.label}</div><div>${ctl(m, e.key, e.type, e.label)}</div></div>`;
+        }
+        h += '</div>';
+      }
+      h += '</div>';
+    }
+  }
+  return h + '</div>';
+}
+
+/* C */
+function badge(m) {
+  const vals = [...Object.keys(m.actions), ...(m.extra || []).map(e => e.key)].map(k => state[m.key][k]);
+  if (vals.every(v => v === true || v === 'all')) return '<span class="badge full">Completo</span>';
+  if (vals.some(v => v === true || v === 'all' || v === 'own')) return '<span class="badge part">Parcial</span>';
+  return '<span class="badge zero">Sin acceso</span>';
+}
+function vC() {
+  let h = '<div class="gc">';
+  for (const g of GROUPS) {
+    h += `<div class="group-t">${g.label}</div><div class="cards">`;
+    for (const m of MODULES.filter(x => x.group === g.key)) {
+      h += `<div class="card ${granted(m) ? '' : 'none'}"><div class="ch"><span class="modname ${granted(m) ? 'granted' : ''}"><span class="ic">${svg(m.icon)}</span>${m.label}</span>${badge(m)}</div><div class="rows">`;
+      for (const a of ACTIONS) if (m.actions[a.key]) h += `<div class="row"><span>${a.label}</span>${ctl(m, a.key, m.actions[a.key], a.label)}</div>`;
+      (m.extra || []).forEach((e, i) => { h += `<div class="row extra ${i === 0 ? 'sep' : ''}"><span>${e.label}</span>${ctl(m, e.key, e.type, e.label)}</div>`; });
+      h += '</div></div>';
+    }
+    h += '</div>';
+  }
+  return h + '</div>';
+}
+
+function render() {
+  document.getElementById('v-cur').innerHTML = vCur();
+  document.getElementById('v-a').innerHTML = vA();
+  document.getElementById('v-b').innerHTML = vB();
+  document.getElementById('v-c').innerHTML = vC();
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('button');
+  if (!b || b.disabled) return;
+  if (b.dataset.set) { const [m, a, v] = b.dataset.set.split('|'); set(m, a, v); }
+  else if (b.dataset.tog) { const [m, a] = b.dataset.tog.split('|'); set(m, a, !state[m][a]); }
+  else if (b.dataset.open) { openB = openB === b.dataset.open ? null : b.dataset.open; render(); }
+  else if (b.dataset.t) {
+    document.querySelectorAll('.themes button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    if (b.dataset.t === 'auto') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', b.dataset.t);
+  }
+});
+render();
+</script>
+</body>
+</html>

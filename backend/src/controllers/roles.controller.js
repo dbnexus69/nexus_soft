@@ -22,7 +22,7 @@ exports.getPermissions = async (req, res, next) => {
 
 exports.updatePermissions = async (req, res, next) => {
   try {
-    const result = await rolesService.updatePermissions(req.params.role, req.body.permissions);
+    const result = await rolesService.updatePermissions(req.params.role, req.validatedBody.permissions);
     success(res, result);
   } catch (err) {
     next(err);

@@ -3,6 +3,8 @@ const router = Router();
 const rolesController = require('../controllers/roles.controller');
 const auth = require('../middleware/auth');
 const { authorize } = require('../middleware/authorize');
+const { validate } = require('../middleware/validate');
+const { updateRolePermissionsSchema } = require('../schemas/roles.schema');
 
 router.use(auth);
 
@@ -14,6 +16,6 @@ router.use(auth);
 router.get('/schema', authorize('permissions', 'view'), rolesController.getSchema);
 
 router.get('/:role/permissions', authorize('permissions', 'view'), rolesController.getPermissions);
-router.put('/:role/permissions', authorize('permissions', 'edit'), rolesController.updatePermissions);
+router.put('/:role/permissions', authorize('permissions', 'edit'), validate(updateRolePermissionsSchema), rolesController.updatePermissions);
 
 module.exports = router;

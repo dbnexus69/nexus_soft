@@ -106,7 +106,9 @@ export function Sidebar({ isDesktop, isMobileOpen, isCollapsed, onClose, onToggl
       }`}
     >
       {marca?.logoUrl ? (
-        <img src={marca.logoUrl} alt="" className={`select-none object-contain ${isCollapsed ? 'h-10 w-10' : 'h-10 w-auto max-w-[6rem]'}`} />
+        // El contorno hace visible el redondeo aunque el logo no llene su caja: en el riel, un logo 2:1
+        // queda centrado en 40 × 40 y sin él las esquinas redondeadas no tocarían nada visible.
+        <img src={marca.logoUrl} alt="" className={`select-none object-contain rounded-lg ring-1 ring-nav-line ${isCollapsed ? 'h-10 w-10' : 'h-10 w-auto max-w-[6rem]'}`} />
       ) : (
         <img src="/db_nexus_icon.png" alt="" className="h-10 w-auto select-none object-contain dark:invert" />
       )}

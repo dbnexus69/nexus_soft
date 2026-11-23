@@ -110,10 +110,10 @@ export default function Itineraries() {
       {/* Las dos pestañas se quedan montadas (solo se ocultan): cambiar de una a otra no pierde el mes
           elegido ni la página de la lista, igual que cuando todo vivía en este componente. */}
       <div className={activeTab === 'calendar' ? '' : 'hidden'}>
-        <FlightCalendar refreshKey={refreshKey} />
+        <FlightCalendar refreshKey={refreshKey} active={activeTab === 'calendar'} />
       </div>
       <div className={activeTab === 'checkin' ? '' : 'hidden'}>
-        <CheckinList refreshKey={refreshKey} onCheckinChange={reload} onCountsChange={setCounts} notify={notify} requestedStatus={searchParams.get('status')} requestKey={locationKey} />
+        <CheckinList refreshKey={refreshKey} onCheckinChange={reload} onCountsChange={setCounts} notify={notify} requestedStatus={searchParams.get('status')} requestedSearch={searchParams.get('search')} requestKey={locationKey} />
       </div>
       </section>
     </div>

@@ -5,7 +5,7 @@ import { Button } from '../ui/Button';
 import { Pagination } from '../ui/Pagination';
 import { useData } from '../../context/DataContext';
 import { usePermissions } from '../../context/PermissionsContext';
-import { useAuth } from '../../context/AuthContext';
+import { useCanEditFlight } from './useCanEditFlight';
 import { formatDate, formatDayTime } from '../../utils/formatters';
 import * as api from '../../api';
 import type { Flight, CheckinCounts, CheckinStatusFilter } from '../../types';
@@ -51,6 +51,8 @@ interface Props {
   notify: (ok: boolean, message: string, ms?: number) => void;
   /** Estado pedido por la URL (`?status=critico`, desde la campana de avisos, spec 058); uno desconocido se ignora. */
   requestedStatus?: string | null;
+  /** Búsqueda pedida por la URL (`?search=`, desde el detalle de un día del calendario). */
+  requestedSearch?: string | null;
   /**
    * `location.key` de la navegación que lo pidió. Cambia en cada clic aunque la URL sea la misma, así que volver
    * a pulsar un aviso vuelve a aplicar el filtro después de haber elegido otro.
@@ -59,15 +61,11 @@ interface Props {
 }
 
 /** La gestión de check-in: lista paginada y filtrada en el servidor, sus acciones y los dos diálogos. */
-export function CheckinList({ refreshKey, onCheckinChange, onCountsChange, notify, requestedStatus, requestKey }: Props) {
+export function CheckinList({ refreshKey, onCheckinChange, onCountsChange, notify, requestedStatus, requestedSearch, requestKey }: Props) {
   const { data, updateFlight } = useData();
   const { canEdit: canEditItinerary } = usePermissions();
-  const { scopeOf } = usePermissions();
-  const { user } = useAuth();
   // El check-in de un vuelo ajeno se oculta con alcance de editar 'own' (spec 020).
-  const checkinScope = scopeOf('itineraries', 'edit');
-  const canEditFlight = (flight: Flight) =>
-    checkinScope === 'all' || (checkinScope === 'own' && flight.asesorId === user?.id);
+  const canEditFlight = useCanEditFlight();
   const [checkinSearch, setCheckinSearch] = useState('');
   const [isCheckinModalOpen, setIsCheckinModalOpen] = useState(false);
   const [selectedFlightForCheckin, setSelectedFlightForCheckin] = useState<Flight | null>(null);
@@ -123,14 +121,16 @@ export function CheckinList({ refreshKey, onCheckinChange, onCountsChange, notif
     setCountsPredictable(false);
   };
 
-  // Un enlace de la campana (`/flights?tab=checkin&status=critico`) deja la lista como para ver los avisos: su
-  // filtro y sin búsqueda. Corre en cada navegación (`requestKey`), también si la URL no cambió.
+  // Un enlace (`/flights?tab=checkin&status=critico`, de la campana; `&search=<reserva>`, del calendario) deja la
+  // lista con ese filtro y esa búsqueda, o sin búsqueda. Corre en cada navegación (`requestKey`), también si la URL
+  // no cambió.
   useEffect(() => {
     const requested = CHECKIN_FILTERS.find(f => f.id === requestedStatus);
     if (!requested) return;
     changeStatus(requested.id);
-    if (checkinSearch) changeSearch('');
-  }, [requestedStatus, requestKey]);
+    const search = requestedSearch?.trim() ?? '';
+    if (checkinSearch !== search) changeSearch(search);
+  }, [requestedStatus, requestedSearch, requestKey]);
 
   useEffect(() => {
     let alive = true;

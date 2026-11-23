@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
+import { RightPanelContext } from './RightPanel';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { stopImpersonation } from '../../api';
@@ -20,6 +21,10 @@ export function Layout() {
   const { user, marca } = useAuth();
   const { error } = useToast();
   const [isStopping, setIsStopping] = useState(false);
+  // Panel derecho (`RightPanel`): dónde se monta su contenido y si está abierto.
+  const [rightPanelEl, setRightPanelEl] = useState<HTMLElement | null>(null);
+  const [rightPanelOpen, setRightPanelOpen] = useState(false);
+  const rightPanel = useMemo(() => ({ container: rightPanelEl, setOpen: setRightPanelOpen }), [rightPanelEl]);
 
   // Escape cierra el cajón móvil.
   useEffect(() => {
@@ -61,6 +66,7 @@ export function Layout() {
   };
 
   return (
+    <RightPanelContext.Provider value={rightPanel}>
     <div className="min-h-screen bg-slate-50 dark:bg-[#090b11] text-slate-800 dark:text-slate-200 transition-colors duration-300 relative overflow-hidden font-body">
 
       {/* Fondo del cajón móvil */}
@@ -79,11 +85,21 @@ export function Layout() {
         onToggleCollapsed={toggleCollapsed}
       />
 
-      {/* El contenido deja libre el ancho del sidebar, expandido o en riel. */}
+      {/* Panel derecho: el espejo del sidebar. En escritorio empuja el contenido
+          (el `lg:pr-96` de abajo); en pantallas estrechas se superpone. */}
+      <aside
+        ref={setRightPanelEl}
+        aria-hidden={!rightPanelOpen}
+        className={`fixed inset-y-0 right-0 z-30 w-full overflow-y-auto border-l border-slate-200 bg-[#ffffff] transition-transform duration-300 ease-out motion-reduce:transition-none sm:w-96 dark:border-slate-800/60 dark:bg-[#0d0f17] ${
+          rightPanelOpen ? 'translate-x-0' : 'invisible translate-x-full'
+        }`}
+      />
+
+      {/* El contenido deja libre el ancho del sidebar, expandido o en riel, y el del panel derecho si está abierto. */}
       <div
         className={`relative z-10 transition-[padding] duration-300 ease-out motion-reduce:transition-none ${
           isRail ? 'md:pl-[4.75rem]' : 'md:pl-64'
-        }`}
+        } ${rightPanelOpen ? 'lg:pr-96' : ''}`}
       >
         {user?.suplantacionId && (
           <div className="bg-red-600 text-white px-4 py-2 text-center text-sm font-medium flex justify-center items-center gap-4">
@@ -104,5 +120,6 @@ export function Layout() {
         </main>
       </div>
     </div>
+    </RightPanelContext.Provider>
   );
 }

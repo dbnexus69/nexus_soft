@@ -33,26 +33,6 @@ export const CHECKIN_EMPTY_LABELS: Record<CheckinStatusFilter, string> = {
 };
 
 /**
- * Color del punto de estado en el calendario.
- *
- * El ROJO queda reservado para cancelado, que es lo que pidió el usuario. Antes
- * lo usaba "vencido", y con los dos en rojo el color no distinguiría "el
- * check-in se pasó de fecha" de "el vuelo se canceló". Vencido pasa a ámbar,
- * que además le encaja mejor: es un aviso, no una cancelación.
- */
-export const STATUS_DOT = (isCanceled: boolean, isDone: boolean, isOverdue: boolean) =>
-  isCanceled ? 'bg-red-500 ring-2 ring-red-200 dark:ring-red-900/50'
-    : isDone ? 'bg-green-500'
-    : isOverdue ? 'bg-amber-500'
-    : 'bg-yellow-400';
-
-export const STATUS_TITLE = (isCanceled: boolean, isDone: boolean, isOverdue: boolean) =>
-  isCanceled ? 'Check-in cancelado'
-    : isDone ? 'Check-in realizado'
-    : isOverdue ? 'Check-in vencido'
-    : 'Check-in pendiente';
-
-/**
  * Presentación de cada estado del check-in.
  *
  * Esto es el arreglo del fallo: la fila decidía su icono y su insignia SOLO con

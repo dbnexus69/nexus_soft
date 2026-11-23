@@ -946,6 +946,9 @@ export interface Flight {
   email?: string | null;
   passenger: string;
   route: string;
+  /** Código IATA (tiquete) o texto de la venta/paquete (plan); vacío si no se conoce. */
+  origin?: string;
+  destination?: string;
   airline: string;
   date: string;
   time: string;
@@ -955,6 +958,8 @@ export interface Flight {
   seat?: string | null;
   reservationNumber?: string;
   source?: "ticket" | "plan";
+  /** Nombre del paquete; solo en vuelos de plan (`source: "plan"`). */
+  planName?: string;
   additionalPassengers?: number;
   // El backend ya devolvía estos campos y la pantalla los pintaba con
   // `(flight as any)`. Declararlos quita los casts y deja que el compilador

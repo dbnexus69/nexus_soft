@@ -50,6 +50,7 @@ Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [005](..
 - La comisión se puede liquidar aunque el cliente aún no haya pagado la venta (039 H8, decisión 5).
 - Liquidar lo decide el servidor: sin `salesIds` paga todo lo pendiente; con `salesIds`, solo esas, y todas tienen que estar pendientes. Si el monto que ve la pantalla ya no coincide, 409 con la cifra actual. Dos liquidaciones simultáneas pagan una sola vez (002 T7, B17).
 - Cada comisionista tiene su mínimo para retirar, que se define en su ficha; uno sin mínimo propio usa 50.000. Liquidar por debajo del mínimo da 400 (002 T23).
+- `GET /commissions/agents` calcula el acumulado y el mínimo de cada comisionista en un CTE que comparten filas, conteo y resumen. Busca por nombre o documento; `?ready=true` deja solo a los que ya llegaron a su mínimo (acumulado mayor que cero y al menos el mínimo), que es la pestaña «Por pagar». `meta.summary` trae el acumulado por pagar, cuántos están listos y cuántos activos, de todos los comisionistas sin búsqueda ni página: la pantalla no los suma en el navegador.
 - La fecha de una liquidación es un día de Colombia: se guarda, se lee y se filtra como tal (002 T7).
 
 ## Crédito y cobro (cartera)

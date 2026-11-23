@@ -1,26 +1,51 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import * as api from '../api/commissions';
-import type { CommissionAgent, CommissionSettlement } from '../types';
+import type { CommissionAgent, CommissionAgentsSummary, CommissionSettlement } from '../types';
 import type { Paginacion } from '../api/tipos';
 
 export function useCommissions() {
   const [agents, setAgents] = useState<CommissionAgent[]>([]);
-  const [agentsMeta, setAgentsMeta] = useState<Paginacion>({ page: 1, perPage: 10, total: 0, totalPages: 0, hasNext: false, hasPrev: false });
+  const [agentsMeta, setAgentsMeta] = useState<Paginacion & { summary?: CommissionAgentsSummary }>({ page: 1, perPage: 10, total: 0, totalPages: 0, hasNext: false, hasPrev: false });
+  // Los parámetros de la última carga (página y búsqueda): tras crear, editar o borrar se
+  // recarga con ellos, no con los de cuando empezó la acción ni sin la búsqueda.
+  type AgentParams = { page?: number, perPage?: number, search?: string, status?: string };
+  const lastAgentParams = useRef<AgentParams>({ page: 1, perPage: 10 });
   const [settlements, setSettlements] = useState<CommissionSettlement[]>([]);
   const [settlementsMeta, setSettlementsMeta] = useState<Paginacion>({ page: 1, perPage: 10, total: 0, totalPages: 0, hasNext: false, hasPrev: false });
-  const [loadingAgents, setLoadingAgents] = useState(false);
+  // En true hasta la primera carga: sin eso la pantalla enseñaba «no hay comisionistas» un instante.
+  const [loadingAgents, setLoadingAgents] = useState(true);
   const [loadingSettlements, setLoadingSettlements] = useState(false);
 
-  const fetchCommissionAgents = useCallback(async (params: { page?: number, perPage?: number, search?: string, status?: string } = {}) => {
+  const [agentsError, setAgentsError] = useState<string | null>(null);
+  // Cada carga lleva un número; solo la última pinta. Sin eso, una respuesta lenta
+  // (buscar y cambiar de página) pisaba a la más reciente y apagaba la carga antes de tiempo.
+  const agentsRequest = useRef(0);
+
+  const fetchCommissionAgents = useCallback(async (params: AgentParams = {}) => {
+    lastAgentParams.current = params;
+    const request = ++agentsRequest.current;
     setLoadingAgents(true);
+    setAgentsError(null);
     try {
       const data = await api.listCommissionAgents(params);
+      if (request !== agentsRequest.current) return;
+      const totalPages = data.meta?.totalPages || 0;
+      // Tras borrar el último de la última página, esa página ya no existe: se va a la
+      // última en vez de enseñar «no hay comisionistas» con otros en la lista.
+      if (totalPages > 0 && (params.page || 1) > totalPages) {
+        // Se devuelve: quien espera esta carga (borrar) espera también a la de la última página.
+        return fetchCommissionAgents({ ...params, page: totalPages });
+      }
       setAgents(data.data || []);
       if (data.meta) setAgentsMeta(data.meta);
-    } catch (err) {
-      console.error("Error fetching commission agents:", err);
+    } catch (err: any) {
+      if (request !== agentsRequest.current) return;
+      console.error('[COMMISSION_AGENTS_LOAD_FAILED]', err?.message);
+      // Un fallo no es una lista vacía: la pantalla lo dice y deja reintentar.
+      setAgents([]);
+      setAgentsError(err?.response?.data?.error?.message || 'No se pudieron cargar los comisionistas.');
     } finally {
-      setLoadingAgents(false);
+      if (request === agentsRequest.current) setLoadingAgents(false);
     }
   }, []);
 
@@ -42,32 +67,38 @@ export function useCommissions() {
   // solo podía enseñar "Request failed with status code 409".
   const handleCreateAgent = async (agent: Record<string, unknown>) => {
     const created = await api.createCommissionAgent(agent);
-    await fetchCommissionAgents({ page: 1, perPage: agentsMeta.perPage });
+    await fetchCommissionAgents({ ...lastAgentParams.current, page: 1 });
     return created;
   };
 
   const handleUpdateAgent = async (id: number, agentUpdate: Record<string, unknown>) => {
     await api.updateCommissionAgent(id, agentUpdate);
-    await fetchCommissionAgents({ page: agentsMeta.page, perPage: agentsMeta.perPage });
+    await fetchCommissionAgents(lastAgentParams.current);
   };
 
   const handleDeleteAgent = async (id: number) => {
     await api.deleteCommissionAgent(id);
-    await fetchCommissionAgents({ page: agentsMeta.page, perPage: agentsMeta.perPage });
+    await fetchCommissionAgents(lastAgentParams.current);
   };
 
   const handleCreateSettlement = async (settlementData: Record<string, unknown>) => {
     const created = await api.createSettlement(settlementData);
-    await fetchSettlements({ page: 1, perPage: settlementsMeta.perPage });
+    // Liquidar baja el acumulado del comisionista: se releen los dos.
+    await Promise.all([fetchSettlements({ page: 1, perPage: settlementsMeta.perPage }), fetchCommissionAgents(lastAgentParams.current)]);
     return created;
   };
 
+  /** Recarga la lista con los últimos parámetros (tras un 409 al liquidar, p. ej.). */
+  const reloadAgents = useCallback(() => fetchCommissionAgents(lastAgentParams.current), [fetchCommissionAgents]);
+
   return {
     agents,
+    reloadAgents,
     agentsMeta,
     settlements,
     settlementsMeta,
     loadingAgents,
+    agentsError,
     loadingSettlements,
     fetchCommissionAgents,
     fetchSettlements,

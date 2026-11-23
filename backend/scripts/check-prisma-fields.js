@@ -208,6 +208,7 @@ const FRAGMENTOS_PERMITIDOS = new Set([
   'VAR_EMPRESA', 'VAR_SUPERADMIN',                    // config/db.js: nombres fijos de variables de sesión
   'whereSql', 'VENTA_CON_COMISION_PENDIENTE',         // commissions.service.js, responsables.service.js
   'whereLiq',                                         // commissions.service.js
+  'baseResumenSql', 'readySql', 'LISTO',              // commissions.service.js: el CTE del listado, sin datos del usuario
   'sqlOrderBy', 'orderDirection',                     // responsables.service.js, salesList.js: de listas cerradas
   'vigencia', 'sqlPendienteProveedor',                // stats.service.js: SQL fijo
   'baseSql', 'filtroSql', 'ordenSql', 'CTE_POR_CLIENTE', // ventasCartera.js

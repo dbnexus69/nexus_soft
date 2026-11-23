@@ -71,13 +71,11 @@ const splitFullName = (fullName) => {
 };
 
 class CommissionsService {
-  async listAgents({ pagination, search, status }) {
+  async listAgents({ pagination, search, status, ready = false }) {
     const { page, perPage, skip } = pagination;
-    // El filtro se escribe UNA vez, con parámetros posicionales. Antes cada
-    // condición se duplicaba: el texto del SQL para las filas y un objeto
-    // `where` de Prisma para el count. Esta consulta no puede dejar de ser
-    // cruda (`acumulado` es un SUM correlacionado), así que el count también es
-    // crudo y comparte el mismo `whereSql` y los mismos parámetros.
+    // El filtro se escribe UNA vez, con parámetros posicionales, y lo comparten
+    // filas y conteo. La consulta es cruda porque el acumulado es un SUM
+    // correlacionado; va en un CTE para poder filtrar por él (`ready`).
     const filtros = [];
     const params = [];
     const push = (sql, ...valores) => {
@@ -86,36 +84,61 @@ class CommissionsService {
     if (status) push('c.status = ?::"AgentStatus"', status);
     if (search) {
       const q = `%${search}%`;
-      push('(p.nombres ILIKE ? OR p.apellidos ILIKE ?)', q, q);
+      push('(p.nombres ILIKE ? OR p.apellidos ILIKE ? OR p.documento ILIKE ?)', q, q, q);
     }
     const whereSql = filtros.length ? 'AND ' + filtros.join(' AND ') : '';
+    const minimoParam = `$${params.push(MINIMO_PARA_RETIRAR)}::float`;
 
-    const [totalRows, agentsRaw] = await prisma.transaccion(async (tx) => {
+    // Cada comisionista con su acumulado y su mínimo para retirar: lo mismo que
+    // enseña cada tarjeta, el resumen y lo que comprueba la liquidación. El
+    // acumulado se suma aquí: c.acumulado es un campo denormalizado que se desincroniza.
+    const base = (where, minimo) => `
+      WITH base AS (
+        SELECT
+          c.id,
+          c.numero,
+          c.tipo,
+          c.status,
+          c.umbral_pago,
+          c.banco,
+          c.tipo_cuenta,
+          c.numero_cuenta,
+          c.persona_id,
+          COALESCE((
+            SELECT SUM(v.monto_comision_neto)
+            FROM ventas v
+            WHERE v.comisionista_id = c.id AND ${VENTA_CON_COMISION_PENDIENTE}
+          ), 0) AS acumulado,
+          CASE WHEN c.umbral_pago > 0 THEN c.umbral_pago ELSE ${minimo} END AS minimo
+        FROM comisionistas c
+        JOIN personas p ON c.persona_id = p.id
+        WHERE c.deleted_at IS NULL ${where}
+      )`;
+    // «Listo para liquidar»: la misma regla que `canWithdraw` en el frontend.
+    const LISTO = 'b.acumulado > 0 AND b.acumulado >= b.minimo';
+    const readySql = ready ? `WHERE ${LISTO}` : '';
+    const baseSql = base(whereSql, minimoParam);
+    // El resumen va sin filtros y su único parámetro es el mínimo por defecto ($1).
+    const baseResumenSql = base('', '$1::float');
+
+    const [totalRows, agentsRaw, summaryRows] = await prisma.transaccion(async (tx) => {
       return Promise.all([
         tx.$queryRawUnsafe(`
-          SELECT COUNT(*)::int AS total
-          FROM comisionistas c
-          JOIN personas p ON c.persona_id = p.id
-          WHERE c.deleted_at IS NULL ${whereSql}
+          ${baseSql}
+          SELECT COUNT(*)::int AS total FROM base b ${readySql}
         `, ...params),
         tx.$queryRawUnsafe(`
-          SELECT 
-            c.id,
-            c.numero,
-            c.tipo as "type",
-            c.status,
-            -- El acumulado se suma aquí, no en el cliente: c.acumulado es un campo
-            -- denormalizado que se desincroniza, y sumarlo en el frontend obligaba
-            -- a traerse todas las ventas para calcularlo.
-            COALESCE((
-              SELECT SUM(v.monto_comision_neto)
-              FROM ventas v
-              WHERE v.comisionista_id = c.id AND ${VENTA_CON_COMISION_PENDIENTE}
-            ), 0) as "accumulated",
-            c.umbral_pago as "paymentThreshold",
-            c.banco,
-            c.tipo_cuenta as "tipoCuenta",
-            c.numero_cuenta as "numeroCuenta",
+          ${baseSql}
+          SELECT
+            b.id,
+            b.numero,
+            b.tipo as "type",
+            b.status,
+            b.acumulado as "accumulated",
+            b.umbral_pago as "paymentThreshold",
+            b.banco,
+            b.tipo_cuenta as "tipoCuenta",
+            b.numero_cuenta as "numeroCuenta",
             p.nombres as "firstName",
             p.apellidos as "lastName",
             p.telefono as "phone",
@@ -124,13 +147,23 @@ class CommissionsService {
             p.avatar_url as "avatar",
             td.id as "docTypeId",
             td.abreviatura as "docType"
-          FROM comisionistas c
-          JOIN personas p ON c.persona_id = p.id
+          FROM base b
+          JOIN personas p ON b.persona_id = p.id
           LEFT JOIN tipos_documento td ON p.tipo_documento_id = td.id
-          WHERE c.deleted_at IS NULL ${whereSql}
-          ORDER BY c.id DESC
+          ${readySql}
+          ORDER BY b.id DESC
           LIMIT $${params.length + 1} OFFSET $${params.length + 2}
-        `, ...params, perPage, skip)
+        `, ...params, perPage, skip),
+        // El resumen de la pantalla, de TODOS los comisionistas (sin búsqueda,
+        // estado, `ready` ni página): sumarlo en el navegador solo vería la página.
+        tx.$queryRawUnsafe(`
+          ${baseResumenSql}
+          SELECT
+            COALESCE(SUM(b.acumulado), 0)::float AS "totalAccumulated",
+            COUNT(*) FILTER (WHERE ${LISTO})::int AS "readyCount",
+            COUNT(*) FILTER (WHERE b.status = 'Activo')::int AS "activeCount"
+          FROM base b
+        `, MINIMO_PARA_RETIRAR)
       ]);
     });
 
@@ -154,7 +187,14 @@ class CommissionsService {
 
     return {
       data,
-      meta: buildMeta(Number(totalRows[0]?.total || 0), page, perPage)
+      meta: {
+        ...buildMeta(Number(totalRows[0]?.total || 0), page, perPage),
+        summary: {
+          totalAccumulated: Number(summaryRows[0]?.totalAccumulated || 0),
+          readyCount: Number(summaryRows[0]?.readyCount || 0),
+          activeCount: Number(summaryRows[0]?.activeCount || 0),
+        },
+      }
     };
   }
 

@@ -6,7 +6,9 @@ exports.listAgents = async (req, res, next) => {
     const result = await commissionsService.listAgents({
       pagination: req.pagination,
       search: req.query.search,
-      status: req.query.status
+      status: req.query.status,
+      // `?ready=true`: solo los que ya llegaron a su mínimo para retirar («Por pagar»).
+      ready: req.query.ready === 'true'
     });
     success(res, result.data, result.meta);
   } catch (err) {

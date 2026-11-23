@@ -1,0 +1,96 @@
+#!/usr/bin/env node
+/**
+ * El listado de comisionistas por la API de verdad. `pnpm test:comisionistas-api`
+ *
+ * `GET /commissions/agents`: el acumulado y el mínimo de cada fila, `meta.summary` (de todos los
+ * comisionistas, sin búsqueda ni página), `?ready=true` («Por pagar»), la búsqueda por documento,
+ * la paginación, el aislamiento del resumen entre agencias y que liquidar baja el resumen.
+ *
+ * Mismo montaje que las demás (`montaje.js`): servidor propio, agencias `prueba-com-*` y todo
+ * desmontado al final.
+ */
+const { comprobar, pedir, entrar, levantarServidor, montarAgencia, ventaMinima, ejecutar } = require('./montaje');
+
+const PREFIJO = 'prueba-com-';
+
+async function main() {
+  console.log('  Montando dos agencias y arrancando el servidor…');
+  const A = await montarAgencia(PREFIJO, 'a');
+  const B = await montarAgencia(PREFIJO, 'b');
+  await levantarServidor();
+  const tokA = await entrar(A.correo);
+  const tokB = await entrar(B.correo);
+
+  const cliente = async (tok, doc) => (await pedir('POST', '/clients', tok, { firstName: 'Cliente', lastName: 'Comisiones', docTypeId: 1, docNumber: doc })).json?.data;
+  const agente = async (tok, datos) => {
+    const r = await pedir('POST', '/commissions/agents', tok, { type: 'freelance', docType: 'CC', ...datos });
+    return r.json?.data;
+  };
+  // Una venta con una comisión neta de `neto` (sin retención) para el comisionista.
+  const venderCon = (tok, clienteId, agenteId, neto) => pedir('POST', '/sales', tok, ventaMinima(clienteId, {
+    commissionAgentId: agenteId, commissionAgentAmount: neto, commissionAgentRetentionPercentage: 0, commissionAgentNetPayment: neto,
+    restaurantData: [{ reservationName: 'Comisión', peopleCount: 2, supplierCost: 100000, ta: 600000 }],
+  }));
+
+  console.log('\n  Preparación');
+  const cliA = await cliente(tokA, '940000001');
+  const cliB = await cliente(tokB, '940000002');
+  // Listo: llegó a su mínimo. Cerca: le falta. Vacío: inactivo y sin comisiones.
+  const listo = await agente(tokA, { name: 'Listo Comision', docNumber: '941000001', paymentThreshold: 10000 });
+  const cerca = await agente(tokA, { name: 'Cerca Comision', docNumber: '941000002', paymentThreshold: 100000 });
+  const vacio = await agente(tokA, { name: 'Vacio Comision', docNumber: '941000003', status: 'Inactivo' });
+  const ajeno = await agente(tokB, { name: 'Ajeno Comision', docNumber: '941000004', paymentThreshold: 1000 });
+  const ventas = [
+    await venderCon(tokA, cliA.id, listo?.id, 30000),
+    await venderCon(tokA, cliA.id, cerca?.id, 40000),
+    await venderCon(tokB, cliB.id, ajeno?.id, 20000),
+  ];
+  const listos = [cliA, cliB, listo, cerca, vacio, ajeno].every(x => x?.id) && ventas.every(v => v.status === 201);
+  comprobar('clientes, comisionistas y ventas con comisión se crean', listos, ventas.map(v => v.status).join(','));
+  if (!listos) return;
+
+  const listar = async (tok, query = '') => (await pedir('GET', `/commissions/agents${query}`, tok)).json;
+
+  console.log('\n  Listado y resumen');
+  const todo = await listar(tokA, '?perPage=100');
+  const fila = (id) => todo?.data?.find(a => a.id === id);
+  comprobar('lista los tres comisionistas de A', todo?.meta?.total === 3 && todo?.data?.length === 3, `total ${todo?.meta?.total}`);
+  comprobar('cada fila trae su acumulado', fila(listo.id)?.accumulated === 30000 && fila(cerca.id)?.accumulated === 40000 && fila(vacio.id)?.accumulated === 0,
+    JSON.stringify(todo?.data?.map(a => [a.name, a.accumulated])));
+  comprobar('y su mínimo (el propio, o 50.000 si no tiene)', fila(listo.id)?.paymentThreshold === 10000 && fila(vacio.id)?.paymentThreshold === 50000,
+    JSON.stringify(todo?.data?.map(a => [a.name, a.paymentThreshold])));
+  const resumen = todo?.meta?.summary;
+  comprobar('el resumen: 70.000 por pagar, 1 listo y 2 activos', resumen?.totalAccumulated === 70000 && resumen?.readyCount === 1 && resumen?.activeCount === 2,
+    JSON.stringify(resumen));
+
+  console.log('\n  Por pagar (?ready=true)');
+  const porPagar = await listar(tokA, '?ready=true');
+  comprobar('solo el que llegó a su mínimo', porPagar?.meta?.total === 1 && porPagar?.data?.length === 1 && porPagar?.data?.[0]?.id === listo.id,
+    JSON.stringify(porPagar?.data?.map(a => a.name)));
+  comprobar('otro valor de ready no filtra', (await listar(tokA, '?ready=1'))?.meta?.total === 3);
+  comprobar('ready con una búsqueda que no está lista: 0', (await listar(tokA, '?ready=true&search=Cerca'))?.meta?.total === 0);
+
+  console.log('\n  Búsqueda y página');
+  const porDocumento = await listar(tokA, '?search=941000002');
+  comprobar('busca por documento', porDocumento?.meta?.total === 1 && porDocumento?.data?.[0]?.id === cerca.id, JSON.stringify(porDocumento?.data?.map(a => a.name)));
+  comprobar('el resumen no cambia con la búsqueda', JSON.stringify(porDocumento?.meta?.summary) === JSON.stringify(resumen), JSON.stringify(porDocumento?.meta?.summary));
+  const pagina2 = await listar(tokA, '?perPage=1&page=2');
+  comprobar('pagina: la 2 de 3 con uno por página', pagina2?.data?.length === 1 && pagina2?.meta?.total === 3 && pagina2?.meta?.totalPages === 3,
+    JSON.stringify(pagina2?.meta));
+
+  console.log('\n  Otra agencia');
+  const deB = await listar(tokB);
+  comprobar('B solo ve al suyo', deB?.meta?.total === 1 && deB?.data?.[0]?.id === ajeno.id);
+  comprobar('y su resumen es solo suyo', deB?.meta?.summary?.totalAccumulated === 20000 && deB?.meta?.summary?.readyCount === 1 && deB?.meta?.summary?.activeCount === 1,
+    JSON.stringify(deB?.meta?.summary));
+
+  console.log('\n  Tras liquidar');
+  const liq = await pedir('POST', '/commissions/settlements', tokA, { agentId: listo.id });
+  const despues = await listar(tokA);
+  comprobar('liquidar: 201', liq.status === 201, `HTTP ${liq.status}`);
+  comprobar('el resumen baja: 40.000 por pagar y ninguno listo', despues?.meta?.summary?.totalAccumulated === 40000 && despues?.meta?.summary?.readyCount === 0,
+    JSON.stringify(despues?.meta?.summary));
+  comprobar('y «Por pagar» queda vacío', (await listar(tokA, '?ready=true'))?.meta?.total === 0);
+}
+
+ejecutar('Listado de comisionistas por la API', PREFIJO, main);

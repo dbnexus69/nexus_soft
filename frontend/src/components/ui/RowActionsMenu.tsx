@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentType, type KeyboardEvent } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 
-export interface CheckinMenuItem {
+export interface RowMenuItem {
   label: string;
   icon: ComponentType<{ size?: number; className?: string }>;
   onSelect: () => void;
@@ -10,13 +10,12 @@ export interface CheckinMenuItem {
 }
 
 /**
- * Las acciones secundarias de una fila de check-in, en un menú `⋯`.
- *
- * Antes cada fila mostraba tres botones con el mismo peso visual; ahora la fila
- * deja a la vista solo la acción principal y el resto vive aquí. Teclado: Enter
+ * Las acciones secundarias de una fila o tarjeta, en un menú `⋯` (check-in,
+ * comisionistas). La fila deja a la vista solo su acción principal y el resto
+ * vive aquí. Teclado: Enter
  * o espacio abre, flechas recorren, Escape cierra y devuelve el foco al botón.
  */
-export function CheckinActionsMenu({ items, label }: { items: CheckinMenuItem[]; label: string }) {
+export function RowActionsMenu({ items, label }: { items: RowMenuItem[]; label: string }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);

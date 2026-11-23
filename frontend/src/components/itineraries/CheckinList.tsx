@@ -9,7 +9,7 @@ import { useCanEditFlight } from './useCanEditFlight';
 import { formatDate, formatDayTime } from '../../utils/formatters';
 import * as api from '../../api';
 import type { Flight, CheckinCounts, CheckinStatusFilter } from '../../types';
-import { CheckinActionsMenu, type CheckinMenuItem } from './CheckinActionsMenu';
+import { RowActionsMenu, type RowMenuItem } from '../ui/RowActionsMenu';
 import { SendCheckinModal, CancelCheckinModal, REASON_MIN } from './CheckinModals';
 import {
   CHECKIN_FILTERS, EMPTY_COUNTS, CHECKIN_TITLES, emptyCheckinLabel, ROW_STATUS, rowStatusKey,
@@ -359,9 +359,9 @@ export function CheckinList({ refreshKey, onCheckinChange, onCountsChange, notif
     return next;
   });
 
-  const actionsFor = (flight: Flight): CheckinMenuItem[] => {
+  const actionsFor = (flight: Flight): RowMenuItem[] => {
     if (!canEditFlight(flight) || flight.checkin === 'cancelado') return [];
-    const cancel: CheckinMenuItem = { label: 'Cancelar check-in', icon: XCircle, danger: true, onSelect: () => handleOpenCancel(flight) };
+    const cancel: RowMenuItem = { label: 'Cancelar check-in', icon: XCircle, danger: true, onSelect: () => handleOpenCancel(flight) };
     if (flight.checkin === 'realizado') {
       return [
         // Deshacer un check-in marcado por error.
@@ -564,7 +564,7 @@ export function CheckinList({ refreshKey, onCheckinChange, onCountsChange, notif
                               <UserCheck size={16} /> Check-in
                             </button>
                           ) : null}
-                          <CheckinActionsMenu items={actions} label={`Más acciones para ${names[0] ?? flight.passenger}`} />
+                          <RowActionsMenu items={actions} label={`Más acciones para ${names[0] ?? flight.passenger}`} />
                         </div>
                       </div>
                     </li>

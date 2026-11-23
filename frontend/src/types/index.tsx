@@ -1032,6 +1032,14 @@ export interface CommissionAgent {
   paymentThreshold?: number;
 }
 
+/** El resumen de todos los comisionistas que manda `GET /commissions/agents` en `meta.summary`. */
+export interface CommissionAgentsSummary {
+  totalAccumulated: number;
+  /** Cuántos ya llegaron a su mínimo para retirar. */
+  readyCount: number;
+  activeCount: number;
+}
+
 export interface TravelPackage {
   id: number;
   name: string;

@@ -5,16 +5,16 @@ import { SKELETON } from '../ui/Skeleton';
 import * as api from '../../api';
 import { fetchAllPages } from '../../api/fetchAll';
 import type { Flight, CruiseCalendarEvent } from '../../types';
-import { ESTADO_PUNTO, ESTADO_TITULO, getFlightStatus } from './checkinUi';
+import { STATUS_DOT, STATUS_TITLE, getFlightStatus } from './checkinUi';
 
 const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const DAYS = ['Dom', 'Lun', 'Mar', 'Mie', 'Jue', 'Vie', 'Sab'];
 
-/** El calendario de vuelos del mes (ida o regreso), con su propia carga. `refresco` cambia cuando hay que releerlo. */
-export function FlightCalendar({ refresco }: { refresco: number }) {
+/** El calendario de vuelos del mes (ida o regreso), con su propia carga. `refreshKey` cambia cuando hay que releerlo. */
+export function FlightCalendar({ refreshKey }: { refreshKey: number }) {
   const [isLoading, setIsLoading] = useState(true);
   // Reintentar tras un fallo de carga.
-  const [reintento, setReintento] = useState(0);
+  const [retryCount, setRetryCount] = useState(0);
   const [calendarTab, setCalendarTab] = useState<'ida' | 'regreso'>('ida');
   const [currentMonth, setCurrentMonth] = useState(new Date().getMonth());
   const [currentYear, setCurrentYear] = useState(new Date().getFullYear());
@@ -29,20 +29,20 @@ export function FlightCalendar({ refresco }: { refresco: number }) {
   // Mes al que corresponden `monthFlights` y fallo de la última carga: sin ellos,
   // cambiar de mes dejaba los días vacíos "como si no hubiera vuelos" mientras
   // llegaba la respuesta, y un error de red se veía igual que un mes sin vuelos.
-  const [mesCargado, setMesCargado] = useState<string | null>(null);
-  const [errorCalendario, setErrorCalendario] = useState<string | null>(null);
-  const claveMes = `${currentYear}-${currentMonth}`;
+  const [loadedMonth, setLoadedMonth] = useState<string | null>(null);
+  const [calendarError, setCalendarError] = useState<string | null>(null);
+  const monthKey = `${currentYear}-${currentMonth}`;
 
   useEffect(() => {
     // El rango se manda como días (AAAA-MM-DD): el servidor los toma como días de
     // Bogotá. Con `toISOString()` de fechas locales del navegador el mes se
     // corría según la zona de quien lo mira.
     const pad = (n: number) => String(n).padStart(2, '0');
-    const ultimoDia = new Date(currentYear, currentMonth + 1, 0).getDate();
-    const desde = `${currentYear}-${pad(currentMonth + 1)}-01`;
-    const hasta = `${currentYear}-${pad(currentMonth + 1)}-${pad(ultimoDia)}`;
-    let vivo = true;
-    setErrorCalendario(null);
+    const lastDay = new Date(currentYear, currentMonth + 1, 0).getDate();
+    const rangeStart = `${currentYear}-${pad(currentMonth + 1)}-01`;
+    const rangeEnd = `${currentYear}-${pad(currentMonth + 1)}-${pad(lastDay)}`;
+    let alive = true;
+    setCalendarError(null);
     setCruisesError(false);
     // `fetchAllPages`, no `perPage: 100` a pelo: el backend topa perPage en 100
     // y aquí no se leía `meta.totalPages`, así que un mes con más de cien
@@ -50,31 +50,31 @@ export function FlightCalendar({ refresco }: { refresco: number }) {
     // en el calendario como si no hubiera vuelos. El rango es un mes, así que
     // recorrer sus páginas está acotado por construcción.
     Promise.all([
-      fetchAllPages<Flight>(api.listFlights, { dateFrom: desde, dateTo: hasta }),
+      fetchAllPages<Flight>(api.listFlights, { dateFrom: rangeStart, dateTo: rangeEnd }),
       // Si los cruceros fallan (p. ej. la migración no está aplicada todavía), no tumba el
       // calendario de vuelos: se ven los vuelos igual, solo sin cruceros ese mes.
-      api.listCruisesCalendar({ dateFrom: desde, dateTo: hasta }).catch((err) => {
+      api.listCruisesCalendar({ dateFrom: rangeStart, dateTo: rangeEnd }).catch((err) => {
         console.error('[CRUISE_CALENDAR_FAILED]', err?.message);
         return null;
       }),
     ])
       .then(([flights, cruises]) => {
-        if (!vivo) return;
+        if (!alive) return;
         setMonthFlights(flights.data);
         setMonthCruises(cruises ?? []);
         setCruisesError(cruises === null);
-        setMesCargado(claveMes);
+        setLoadedMonth(monthKey);
       })
       .catch((err: any) => {
-        if (!vivo) return;
+        if (!alive) return;
         setMonthFlights([]);
         setMonthCruises([]);
-        setErrorCalendario(err?.response?.data?.error?.message || 'No se pudieron cargar los vuelos del mes.');
+        setCalendarError(err?.response?.data?.error?.message || 'No se pudieron cargar los vuelos del mes.');
       })
-      .finally(() => { if (vivo) setIsLoading(false); });
-    return () => { vivo = false; };
-    // refresco: el botón de refrescar de la cabecera y los cambios de check-in.
-  }, [currentMonth, currentYear, refresco, reintento]);
+      .finally(() => { if (alive) setIsLoading(false); });
+    return () => { alive = false; };
+    // refreshKey: el botón de refrescar de la cabecera y los cambios de check-in.
+  }, [currentMonth, currentYear, refreshKey, retryCount]);
 
   const flightsIda = monthFlights.filter(f => f.type === 'ida');
   const flightsRegreso = monthFlights.filter(f => f.type === 'regreso');
@@ -152,50 +152,46 @@ export function FlightCalendar({ refresco }: { refresco: number }) {
     timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit',
   }).format(new Date());
 
-  const calendarioCargando = !errorCalendario && (isLoading || mesCargado !== claveMes);
-  const reintentar = () => setReintento(t => t + 1);
+  const calendarLoading = !calendarError && (isLoading || loadedMonth !== monthKey);
+  const retry = () => setRetryCount(t => t + 1);
 
   return (
     <div className="animate-fade-in space-y-6">
-      {/* Sub-navegación para el Calendario */}
-      <div className="flex bg-gray-100/50 dark:bg-slate-800/50 p-1 rounded-xl w-full sm:w-fit mx-auto border border-gray-border dark:border-slate-700">
-        <button
-          onClick={() => setCalendarTab('ida')}
-          className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all ${calendarTab === 'ida' ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-sm' : 'text-gray-500 dark:text-slate-400 hover:text-blue-400'}`}
-        >
-          <PlaneTakeoff size={15} /> Vuelos de Ida ({flightsIda.length})
-        </button>
-        <button
-          onClick={() => setCalendarTab('regreso')}
-          className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all ${calendarTab === 'regreso' ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-sm' : 'text-gray-500 dark:text-slate-400 hover:text-indigo-400'}`}
-        >
-          <PlaneLanding size={15} /> Vuelos de Regreso ({flightsRegreso.length})
-        </button>
-      </div>
-
-      {errorCalendario && (
+      {calendarError && (
         <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          <span className="flex items-center gap-2"><AlertCircle size={16} /> {errorCalendario}</span>
-          <button onClick={reintentar} className="font-bold underline underline-offset-2 hover:text-red-900">Reintentar</button>
+          <span className="flex items-center gap-2"><AlertCircle size={16} /> {calendarError}</span>
+          <button onClick={retry} className="font-bold underline underline-offset-2 hover:text-red-900">Reintentar</button>
         </div>
       )}
 
-      {cruisesError && !errorCalendario && (
+      {cruisesError && !calendarError && (
         <div role="status" className="flex items-center justify-between gap-3 rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-3 text-sm text-cyan-800 dark:border-cyan-800 dark:bg-cyan-950/40 dark:text-cyan-200">
           <span className="flex items-center gap-2"><AlertCircle size={16} /> No se pudieron cargar los cruceros de este mes.</span>
-          <button onClick={reintentar} className="font-bold underline underline-offset-2 hover:opacity-80">Reintentar</button>
+          <button onClick={retry} className="font-bold underline underline-offset-2 hover:opacity-80">Reintentar</button>
         </div>
       )}
 
       {/* Controles del Calendario */}
-      <Card className="overflow-hidden border-none shadow-lg">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-4 bg-white dark:bg-slate-800 border-b border-gray-border dark:border-slate-700">
-          <div className="flex flex-wrap items-center justify-between sm:justify-start gap-3 sm:gap-4">
-            <div className="flex items-center gap-1">
+      {/* Una sola barra dentro de la tarjeta: a la izquierda el mes (anterior,
+          mes/año, siguiente y Hoy); a la derecha qué se muestra (ida/regreso).
+          Antes el selector ida/regreso flotaba centrado fuera de la tarjeta, y
+          la leyenda «Mostrando Salidas» repetía lo que ya dice la pestaña activa. */}
+      <Card className="overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-slate-200/60 p-3 sm:flex-row sm:items-center sm:justify-between sm:px-4 dark:border-slate-800/85">
+          <div className="flex items-center gap-2">
+            <div className="flex items-center rounded-lg border border-gray-border dark:border-slate-700">
+              <button
+                onClick={() => changeMonth(-1)}
+                aria-label="Mes anterior"
+                className="flex h-9 w-9 items-center justify-center rounded-l-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-highlight dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+              >
+                <ChevronLeft size={18} />
+              </button>
               <select
                 value={currentMonth}
                 onChange={(e) => setCurrentMonth(Number(e.target.value))}
-                className="text-base sm:text-lg font-bold text-primary dark:text-white bg-transparent outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer hover:bg-gray-100 dark:hover:bg-slate-700 rounded p-1"
+                aria-label="Mes"
+                className="h-9 cursor-pointer border-x border-gray-border bg-transparent px-2 text-sm font-bold text-primary outline-none hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-highlight dark:border-slate-700 dark:text-white dark:hover:bg-slate-800 [&>option]:dark:bg-slate-900"
               >
                 {MONTHS.map((m, i) => (
                   <option key={m} value={i}>{m}</option>
@@ -204,30 +200,51 @@ export function FlightCalendar({ refresco }: { refresco: number }) {
               <select
                 value={currentYear}
                 onChange={(e) => setCurrentYear(Number(e.target.value))}
-                className="text-base sm:text-lg font-bold text-primary dark:text-white bg-transparent outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer hover:bg-gray-100 dark:hover:bg-slate-700 rounded p-1"
+                aria-label="Año"
+                className="h-9 cursor-pointer border-r border-gray-border bg-transparent px-2 text-sm font-bold text-primary outline-none hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-highlight dark:border-slate-700 dark:text-white dark:hover:bg-slate-800 [&>option]:dark:bg-slate-900"
               >
                 {Array.from({ length: 11 }, (_, i) => new Date().getFullYear() - 3 + i).map(y => (
                   <option key={y} value={y}>{y}</option>
                 ))}
               </select>
-            </div>
-            <div className="flex items-center gap-1 bg-gray-50 dark:bg-slate-900/50 p-1 rounded-lg border border-gray-border dark:border-slate-700">
-              <button onClick={() => changeMonth(-1)} className="p-1 hover:bg-white dark:hover:bg-slate-700 hover:shadow-sm rounded-md transition-all text-gray-500 dark:text-slate-400">
-                <ChevronLeft size={18} />
-              </button>
-              <button onClick={() => { setCurrentMonth(new Date().getMonth()); setCurrentYear(new Date().getFullYear()); }} className="px-2 py-1 text-xs font-bold text-primary dark:text-white hover:bg-white dark:hover:bg-slate-700 hover:shadow-sm rounded-md transition-all">
-                HOY
-              </button>
-              <button onClick={() => changeMonth(1)} className="p-1 hover:bg-white dark:hover:bg-slate-700 hover:shadow-sm rounded-md transition-all text-gray-500 dark:text-slate-400">
+              <button
+                onClick={() => changeMonth(1)}
+                aria-label="Mes siguiente"
+                className="flex h-9 w-9 items-center justify-center rounded-r-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-highlight dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+              >
                 <ChevronRight size={18} />
               </button>
             </div>
+            <button
+              onClick={() => { setCurrentMonth(new Date().getMonth()); setCurrentYear(new Date().getFullYear()); }}
+              className="h-9 rounded-lg border border-gray-border px-3 text-sm font-semibold text-gray-600 transition-colors hover:bg-gray-100 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-highlight dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+            >
+              Hoy
+            </button>
           </div>
-          <div className="flex items-center justify-end text-xs font-medium text-gray-500">
-            <div className="flex items-center gap-1.5">
-              <div className={`w-3 h-3 rounded-full ${calendarTab === 'ida' ? 'bg-blue-500' : 'bg-indigo-600'}`}></div> 
-              Mostrando {calendarTab === 'ida' ? 'Salidas' : 'Regresos'}
-            </div>
+
+          {/* Ida / regreso: control segmentado con el número de vuelos del mes. */}
+          <div role="group" aria-label="Tipo de vuelo" className="flex rounded-lg bg-gray-100 p-1 dark:bg-slate-900">
+            {([
+              { id: 'ida', label: 'Ida', Icon: PlaneTakeoff, count: flightsIda.length, on: 'text-blue-600 dark:text-blue-300', badge: 'bg-blue-100 dark:bg-blue-950' },
+              { id: 'regreso', label: 'Regreso', Icon: PlaneLanding, count: flightsRegreso.length, on: 'text-indigo-600 dark:text-indigo-300', badge: 'bg-indigo-100 dark:bg-indigo-950' },
+            ] as const).map(({ id, label, Icon, count, on, badge }) => {
+              const active = calendarTab === id;
+              return (
+                <button
+                  key={id}
+                  onClick={() => setCalendarTab(id)}
+                  aria-pressed={active}
+                  className={`flex h-8 flex-1 items-center justify-center gap-2 rounded-md px-3 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-highlight sm:flex-initial ${active ? `bg-[#ffffff] shadow-sm dark:bg-slate-700 ${on}` : 'text-gray-500 hover:text-gray-800 dark:text-slate-400 dark:hover:text-slate-200'}`}
+                >
+                  <Icon size={15} aria-hidden="true" />
+                  {label}
+                  <span className={`min-w-5 rounded-full px-1.5 text-xs tabular-nums ${active ? badge : 'bg-gray-200 text-gray-600 dark:bg-slate-800 dark:text-slate-300'}`}>
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -244,7 +261,7 @@ export function FlightCalendar({ refresco }: { refresco: number }) {
             <div className="grid grid-cols-7 border-t border-gray-border/50 dark:border-slate-700">
               {/* Celdas fantasma con la misma altura que las de verdad, así
                   la rejilla no cambia de tamaño cuando llegan los vuelos. */}
-              {calendarioCargando
+              {calendarLoading
                 ? Array.from({ length: 35 }, (_, i) => (
                     <div
                       key={`hueco-${i}`}
@@ -305,10 +322,10 @@ export function FlightCalendar({ refresco }: { refresco: number }) {
                           <span className="truncate flex-1">{flight.passenger}</span>
                           <span className="opacity-60 shrink-0">{flight.time}</span>
                           {(() => {
-                             const { isCancelado, isRealizado, isVencido } = getFlightStatus(flight);
+                             const { isCanceled, isDone, isOverdue } = getFlightStatus(flight);
                              return (
-                               <span title={ESTADO_TITULO(isCancelado, isRealizado, isVencido)}
-                                 className={`w-1.5 h-1.5 rounded-full shrink-0 ${ESTADO_PUNTO(isCancelado, isRealizado, isVencido)}`}
+                               <span title={STATUS_TITLE(isCanceled, isDone, isOverdue)}
+                                 className={`w-1.5 h-1.5 rounded-full shrink-0 ${STATUS_DOT(isCanceled, isDone, isOverdue)}`}
                                />
                              );
                            })()}
@@ -362,15 +379,15 @@ export function FlightCalendar({ refresco }: { refresco: number }) {
                       </div>
                       <div className="flex flex-col items-end gap-1 shrink-0">
                         {(() => {
-                          const { isCancelado, isRealizado, isVencido } = getFlightStatus(flight);
+                          const { isCanceled, isDone, isOverdue } = getFlightStatus(flight);
                           return (
                             <>
                               {flight.source === 'plan' && <Package size={14} className="text-emerald-500" />}
-                              <span title={ESTADO_TITULO(isCancelado, isRealizado, isVencido)}
-                                className={`w-2 h-2 rounded-full ${ESTADO_PUNTO(isCancelado, isRealizado, isVencido)}`}
+                              <span title={STATUS_TITLE(isCanceled, isDone, isOverdue)}
+                                className={`w-2 h-2 rounded-full ${STATUS_DOT(isCanceled, isDone, isOverdue)}`}
                               />
-                              <span className={`text-xs font-semibold uppercase tracking-wider ${isCancelado ? 'text-red-500 dark:text-red-400' : 'text-gray-500'}`}>
-                                {isCancelado ? 'Cancelado' : isRealizado ? 'Listo' : isVencido ? 'Vencido' : 'Pendiente'}
+                              <span className={`text-xs font-semibold uppercase tracking-wider ${isCanceled ? 'text-red-500 dark:text-red-400' : 'text-gray-500'}`}>
+                                {isCanceled ? 'Cancelado' : isDone ? 'Listo' : isOverdue ? 'Vencido' : 'Pendiente'}
                               </span>
                             </>
                           );

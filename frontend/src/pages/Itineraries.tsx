@@ -5,9 +5,9 @@ import { X, Calendar as CalendarIcon, UserCheck, AlertCircle, CheckCircle2 } fro
 import { useData } from '../context/DataContext';
 import { usePermissions } from '../context/PermissionsContext';
 import type { CheckinCounts } from '../types';
-import { COUNTS_VACIOS } from '../components/itineraries/checkinUi';
+import { EMPTY_COUNTS } from '../components/itineraries/checkinUi';
 import { FlightCalendar } from '../components/itineraries/FlightCalendar';
-import { ListaCheckin } from '../components/itineraries/ListaCheckin';
+import { CheckinList } from '../components/itineraries/CheckinList';
 import { getLinkIcon } from '../components/layout/navigation';
 
 export default function Itineraries() {
@@ -20,7 +20,7 @@ export default function Itineraries() {
   const [showError, setShowError] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
-  const [counts, setCounts] = useState<CheckinCounts>(COUNTS_VACIOS);
+  const [counts, setCounts] = useState<CheckinCounts>(EMPTY_COUNTS);
   // `?tab=checkin&status=critico` llega desde la campana de avisos (spec 058).
   // `location.key` cambia en cada clic, aunque la URL sea la misma: volver a pulsar un aviso vuelve a esta pestaña.
   const [searchParams] = useSearchParams();
@@ -30,18 +30,18 @@ export default function Itineraries() {
     if (requestedTab === 'checkin' || requestedTab === 'calendar') setActiveTab(requestedTab);
   }, [requestedTab, locationKey]);
 
-  const avisar = useCallback((ok: boolean, mensaje: string, ms = ok ? 3000 : 5000) => {
+  const notify = useCallback((ok: boolean, message: string, ms = ok ? 3000 : 5000) => {
     if (ok) {
-      setSuccessMessage(mensaje);
+      setSuccessMessage(message);
       setShowSuccess(true);
       setTimeout(() => setShowSuccess(false), ms);
     } else {
-      setErrorMessage(mensaje);
+      setErrorMessage(message);
       setShowError(true);
       setTimeout(() => setShowError(false), ms);
     }
   }, []);
-  const releer = useCallback(() => setRefreshToken(t => t + 1), []);
+  const reload = useCallback(() => setRefreshToken(t => t + 1), []);
 
   if (!canView('itineraries')) {
     return (
@@ -54,7 +54,7 @@ export default function Itineraries() {
   }
 
   // Los dos contadores solo crecen: su suma cambia cuando cambia cualquiera de ellos.
-  const refresco = refreshToken + flightsRefreshToken;
+  const refreshKey = refreshToken + flightsRefreshToken;
 
   return (
     <div className="space-y-6 relative">
@@ -110,10 +110,10 @@ export default function Itineraries() {
       {/* Las dos pestañas se quedan montadas (solo se ocultan): cambiar de una a otra no pierde el mes
           elegido ni la página de la lista, igual que cuando todo vivía en este componente. */}
       <div className={activeTab === 'calendar' ? '' : 'hidden'}>
-        <FlightCalendar refresco={refresco} />
+        <FlightCalendar refreshKey={refreshKey} />
       </div>
       <div className={activeTab === 'checkin' ? '' : 'hidden'}>
-        <ListaCheckin refresco={refresco} onCambio={releer} onContadores={setCounts} avisar={avisar} requestedStatus={searchParams.get('status')} requestKey={locationKey} />
+        <CheckinList refreshKey={refreshKey} onCheckinChange={reload} onCountsChange={setCounts} notify={notify} requestedStatus={searchParams.get('status')} requestKey={locationKey} />
       </div>
       </section>
     </div>

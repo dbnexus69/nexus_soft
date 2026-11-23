@@ -511,17 +511,32 @@ class StatsService {
     });
 
     const v = vencidos[0] || {};
-    const { filas: planesCriticos } = await criticosDePlan;
-    // El próximo, de entre los tramos y los vuelos de paquete.
-    const candidatos = [
+    const { filas: criticalPlans } = await criticosDePlan;
+    // El próximo, de entre los tramos y los vuelos de paquete. Un vuelo de paquete
+    // puede no tener ruta —el plan no guarda aeropuertos: el origen nunca se
+    // captura y el destino solo existe con un paquete del catálogo—, así que se
+    // manda también con qué nombrarlo cuando falta (el panel pintaba «??? → ???»).
+    const candidates = [
       ...(checkins[0] ? [{
+        source: 'ticket',
         departure: checkins[0].salida,
         origin: checkins[0].aeropuertos_tramos_vuelo_aeropuerto_origen_idToaeropuertos?.codigo_iata || null,
         destination: checkins[0].aeropuertos_tramos_vuelo_aeropuerto_destino_idToaeropuertos?.codigo_iata || null,
+        planName: null,
+        airline: null,
+        flightNumber: null,
       }] : []),
-      ...planesCriticos.slice(0, 1).map(p => ({ departure: p._salida, origin: p.origin || null, destination: p.destination || null })),
+      ...criticalPlans.slice(0, 1).map(p => ({
+        source: 'plan',
+        departure: p._salida,
+        origin: p.origin || null,
+        destination: p.destination || null,
+        planName: p.planName || null,
+        airline: p.airline || null,
+        flightNumber: p.flightNumber || null,
+      })),
     ].sort((a, b) => a.departure - b.departure);
-    const proximo = candidatos[0];
+    const nextFlight = candidates[0];
 
     return {
       overdueCredit: {
@@ -531,9 +546,9 @@ class StatsService {
         oldestDueDate: storedDay(v.oldest),
       },
       criticalCheckins: {
-        count: checkinsCount + planesCriticos.length,
+        count: checkinsCount + criticalPlans.length,
         windowHours: checkinHours,
-        next: proximo ? { origin: proximo.origin, destination: proximo.destination, ...momentFields('departure', proximo.departure) } : null,
+        next: nextFlight ? (({ departure, ...rest }) => ({ ...rest, ...momentFields('departure', departure) }))(nextFlight) : null,
       },
       unreviewedSales: {
         count: sinRevisar._count._all,

@@ -1281,7 +1281,17 @@ export interface AttentionSummary {
     count: number;
     /** Ventana de «crítico» de la agencia, en horas (spec 058). */
     windowHours: number;
-    next: { departure: string; departureTime: string; origin: string | null; destination: string | null } | null;
+    next: {
+      departure: string;
+      departureTime: string;
+      /** `ticket` siempre trae ruta; `plan` puede llegar sin origen ni destino: el paquete no guarda aeropuertos. */
+      source: 'ticket' | 'plan';
+      origin: string | null;
+      destination: string | null;
+      planName: string | null;
+      airline: string | null;
+      flightNumber: string | null;
+    } | null;
   };
   unreviewedSales: { count: number; amount: number };
 }

@@ -90,6 +90,20 @@ const Esqueleto = memo(function Esqueleto() {
   );
 });
 
+/**
+ * Cómo nombrar el próximo check-in. Un vuelo de paquete puede no tener ruta (el
+ * paquete no guarda aeropuertos), y con «??? → ???» el aviso no decía nada: si
+ * falta la ruta se nombra por el paquete y la aerolínea.
+ */
+function describeFlight(flight: NonNullable<AttentionSummary['criticalCheckins']['next']>) {
+  const { origin, destination } = flight;
+  const route = origin && destination ? `${origin} → ${destination}` : destination ? `→ ${destination}` : origin ? `${origin} →` : null;
+  if (flight.source !== 'plan') return route ?? 'Vuelo sin ruta';
+  const carrier = [flight.airline, flight.flightNumber].filter(Boolean).join(' ');
+  const name = flight.planName ? `Paquete ${flight.planName}` : 'Paquete';
+  return [route ?? name, carrier].filter(Boolean).join(' · ');
+}
+
 export const AttentionPanel = memo(function AttentionPanel({
   resumen, cargando,
 }: { resumen: AttentionSummary | null; cargando: boolean }) {
@@ -115,9 +129,7 @@ export const AttentionPanel = memo(function AttentionPanel({
         Icono: PlaneTakeoff,
         urgente: true,
         titulo: k.count === 1 ? `1 check-in en ${k.windowHours} horas` : `${k.count} check-ins en ${k.windowHours} horas`,
-        detalle: n
-          ? `${n.origin || "???"} → ${n.destination || "???"}, ${formatDayTime(n.departure, n.departureTime)}`
-          : null,
+        detalle: n ? `${describeFlight(n)}, ${formatDayTime(n.departure, n.departureTime)}` : null,
         a: "/flights",
       });
     }

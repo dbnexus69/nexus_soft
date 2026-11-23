@@ -208,6 +208,7 @@ async function main() {
     `HTTP ${ventaGrupo.status}, ${segundos.toFixed(1)} s`);
 
   await asientosYReserva(tokA, cliA, vender);
+  await documentosDeViajeros(tokA, cliA, vender);
 }
 
 async function asientosYReserva(tokA, cliA, vender) {
@@ -244,6 +245,34 @@ async function asientosYReserva(tokA, cliA, vender) {
     passengers: [{ ...pasajeros[0], nroReserva: '' }] })] });
   comprobar('titular sin reserva: 422', sinReserva.status === 422
     && (sinReserva.json?.error?.details || []).some(d => d.field === 'ticketData.0.passengers.0.nroReserva'), `HTTP ${sinReserva.status}`);
+}
+
+async function documentosDeViajeros(tokA, cliA, vender) {
+  // ── 11. El documento que acompaña a los nombres (`passengerDocs`): el de cada pasajero; el del
+  // cliente solo sin pasajeros registrados (entonces viaja él), y ninguno con pasajeros sin documento.
+  console.log('\n  Documentos de quien viaja');
+  const venta = async (pnr, n) => vender(tokA, cliA, { ticketData: [tiquete([tramo('BOG', 'SMR', 40 + n)], { reservationNumber: pnr, passengers: pax(1, 60 + n) })] });
+  const [conDoc, sinDoc, sinPax] = [await venta('DOCPAX', 0), await venta('DOCNUL', 1), await venta('DOCCLI', 2)];
+  const creadas = [conDoc, sinDoc, sinPax].every(r => r.status === 201 && r.json?.data?.id);
+  comprobar('las tres ventas se crean', creadas, [conDoc, sinDoc, sinPax].map(r => r.status).join(','));
+  // `admin` va con el rol que salta la RLS, y Prisma ignora un filtro `undefined`: sin ids, las
+  // escrituras de abajo tocarían filas de otras ventas (o la tabla entera). Se sale antes.
+  if (!creadas) return;
+  // Los pasajeros de una venta, por relación con la venta (no por una línea buscada aparte).
+  const deLaVenta = (r) => ({ detalle_venta: { venta_id: r.json.data.id } });
+
+  // Un pasajero sin documento (las altas lo exigen; los datos antiguos no siempre lo tienen).
+  const paxSinDoc = await admin.pasajeros_detalle.findMany({ where: deLaVenta(sinDoc), select: { persona_id: true } });
+  if (paxSinDoc.length !== 1) throw new Error(`DOCNUL debería tener un pasajero y tiene ${paxSinDoc.length}`);
+  await admin.personas.update({ where: { id: paxSinDoc[0].persona_id }, data: { documento: null, tipo_documento_id: null } });
+  const borrados = await admin.pasajeros_detalle.deleteMany({ where: deLaVenta(sinPax) });
+  if (borrados.count !== 1) throw new Error(`DOCCLI debería tener un pasajero y se borraron ${borrados.count}`);
+
+  const vuelos = (await pedir('GET', `/flights?dateFrom=${dia(40)}&dateTo=${dia(42)}&perPage=100`, tokA)).json?.data || [];
+  const docsDe = (pnr) => vuelos.find(f => f.reservationNumber === pnr)?.passengerDocs;
+  comprobar('con pasajero: su documento', docsDe('DOCPAX') === 'CC 1040000600', `${docsDe('DOCPAX')}`);
+  comprobar('con un pasajero sin documento: ninguno (no el del cliente)', docsDe('DOCNUL') === null, `${docsDe('DOCNUL')}`);
+  comprobar('sin pasajeros registrados: el del cliente', /930000001$/.test(docsDe('DOCCLI') || ''), `${docsDe('DOCCLI')}`);
 }
 
 ejecutar('Vuelos y check-in por la API', PREFIJO, main);

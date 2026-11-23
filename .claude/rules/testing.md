@@ -43,7 +43,7 @@ La CI está en `.github/workflows/ci.yml`. Según la documentación del proyecto
 Desde `backend/`. Las que levantan servidor usan el montaje común `tests/montaje.js`: su propio servidor en `:3917` (`TEST_PORT`), agencias de prueba con prefijo propio que se desmontan al terminar, y el servidor se cierra aunque la prueba se corte.
 - `test:aislamiento` — monta una 2.ª agencia y comprueba el aislamiento de la RLS; falla en el acto si el rol de `DATABASE_URL` salta la RLS.
 - `test:aislamiento-api` — dos agencias y un superadministrador de prueba; aislamiento por la API real (ids, ficheros, rol asesor, liquidaciones, suplantación) y los contratos de respuesta mínima (spec 034). ~1–2 min.
-- `test:vuelos-api` — vuelos y check-in por la API (spec 004): días de Bogotá, dirección, contadores, check-in, vuelos de paquete, concurrencia, documentos reemplazados.
+- `test:vuelos-api` — vuelos y check-in por la API (spec 004): días de Bogotá, dirección, contadores, check-in, vuelos de paquete, concurrencia, documentos reemplazados y el documento de quien viaja (`passengerDocs`: el del pasajero; el del cliente solo sin pasajeros).
 - `test:ventas-filtros` — listado de ventas y cartera (spec 016): días de Bogotá, 422 por campo inválido.
 - `test:clientes-destinos` — destinos de preferencia (spec 017): máximo 5, el reciente es el último, filtros, sugerencias.
 - `test:voucher` — perfil de la empresa y logo (spec 011); sube bajo la carpeta `prueba/` de los buckets y la borra al terminar.

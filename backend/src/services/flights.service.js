@@ -56,13 +56,15 @@ const soloLasSuyas = ({ viewScope, permissionScope, user } = {}) =>
  * El documento de quien viaja, uno por pasajero ("CC 1020304050, PA AB123456"). La fila de un vuelo
  * nombra a los pasajeros, y al lado se pintaba el documento del CLIENTE de la venta: con dos pasajeros, o
  * con un cliente que compra para otro, el documento no era de ninguno de los nombres. Sin pasajeros
- * registrados, el del cliente, que es entonces quien viaja.
+ * registrados, el del cliente, que es entonces quien viaja (y el nombre que se muestra). Con pasajeros
+ * que no tienen documento, ninguno: el del cliente se leía como si fuera de ellos.
  */
 function documentosDePasajeros(dv, persona) {
   const doc = (p) => (p?.documento ? [p.tipos_documento?.abreviatura, p.documento].filter(Boolean).join(' ') : null);
-  const deLosPasajeros = (dv?.pasajeros_detalle || []).map(pd => doc(pd.personas)).filter(Boolean);
-  if (deLosPasajeros.length) return deLosPasajeros.join(', ');
-  return doc(persona);
+  const pasajeros = dv?.pasajeros_detalle || [];
+  if (pasajeros.length === 0) return doc(persona);
+  const deLosPasajeros = pasajeros.map(pd => doc(pd.personas)).filter(Boolean);
+  return deLosPasajeros.length ? deLosPasajeros.join(', ') : null;
 }
 
 /** Una venta anulada o borrada no aparece en itinerarios ni acepta check-in. */

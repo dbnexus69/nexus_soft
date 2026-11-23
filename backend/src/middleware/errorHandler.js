@@ -32,7 +32,7 @@ function errorHandler(err, req, res, _next) {
   // al leer el log.
   const previsto = (err.statusCode && err.statusCode < 500)
     || err.name === 'ZodError'
-    || ['P2002', 'P2025', 'P2003', 'P2011', 'LIMIT_FILE_SIZE', 'LIMIT_FILE_COUNT'].includes(err.code);
+    || ['P2002', 'P2025', 'P2003', 'P2011', 'LIMIT_FILE_SIZE', 'LIMIT_FILE_COUNT', 'LIMIT_UNEXPECTED_FILE'].includes(err.code);
 
   if (previsto) {
     console.warn('[REQUEST_REJECTED]', referencia, req.method, req.originalUrl, quien, '|', err.code || err.name, err.message);
@@ -74,6 +74,12 @@ function errorHandler(err, req, res, _next) {
 
   if (err.code === 'LIMIT_FILE_COUNT') {
     return error(res, 'Demasiados archivos', 413, 'TOO_MANY_FILES');
+  }
+
+  // Multer da este código, no LIMIT_FILE_COUNT, cuando un campo de `upload.array(campo, n)`
+  // trae más de `n` archivos (o llega un campo de archivo que la ruta no espera).
+  if (err.code === 'LIMIT_UNEXPECTED_FILE') {
+    return error(res, 'Demasiados archivos, o un archivo en un campo que no se esperaba', 400, 'UNEXPECTED_FILE');
   }
 
   // ── Errores nuestros: el mensaje se escribió para el usuario ────────────

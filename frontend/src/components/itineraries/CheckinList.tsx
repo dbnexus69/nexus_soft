@@ -170,16 +170,6 @@ export function CheckinList({ refreshKey, onCheckinChange, onCountsChange, notif
     return () => { alive = false; clearTimeout(t); };
   }, [pendingPage, checkinSearch, checkinStatus, refreshKey]);
 
-  // El vuelo ya trae los datos de su titular: no hace falta cruzarlo con el
-  // catálogo de clientes.
-  const modalClient = selectedFlightForCheckin
-    ? {
-        docType: selectedFlightForCheckin.clientDocType,
-        docNumber: selectedFlightForCheckin.clientDocNumber,
-        email: selectedFlightForCheckin.clientEmail,
-      }
-    : null;
-
   // La lista del check-in ya viene filtrada y paginada del servidor.
   const filteredPending = pending;
 
@@ -325,7 +315,10 @@ export function CheckinList({ refreshKey, onCheckinChange, onCountsChange, notif
       setIsCheckinModalOpen(false);
       // Las listas viven en el servidor: se releen en vez de parchearse aquí.
       reloadKeepingFocus(selectedFlightForCheckin.id);
-      notify(true, `Check-in enviado a ${selectedFlightForCheckin.passenger} y marcado como realizado`, 3000);
+      // Un paquete no envía correo: el servidor solo registra el estado.
+      notify(true, selectedFlightForCheckin.source === 'plan'
+        ? `Check-in de ${selectedFlightForCheckin.passenger} registrado`
+        : `Check-in enviado a ${selectedFlightForCheckin.passenger} y marcado como realizado`, 3000);
     } catch (err: any) {
       // Si el correo no salió (cliente sin correo, fallo de envío), el servidor no lo marca y dice por qué;
       // el diálogo se queda abierto para reintentar.
@@ -615,7 +608,7 @@ export function CheckinList({ refreshKey, onCheckinChange, onCountsChange, notif
         open={isCheckinModalOpen}
         sending={isSending}
         flight={selectedFlightForCheckin}
-        client={modalClient}
+        clientEmail={selectedFlightForCheckin?.clientEmail}
         airlines={data.config?.airlines || []}
         files={checkinFiles}
         setFiles={setCheckinFiles}

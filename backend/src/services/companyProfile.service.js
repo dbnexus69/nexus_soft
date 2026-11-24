@@ -5,6 +5,7 @@ const { conEmpresa, empresaActual } = require('../config/tenant');
 const { NotFoundError, AppError } = require('../errors/AppError');
 const almacenamiento = require('../utils/almacenamiento');
 const { imagenUtilizable } = require('./voucher/template');
+const TERMINOS_POR_DEFECTO = require('./voucher/terminosPorDefecto');
 
 /**
  * El perfil de la agencia y su logo (spec 011).
@@ -79,6 +80,9 @@ async function toProfile(e) {
     voucherPie: e.voucher_pie,
     // null = la agencia no escribió los suyos; el voucher usa los de por defecto.
     voucherTerminos: e.voucher_terminos ?? null,
+    // Los títulos de los términos que lleva el voucher sin los propios: de la misma lista que usa
+    // el PDF, para que la pantalla no repita una copia que se desactualice.
+    defaultTermTitles: TERMINOS_POR_DEFECTO.map(t => t.titulo),
     // Si hay encabezado propio, reemplaza del todo la banda de color + logo + nombre (decisión del
     // usuario, 2026-11-07); el de pie se suma al texto de `voucherPie`, que sigue aparte.
     voucherEncabezadoImagenUrl: await urlDelLogo(e.id, e.voucher_encabezado_imagen),

@@ -21,6 +21,8 @@ export interface PerfilEmpresa {
   voucherPie: string | null;
   /** null = la agencia usa los términos por defecto. */
   voucherTerminos: Clausula[] | null;
+  /** Los títulos de los términos que lleva el voucher sin los propios (de la misma lista que el PDF). */
+  defaultTermTitles?: string[];
   /** Si está, reemplaza la banda de color + logo + nombre del voucher (los datos van al pie, spec 057). */
   voucherEncabezadoImagenUrl: string | null;
   /** Se agrega sobre el texto de `voucherPie`, que sigue aparte. */

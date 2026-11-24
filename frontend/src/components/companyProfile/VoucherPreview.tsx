@@ -5,7 +5,16 @@ import type { ProfileForm } from './profileForm';
  * Una vista rápida del voucher, en vivo mientras se escribe: el encabezado (la imagen
  * propia, o la banda de color con el logo y los datos), las secciones, los títulos de
  * las cláusulas y el pie. Es una aproximación; el PDF real lo genera el servidor.
+ *
+ * Sigue el tema que eligió quien la mira: hoja clara con texto oscuro en modo claro, y
+ * hoja oscura con texto claro en modo oscuro. Los fondos van como valores literales con su
+ * variante `dark:` porque `index.css` reescribe `.dark .bg-white` y `.dark .bg-slate-100`.
+ * Los títulos usan el color de acento de la marca; en oscuro se aclaran mezclándolo con
+ * blanco, o un acento oscuro (el azul por defecto) apenas se leería sobre el fondo.
  */
+/** El acento de la marca para los títulos; en oscuro, aclarado para que contraste. */
+const ACCENT_TEXT = 'font-semibold text-[color:var(--voucher-accent)] dark:text-[color:color-mix(in_srgb,var(--voucher-accent)_55%,white)]';
+
 export function VoucherPreview({ profile, form }: { profile: PerfilEmpresa; form: ProfileForm }) {
   const name = form.nombreComercial || profile.nombre;
   const headerImage = profile.voucherEncabezadoImagenUrl;
@@ -18,14 +27,15 @@ export function VoucherPreview({ profile, form }: { profile: PerfilEmpresa; form
 
   return (
     // Una figura, no `role="img"`: así el lector de pantalla también lee lo que hay dentro.
-    <figure aria-label="Vista rápida del voucher (aproximación)" className="overflow-hidden rounded-lg border border-gray-border bg-white text-[11px] leading-snug text-slate-700 shadow-sm dark:border-slate-700">
+    <figure aria-label="Vista rápida del voucher (aproximación)" className="overflow-hidden rounded-lg border border-gray-border bg-[#ffffff] text-[11px] leading-snug text-slate-700 shadow-sm dark:border-slate-700 dark:bg-[#0b0d17] dark:text-slate-300"
+      style={{ ['--voucher-accent' as string]: form.colores.acento }}>
       {headerImage ? (
         <img src={headerImage} alt="" className="block w-full object-cover" />
       ) : (
         <div className="flex items-center gap-2 px-3 py-3 text-white" style={{ backgroundColor: form.colores.primario }}>
           {profile.logoUrl
-            ? <img src={profile.logoUrl} alt="" className="h-7 w-auto max-w-[80px] rounded bg-white object-contain p-0.5" />
-            : <span className="flex h-7 w-7 items-center justify-center rounded bg-white font-bold" style={{ color: form.colores.primario }}>{name.charAt(0).toUpperCase()}</span>}
+            ? <img src={profile.logoUrl} alt="" className="h-7 w-auto max-w-[80px] rounded bg-[#ffffff] object-contain p-0.5" />
+            : <span className="flex h-7 w-7 items-center justify-center rounded bg-[#ffffff] font-bold" style={{ color: form.colores.primario }}>{name.charAt(0).toUpperCase()}</span>}
           <div className="min-w-0">
             <p className="truncate text-xs font-bold">{name}</p>
             {contact && <p className="truncate opacity-80">{contact}</p>}
@@ -35,23 +45,23 @@ export function VoucherPreview({ profile, form }: { profile: PerfilEmpresa; form
 
       <div className="space-y-2 px-3 py-3">
         <div className="flex justify-between">
-          <span className="font-bold text-slate-900">Voucher 0001</span>
-          <span className="text-slate-500">Cliente de ejemplo</span>
+          <span className="font-bold text-slate-900 dark:text-white">Voucher 0001</span>
+          <span className="text-slate-500 dark:text-slate-400">Cliente de ejemplo</span>
         </div>
         {['Itinerario', 'Alojamiento'].map(section => (
           <div key={section}>
-            <p className="font-semibold" style={{ color: form.colores.acento }}>{section}</p>
-            <div className="mt-1 h-1.5 w-full rounded bg-slate-100" />
-            <div className="mt-1 h-1.5 w-2/3 rounded bg-slate-100" />
+            <p className={ACCENT_TEXT}>{section}</p>
+            <div className="mt-1 h-1.5 w-full rounded bg-[#f1f5f9] dark:bg-[#1e2235]" />
+            <div className="mt-1 h-1.5 w-2/3 rounded bg-[#f1f5f9] dark:bg-[#1e2235]" />
           </div>
         ))}
         <div>
-          <p className="font-semibold" style={{ color: form.colores.acento }}>Términos y condiciones</p>
-          <p className="mt-0.5 text-slate-500">{terms.slice(0, 5).join(' · ')}{terms.length > 5 ? ` · +${terms.length - 5}` : ''}</p>
+          <p className={ACCENT_TEXT}>Términos y condiciones</p>
+          <p className="mt-0.5 text-slate-500 dark:text-slate-400">{terms.slice(0, 5).join(' · ')}{terms.length > 5 ? ` · +${terms.length - 5}` : ''}</p>
         </div>
       </div>
 
-      <div className="border-t border-slate-200 px-3 py-2 text-slate-500">
+      <div className="border-t border-slate-200 px-3 py-2 text-slate-500 dark:border-slate-700 dark:text-slate-400">
         {form.voucherPie && <p className="truncate">{form.voucherPie}</p>}
         {dataInFooter && <p className="truncate">{[name, contact].filter(Boolean).join(' · ')}</p>}
         {!form.voucherPie && !dataInFooter && !footerImage && <p className="italic">Sin texto de pie</p>}

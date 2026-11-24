@@ -1,9 +1,16 @@
 const companiesService = require('../services/companies.service');
 const { success } = require('../utils/apiResponse');
+const { AppError, BadRequestError } = require('../errors/AppError');
 const { COOKIE_SESION, COOKIE_ORIGINAL, opcionesCookie, cookieOptionsForToken, tokenDe } = require('../utils/tokenUtils');
+
+const ESTADOS_EMPRESA = ['activa', 'suspendida'];
 
 exports.list = async (req, res, next) => {
   try {
+    // Un estado fuera del enum llegaba a Prisma y daba un 500. Vacío sigue sin filtrar, como antes.
+    if (req.query.estado && !ESTADOS_EMPRESA.includes(req.query.estado)) {
+      throw new AppError('Filtro inválido', 422, 'VALIDATION_ERROR', [{ field: 'estado', message: `Debe ser ${ESTADOS_EMPRESA.join(' o ')}` }]);
+    }
     const result = await companiesService.list({
       pagination: req.pagination,
       search: req.query.search,
@@ -30,6 +37,13 @@ exports.create = async (req, res, next) => {
 
 exports.update = async (req, res, next) => {
   try {
+    // El superadministrador vive en una agencia real: suspenderla cierra sus sesiones y le
+    // impide volver a entrar, y solo él podría reactivarla. Su empresa es la de origen, no la
+    // que esté visitando durante una suplantación.
+    const propia = Number(req.empresaOrigen ?? req.user.empresa_id);
+    if (req.validatedBody?.estado === 'suspendida' && Number(req.params.id) === propia) {
+      throw new BadRequestError('No puedes suspender tu propia agencia: te quedarías fuera sin forma de volver a entrar.', 'OWN_COMPANY');
+    }
     success(res, await companiesService.update(req.params.id, req.validatedBody));
   } catch (err) { next(err); }
 };

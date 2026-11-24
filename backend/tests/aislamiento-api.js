@@ -616,6 +616,20 @@ async function main() {
     (await pedir('POST', `/companies/${B.id}/impersonations`, tokA, { motivo: 'Intento de un admin corriente' })).status === 403);
   const tokSuper = await entrar(correoSuper);
   comprobar('el superadmin lista agencias', (await pedir('GET', '/companies', tokSuper)).status === 200);
+  comprobar('filtrar agencias por un estado que no existe: 422 en su campo', await (async () => {
+    const r = await pedir('GET', '/companies?estado=borrada', tokSuper);
+    return r.status === 422 && (r.json?.error?.details || []).some(d => d.field === 'estado');
+  })());
+  comprobar('el estado vacío no filtra: 200', (await pedir('GET', '/companies?estado=', tokSuper)).status === 200);
+  // Suspender su propia agencia lo dejaría fuera sin forma de volver: 400 y la agencia sigue activa.
+  const suspendePropia = await pedir('PATCH', `/companies/${A.id}`, tokSuper, { estado: 'suspendida' });
+  comprobar('el superadmin no suspende su propia agencia: 400 OWN_COMPANY', suspendePropia.status === 400 && suspendePropia.json?.error?.code === 'OWN_COMPANY', `HTTP ${suspendePropia.status} ${suspendePropia.json?.error?.code}`);
+  comprobar('…y la agencia sigue activa', (await admin.empresas.findUnique({ where: { id: A.id }, select: { estado: true } }))?.estado === 'activa');
+  // Otra agencia sí: una tercera, para no cerrar las sesiones de B que usa el resto de la prueba.
+  const agenciaC = await montarAgencia(PREFIJO, 'c');
+  const suspendeOtra = await pedir('PATCH', `/companies/${agenciaC.id}`, tokSuper, { estado: 'suspendida' });
+  comprobar('el superadmin suspende otra agencia: 200', suspendeOtra.status === 200, `HTTP ${suspendeOtra.status}`);
+  comprobar('…y la reactiva: 200', (await pedir('PATCH', `/companies/${agenciaC.id}`, tokSuper, { estado: 'activa' })).status === 200);
   comprobar('suplantar la propia agencia: 400',
     (await pedir('POST', `/companies/${A.id}/impersonations`, tokSuper, { motivo: 'Prueba automática de aislamiento' })).status === 400);
   const sup = await pedir('POST', `/companies/${B.id}/impersonations`, tokSuper, { motivo: 'Prueba automática de aislamiento' });
@@ -627,6 +641,8 @@ async function main() {
     const idsDeB = ((await pedir('GET', '/sales?perPage=100', tokB)).json?.data || []).map(v => v.id).sort();
     comprobar('suplantando B ve las ventas de B y solo esas', JSON.stringify([...idsSup].sort()) === JSON.stringify(idsDeB) && idsSup.includes(ventaB.id), `${idsSup.length} filas, B tiene ${idsDeB.length}`);
     comprobar('suplantando B, la venta de A: 404', (await pedir('GET', `/sales/${ventaA.id}`, tokSup)).status === 404);
+    comprobar('suplantando B, tampoco suspende su agencia de origen: 400 OWN_COMPANY',
+      (await pedir('PATCH', `/companies/${A.id}`, tokSup, { estado: 'suspendida' })).json?.error?.code === 'OWN_COMPANY');
     const yo = (await pedir('GET', '/auth/me', tokSup)).json?.data;
     comprobar('/auth/me sigue siendo el superadmin, y trae la agencia en la que opera (para pintar su perfil)',
       yo?.email === correoSuper && yo?.empresaNombre === 'Agencia b' && Boolean(yo?.suplantacionId), JSON.stringify([yo?.email === correoSuper, yo?.empresaNombre, Boolean(yo?.suplantacionId)]));

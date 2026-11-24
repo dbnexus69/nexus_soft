@@ -379,7 +379,8 @@ class CommissionsService {
             lc.notas as "notes",
             p.nombres as "firstName",
             p.apellidos as "lastName",
-            mp.nombre as "paymentMethod",
+            -- El medio de la agencia; las liquidaciones anteriores a los medios solo tienen la forma de pago.
+            COALESCE(ta.nombre, mp.nombre) as "paymentSource",
             COALESCE((
               SELECT json_agg(lv.venta_id)
               FROM liquidacion_ventas lv WHERE lv.liquidacion_id = lc.id
@@ -388,6 +389,7 @@ class CommissionsService {
           JOIN comisionistas c ON lc.comisionista_id = c.id
           JOIN personas p ON c.persona_id = p.id
           LEFT JOIN metodos_pago mp ON lc.metodo_pago_id = mp.id
+          LEFT JOIN tarjetas_agencia ta ON lc.medio_pago_id = ta.id
           WHERE 1=1 ${whereLiq}
           ORDER BY lc.creado_at DESC
           LIMIT $${params.length + 1} OFFSET $${params.length + 2}
@@ -404,7 +406,7 @@ class CommissionsService {
         agentName: `${s.firstName} ${s.lastName}`.trim(),
         amount: s.amount,
         date: dateStr,
-        paymentMethod: s.paymentMethod || null,
+        paymentSource: s.paymentSource || null,
         reference: s.reference,
         notes: s.notes,
         salesIds: s.salesIds || []
@@ -444,21 +446,19 @@ class CommissionsService {
       if (!comisionista) throw new NotFoundError('Este comisionista ya no existe o fue eliminado.');
       const nombre = `${comisionista.personas.nombres} ${comisionista.personas.apellidos}`.trim();
 
-      let metodo_pago_id = null;
-      if (data.paymentMethod !== undefined && data.paymentMethod !== null && data.paymentMethod !== '') {
-        const id = Number(data.paymentMethod);
-        const mp = Number.isInteger(id)
-          ? await tx.metodos_pago.findFirst({ where: { id }, select: { id: true } })
-          : null;
-        if (!mp) {
-          throw new BadRequestError(
-            'El canal de pago elegido ya no existe. Elige otro para registrar la liquidación.',
-            'PAYMENT_METHOD_NOT_FOUND',
-            [{ field: 'paymentMethod', message: 'Este canal de pago ya no existe' }],
-          );
-        }
-        metodo_pago_id = mp.id;
+      // El medio de la agencia del que salió el pago (obligatorio, lo exige el schema). Se aceptan
+      // inactivos: ocultarlos es cosa del formulario. Uno de otra agencia no se ve por la RLS.
+      const medio = await tx.tarjetas_agencia.findFirst({
+        where: { id: Number(data.paymentSourceId) }, select: { id: true },
+      });
+      if (!medio) {
+        throw new BadRequestError(
+          'El medio de pago elegido ya no existe. Elige otro para registrar la liquidación.',
+          'PAYMENT_SOURCE_NOT_FOUND',
+          [{ field: 'paymentSourceId', message: 'Este medio de pago ya no existe' }],
+        );
       }
+      const medio_pago_id = medio.id;
 
       const pendientes = await tx.$queryRawUnsafe(`
         SELECT v.id, v.monto_comision_neto AS neto
@@ -532,7 +532,7 @@ class CommissionsService {
           // es medianoche UTC, que en Bogotá todavía es el 24.
           fecha: (data.date && enHoraColombia(data.date)) || new Date(),
           monto,
-          metodo_pago_id,
+          medio_pago_id,
           referencia: data.reference || null,
           notas: data.notes || null
         }
@@ -550,7 +550,7 @@ class CommissionsService {
         where: { id: settlement.id },
         include: {
           comisionistas: { include: { personas: true } },
-          metodos_pago: true,
+          tarjetas_agencia: true,
         }
       });
 
@@ -562,7 +562,7 @@ class CommissionsService {
         agentName: `${fullSettlement.comisionistas.personas.nombres} ${fullSettlement.comisionistas.personas.apellidos}`.trim(),
         amount: fullSettlement.monto,
         date: dateStr,
-        paymentMethod: fullSettlement.metodos_pago?.nombre || null,
+        paymentSource: fullSettlement.tarjetas_agencia?.nombre || null,
         reference: fullSettlement.referencia,
         notes: fullSettlement.notas,
         salesIds: ventasIds,

@@ -15,6 +15,7 @@ import { useOptionalToast } from "../../../context/ToastContext";
 import type { Client, ConfigData } from "../../../types";
 import type { ClienteDelFormulario } from "../wizardData";
 import { calcularIva } from "../../../utils/iva";
+import { paymentSourceOptions } from "../../../utils/paymentSources";
 
 interface TicketFormProps {
   ticket: TicketData;
@@ -22,7 +23,8 @@ interface TicketFormProps {
   airlines: { name: string }[];
   suppliers: { name: string }[];
   airports: ConfigData['airports'];
-  paymentMethods: { id: number; name: string; lastFourDigits?: string }[];
+  /** Medios de pago de la agencia (`data.config.cards`). */
+  paymentMethods: ConfigData['cards'];
   baggage: {
     id: number;
     airlineName: string;
@@ -1215,15 +1217,12 @@ export function TicketForm({
             />
           </FormField>
           {!cotizando && (
-          <FormField label="Método de Pago Proveedor">
+          <FormField label="Pagado al proveedor con">
             <Combobox
               value={ticket.supplierPaymentMethod || ""}
               onChange={(val) => onChange({ supplierPaymentMethod: val })}
-              options={paymentMethods.map((m) => ({
-                value: String(m.id),
-                label: m.lastFourDigits ? `${m.name} (**${m.lastFourDigits})` : m.name,
-              }))}
-              placeholder="Seleccionar método..."
+              options={paymentSourceOptions(paymentMethods, ticket.supplierPaymentMethod)}
+              placeholder="Seleccionar medio de pago..."
               direction="up"
             />
           </FormField>

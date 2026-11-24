@@ -22,15 +22,20 @@ const idRel = z.union([z.coerce.number().int().positive(), z.literal('')]).nulla
 
 const COBERTURA = z.enum(['Nacional', 'Internacional', 'Ambos']);
 const ESTADO = z.enum(['Activo', 'Inactivo']);
+/** Tipos de medio de pago de la agencia (`PaymentSourceType`). Los usan el formulario y el filtro. */
+const TIPOS_DE_MEDIO = ['credit_card', 'debit_card', 'bank_account', 'cash', 'other'];
 
 const ESQUEMAS = {
+  // Medio de pago de la agencia (docs/designs/medios-de-pago-de-la-agencia.md).
+  // Ya no lleva forma de pago: el tipo la sustituye.
   'cards': z.object({
     name: nombre,
-    // Por id o por nombre: el id es lo correcto, el nombre se mantiene porque
-    // es lo que envía el formulario actual.
-    paymentMethodId: idRel,
-    paymentMethod: opcional(120),
-    lastFourDigits: texto(4).regex(/^\d{4}$/, 'Son los cuatro últimos dígitos').nullable().optional(),
+    type: z.enum(TIPOS_DE_MEDIO, {
+      errorMap: () => ({ message: 'Elige el tipo de medio' }),
+    }),
+    // Opcionales: una cuenta o la caja pueden no tenerlos. Vacío es «sin dígitos»,
+    // no un error: el campo escrito y luego borrado llega como ''.
+    lastFourDigits: z.union([z.literal(''), texto(4).regex(/^\d{4}$/, 'Son los cuatro últimos dígitos')]).nullable().optional(),
     description: opcional(500),
     status: ESTADO.optional(),
   }).passthrough(),
@@ -97,4 +102,4 @@ const ESQUEMAS = {
   }).passthrough(),
 };
 
-module.exports = { ESQUEMAS };
+module.exports = { ESQUEMAS, TIPOS_DE_MEDIO };

@@ -150,7 +150,7 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
 
         if (plan.supplierCost === undefined || plan.supplierCost <= 0) errors.push("Costo Proveedor (> $0)");
         if (plan.ta === undefined || plan.ta < 0) errors.push("Ganancia (>= $0)");
-        if (!plan.supplierPaymentMethod) errors.push("Método de Pago Proveedor (requerido)");
+        if (!plan.supplierPaymentMethod) errors.push("Pagado al proveedor con (requerido)");
 
       } else {
         // ── PAQUETE POR EMPRESA: validación completa ────────────────
@@ -220,7 +220,7 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
 
         if (plan.supplierCost === undefined || plan.supplierCost <= 0) errors.push("Costo Proveedor (> $0)");
         if (plan.ta === undefined || plan.ta < 0) errors.push("Ganancia (>= $0)");
-        if (!plan.supplierPaymentMethod) errors.push("Método de Pago Proveedor (requerido)");
+        if (!plan.supplierPaymentMethod) errors.push("Pagado al proveedor con (requerido)");
       }
 
       // Integrantes: requeridos en ambos tipos
@@ -342,7 +342,7 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       if (!allowPastDates && finca.checkInDate && at(finca.checkInDate, finca.checkInTime) < now) errors.push("La entrada no puede ser pasada");
       if (!allowPastDates && finca.checkOutDate && at(finca.checkOutDate, finca.checkOutTime) < now) errors.push("La salida no puede ser pasada");
       if (finca.checkInDate && finca.checkOutDate && at(finca.checkOutDate, finca.checkOutTime) < at(finca.checkInDate, finca.checkInTime)) errors.push("La salida debe ser posterior a la entrada");
-      if (!finca.supplierPaymentMethod) errors.push("Método de Pago Proveedor (requerido)");
+      if (!finca.supplierPaymentMethod) errors.push("Pagado al proveedor con (requerido)");
     });
 
     revisar("tour", form.tours, "Debes configurar al menos un Tour", "Tour inválido", "El servicio de Tour", "tourValidation", (tour, errors) => {
@@ -354,7 +354,7 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       if (tour.adultsCount === undefined || isNaN(Number(tour.adultsCount)) || Number(tour.adultsCount) < 0 || Number(tour.adultsCount) > 999) errors.push("Número de Adultos (0-999)");
       if (tour.childrenCount === undefined || isNaN(Number(tour.childrenCount)) || Number(tour.childrenCount) < 0 || Number(tour.childrenCount) > 999) errors.push("Número de Niños (0-999)");
 
-      if (!tour.supplierPaymentMethod) errors.push("Método de Pago Proveedor (requerido)");
+      if (!tour.supplierPaymentMethod) errors.push("Pagado al proveedor con (requerido)");
     });
 
     revisar("convention", form.conventions, "Debes configurar al menos un Centro de Convención", "Convención inválida", "El servicio de Centro de Convenciones", "conventionValidation", (conv, errors) => {
@@ -382,7 +382,7 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       if (!allowPastDates && conv.startDate && at(conv.startDate, conv.startTime) < now) errors.push("Fecha Inicio no puede ser pasada");
       if (!allowPastDates && conv.endDate && at(conv.endDate, conv.endTime) < now) errors.push("Fecha Fin no puede ser pasada");
       if (conv.startDate && conv.endDate && at(conv.endDate, conv.endTime) < at(conv.startDate, conv.startTime)) errors.push("Fecha Fin debe ser posterior a la de Inicio");
-      if (!conv.supplierPaymentMethod) errors.push("Método de Pago Proveedor (requerido)");
+      if (!conv.supplierPaymentMethod) errors.push("Pagado al proveedor con (requerido)");
     });
 
     revisar("restaurant", form.restaurants, "Debes configurar al menos un Restaurante", "Restaurante inválido", "El servicio de Restaurante", "restaurantValidation", (rest, errors) => {
@@ -565,7 +565,7 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
           errors.push("Teléfono no puede contener letras");
         }
       }
-      if (!pet.supplierPaymentMethod) errors.push("Método de Pago Proveedor (requerido)");
+      if (!pet.supplierPaymentMethod) errors.push("Pagado al proveedor con (requerido)");
     });
 
     // El documento de cada persona, con las reglas del servidor: un 422 al final del asistente es tarde.

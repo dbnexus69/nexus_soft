@@ -1093,18 +1093,22 @@ export interface CommissionSettlement {
   agentName: string;
   amount: number;
   date: string;
-  paymentMethod: string;
+  /** El medio de la agencia del que salió el pago, o la forma de pago en las liquidaciones anteriores. */
+  paymentSource: string | null;
   reference?: string;
   notes?: string;
   salesIds: number[];
 }
 
 export interface ConfigData {
+  /** Medios de pago de la agencia (la sección conserva el nombre de cuando solo eran tarjetas). */
   cards: {
     id: number;
     name: string;
-    paymentMethod: string;
-    lastFourDigits: string;
+    type: "credit_card" | "debit_card" | "bank_account" | "cash" | "other";
+    /** Solo en los medios anteriores a `type`. */
+    paymentMethod: string | null;
+    lastFourDigits: string | null;
     status: "Activo" | "Inactivo";
     description: string;
   }[];

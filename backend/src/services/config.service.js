@@ -1,33 +1,37 @@
 const prisma = require('../config/db');
-const { NotFoundError, BadRequestError } = require('../errors/AppError');
+const { AppError, NotFoundError, BadRequestError, ConflictError } = require('../errors/AppError');
+const { TIPOS_DE_MEDIO } = require('../schemas/config.schema');
 const { buildMeta } = require('../utils/paginationHelper');
 const { idPorNombre } = require('../utils/idPorNombre');
 const { columnasDeDocumento } = require('../utils/tipoDocumento');
 
 const SECTION_MAP = {
+  // Medios de pago de la agencia: de dónde sale el dinero para pagar a
+  // proveedores y comisionistas. La sección y la tabla conservan el nombre de
+  // cuando solo eran tarjetas (docs/designs/medios-de-pago-de-la-agencia.md).
   'cards': {
     model: 'tarjetas_agencia', idField: 'id', include: { metodos_pago: true },
     buscarEn: ['nombre', 'ultimos_cuatro'],
-    // Una tarjeta con la que ya se pagó a un proveedor no se borra: la venta
-    // perdería con qué se pagó.
+    // Un medio con el que ya se pagó a un proveedor o a un comisionista no se
+    // borra: la venta o la liquidación perdería de dónde salió el dinero.
     usos: [
       { etiqueta: 'servicios de venta', modelo: 'detalle_venta', campo: 'tarjeta_proveedor_id' },
+      { etiqueta: 'liquidaciones de comisión', modelo: 'liquidaciones_comision', campo: 'medio_pago_id' },
     ],
-    orden: { defecto: 'name', campos: { name: 'nombre', status: 'status', id: 'id' } },
-    transform: (r) => ({ id: r.id, numero: r.numero, name: r.nombre, paymentMethod: r.metodos_pago?.nombre || null, lastFourDigits: r.ultimos_cuatro, description: r.descripcion, status: r.status === 'active' || r.status === 'Activo' ? 'Activo' : 'Inactivo' }),
-    reverseTransform: async (d) => {
-      // Por id si viene, y si no por nombre. Resolver una clave ajena por
-      // texto libre se rompe en cuanto alguien renombra el método de pago.
-      let methodId = Number(d.paymentMethodId) || null;
-      if (!methodId && d.paymentMethod) methodId = await idPorNombre('metodos_pago', d.paymentMethod, 'paymentMethod');
-      return {
-        nombre: d.name || 'Sin nombre',
-        metodo_pago_id: methodId,
-        ultimos_cuatro: d.lastFourDigits,
-        descripcion: d.description,
-        status: d.status === 'Inactivo' ? 'inactive' : 'active'
-      };
-    }
+    orden: { defecto: 'name', campos: { name: 'nombre', type: 'tipo', status: 'status', id: 'id' } },
+    // `?type=cash` deja solo los medios de ese tipo.
+    filtros: { type: { campo: 'tipo', valores: TIPOS_DE_MEDIO } },
+    // `paymentMethod` solo lo tienen los medios anteriores a `type`; ya no se escribe.
+    transform: (r) => ({ id: r.id, numero: r.numero, name: r.nombre, type: r.tipo, paymentMethod: r.metodos_pago?.nombre || null, lastFourDigits: r.ultimos_cuatro, description: r.descripcion, status: r.status === 'active' || r.status === 'Activo' ? 'Activo' : 'Inactivo' }),
+    // Sin `metodo_pago_id`: el formulario ya no lo manda, y escribirlo a null
+    // al editar borraría la forma de pago de los medios antiguos.
+    reverseTransform: async (d) => ({
+      nombre: d.name || 'Sin nombre',
+      tipo: d.type,
+      ultimos_cuatro: d.lastFourDigits || null,
+      descripcion: d.description,
+      status: d.status === 'Inactivo' ? 'inactive' : 'active'
+    })
   },
   'payment-methods': {
     model: 'metodos_pago', idField: 'id',
@@ -37,7 +41,9 @@ const SECTION_MAP = {
       { etiqueta: 'ventas', modelo: 'ventas', campo: 'metodo_pago_principal_id' },
       { etiqueta: 'pagos registrados', modelo: 'pagos_venta', campo: 'metodo_pago_id' },
       { etiqueta: 'servicios de venta', modelo: 'detalle_venta', campo: 'metodo_pago_proveedor_id' },
-      { etiqueta: 'tarjetas', modelo: 'tarjetas_agencia', campo: 'metodo_pago_id' },
+      { etiqueta: 'medios de pago de la agencia', modelo: 'tarjetas_agencia', campo: 'metodo_pago_id' },
+      // Las liquidaciones anteriores a los medios de pago guardan la forma de pago.
+      { etiqueta: 'liquidaciones de comisión', modelo: 'liquidaciones_comision', campo: 'metodo_pago_id' },
     ],
     transform: (r) => ({ id: r.id, numero: r.numero, name: r.nombre }),
     reverseTransform: async (d) => ({ nombre: d.name || 'Sin nombre' })
@@ -267,11 +273,24 @@ class ConfigService {
    *    array pelado sin ella. Ahora siempre `{data, meta}`, con `buildMeta`,
    *    que es lo que usa el resto del repo.
    */
-  async getSection(section, pagination = null, { search = '', sortBy, sortOrder } = {}) {
+  async getSection(section, pagination = null, { search = '', sortBy, sortOrder, filters = {} } = {}) {
     const config = SECTION_MAP[section];
     if (!config) throw new NotFoundError('Sección no encontrada');
 
     const where = { ...(config.soloVigentes || {}) };
+
+    // Solo los filtros que la sección declara; el resto del query (página, orden…) no son filtros.
+    // Un valor que no está en la lista es un 422 con su campo, no una lista vacía que parezca real.
+    for (const [clave, filtro] of Object.entries(config.filtros || {})) {
+      const valor = filters[clave];
+      if (valor === undefined || valor === '') continue;
+      if (!filtro.valores.includes(valor)) {
+        throw new AppError(`Filtro inválido: ${clave}`, 422, 'VALIDATION_ERROR', [
+          { field: clave, message: `Valores válidos: ${filtro.valores.join(', ')}` },
+        ]);
+      }
+      where[filtro.campo] = valor;
+    }
 
     if (search) {
       const como = { contains: search, mode: 'insensitive' };
@@ -441,6 +460,20 @@ class ConfigService {
     if (!config) throw new NotFoundError('Sección no encontrada');
 
     await prisma.transaccion(async (tx) => {
+      // Lo que ya se usa no se borra: varias claves ajenas son `ON DELETE SET NULL`, y la venta o la
+      // liquidación perderían el dato sin aviso. Son los mismos `usos` que enseña el detalle; la
+      // pantalla no oculta el botón de borrar, así que la regla vive aquí.
+      const enUso = [];
+      for (const u of config.usos || []) {
+        const count = await tx[u.modelo].count({ where: { [u.campo]: Number(id) } });
+        if (count > 0) enUso.push(`${u.etiqueta} (${count})`);
+      }
+      if (enUso.length) {
+        throw new ConflictError(
+          `No se puede eliminar: lo usan ${enUso.join(', ')}. Si ya no se usa, márcalo como inactivo.`,
+          'IN_USE',
+        );
+      }
       if (section === 'packages') await this._borrarRelacionesDePaquete(tx, id);
       await tx[config.model].delete({
         where: { [config.idField]: Number(id) }

@@ -187,7 +187,7 @@ function validarTiquetes(ticketData, catalogos, { exigirReserva = true } = {}) {
 }
 
 /**
- * La tarjeta con la que se le paga al proveedor de un producto. Llega por id; por nombre en los
+ * El medio de la agencia (tarjeta, cuenta, caja…) con el que se le paga al proveedor de un producto. Llega por id; por nombre en los
  * borradores guardados antes de que el formulario mandara el id. Una que no existe —o es de otra
  * agencia, que con la RLS es lo mismo— es un 400, no un null callado. La comparten la creación de
  * la venta y la corrección de un servicio (spec 045).
@@ -200,7 +200,7 @@ function supplierCardId(item, catalogos) {
     ? catalogos.tarjetas.find(t => t.id === id)
     : catalogos.tarjetas.find(t => t.nombre === String(valor))
       || catalogos.tarjetas.find(t => t.nombre.toLowerCase() === String(valor).toLowerCase());
-  if (!tarjeta) throw new BadRequestError(`La tarjeta de pago al proveedor no existe: "${valor}"`);
+  if (!tarjeta) throw new BadRequestError(`El medio de pago al proveedor no existe: "${valor}"`);
   return tarjeta.id;
 }
 

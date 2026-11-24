@@ -11,6 +11,8 @@ exports.getSection = async (req, res, next) => {
       // con 'creadoAt' y 'desc', que en estos catálogos no significan nada.
       sortBy: req.query.sortBy,
       sortOrder: req.query.sortOrder,
+      // El servicio toma solo los filtros que declara cada sección.
+      filters: req.query,
     });
     success(res, data, meta);
   } catch (err) {

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { formatCurrency } from '../../utils/formatters';
+import { PAYMENT_SOURCE_TYPES, paymentSourceTypeLabel } from '../../utils/paymentSources';
 
 /**
  * Los ocho catálogos de Gestión Interna, cada uno con sus columnas.
@@ -51,7 +52,7 @@ export interface CatalogDefinition {
   propio: boolean;
   etiqueta: string;
   singular: string;
-  /** Rótulo de la acción de creación, con el género del singular («Nueva tarjeta», «Nuevo proveedor»). */
+  /** Rótulo de la acción de creación, con el género del singular («Nueva forma de cobro», «Nuevo proveedor»). */
   createLabel: string;
   desc: string;
   columnas: ColumnaCatalogo[];
@@ -78,6 +79,11 @@ export interface CatalogDefinition {
   fichaApoyo?: (item: any) => ReactNode;
   /** Los paquetes tienen una vista de detalle propia. */
   conDetalle?: boolean;
+  /**
+   * Un filtro de la lista, que el servidor aplica con `?<clave>=<valor>` (la sección lo declara en
+   * `config.service.js`, `filtros`). Vacío es «todos».
+   */
+  filtro?: { clave: string; etiqueta: string; todos: string; opciones: { value: string; label: string }[] };
 }
 
 // ── Celdas ──────────────────────────────────────────────────────────────────
@@ -166,11 +172,14 @@ const COL_NOMBRE: ColumnaCatalogo = {
 
 export const CATALOGS: CatalogDefinition[] = [
   {
+    // Medios de pago de la agencia: de dónde sale su dinero. La sección y la ruta conservan
+    // `cards`, de cuando solo eran tarjetas (docs/designs/medios-de-pago-de-la-agencia.md).
     id: 'cards', propio: true, seccion: 'cards',
-    etiqueta: 'Tarjetas', singular: 'Tarjeta', createLabel: 'Nueva tarjeta',
-    desc: 'Tarjetas de crédito y débito de la agencia',
+    etiqueta: 'Medios de pago de la agencia', singular: 'Medio de pago', createLabel: 'Nuevo medio de pago',
+    desc: 'De dónde sale el dinero para pagar a proveedores y comisionistas',
+    filtro: { clave: 'type', etiqueta: 'Filtrar por tipo', todos: 'Todos los tipos', opciones: PAYMENT_SOURCE_TYPES },
     detalle: [
-      { rotulo: 'Forma de pago', render: i => texto(i.paymentMethod) },
+      { rotulo: 'Tipo', render: i => texto(paymentSourceTypeLabel(i.type)) },
       { rotulo: 'Terminación', render: i => (i.lastFourDigits ? <span className="font-mono tabular-nums">•••• {i.lastFourDigits}</span> : <Vacio />) },
       { rotulo: 'Estado', render: i => <Estado valor={i.status} /> },
       { rotulo: 'Descripción', ancho: true, render: i => texto(i.description) },
@@ -178,7 +187,7 @@ export const CATALOGS: CatalogDefinition[] = [
     columnas: [
       COL_ID,
       COL_NOMBRE,
-      { clave: 'paymentMethod', rotulo: 'Forma de pago', render: i => texto(i.paymentMethod) },
+      { clave: 'type', rotulo: 'Tipo', orden: 'type', render: i => texto(paymentSourceTypeLabel(i.type)) },
       {
         clave: 'lastFourDigits', rotulo: 'Terminación',
         render: i => (i.lastFourDigits
@@ -196,8 +205,8 @@ export const CATALOGS: CatalogDefinition[] = [
   },
   {
     id: 'paymentMethods', propio: true, seccion: 'payment-methods',
-    etiqueta: 'Formas de pago', singular: 'Forma de pago', createLabel: 'Nueva forma de pago',
-    desc: 'Cómo se cobra y se paga en el sistema',
+    etiqueta: 'Formas de cobro', singular: 'Forma de cobro', createLabel: 'Nueva forma de cobro',
+    desc: 'Cómo te pagan tus clientes',
     vista: 'fichas',
     detalle: [
       { rotulo: 'Nombre', render: i => texto(i.name) },

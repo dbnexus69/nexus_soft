@@ -12,7 +12,7 @@
 const FIELDS: Record<string, string> = {
   // Comunes
   supplier: "Proveedor", supplierName: "Proveedor", supplierCost: "Costo del proveedor", ta: "Ganancia (TA)",
-  incluyeIva: "Lleva IVA", supplierPaymentMethod: "Método de pago al proveedor", observations: "Observaciones",
+  incluyeIva: "Lleva IVA", supplierPaymentMethod: "Pagado al proveedor con", observations: "Observaciones",
   observaciones: "Observaciones", confirmationNumber: "Número de confirmación", reservationNumber: "Número de reserva",
   destination: "Destino", destinationCountry: "País de destino", startDate: "Fecha de inicio", endDate: "Fecha de fin",
   travelDate: "Fecha de viaje", returnDate: "Fecha de regreso", date: "Fecha", dateTime: "Fecha y hora",

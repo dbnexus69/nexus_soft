@@ -322,6 +322,10 @@ model liquidaciones_comision {
   liquidacion_ventas liquidacion_ventas[]
   comisionistas      comisionistas        @relation(fields: [comisionista_id], references: [id])
   metodos_pago       metodos_pago?        @relation(fields: [metodo_pago_id], references: [id])
+  /// El medio de la agencia del que salió el pago. `metodo_pago_id` solo lo
+  /// tienen las liquidaciones anteriores a los medios de pago.
+  medio_pago_id      Int?
+  tarjetas_agencia   tarjetas_agencia?    @relation(fields: [medio_pago_id], references: [id])
   empresa_id         Int                  @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
   empresas           empresas             @relation(fields: [empresa_id], references: [id])
 
@@ -329,6 +333,7 @@ model liquidaciones_comision {
   // dentro: sin este único, la clave ajena compuesta no se puede crear.
   @@unique([id, empresa_id])
   @@index([empresa_id])
+  @@index([medio_pago_id])
 }
 
 model logs_usuarios {
@@ -1029,24 +1034,35 @@ model sesiones {
   @@index([token_hash])
 }
 
+/// Medios de pago de la agencia: de dónde sale su dinero para pagar a
+/// proveedores y comisionistas (tarjeta, cuenta bancaria, caja u otro). Se
+/// llama `tarjetas_agencia` porque al principio solo guardaba tarjetas;
+/// renombrarla exigiría migración y coordinación
+/// (docs/designs/medios-de-pago-de-la-agencia.md).
 model tarjetas_agencia {
-  id             Int             @id @default(autoincrement())
+  id                     Int                      @id @default(autoincrement())
   /// El número que ve la agencia. El `id` es global y con huecos —los huecos
   /// son las filas de las otras agencias, contables por cualquiera—; este
   /// empieza en 1 en cada una. Lo pone un disparador de la base, no el código.
-  numero         Int?
-  nombre         String
-  metodo_pago_id Int?
-  ultimos_cuatro String?
-  descripcion    String?
-  status         UserStatus      @default(active)
-  creado_at      DateTime        @default(now())
-  metodos_pago   metodos_pago?   @relation(fields: [metodo_pago_id], references: [id])
-  detalle_venta  detalle_venta[]
-  empresa_id     Int             @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
-  empresas       empresas        @relation(fields: [empresa_id], references: [id])
+  numero                 Int?
+  nombre                 String
+  tipo                   PaymentSourceType
+  /// Solo en los medios anteriores a `tipo`: el formulario ya no lo pide.
+  metodo_pago_id         Int?
+  ultimos_cuatro         String?
+  descripcion            String?
+  status                 UserStatus               @default(active)
+  creado_at              DateTime                 @default(now())
+  metodos_pago           metodos_pago?            @relation(fields: [metodo_pago_id], references: [id])
+  detalle_venta          detalle_venta[]
+  liquidaciones_comision liquidaciones_comision[]
+  empresa_id             Int                      @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
+  empresas               empresas                 @relation(fields: [empresa_id], references: [id])
 
   @@unique([empresa_id, numero])
+  // Necesario para que otras tablas puedan apuntar a esta fila con su empresa
+  // dentro: sin este único, la clave ajena compuesta no se puede crear.
+  @@unique([id, empresa_id])
   @@index([empresa_id])
 }
 
@@ -1429,6 +1445,16 @@ enum TipoHotel {
 enum UserStatus {
   active
   inactive
+}
+
+/// Tipo de un medio de pago de la agencia (`tarjetas_agencia.tipo`). Los
+/// mismos valores viajan en la API; el frontend pone las etiquetas.
+enum PaymentSourceType {
+  credit_card
+  debit_card
+  bank_account
+  cash
+  other
 }
 
 /// Los vouchers enviados al cliente (spec 011): qué PDF (huella y objeto en Storage), a quién y cuándo.

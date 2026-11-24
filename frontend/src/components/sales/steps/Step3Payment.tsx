@@ -55,7 +55,7 @@ export function Step3Payment({ form, set, data, errors }: Props) {
 
     const newErrors: Record<string, string> = {};
     if (!payMethodId) {
-      newErrors.method = "Seleccione una forma de pago.";
+      newErrors.method = "Seleccione una forma de cobro.";
     }
 
     const amt = Number(payAmount) || 0;
@@ -76,7 +76,7 @@ export function Step3Payment({ form, set, data, errors }: Props) {
 
     const newErrors: Record<string, string> = {};
     if (!payMethodId) {
-      newErrors.method = "Seleccione una forma de pago.";
+      newErrors.method = "Seleccione una forma de cobro.";
     }
 
     const amt = Number(payAmount) || 0;
@@ -192,7 +192,7 @@ export function Step3Payment({ form, set, data, errors }: Props) {
             <table className="w-full min-w-[28rem] text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-50/50 text-slate-500 font-bold border-b border-slate-200">
-                  <th className="px-4 py-3 text-left">Método de Pago</th>
+                  <th className="px-4 py-3 text-left">Forma de cobro</th>
                   <th className="px-4 py-3 text-left">Referencia</th>
                   {isBackdated && <th className="px-4 py-3 text-left">Fecha</th>}
                   <th className="px-4 py-3 text-left">Monto</th>
@@ -245,7 +245,7 @@ export function Step3Payment({ form, set, data, errors }: Props) {
             </h5>
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-              <FormField label="Forma de Pago" error={localErrors.method}>
+              <FormField label="Forma de cobro" error={localErrors.method}>
                 <Combobox
                   value={payMethodId}
                   onChange={(val) => {
@@ -256,7 +256,7 @@ export function Step3Payment({ form, set, data, errors }: Props) {
                     value: String(p.id),
                     label: p.name,
                   }))}
-                  placeholder="Selecciona método..."
+                  placeholder="Selecciona forma de cobro..."
                   error={localErrors.method}
                 />
               </FormField>

@@ -23,7 +23,7 @@ export function SettlementsHistoryTab({ settlements, meta, loading, onPageChange
       columns={[
         { key: 'date', label: 'Fecha' },
         { key: 'agent', label: 'Comisionista' },
-        { key: 'method', label: 'Método de pago' },
+        { key: 'method', label: 'Pagado con' },
         { key: 'reference', label: 'Referencia' },
         { key: 'amount', label: 'Monto', align: 'right' },
       ]}
@@ -36,7 +36,9 @@ export function SettlementsHistoryTab({ settlements, meta, loading, onPageChange
           <TableCell><span className="font-mono text-xs text-gray-600 dark:text-slate-300">{s.date}</span></TableCell>
           <TableCell><span className="font-semibold text-gray-800 dark:text-white">{s.agentName}</span></TableCell>
           <TableCell>
-            <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-600 dark:bg-slate-800 dark:text-slate-300">{s.paymentMethod}</span>
+            {s.paymentSource
+              ? <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-600 dark:bg-slate-800 dark:text-slate-300">{s.paymentSource}</span>
+              : <span className="text-xs text-gray-500 dark:text-slate-400">Sin medio</span>}
           </TableCell>
           <TableCell>
             <span className="text-xs text-gray-500 dark:text-slate-400">{s.reference || 'Sin referencia'}</span>

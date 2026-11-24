@@ -107,9 +107,11 @@ function ConfigCatalog({ section }: { section?: string }) {
     { por: null, sentido: 'asc' },
   );
   const [page, setPage] = useState(1);
+  // El valor del filtro que declara el catálogo (`def.filtro`); vacío es «todos».
+  const [filtro, setFiltro] = useState('');
   const peticion = useRef(0);
 
-  useEffect(() => { setPage(1); }, [currentSection, searchTerm, orden]);
+  useEffect(() => { setPage(1); }, [currentSection, searchTerm, orden, filtro]);
 
   // Al cambiar de catálogo se vacían las filas.
   //
@@ -124,6 +126,7 @@ function ConfigCatalog({ section }: { section?: string }) {
   useEffect(() => {
     setPaginatedData([]);
     setPaginationMeta(null);
+    setFiltro('');
   }, [currentSection]);
 
   // Antes había además `currentData` y `filteredData`: un orden por id y una
@@ -140,6 +143,7 @@ function ConfigCatalog({ section }: { section?: string }) {
         search: searchTerm.trim() || undefined,
         sortBy: orden.por || undefined,
         sortOrder: orden.por ? orden.sentido : undefined,
+        ...(def.filtro && filtro ? { [def.filtro.clave]: filtro } : {}),
       });
       if (mia !== peticion.current) return;
       setPaginatedData(res?.data || []);
@@ -149,7 +153,7 @@ function ConfigCatalog({ section }: { section?: string }) {
     } finally {
       if (mia === peticion.current) setIsSectionLoading(false);
     }
-  }, [currentSection, page, searchTerm, orden]);
+  }, [currentSection, page, searchTerm, orden, def.filtro, filtro]);
 
   useEffect(() => {
     const t = setTimeout(cargarSeccion, searchTerm ? 300 : 0);
@@ -174,7 +178,7 @@ function ConfigCatalog({ section }: { section?: string }) {
       setFormData({ ...item });
     } else {
       setEditingItem(null);
-      setFormData(currentSection === 'cards' ? { status: 'Activo', paymentMethod: '' } : {});
+      setFormData(currentSection === 'cards' ? { status: 'Activo', type: '' } : {});
     }
     setIsModalOpen(true);
   };
@@ -278,7 +282,19 @@ function ConfigCatalog({ section }: { section?: string }) {
           title={def.etiqueta}
           search={{ value: searchTerm, onChange: setSearchTerm, placeholder: `Buscar en ${def.etiqueta.toLowerCase()}` }}
           actions={!soloLectura && <CreateButton label={createLabel} onClick={() => handleOpenModal()} />}
-          filters={(def.vista === 'fichas' || soloLectura) && <>
+          filters={(def.vista === 'fichas' || soloLectura || def.filtro) && <>
+            {def.filtro && (
+              <select
+                aria-label={def.filtro.etiqueta}
+                value={filtro}
+                onChange={e => setFiltro(e.target.value)}
+                // Fondo, borde, radio y foco los pone `.list-toolbar-filters select` (index.css).
+                className="px-3 text-sm text-gray-600 focus:outline-none dark:text-slate-300"
+              >
+                <option value="">{def.filtro.todos}</option>
+                {def.filtro.opciones.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            )}
             {def.vista === 'fichas' && (
             <div className="flex gap-1 text-xs">
               {([

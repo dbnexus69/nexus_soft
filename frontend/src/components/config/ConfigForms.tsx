@@ -3,6 +3,7 @@ import { Boxes, PlaneTakeoff, Building2, Coins, Database, MapPin, Luggage, Shiel
 import * as LuIcons from "react-icons/lu";
 import { FormField, Input, Select, Combobox } from '../ui/Form';
 import { Button } from '../ui/Button';
+import { PAYMENT_SOURCE_TYPES } from '../../utils/paymentSources';
 
 export default function ConfigForms({ section, formData, setFormData, errors, setErrors, data }: { section: string; formData: any; setFormData: (v: any) => void; errors: Record<string, string>; setErrors: (v: Record<string, string>) => void; data: Pick<AppData, 'config'> }) {
   switch (section) {
@@ -16,28 +17,25 @@ export default function ConfigForms({ section, formData, setFormData, errors, se
                 setFormData({ ...formData, name: e.target.value });
                 if (errors.name) setErrors({ ...errors, name: '' });
               }} 
-              placeholder="Ej. Bancolombia Principal"
+              placeholder="Ej. Bancolombia ahorros, Visa empresarial, Caja oficina"
               error={errors.name}
             />
           </FormField>
-          <FormField label="Método de Pago" error={errors.paymentMethod}>
+          <FormField label="Tipo" error={errors.type}>
             <Select
-              value={formData.paymentMethod || ''}
+              value={formData.type || ''}
               onChange={e => {
-                setFormData({ ...formData, paymentMethod: e.target.value });
-                if (errors.paymentMethod) setErrors({ ...errors, paymentMethod: '' });
+                setFormData({ ...formData, type: e.target.value });
+                if (errors.type) setErrors({ ...errors, type: '' });
               }}
               options={[
-                { value: '', label: 'Seleccione un método de pago' },
-                ...(data?.config?.paymentMethods || []).map((pm: any) => ({
-                  value: pm.name,
-                  label: pm.name
-                }))
+                { value: '', label: 'Seleccione el tipo de medio' },
+                ...PAYMENT_SOURCE_TYPES,
               ]}
-              error={errors.paymentMethod}
+              error={errors.type}
             />
           </FormField>
-          <FormField label="Últimos 4 Dígitos" error={errors.lastFourDigits}>
+          <FormField label="Últimos 4 dígitos (opcional)" error={errors.lastFourDigits}>
             <Input 
               value={formData.lastFourDigits || ''} 
               onChange={e => {
@@ -72,7 +70,7 @@ export default function ConfigForms({ section, formData, setFormData, errors, se
                 setFormData({ ...formData, description: e.target.value });
                 if (errors.description) setErrors({ ...errors, description: '' });
               }} 
-              placeholder="Ej. Tarjeta corporativa para compras principales..."
+              placeholder="Ej. Cuenta para pagos a mayoristas..."
               error={errors.description}
             />
           </FormField>

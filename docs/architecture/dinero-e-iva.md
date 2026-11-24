@@ -36,6 +36,14 @@ Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [005](..
 - Borrar un abono exige editar ventas en `all` y nunca se hace en una venta pagada (039 H9, H16, decisiones 6 y 10).
 - No hay devoluciones en el sistema: una corrección que deje el total por debajo de lo pagado se rechaza (045).
 
+## Formas de cobro y medios de pago de la agencia
+
+- Hay dos catálogos, uno por dirección del dinero ([diseño](../designs/medios-de-pago-de-la-agencia.md)). Las **formas de cobro** (`metodos_pago`, «Formas de cobro» en Configuración) dicen cómo paga el cliente: los abonos (`pagos_venta.metodo_pago_id`) y el método principal de la venta (`ventas.metodo_pago_principal_id`). Los **medios de pago de la agencia** (`tarjetas_agencia`, sección `cards`) dicen de dónde sale el dinero de la agencia: tarjeta de crédito o débito, cuenta bancaria, caja de efectivo u otro (`tipo`, enum `PaymentSourceType`).
+- La tabla conserva el nombre de cuando solo guardaba tarjetas. Las tarjetas anteriores recibieron su tipo según el nombre de la forma de pago a la que estaban ligadas; `metodo_pago_id` queda solo en ellas y ya no se escribe.
+- El pago al proveedor de cada servicio se guarda en `detalle_venta.tarjeta_proveedor_id` (clave `supplierPaymentMethod`, «Pagado al proveedor con»), que apunta a un medio de la agencia. `detalle_venta.metodo_pago_proveedor_id` es una columna vieja que no se escribe: un informe de pagos a proveedores lee `tarjeta_proveedor_id`.
+- Los formularios ofrecen los medios activos más el que ya esté elegido; el servidor acepta también los inactivos, porque corregir una venta (045) tiene que conservar su medio.
+- Un medio con el que ya se pagó a un proveedor o a un comisionista no se borra: 409 `IN_USE` (se desactiva en su lugar). Es la regla de todo catálogo de Configuración que declara `usos` (`config.service.js::deleteItem`), con un límite: en los catálogos compartidos (aerolíneas, equipaje, tipos de documento) solo ve los usos de la agencia de quien borra, por la RLS.
+
 ## Anular una venta
 
 - Anular no toca importes ni pagos: los pagos registran dinero que entró, y una comisión ya liquidada no se revierte. No se puede anular dos veces (002 T7).
@@ -52,6 +60,7 @@ Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [005](..
 - Cada comisionista tiene su mínimo para retirar, que se define en su ficha; uno sin mínimo propio usa 50.000. Liquidar por debajo del mínimo da 400 (002 T23).
 - `GET /commissions/agents` calcula el acumulado y el mínimo de cada comisionista en un CTE que comparten filas, conteo y resumen. Busca por nombre o documento; `?ready=true` deja solo a los que ya llegaron a su mínimo (acumulado mayor que cero y al menos el mínimo), que es la pestaña «Por pagar». `meta.summary` trae el acumulado por pagar, cuántos están listos y cuántos activos, de todos los comisionistas sin búsqueda ni página: la pantalla no los suma en el navegador.
 - La fecha de una liquidación es un día de Colombia: se guarda, se lee y se filtra como tal (002 T7).
+- Una liquidación guarda el medio de la agencia del que salió el pago (`liquidaciones_comision.medio_pago_id`, cuerpo `paymentSourceId`, obligatorio: sin él, 422; las liquidaciones anteriores pueden no tenerlo). Uno que no existe o es de otra agencia da 400 `PAYMENT_SOURCE_NOT_FOUND`; la clave anterior `paymentMethod` da 422, porque traía un id de forma de pago que podría coincidir con el de un medio. La respuesta y el listado llevan `paymentSource`: el nombre del medio o, en las liquidaciones anteriores, el de su forma de pago (`metodo_pago_id`).
 
 ## Crédito y cobro (cartera)
 

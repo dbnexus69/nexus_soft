@@ -415,12 +415,50 @@ async function main() {
   comprobar('A vende con comisionista', Boolean(agente?.id && ventaCom?.id));
   comprobar('B no ve al comisionista de A en su directorio',
     ((await pedir('GET', '/commissions/agents?perPage=100', tokB)).json?.data || []).every(a => a.id !== agente.id));
-  const liqB = await pedir('POST', '/commissions/settlements', tokB, { agentId: agente.id });
+  // El medio de la agencia del que sale el pago (docs/designs/medios-de-pago-de-la-agencia.md).
+  const sinTipo = await pedir('POST', '/config/cards', tokA, { name: 'Sin tipo' });
+  comprobar('un medio de pago sin tipo: 422 en type', sinTipo.status === 422 && sinTipo.json?.error?.details?.some(d => d.field === 'type'),
+    `HTTP ${sinTipo.status}, ${JSON.stringify(sinTipo.json?.error?.details)}`);
+  const medioA = (await pedir('POST', '/config/cards', tokA, { name: 'Cuenta A', type: 'bank_account', lastFourDigits: '' })).json?.data;
+  const medioB = (await pedir('POST', '/config/cards', tokB, { name: 'Caja B', type: 'cash' })).json?.data;
+  comprobar('A y B crean un medio de pago, sin dígitos', medioA?.type === 'bank_account' && medioA?.lastFourDigits === null && medioB?.type === 'cash',
+    JSON.stringify({ medioA, medioB }));
+  await pedir('POST', '/config/cards', tokA, { name: 'Visa A', type: 'credit_card', lastFourDigits: '1234' });
+  const soloCuentas = await pedir('GET', '/config/cards?type=bank_account', tokA);
+  comprobar('filtrar los medios por tipo: solo las cuentas de A',
+    soloCuentas.status === 200 && soloCuentas.json?.meta?.total === 1 && soloCuentas.json?.data?.[0]?.id === medioA?.id,
+    `HTTP ${soloCuentas.status}, ${JSON.stringify(soloCuentas.json?.data?.map(m => m.name))}`);
+  const tipoMalo = await pedir('GET', '/config/cards?type=tarjeta', tokA);
+  comprobar('filtrar por un tipo que no existe: 422 en type',
+    tipoMalo.status === 422 && tipoMalo.json?.error?.details?.some(d => d.field === 'type'), `HTTP ${tipoMalo.status}`);
+  const liqB = await pedir('POST', '/commissions/settlements', tokB, { agentId: agente.id, paymentSourceId: medioB?.id });
   comprobar('B no puede liquidar al comisionista de A: 404 o 400', una(liqB.status, 400, 404), `HTTP ${liqB.status}`);
-  const liqA = await pedir('POST', '/commissions/settlements', tokA, { agentId: agente.id });
+  const sinMedio = await pedir('POST', '/commissions/settlements', tokA, { agentId: agente.id });
+  comprobar('liquidar sin medio de pago: 422 en paymentSourceId',
+    sinMedio.status === 422 && sinMedio.json?.error?.details?.some(d => d.field === 'paymentSourceId'), `HTTP ${sinMedio.status}`);
+  const claveVieja = await pedir('POST', '/commissions/settlements', tokA, { agentId: agente.id, paymentMethod: 1 });
+  comprobar('liquidar con la clave vieja paymentMethod: 422 (pantalla desactualizada)',
+    claveVieja.status === 422 && claveVieja.json?.error?.details?.some(d => d.field === 'paymentMethod'), `HTTP ${claveVieja.status}`);
+  const medioAjeno = await pedir('POST', '/commissions/settlements', tokA, { agentId: agente.id, paymentSourceId: medioB?.id });
+  comprobar('A no puede liquidar con un medio de B: 400 PAYMENT_SOURCE_NOT_FOUND',
+    medioAjeno.status === 400 && medioAjeno.json?.error?.code === 'PAYMENT_SOURCE_NOT_FOUND', `HTTP ${medioAjeno.status}, ${medioAjeno.json?.error?.code}`);
+  const liqA = await pedir('POST', '/commissions/settlements', tokA, { agentId: agente.id, paymentSourceId: medioA?.id });
   const monto = liqA.json?.data?.amount ?? liqA.json?.data?.monto;
   comprobar('A liquida a su comisionista: 201 por el neto de la venta', liqA.status === 201 && Number(monto) === 60000, `HTTP ${liqA.status}, monto ${monto}`);
-  comprobar('liquidar otra vez, sin ventas pendientes, no es 201', liqA.status === 201 && (await pedir('POST', '/commissions/settlements', tokA, { agentId: agente.id })).status !== 201);
+  comprobar('la liquidación dice de qué medio salió el pago', liqA.json?.data?.paymentSource === 'Cuenta A', JSON.stringify(liqA.json?.data?.paymentSource));
+  const listadoA = (await pedir('GET', '/commissions/settlements', tokA)).json?.data || [];
+  comprobar('el listado de A muestra el medio', listadoA[0]?.paymentSource === 'Cuenta A', JSON.stringify(listadoA[0]?.paymentSource));
+  const usoMedio = (await pedir('GET', `/config/cards/${medioA?.id}`, tokA)).json?.data;
+  comprobar('el medio usado en una liquidación no figura como libre para borrar',
+    usoMedio?.unused === false && usoMedio?.usage?.some(u => u.etiqueta === 'liquidaciones de comisión'), JSON.stringify(usoMedio?.usage));
+  const borrarUsado = await pedir('DELETE', `/config/cards/${medioA?.id}`, tokA);
+  comprobar('borrar un medio ya usado: 409 IN_USE, y la liquidación lo conserva',
+    borrarUsado.status === 409 && borrarUsado.json?.error?.code === 'IN_USE'
+      && (await pedir('GET', '/commissions/settlements', tokA)).json?.data?.[0]?.paymentSource === 'Cuenta A',
+    `HTTP ${borrarUsado.status}, ${borrarUsado.json?.error?.message}`);
+  const libre = (await pedir('POST', '/config/cards', tokA, { name: 'Sin usar', type: 'other' })).json?.data;
+  comprobar('borrar un medio sin usar: 204', (await pedir('DELETE', `/config/cards/${libre?.id}`, tokA)).status === 204);
+  comprobar('liquidar otra vez, sin ventas pendientes, no es 201', liqA.status === 201 && (await pedir('POST', '/commissions/settlements', tokA, { agentId: agente.id, paymentSourceId: medioA?.id })).status !== 201);
   comprobar('B no ve la liquidación de A',
     (await pedir('GET', '/commissions/settlements', tokB)).json?.meta?.total === 0);
   comprobar('A sí la ve',
@@ -604,7 +642,7 @@ async function main() {
     commissionAgentId: agenteMin?.id, commissionAgentAmount: 5000, commissionAgentRetentionPercentage: 0, commissionAgentNetPayment: 5000,
     restaurantData: [{ reservationName: 'Comisión mínima', peopleCount: 2, supplierCost: 1000, ta: 10000 }],
   }));
-  const bajoMinimo = await pedir('POST', '/commissions/settlements', tokA, { agentId: agenteMin?.id });
+  const bajoMinimo = await pedir('POST', '/commissions/settlements', tokA, { agentId: agenteMin?.id, paymentSourceId: medioA?.id });
   comprobar('liquidar por debajo del mínimo: 400 que dice cuál es', bajoMinimo.status === 400 && bajoMinimo.json?.error?.code === 'BELOW_MINIMUM' && /50\.000/.test(bajoMinimo.json?.error?.message || ''),
     `HTTP ${bajoMinimo.status} ${bajoMinimo.json?.error?.message}`);
   const minNegativo = await pedir('PUT', `/commissions/agents/${agenteMin?.id}`, tokA, { paymentThreshold: -5 });

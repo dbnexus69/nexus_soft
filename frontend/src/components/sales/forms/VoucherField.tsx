@@ -5,6 +5,7 @@ import { useId, useRef, useState } from "react";
 import * as api from "../../../api";
 import type { Client, ConfigData, Quote } from "../../../types";
 import { calcularIva } from "../../../utils/iva";
+import { paymentSourceOptions } from "../../../utils/paymentSources";
 
 interface VoucherFieldProps {
   voucher?: { name: string; base64: string };
@@ -299,17 +300,14 @@ export function FinancialSection({ supplierName, supplierCost, ta, incluyeIva = 
           </div>
         </FormField>
         {!cotizando && (
-        <FormField label={`Método de Pago${isPaymentMethodRequired ? ' *' : ''}`}>
+        <FormField label={`Pagado al proveedor con${isPaymentMethodRequired ? ' *' : ''}`}>
           <div className="relative group">
             <LuCreditCard className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 z-10" size={16} />
             <Combobox
               value={supplierPaymentMethod || ""}
               onChange={(val) => onChange({ supplierPaymentMethod: val })}
-              options={paymentMethods.map(m => ({
-                value: String(m.id),
-                label: m.lastFourDigits ? `${m.name} (**${m.lastFourDigits})` : m.name
-              }))}
-              placeholder="Seleccionar método..."
+              options={paymentSourceOptions(paymentMethods, supplierPaymentMethod)}
+              placeholder="Seleccionar medio de pago..."
               inputClassName={`pl-8 ${isPaymentMethodRequired && !supplierPaymentMethod ? 'border-amber-200 dark:border-amber-500/30 bg-amber-50/30 dark:bg-amber-500/10' : 'border-emerald-200 dark:border-emerald-500/30 dark:bg-slate-900/50'}`}
               preventNumbers={false}
               direction="up"

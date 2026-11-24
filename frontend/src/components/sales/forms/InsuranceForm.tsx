@@ -7,6 +7,7 @@ import { InsuranceData, GuestInfo } from "../../../types";
 import type { AppData } from "../../../types";
 import type { ClienteDelFormulario } from "../wizardData";
 import { calcularIva } from "../../../utils/iva";
+import { paymentSourceOptions } from "../../../utils/paymentSources";
 
 interface InsuranceFormProps {
   insurance: InsuranceData;
@@ -229,15 +230,12 @@ export function InsuranceForm({ insurance, onChange, data, client, suppliers = [
             />
           </FormField>
           {!cotizando && (
-          <FormField label="Método de Pago">
+          <FormField label="Pagado al proveedor con">
             <Combobox
               value={insurance.supplierPaymentMethod || ""}
               onChange={(val) => onChange({ supplierPaymentMethod: val })}
-              options={(data?.config?.cards || []).map((m) => ({
-                value: String(m.id),
-                label: m.lastFourDigits ? `${m.name} (**${m.lastFourDigits})` : m.name,
-              }))}
-              placeholder="Seleccionar método..."
+              options={paymentSourceOptions(data?.config?.cards, insurance.supplierPaymentMethod)}
+              placeholder="Seleccionar medio de pago..."
               direction="up"
             />
           </FormField>

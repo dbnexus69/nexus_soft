@@ -85,7 +85,8 @@ async function main() {
     JSON.stringify(deB?.meta?.summary));
 
   console.log('\n  Tras liquidar');
-  const liq = await pedir('POST', '/commissions/settlements', tokA, { agentId: listo.id });
+  const medio = (await pedir('POST', '/config/cards', tokA, { name: 'Caja', type: 'cash' })).json?.data;
+  const liq = await pedir('POST', '/commissions/settlements', tokA, { agentId: listo.id, paymentSourceId: medio?.id });
   const despues = await listar(tokA);
   comprobar('liquidar: 201', liq.status === 201, `HTTP ${liq.status}`);
   comprobar('el resumen baja: 40.000 por pagar y ninguno listo', despues?.meta?.summary?.totalAccumulated === 40000 && despues?.meta?.summary?.readyCount === 0,

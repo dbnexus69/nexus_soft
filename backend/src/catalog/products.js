@@ -42,7 +42,7 @@ const PRODUCT_INCLUDES = {
 };
 
 
-/** La tarjeta de la agencia con la que se le pagó al proveedor, o null. */
+/** El medio de la agencia (tarjeta, cuenta, caja…) con el que se le pagó al proveedor, o null. */
 function tarjetaDelProveedor(d) {
   const t = d.tarjetas_agencia;
   return t ? { id: t.id, name: t.nombre, lastFourDigits: t.ultimos_cuatro || null } : null;

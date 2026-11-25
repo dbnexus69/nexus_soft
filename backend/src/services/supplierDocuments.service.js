@@ -1,8 +1,8 @@
 const prisma = require('../config/db');
 const almacenamiento = require('../utils/almacenamiento');
 const { nombreUnico } = require('../middleware/upload');
-const { BadRequestError, ConflictError, NotFoundError } = require('../errors/AppError');
-const { storedFileName, supplierDocumentToApi: toApi } = require('../utils/supplierDocument');
+const { AppError, BadRequestError, ConflictError, NotFoundError } = require('../errors/AppError');
+const { isSendable, storedFileName, supplierDocumentToApi: toApi } = require('../utils/supplierDocument');
 
 /**
  * Documentos de proveedor (spec 060): la cotización o el tarifario que manda un proveedor en su propio formato.
@@ -32,11 +32,12 @@ async function listSupplierDocuments(supplierId) {
  * Sube el archivo y crea la fila. El archivo se sube solo después de comprobar el proveedor; si la escritura
  * falla, se borra para no dejar huérfanos (mismo patrón que el voucher de un producto, spec 031).
  */
-async function createSupplierDocument({ supplierId, name, file, actorId }) {
+async function createSupplierDocument({ supplierId, name, shareWithClient = false, file, actorId }) {
   if (!file) throw new BadRequestError('Falta el archivo del documento (campo "file")');
   if (!ALLOWED_MIME_TYPES.has(file.mimetype)) {
     throw new BadRequestError('Tipo de archivo no permitido: se aceptan PDF, JPG, PNG, DOC y DOCX');
   }
+  assertShareable(shareWithClient, file.mimetype);
 
   const supplier = await prisma.proveedores.findFirst({ where: { id: supplierId, status: 'active' }, select: { id: true } });
   if (!supplier) throw new NotFoundError('Proveedor no encontrado o inactivo');
@@ -52,6 +53,7 @@ async function createSupplierDocument({ supplierId, name, file, actorId }) {
         nombre_original: file.originalname,
         tipo_mime: file.mimetype,
         tamano_bytes: file.size,
+        enviable_al_cliente: shareWithClient,
         creado_por_id: actorId,
       },
     });
@@ -60,6 +62,27 @@ async function createSupplierDocument({ supplierId, name, file, actorId }) {
     await almacenamiento.borrar('adjuntos', storedName).catch(() => {});
     throw err;
   }
+}
+
+/** Un Word no se envía al cliente: marcarlo como enviable es un error del formulario, no algo que se ignore. */
+function assertShareable(shareWithClient, mimeType) {
+  if (shareWithClient && !isSendable(mimeType)) {
+    const message = 'Solo un PDF o una imagen se puede enviar al cliente';
+    throw new AppError(`Datos inválidos: shareWithClient: ${message}`, 422, 'VALIDATION_ERROR', [{ field: 'shareWithClient', message }]);
+  }
+}
+
+/**
+ * PATCH: marca o desmarca si un documento se puede enviar al cliente. Es lo único que cambia de un documento: el
+ * archivo no se edita ni se reemplaza. Lo que ya se envió no cambia; vale para los envíos siguientes.
+ */
+async function updateSupplierDocument(id, { shareWithClient }) {
+  const row = await prisma.documentos_proveedor.findFirst({ where: { id, deleted_at: null }, select: { tipo_mime: true } });
+  if (!row) throw new NotFoundError('Documento no encontrado');
+  assertShareable(shareWithClient, row.tipo_mime);
+  const updated = await prisma.documentos_proveedor.update({ where: { id }, data: { enviable_al_cliente: shareWithClient } });
+  const { id: docId, shareWithClient: share, sendable } = toApi(updated);
+  return { id: docId, shareWithClient: share, sendable };
 }
 
 // Lo que dura una URL firmada de descarga, como la del voucher.
@@ -121,6 +144,6 @@ async function lockLiveSupplierDocuments(tx, ids) {
 }
 
 module.exports = {
-  listSupplierDocuments, createSupplierDocument, deleteSupplierDocument, getSupplierDocumentDownloadUrl,
+  listSupplierDocuments, createSupplierDocument, updateSupplierDocument, deleteSupplierDocument, getSupplierDocumentDownloadUrl,
   lockLiveSupplierDocuments,
 };

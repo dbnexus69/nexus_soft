@@ -13,15 +13,22 @@ exports.list = async (req, res, next) => {
 
 exports.create = async (req, res, next) => {
   try {
-    const { supplierId, name } = req.validatedBody;
+    const { supplierId, name, shareWithClient } = req.validatedBody;
     const data = await service.createSupplierDocument({
       supplierId,
       name,
+      shareWithClient,
       file: req.file,
       // Suplantando, el id de quien actúa es de otra agencia y la columna es una clave ajena compuesta.
       actorId: req.suplantacion ? null : req.user.id,
     });
     success(res, data, null, 201);
+  } catch (err) { next(err); }
+};
+
+exports.update = async (req, res, next) => {
+  try {
+    success(res, await service.updateSupplierDocument(Number(req.params.id), req.validatedBody));
   } catch (err) { next(err); }
 };
 

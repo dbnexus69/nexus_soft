@@ -198,6 +198,8 @@ const SECTION_MAP = {
       nights: r.paquete_hotel?.[0]?.noches || null,
       includedServices: r.servicios_incluidos,
       notIncluded: r.no_incluido,
+      // El proveedor del paquete, para editar uno por proveedor sin documento (el selector lo preselecciona).
+      supplierId: r.paquete_proveedor?.[0]?.proveedor_id ?? null,
       // El proveedor sale aunque no haya hotel: un paquete por proveedor no tiene hotel y el asistente lo
       // precarga desde aquí (`PlanForm.tsx::handleSelectPackage`).
       accommodation: r.paquete_hotel?.[0] ? {
@@ -224,16 +226,25 @@ const SECTION_MAP = {
       } : undefined
     }),
     reverseTransform: async (d, actorId) => {
-      // Spec 060: un paquete por proveedor solo lleva nombre, destino y documento; el resto vive en el documento.
-      // El proveedor se toma del documento en el servidor, nunca del navegador.
+      // Spec 060: un paquete por proveedor solo lleva nombre, destino y, si los hay, documento y proveedor; el resto
+      // vive en el documento. Los dos son opcionales (decisión del usuario, 2026-11-25). Con documento, el proveedor
+      // es el del documento, leído en el servidor; sin él, el que se eligió (de la agencia, por la RLS).
       if (d.origin === 'supplier') {
-        const document = await prisma.documentos_proveedor.findFirst({
-          where: { id: Number(d.supplierDocumentId), deleted_at: null },
-          select: { id: true, proveedor_id: true },
-        });
-        if (!document) {
-          const message = 'El documento no existe o fue eliminado';
-          throw new AppError(`Datos inválidos: supplierDocumentId: ${message}`, 422, 'VALIDATION_ERROR', [{ field: 'supplierDocumentId', message }]);
+        const invalid = (field, message) =>
+          new AppError(`Datos inválidos: ${field}: ${message}`, 422, 'VALIDATION_ERROR', [{ field, message }]);
+        let document = null;
+        if (d.supplierDocumentId) {
+          document = await prisma.documentos_proveedor.findFirst({
+            where: { id: Number(d.supplierDocumentId), deleted_at: null },
+            select: { id: true, proveedor_id: true },
+          });
+          if (!document) throw invalid('supplierDocumentId', 'El documento no existe o fue eliminado');
+        }
+        let supplierId = document?.proveedor_id ?? null;
+        if (!supplierId && d.supplierId) {
+          const supplier = await prisma.proveedores.findFirst({ where: { id: Number(d.supplierId) }, select: { id: true } });
+          if (!supplier) throw invalid('supplierId', 'El proveedor no existe');
+          supplierId = supplier.id;
         }
         return {
           nombre: d.name || 'Sin nombre',
@@ -242,8 +253,8 @@ const SECTION_MAP = {
           no_incluido: '',
           creado_por_id: actorId,
           origen: 'supplier',
-          documento_proveedor_id: document.id,
-          paquete_proveedor: { create: [{ proveedor_id: document.proveedor_id }] },
+          documento_proveedor_id: document?.id ?? null,
+          paquete_proveedor: supplierId ? { create: [{ proveedor_id: supplierId }] } : undefined,
         };
       }
 

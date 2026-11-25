@@ -259,11 +259,14 @@ for (const [slug, form] of Object.entries(EJEMPLOS)) {
   const cargada = loadedFromRows('plan', rows1);
   cargada.prod_planes.documentos_proveedor = {
     id: 40, numero: 1, nombre: 'Tarifario 2027', nombre_original: 'tarifario.pdf', tipo_mime: 'application/pdf',
-    tamano_bytes: 1000, archivo: '/uploads/abc.pdf', creado_at: new Date('2026-11-25T12:00:00Z'),
+    tamano_bytes: 1000, archivo: '/uploads/abc.pdf', enviable_al_cliente: true, creado_at: new Date('2026-11-25T12:00:00Z'),
   };
   const formulario = lineToForm('plan', cargada);
   comprobar('plan por proveedor: el formulario muestra el documento enviable',
     formulario.supplierDocument?.name === 'Tarifario 2027' && formulario.supplierDocument.sendable === true && formulario.packageType === 'supplier');
+  const sinMarcar = lineToForm('plan', { ...cargada, prod_planes: { ...cargada.prod_planes, documentos_proveedor: { ...cargada.prod_planes.documentos_proveedor, enviable_al_cliente: false } } });
+  comprobar('plan por proveedor: un documento sin marcar no es enviable',
+    sinMarcar.supplierDocument?.shareWithClient === false && sinMarcar.supplierDocument.sendable === false);
   comprobar('plan por proveedor: el documento del formulario no cambia las filas',
     isDeepStrictEqual(lineRows(CATEGORY_BY_SLUG.plan, formulario, ctx, ids), rows1));
 }

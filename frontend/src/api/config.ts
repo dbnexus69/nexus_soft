@@ -56,13 +56,20 @@ export async function listSupplierDocuments(supplierId: number) {
   return res.data.data as SupplierDocument[];
 }
 
-export async function uploadSupplierDocument(supplierId: number, name: string, file: File) {
+export async function uploadSupplierDocument(supplierId: number, name: string, file: File, shareWithClient = false) {
   const body = new FormData();
   body.append('supplierId', String(supplierId));
   body.append('name', name);
+  body.append('shareWithClient', String(shareWithClient));
   body.append('file', file, file.name);
   const res = await api.post('/config/supplier-documents', body, { headers: { 'Content-Type': 'multipart/form-data' } });
   return res.data.data as SupplierDocument;
+}
+
+/** Marca o desmarca si el documento se puede enviar al cliente; es lo único que cambia de un documento. */
+export async function updateSupplierDocument(id: number, shareWithClient: boolean) {
+  const res = await api.patch(`/config/supplier-documents/${id}`, { shareWithClient });
+  return res.data.data as Pick<SupplierDocument, 'id' | 'shareWithClient' | 'sendable'>;
 }
 
 export async function deleteSupplierDocument(id: number) {

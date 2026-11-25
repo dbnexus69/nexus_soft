@@ -483,7 +483,7 @@ model paquetes {
   creado_at                 DateTime                   @default(now())
   deleted_at                DateTime?
   /// Spec 060: `own` (todo a mano) o `supplier` (nace de un documento del proveedor). Los mismos valores que
-  /// `prod_planes.tipo_paquete`. Un CHECK de la migración exige documento con `supplier` y lo prohíbe con `own`.
+  /// `prod_planes.tipo_paquete`. Un CHECK prohíbe documento con `own`; con `supplier` es opcional.
   origen                    String                     @default("own")
   documento_proveedor_id    Int?
   documentos_proveedor      documentos_proveedor?      @relation(fields: [documento_proveedor_id], references: [id], onDelete: Restrict)
@@ -1505,25 +1505,28 @@ model vouchers_venta {
 /// Se sube una vez y lo reutilizan los paquetes del catálogo de origen `supplier`. No se edita ni se reemplaza:
 /// para cambiarlo se sube otro. El borrado es lógico y se niega mientras lo use un paquete o una venta.
 model documentos_proveedor {
-  id              Int           @id @default(autoincrement())
+  id                  Int           @id @default(autoincrement())
   /// El número que ve la agencia; lo pone el disparador `app_asignar_numero()`.
-  numero          Int?
-  proveedor_id    Int
+  numero              Int?
+  proveedor_id        Int
   /// El nombre con que se elige en el formulario (ej. «Tarifario Hotel X 2027»).
-  nombre          String
+  nombre              String
   /// `/uploads/<fichero>` del bucket `adjuntos`, como `detalle_venta.voucher_url` (spec 031).
-  archivo         String
-  nombre_original String
-  tipo_mime       String
-  tamano_bytes    Int
+  archivo             String
+  nombre_original     String
+  tipo_mime           String
+  tamano_bytes        Int
+  /// Si se puede enviar al cliente con el voucher: lo marca quien lo sube (por defecto no), porque puede traer las
+  /// tarifas netas de la agencia. Un Word nunca se envía, esté marcado o no.
+  enviable_al_cliente Boolean       @default(false)
   /// Nulo si quien sube está suplantando: su id es de otra agencia.
-  creado_por_id   Int?
-  creado_at       DateTime      @default(now())
-  deleted_at      DateTime?
-  proveedores     proveedores   @relation(fields: [proveedor_id], references: [id], onDelete: Restrict)
-  usuarios        usuarios?     @relation(fields: [creado_por_id], references: [id], onDelete: Restrict)
-  paquetes        paquetes[]
-  prod_planes     prod_planes[]
+  creado_por_id       Int?
+  creado_at           DateTime      @default(now())
+  deleted_at          DateTime?
+  proveedores         proveedores   @relation(fields: [proveedor_id], references: [id], onDelete: Restrict)
+  usuarios            usuarios?     @relation(fields: [creado_por_id], references: [id], onDelete: Restrict)
+  paquetes            paquetes[]
+  prod_planes         prod_planes[]
 
   empresa_id Int      @default(dbgenerated("NULLIF(current_setting('app.empresa_id', true), '')::integer"))
   empresas   empresas @relation(fields: [empresa_id], references: [id])

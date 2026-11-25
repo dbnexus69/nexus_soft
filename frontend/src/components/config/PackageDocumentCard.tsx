@@ -41,7 +41,9 @@ export function PackageDocumentCard({ document }: { document?: SupplierDocument 
             {document.supplier ? `${document.supplier} · ` : ''}{document.fileName}
           </p>
           <p className="mt-1 text-xs text-gray-600 dark:text-slate-300">
-            {document.sendable ? 'Se puede enviar al cliente con el voucher.' : 'Documento interno (Word): no se envía al cliente.'}
+            {document.sendable
+              ? 'Se puede enviar al cliente con el voucher.'
+              : 'Documento interno: no se envía al cliente (no está marcado como enviable, o es un Word).'}
           </p>
         </div>
         <button

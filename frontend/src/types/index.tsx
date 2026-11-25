@@ -375,7 +375,9 @@ export interface SupplierDocument {
   fileName: string;
   mimeType: string;
   size: number;
-  /** PDF, JPG o PNG: se puede enviar al cliente con el voucher. Un Word queda interno. */
+  /** Lo marcó quien lo subió como enviable al cliente (puede ser una cotización con tarifas netas o una muestra). */
+  shareWithClient: boolean;
+  /** Lo que de verdad puede salir con el voucher: marcado y PDF, JPG o PNG. Un Word queda interno. */
   sendable: boolean;
   createdAt: string;
   /** Solo en el detalle de un paquete del catálogo: el proveedor del documento. */

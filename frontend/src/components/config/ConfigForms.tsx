@@ -427,6 +427,9 @@ export default function ConfigForms({ section, formData, setFormData, errors, se
               suppliers={data.config.suppliers}
               value={formData.supplierDocumentId ?? null}
               initialDocument={formData.supplierDocument}
+              initialSupplierId={formData.supplierId}
+              // Otro proveedor suelta el documento con que se abrió el paquete: ya no es de este proveedor.
+              onSupplierChange={supplierId => setFormData((current: any) => ({ ...current, supplierId, supplierDocument: undefined }))}
               // Sobre el estado vigente, no el de este render: la subida responde tarde y, con `{ ...formData }`,
               // deshacía lo que el usuario cambió mientras tanto (nombre, destino).
               onChange={supplierDocumentId => {

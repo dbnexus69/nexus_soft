@@ -382,6 +382,10 @@ class UsersService {
       throw new NotFoundError('Usuario no encontrado');
     }
     comprobarEdicion(usuario, data, solicitante);
+    // Quitarle el rol o desactivar al último superadministrador activo deja la aplicación sin quien
+    // gestione agencias y permisos, igual que darlo de baja (`removeUser`).
+    const stopsBeingSuperadmin = usuario.roles.nombre === 'superadmin' && usuario.status === 'active'
+      && ((data.role && data.role !== 'superadmin') || data.status === 'inactive');
 
     const reseteoAjeno = Boolean(data.password) && usuario.id !== solicitante?.id;
     if (data.password) {
@@ -426,6 +430,9 @@ class UsersService {
     // alta a otro y reactivar al primero dejaba la agencia por encima del límite.
     const reactiva = updateData.status === 'active' && usuario.status !== 'active';
     const updated = await prisma.transaccion(async (tx) => {
+      if (stopsBeingSuperadmin) {
+        await this._ensureAnotherActiveSuperadmin(tx, id, 'Es el único superadministrador activo. Asigna ese rol a otro usuario antes de quitárselo o desactivarlo.');
+      }
       if (reactiva) await this._comprobarLimiteDeUsuarios(tx);
       if (data.docNumber) {
         const existingDoc = await tx.personas.findFirst({ where: { documento: data.docNumber } });
@@ -503,6 +510,27 @@ class UsersService {
     if (!envio.success) console.error('[PASSWORD_NOTICE_FAILED]', 'usuario', usuario.id);
   }
 
+  /**
+   * Que quede otro superadministrador activo además de `id`. Es el único rol que reescribe permisos y
+   * gestiona agencias: perder el último no tiene vuelta desde la interfaz.
+   *
+   * Va dentro de la transacción que escribe, tras bloquear la fila de la agencia (el mismo bloqueo que el
+   * cupo de usuarios): sin él, dos superadministradores que se desactivan a la vez contaban cada uno al
+   * otro como el que quedaba, y no quedaba ninguno.
+   */
+  async _ensureAnotherActiveSuperadmin(tx, id, message) {
+    await tx.$queryRaw`SELECT id FROM empresas WHERE id = ${empresaActual()} FOR UPDATE`;
+    const others = await tx.usuarios.count({
+      where: {
+        id: { not: id },
+        status: 'active',
+        roles: { nombre: 'superadmin' },
+        personas: { deleted_at: null },
+      },
+    });
+    if (others === 0) throw new BadRequestError(message);
+  }
+
   async removeUser(id, { requestedBy, requestedRole } = {}) {
     const usuario = await prisma.usuarios.findFirst({
       where: { id, personas: { deleted_at: null } },
@@ -525,21 +553,8 @@ class UsersService {
     // Y no puede quedar la aplicación sin superadministrador: es el único rol
     // que puede reescribir los permisos, así que perderlo no tiene vuelta
     // desde la interfaz.
-    if (usuario.roles.nombre === 'superadmin') {
-      const otros = await prisma.usuarios.count({
-        where: {
-          id: { not: id },
-          status: 'active',
-          roles: { nombre: 'superadmin' },
-          personas: { deleted_at: null },
-        },
-      });
-      if (otros === 0) {
-        throw new BadRequestError(
-          'Es el único superadministrador activo. Asigna ese rol a otro usuario antes de darlo de baja.'
-        );
-      }
-    }
+    const ensureSuperadminRemains = (tx) => usuario.roles.nombre === 'superadmin'
+      && this._ensureAnotherActiveSuperadmin(tx, id, 'Es el único superadministrador activo. Asigna ese rol a otro usuario antes de darlo de baja.');
 
     const [ventas, clientesCreados, paquetesCreados] = await Promise.all([
       prisma.ventas.count({ where: { usuario_id: id } }),
@@ -557,6 +572,7 @@ class UsersService {
 
     if (conHistorial) {
       await prisma.transaccion(async (tx) => {
+        await ensureSuperadminRemains(tx);
         await tx.usuarios.update({ where: { id }, data: { status: 'inactive' } });
         // Inhabilitar sin cerrar la sesión abierta no inhabilita nada: el token
         // ya emitido seguía valiendo hasta caducar.
@@ -586,6 +602,7 @@ class UsersService {
     // entre los vivos. Sus `logs_usuarios` tampoco se tiran: eran la traza de
     // lo que hizo mientras estuvo.
     await prisma.transaccion(async (tx) => {
+      await ensureSuperadminRemains(tx);
       await tx.sesiones.deleteMany({ where: { usuario_id: id } });
       await tx.usuarios.update({
         where: { id },

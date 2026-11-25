@@ -311,6 +311,13 @@ export const UserModal: React.FC<UserModalProps> = ({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <FormField label="Rol del Sistema" required>
+                {/* El superadministrador no está en la lista (no se asigna desde aquí): sin esto, la lista
+                    mostraba «Asesor», su primera opción, aunque el rol guardado fuera otro. */}
+                {editingUser?.role === "superadmin" ? (
+                  <p className="flex h-12 items-center rounded-xl border border-gray-border px-4 text-sm font-semibold text-primary dark:border-slate-700 dark:text-white">
+                    Superadministrador
+                  </p>
+                ) : (
                 <Select
                   className="h-12 rounded-xl bg-white dark:bg-slate-900 focus:bg-gray-50 dark:focus:bg-slate-800 transition-colors"
                   value={formData.role}
@@ -321,6 +328,7 @@ export const UserModal: React.FC<UserModalProps> = ({
                   <option value="freelancer">Freelancer</option>
                   <option value="admin">Administrador</option>
                 </Select>
+                )}
               </FormField>
 
               <FormField label="Tipo de Documento" error={errors.docTypeId} required>

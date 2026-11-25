@@ -3,8 +3,6 @@ const { AppError, NotFoundError, BadRequestError, ConflictError } = require('../
 const { TIPOS_DE_MEDIO } = require('../schemas/config.schema');
 const { buildMeta } = require('../utils/paginationHelper');
 const { idPorNombre } = require('../utils/idPorNombre');
-const { supplierDocumentToApi } = require('../utils/supplierDocument');
-const { lockLiveSupplierDocuments } = require('./supplierDocuments.service');
 const { columnasDeDocumento } = require('../utils/tipoDocumento');
 
 const SECTION_MAP = {
@@ -165,7 +163,6 @@ const SECTION_MAP = {
     include: {
       paquete_hotel: true, paquete_tarifas: true, paquete_asistencia_medica: true,
       paquete_vuelo: { include: { aerolineas: true } }, paquete_proveedor: { include: { proveedores: true } },
-      documentos_proveedor: { include: { proveedores: { select: { nombre: true } } } },
     },
     // El listado solo necesita lo que se ve en la tabla y en el selector.
     // El include completo son 5 relaciones = 6 viajes a la base por consulta;
@@ -191,14 +188,10 @@ const SECTION_MAP = {
       name: r.nombre,
       destination: r.destino,
       origin: r.origen,
-      supplierDocument: r.documentos_proveedor ? {
-        ...supplierDocumentToApi(r.documentos_proveedor),
-        supplier: r.documentos_proveedor.proveedores?.nombre,
-      } : undefined,
       nights: r.paquete_hotel?.[0]?.noches || null,
       includedServices: r.servicios_incluidos,
       notIncluded: r.no_incluido,
-      // El proveedor del paquete, para editar uno por proveedor sin documento (el selector lo preselecciona).
+      // El proveedor del paquete, para editar uno por proveedor (el formulario lo preselecciona).
       supplierId: r.paquete_proveedor?.[0]?.proveedor_id ?? null,
       // El proveedor sale aunque no haya hotel: un paquete por proveedor no tiene hotel y el asistente lo
       // precarga desde aquí (`PlanForm.tsx::handleSelectPackage`).
@@ -226,24 +219,17 @@ const SECTION_MAP = {
       } : undefined
     }),
     reverseTransform: async (d, actorId) => {
-      // Spec 060: un paquete por proveedor solo lleva nombre, destino y, si los hay, documento y proveedor; el resto
-      // vive en el documento. Los dos son opcionales (decisión del usuario, 2026-11-25). Con documento, el proveedor
-      // es el del documento, leído en el servidor; sin él, el que se eligió (de la agencia, por la RLS).
+      // Spec 060: un paquete por proveedor solo lleva nombre, destino y, si se eligió, su proveedor (de la agencia,
+      // por la RLS); el vuelo, el hotel y el dinero se ponen en la venta, y el voucher con la tarifa se adjunta en
+      // su línea (spec 063).
       if (d.origin === 'supplier') {
-        const invalid = (field, message) =>
-          new AppError(`Datos inválidos: ${field}: ${message}`, 422, 'VALIDATION_ERROR', [{ field, message }]);
-        let document = null;
-        if (d.supplierDocumentId) {
-          document = await prisma.documentos_proveedor.findFirst({
-            where: { id: Number(d.supplierDocumentId), deleted_at: null },
-            select: { id: true, proveedor_id: true },
-          });
-          if (!document) throw invalid('supplierDocumentId', 'El documento no existe o fue eliminado');
-        }
-        let supplierId = document?.proveedor_id ?? null;
-        if (!supplierId && d.supplierId) {
+        let supplierId = null;
+        if (d.supplierId) {
           const supplier = await prisma.proveedores.findFirst({ where: { id: Number(d.supplierId) }, select: { id: true } });
-          if (!supplier) throw invalid('supplierId', 'El proveedor no existe');
+          if (!supplier) {
+            throw new AppError('Datos inválidos: supplierId: El proveedor no existe', 422, 'VALIDATION_ERROR',
+              [{ field: 'supplierId', message: 'El proveedor no existe' }]);
+          }
           supplierId = supplier.id;
         }
         return {
@@ -253,7 +239,6 @@ const SECTION_MAP = {
           no_incluido: '',
           creado_por_id: actorId,
           origen: 'supplier',
-          documento_proveedor_id: document?.id ?? null,
           paquete_proveedor: supplierId ? { create: [{ proveedor_id: supplierId }] } : undefined,
         };
       }
@@ -276,9 +261,7 @@ const SECTION_MAP = {
         // `d.creado_por_id || 1`, que ni leía el id real ni distinguía crear
         // de editar — un id fijo que además no pertenece a todas las agencias.
         creado_por_id: actorId,
-        // Explícitos: un paquete que vuelve de «Por proveedor» a «Propio» suelta su documento.
         origen: 'own',
-        documento_proveedor_id: null,
         paquete_hotel: d.accommodation?.hotel ? {
           create: [{
             hotel_nombre: d.accommodation.hotel,
@@ -466,12 +449,7 @@ class ConfigService {
       delete createData.id;
     }
 
-    // En una transacción para que el documento de un paquete por proveedor (spec 060) se bloquee y se compruebe
-    // vigente junto con la escritura: si no, un borrado a la vez lo dejaba apuntando a un documento sin archivo.
-    const created = await prisma.transaccion(async (tx) => {
-      if (section === 'packages') await lockLiveSupplierDocuments(tx, [createData.documento_proveedor_id]);
-      return tx[config.model].create({ data: createData, include: config.include });
-    });
+    const created = await prisma[config.model].create({ data: createData, include: config.include });
 
     return config.transform(created);
   }
@@ -493,7 +471,6 @@ class ConfigService {
       // falla, la transacción deja el paquete como estaba.
       if (config.reverseTransform && section === 'packages') {
         await this._assertPackageOriginKept(tx, id, updateData.origen);
-        await lockLiveSupplierDocuments(tx, [updateData.documento_proveedor_id]);
         await this._borrarRelacionesDePaquete(tx, id);
       }
       return tx[config.model].update({

@@ -19,7 +19,6 @@ const { alcanceDeEscritura, aAlcance } = require('../utils/alcancePermisos');
 const { listSales } = require('./salesList');
 const { getCreditPortfolio, getClientCredits } = require('./ventasCartera');
 const { escribirProductos } = require('./saleProducts');
-const { lockLiveSupplierDocuments } = require('./supplierDocuments.service');
 const { idPorNombre } = require('../utils/idPorNombre');
 
 /**
@@ -395,11 +394,6 @@ class SalesService {
           throw new ConflictError('La cotización no está aceptada, ya tiene una venta o no se puede convertir');
         }
       }
-
-      // Spec 060: el documento que cada línea de paquete copia del catálogo, bloqueado y vigente en esta misma
-      // transacción (un borrado a la vez espera y después ve el uso).
-      await lockLiveSupplierDocuments(tx, (body.planData || [])
-        .map(p => catalogos.paquetes.get(Number(p?.packageId))?.documento_proveedor_id));
 
       // Los productos y sus personas, a razón de una inserción por tabla (saleProducts.js).
       await escribirProductos(tx, {

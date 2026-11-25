@@ -94,34 +94,26 @@ export default function Sales() {
   const [voucherSale, setVoucherSale] = useState<Sale | null>(null);
   const [isPdfGenerating, setIsPdfGenerating] = useState(false);
   const [isSendingVoucher, setIsSendingVoucher] = useState(false);
-  // Lo que puede ir aparte del PDF de la venta, cada cosa con su casilla desmarcada por defecto: el documento del
-  // catálogo que quien lo subió marcó como enviable (spec 060) y los vouchers de la reserva (spec 062). Solo PDF e
-  // imágenes; un Word queda interno.
-  const [sendableDocuments, setSendableDocuments] = useState(0);
+  // Los vouchers de la reserva van aparte del PDF de la venta solo si se marca su casilla, desmarcada por defecto
+  // (specs 062 y 063). Solo PDF e imágenes; un Word queda interno.
   const [sendableVouchers, setSendableVouchers] = useState(0);
-  const [includeSupplierDocuments, setIncludeSupplierDocuments] = useState(false);
   const [includeReservationVouchers, setIncludeReservationVouchers] = useState(false);
   type SignedFile = { name: string; fileName: string; url: string };
-  const [extraLinks, setExtraLinks] = useState<{ documents: SignedFile[]; vouchers: SignedFile[] } | null>(null);
+  const [extraLinks, setExtraLinks] = useState<SignedFile[] | null>(null);
 
   useEffect(() => {
-    setIncludeSupplierDocuments(false);
     setIncludeReservationVouchers(false);
     setExtraLinks(null);
-    setSendableDocuments(0);
     setSendableVouchers(0);
     if (!voucherSale) return;
     let alive = true;
-    // Sin las listas, el diálogo sigue como antes: voucher solo.
-    api.getSaleSupplierDocuments(voucherSale.id)
-      .then(docs => { if (alive) setSendableDocuments(docs.filter(d => d.sendable).length); })
-      .catch(err => console.warn('[SUPPLIER_DOCUMENTS_LOAD_FAILED]', err?.message));
+    // Sin la lista, el diálogo sigue como antes: voucher solo.
     api.listProductVouchers(voucherSale.id)
       .then(list => { if (alive) setSendableVouchers(list.filter(v => SENDABLE_TYPES.includes(v.mimeType)).length); })
       .catch(err => console.warn('[PRODUCT_VOUCHERS_LOAD_FAILED]', err?.message));
     return () => { alive = false; };
   }, [voucherSale]);
-  const voucherExtras = { includeSupplierDocuments, includeReservationVouchers };
+  const voucherExtras = { includeReservationVouchers };
 
   // Búsqueda, estado, fechas, orden y alcance por rol los resuelve el servidor.
   // La tabla pinta la página que recibe, sin volver a filtrarla.
@@ -204,13 +196,13 @@ export default function Sales() {
     if (!voucherSale) return;
     setIsPdfGenerating(true);
     try {
-      const { url, supplierDocuments = [], reservationVouchers = [] } = await api.getVoucherUrl(voucherSale.id, voucherExtras);
+      const { url, reservationVouchers = [] } = await api.getVoucherUrl(voucherSale.id, voucherExtras);
       // Navegar a la URL y no `window.open`: tras el `await` ya no cuenta como clic del usuario y el bloqueador
       // de ventanas emergentes lo frenaba en silencio. La URL responde como adjunto, así que la página no se va.
       window.location.assign(url);
       // Los demás archivos se bajan uno a uno desde el diálogo: abrir varias descargas a la vez también lo
       // frenaría el navegador.
-      if (supplierDocuments.length || reservationVouchers.length) setExtraLinks({ documents: supplierDocuments, vouchers: reservationVouchers });
+      if (reservationVouchers.length) setExtraLinks(reservationVouchers);
       else setVoucherSale(null);
     } catch (err: any) {
       setSuccessMessage(err?.response?.data?.error?.message || 'No se pudo generar el voucher');
@@ -525,37 +517,20 @@ export default function Sales() {
               checked={includeReservationVouchers}
               onChange={setIncludeReservationVouchers}
               disabled={isSendingVoucher || isPdfGenerating}
-              title={sendableVouchers === 1 ? 'Incluir el voucher de la reserva' : `Incluir los ${sendableVouchers} vouchers de la reserva`}
+              title={sendableVouchers === 1 ? 'Adjuntar el voucher de la reserva' : `Adjuntar los ${sendableVouchers} vouchers de la reserva`}
               hint="Los que se adjuntaron a los servicios de esta venta (PDF e imágenes), como archivos aparte."
             />
           )}
-          {!extraLinks && sendableDocuments > 0 && (
-            <VoucherExtraOption
-              checked={includeSupplierDocuments}
-              onChange={setIncludeSupplierDocuments}
-              disabled={isSendingVoucher || isPdfGenerating}
-              title={sendableDocuments === 1 ? 'Incluir el documento del proveedor (catálogo)' : `Incluir los ${sendableDocuments} documentos del proveedor (catálogo)`}
-              hint="El que se adjuntó al paquete en Configuración y se marcó como enviable al cliente, como archivo aparte."
-            />
-          )}
           {extraLinks && (
-            <div className="space-y-3 rounded-xl border border-gray-200 p-3 text-sm dark:border-slate-700">
-              <p className="font-medium text-gray-800 dark:text-slate-100">El voucher se está descargando. Los demás archivos:</p>
-              {[{ title: 'Vouchers de la reserva', files: extraLinks.vouchers }, { title: 'Documento del proveedor (catálogo)', files: extraLinks.documents }]
-                .filter(group => group.files.length > 0)
-                .map(group => (
-                  <div key={group.title}>
-                    <p className="text-xs font-medium text-gray-600 dark:text-slate-300">{group.title}</p>
-                    <ul className="mt-1 space-y-1">
-                      {group.files.map(d => (
-                        <li key={d.url}>
-                          <a href={d.url} className="text-primary underline underline-offset-2 hover:opacity-80 dark:text-accent">{d.name}</a>
-                          {d.fileName !== d.name ? <span className="text-xs text-gray-500 dark:text-slate-400"> · {d.fileName}</span> : null}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+            <div className="space-y-2 rounded-xl border border-gray-200 p-3 text-sm dark:border-slate-700">
+              <p className="font-medium text-gray-800 dark:text-slate-100">El voucher se está descargando. Los vouchers de la reserva:</p>
+              <ul className="space-y-1">
+                {extraLinks.map(d => (
+                  <li key={d.url}>
+                    <a href={d.url} className="text-primary underline underline-offset-2 hover:opacity-80 dark:text-accent">{d.name}</a>
+                  </li>
                 ))}
+              </ul>
               <p className="text-xs text-gray-500 dark:text-slate-400">Los enlaces vencen en 5 minutos.</p>
             </div>
           )}
@@ -600,10 +575,10 @@ export default function Sales() {
   );
 }
 
-// Los tipos que se pueden enviar al cliente, los mismos del servidor (`utils/supplierDocument.js::isSendable`).
+// Los tipos que se pueden enviar al cliente, los mismos del servidor (`services/voucher/index.js::SENDABLE_MIME_TYPES`).
 const SENDABLE_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
 
-/** Una casilla del diálogo del voucher para incluir archivos aparte del PDF de la venta (specs 060 y 062). */
+/** La casilla del diálogo del voucher para adjuntar los vouchers de la reserva aparte del PDF (specs 062 y 063). */
 function VoucherExtraOption({ checked, onChange, disabled, title, hint }: {
   checked: boolean; onChange: (v: boolean) => void; disabled: boolean; title: string; hint: string;
 }) {

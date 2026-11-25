@@ -6,157 +6,97 @@ import * as api from "../../../api";
 import type { Client, ConfigData, Quote } from "../../../types";
 import { calcularIva } from "../../../utils/iva";
 import { paymentSourceOptions } from "../../../utils/paymentSources";
+import { MAX_PRODUCT_VOUCHERS } from "../../../types";
+import { addVoucherFiles, type PendingVoucher } from "./voucherFiles";
 
 interface VoucherFieldProps {
-  voucher?: { name: string; base64: string };
-  vouchers?: Array<{ name: string; base64: string }>;
+  voucher?: PendingVoucher;
+  vouchers?: PendingVoucher[];
   multiple?: boolean;
   sendVoucher?: boolean;
-  onChange: (updates: { 
-    voucher?: { name: string; base64: string } | undefined; 
-    vouchers?: Array<{ name: string; base64: string }> | undefined;
-    sendVoucher?: boolean 
+  onChange: (updates: {
+    voucher?: PendingVoucher | undefined;
+    vouchers?: PendingVoucher[] | undefined;
+    sendVoucher?: boolean
   }) => void;
+  /** Dónde avisar de un archivo que no cabe; sin él, el aviso sale en el propio campo. */
+  onError?: (message: string) => void;
 }
 
-export function VoucherField({ voucher, vouchers, multiple, sendVoucher, onChange }: VoucherFieldProps) {
+/**
+ * El campo de vouchers del proveedor de un servicio del asistente (specs 061 y 063): el voucher con la tarifa que
+ * entrega el proveedor. Con `multiple`, hasta 5 archivos (Paquete, Tours y Cruceros); sin él, uno. Las reglas son las
+ * del servidor (5 MB por archivo, `addVoucherFiles`). Se suben al crear la venta y, con el interruptor, se envían al
+ * cliente con el voucher de la venta (spec 062; un Word nunca sale).
+ */
+export function VoucherField({ voucher, vouchers, multiple, sendVoucher, onChange, onError }: VoucherFieldProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const files = multiple ? (vouchers || []) : (voucher ? [voucher] : []);
+  const full = files.length >= (multiple ? MAX_PRODUCT_VOUCHERS : 1);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length > 0) {
-      if (multiple) {
-        const newVouchers: Array<{ name: string; base64: string }> = vouchers ? [...vouchers] : [];
-        let filesProcessed = 0;
-        files.forEach(file => {
-          const reader = new FileReader();
-          reader.onload = () => {
-            if (typeof reader.result === 'string') {
-              newVouchers.push({ name: file.name, base64: reader.result });
-            }
-            filesProcessed++;
-            if (filesProcessed === files.length) {
-              onChange({ vouchers: newVouchers });
-              if (fileInputRef.current) fileInputRef.current.value = "";
-            }
-          };
-          reader.readAsDataURL(file);
-        });
-      } else {
-        const file = files[0];
-        const reader = new FileReader();
-        reader.onload = () => {
-          if (typeof reader.result === 'string') {
-            onChange({ voucher: { name: file.name, base64: reader.result } });
-          }
-        };
-        reader.readAsDataURL(file);
-      }
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    setFieldError(null);
+    const report = onError || setFieldError;
+    if (multiple) {
+      const next = await addVoucherFiles(vouchers || [], e.target.files, report);
+      onChange({ vouchers: next.length > 0 ? next : undefined });
+    } else {
+      const [first] = await addVoucherFiles([], e.target.files, report);
+      if (first) onChange({ voucher: first });
     }
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  const removeFile = (index?: number) => {
-    if (multiple && vouchers && index !== undefined) {
-      const newVouchers = vouchers.filter((_, i) => i !== index);
-      onChange({ vouchers: newVouchers });
+  const removeFile = (index: number) => {
+    setFieldError(null);
+    if (multiple) {
+      const next = (vouchers || []).filter((_, i) => i !== index);
+      onChange({ vouchers: next.length > 0 ? next : undefined });
     } else {
       onChange({ voucher: undefined });
     }
-    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   return (
     <div className="mt-6 p-5 bg-accent/5 rounded-2xl border border-accent/10 space-y-4">
       <h4 className="text-xs font-bold text-accent uppercase tracking-widest flex items-center gap-2">
-        <LuFileText size={14} /> Gestión de Voucher
+        <LuFileText size={14} aria-hidden="true" /> {multiple ? "Vouchers" : "Voucher"}
       </h4>
-      
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <FormField label={multiple ? "Documentos del Voucher" : "Documento del Voucher"}>
-          <div className="relative">
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={handleFileChange}
-              className="hidden"
-              accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
-              multiple={multiple}
-            />
-            
-            {(!multiple && !voucher) || (multiple && (!vouchers || vouchers.length === 0)) ? (
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="w-full flex items-center justify-center gap-3 px-4 py-3 border-2 border-dashed border-accent/30 rounded-xl bg-white hover:bg-accent/5 hover:border-accent transition-all group"
-              >
-                <div className="p-2 bg-accent/10 rounded-lg group-hover:scale-110 transition-transform">
-                  <LuUpload className="text-accent" size={18} />
-                </div>
-                <div className="text-left">
-                  <p className="text-sm font-bold text-gray-700">{multiple ? "Subir Vouchers" : "Subir Voucher"}</p>
-                  <p className="text-xs text-gray-500">PDF, Imágenes o DOC (Máx. 10MB)</p>
-                </div>
-              </button>
-            ) : null}
-
-            {/* List of Vouchers (Multiple) */}
-            {multiple && vouchers && vouchers.length > 0 && (
-              <div className="space-y-2 mt-2">
-                {vouchers.map((v, idx) => (
-                  <div key={idx} className="flex items-center justify-between p-3 bg-white border border-accent/20 rounded-xl animate-fade-in">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 bg-emerald-100 rounded-lg">
-                        <LuFileCheck className="text-emerald-600" size={18} />
-                      </div>
-                      <div className="max-w-[150px] md:max-w-[200px]">
-                        <p className="text-sm font-bold text-gray-700 truncate">{v.name}</p>
-                        <p className="text-xs text-emerald-600 font-medium">Archivo listo</p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => removeFile(idx)}
-                      className="p-2 hover:bg-red-50 text-gray-500 hover:text-red-500 rounded-lg transition-colors"
-                    >
-                      <LuX size={18} />
-                    </button>
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-full mt-2 py-2 text-xs font-bold text-accent border border-accent/20 rounded-lg hover:bg-accent/10 transition-colors"
-                >
-                  + Añadir otro documento
-                </button>
+        <div>
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handleFileChange}
+            className="hidden"
+            accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+            multiple={multiple}
+          />
+          {!full && (
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="w-full flex items-center justify-center gap-3 px-4 py-3 border-2 border-dashed border-accent/30 rounded-xl bg-white hover:bg-accent/5 hover:border-accent transition-all group dark:bg-slate-800"
+            >
+              <div className="p-2 bg-accent/10 rounded-lg group-hover:scale-110 transition-transform">
+                <LuUpload className="text-accent" size={18} aria-hidden="true" />
               </div>
-            )}
-
-            {/* Single Voucher */}
-            {!multiple && voucher && (
-              <div className="flex items-center justify-between p-3 bg-white border border-accent/20 rounded-xl animate-fade-in mt-2">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 bg-emerald-100 rounded-lg">
-                    <LuFileCheck className="text-emerald-600" size={18} />
-                  </div>
-                  <div className="max-w-[150px] md:max-w-[200px]">
-                    <p className="text-sm font-bold text-gray-700 truncate">{voucher.name}</p>
-                    <p className="text-xs text-emerald-600 font-medium">Archivo listo para enviar</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => removeFile()}
-                  className="p-2 hover:bg-red-50 text-gray-500 hover:text-red-500 rounded-lg transition-colors"
-                >
-                  <LuX size={18} />
-                </button>
+              <div className="text-left">
+                <p className="text-sm font-bold text-gray-700 dark:text-slate-100">
+                  {multiple ? (files.length ? "Añadir otro voucher" : "Subir vouchers") : "Subir voucher"}
+                </p>
+                <p className="text-xs text-gray-500 dark:text-slate-400">
+                  {multiple ? `Hasta ${MAX_PRODUCT_VOUCHERS} archivos · ` : ""}PDF, imagen o Word · 5 MB
+                </p>
               </div>
-            )}
-          </div>
-        </FormField>
-        
-        <div className="flex items-center gap-3 pt-6">
+            </button>
+          )}
+          {fieldError && <p role="alert" className="mt-2 text-xs text-red-600">{fieldError}</p>}
+        </div>
+
+        <div className="flex items-center gap-3 md:pt-1">
           <label className="flex items-center gap-3 cursor-pointer group">
             <div className="relative">
               <input
@@ -172,15 +112,41 @@ export function VoucherField({ voucher, vouchers, multiple, sendVoucher, onChang
               <span className={`text-sm font-bold transition-colors ${sendVoucher ? 'text-accent' : 'text-gray-500'}`}>
                 Enviar {multiple ? "Vouchers" : "Voucher"} al Cliente
               </span>
-              <span className="text-xs text-gray-500">Se enviará automáticamente al finalizar</span>
+              <span className="text-xs text-gray-500">Se envía por correo al crear la venta (PDF e imágenes)</span>
             </div>
           </label>
         </div>
       </div>
 
-      {sendVoucher && ((!multiple && voucher) || (multiple && vouchers && vouchers.length > 0)) && (
-        <div className="mt-3 text-xs text-emerald-600 bg-emerald-50 p-2 rounded-lg flex items-center gap-2">
-          <LuSend size={12} /> Confirmado: {multiple ? `${vouchers?.length} documentos listos para enviar.` : `El archivo ${voucher?.name} se enviará al cliente.`}
+      {files.length > 0 && (
+        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2" aria-label="Vouchers adjuntos">
+          {files.map((v, idx) => (
+            <li key={v.name} className="flex items-center justify-between p-3 bg-white border border-accent/20 rounded-xl animate-fade-in dark:bg-slate-800">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="p-2 bg-emerald-100 rounded-lg shrink-0">
+                  <LuFileCheck className="text-emerald-600" size={18} aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-gray-700 truncate dark:text-slate-100" title={v.name}>{v.name}</p>
+                  <p className="text-xs text-emerald-600 font-medium">Se sube al crear la venta</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => removeFile(idx)}
+                aria-label={`Quitar ${v.name}`}
+                className="p-2 hover:bg-red-50 text-gray-500 hover:text-red-500 rounded-lg transition-colors"
+              >
+                <LuX size={18} aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {sendVoucher && files.length > 0 && (
+        <div className="text-xs text-emerald-700 bg-emerald-50 p-2 rounded-lg flex items-center gap-2">
+          <LuSend size={12} aria-hidden="true" /> {files.length === 1 ? "El voucher se enviará al cliente." : `Los ${files.length} vouchers se enviarán al cliente.`}
         </div>
       )}
     </div>

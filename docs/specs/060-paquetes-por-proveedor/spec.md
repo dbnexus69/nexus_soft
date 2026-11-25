@@ -2,6 +2,8 @@
 
 **Estado: completada (2026-11-25): migración aplicada en local, `test:paquetes-proveedor`, `test:aislamiento`, `check:prisma` y build correctos, confirmada en el navegador por el usuario.** · **Toca la base compartida:** sí (tabla nueva `documentos_proveedor`, columnas nuevas en `paquetes`, `prod_planes` y `vouchers_venta`) · **Relacionadas:** 015 (paquete como servicio principal), 031 (adjuntos en Storage), 045 (corregir servicios de una venta), 054-057 (secciones del voucher)
 
+> **Reemplazada en parte por la spec 063 (2026-11-25):** se retiró el documento del proveedor del catálogo (`documentos_proveedor`, su selector, la marca de enviable y su casilla en el correo). El paquete «Por proveedor» queda con nombre, destino y proveedor; el voucher con la tarifa se adjunta en la línea de la venta. Siguen vigentes el origen del paquete, el tipo de la línea y el bloqueo de origen.
+
 ## Qué y por qué
 
 Hoy, un paquete del catálogo de Configuración (`paquetes`) solo se puede armar llenando a mano cada sección (hotel, vuelo, tarifas, asistencia médica). Cuando un proveedor ya manda la cotización hecha en su propio formato (PDF, imagen, Word, cada proveedor con el suyo), el usuario no quiere transcribirla: el documento se sube una vez, se guarda ligado al proveedor y sirve de base para uno o varios paquetes.

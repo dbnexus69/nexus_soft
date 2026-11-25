@@ -5,7 +5,6 @@ import { FormField, Input, Select, Combobox } from '../ui/Form';
 import { Button } from '../ui/Button';
 import { PaymentMethodForm } from './PaymentMethodForm';
 import { PaymentSourceForm } from './PaymentSourceForm';
-import { SupplierDocumentPicker } from './SupplierDocumentPicker';
 import { PACKAGE_ORIGINS } from './catalogs';
 import type { PackageOrigin } from '../../types';
 
@@ -380,14 +379,15 @@ export default function ConfigForms({ section, formData, setFormData, errors, se
         </>
       );
     case 'packages': {
-      // Spec 060: un paquete por proveedor solo lleva nombre, destino y documento; el resto vive en el documento.
+      // Spec 060: un paquete por proveedor solo lleva nombre, destino y proveedor; el vuelo, el hotel y el dinero se
+      // ponen en la venta, y el voucher con la tarifa se adjunta en su línea (spec 063).
       const fromSupplier = formData.origin === 'supplier';
       return (
         <div className="space-y-6 max-h-[70vh] overflow-y-auto px-1 custom-scrollbar">
           <PackageOriginPicker
             value={fromSupplier ? 'supplier' : 'own'}
             locked={Boolean(formData.originLocked)}
-            onChange={origin => setFormData({ ...formData, origin, supplierDocumentId: origin === 'supplier' ? formData.supplierDocumentId : null })}
+            onChange={origin => setFormData({ ...formData, origin })}
           />
           {/* Información Básica */}
           <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
@@ -423,21 +423,20 @@ export default function ConfigForms({ section, formData, setFormData, errors, se
           </div>
 
           {fromSupplier ? (
-            <SupplierDocumentPicker
-              suppliers={data.config.suppliers}
-              value={formData.supplierDocumentId ?? null}
-              initialDocument={formData.supplierDocument}
-              initialSupplierId={formData.supplierId}
-              // Otro proveedor suelta el documento con que se abrió el paquete: ya no es de este proveedor.
-              onSupplierChange={supplierId => setFormData((current: any) => ({ ...current, supplierId, supplierDocument: undefined }))}
-              // Sobre el estado vigente, no el de este render: la subida responde tarde y, con `{ ...formData }`,
-              // deshacía lo que el usuario cambió mientras tanto (nombre, destino).
-              onChange={supplierDocumentId => {
-                setFormData((current: any) => ({ ...current, supplierDocumentId }));
-                setErrors(current => (current.supplierDocumentId ? { ...current, supplierDocumentId: '' } : current));
-              }}
-              error={errors.supplierDocumentId}
-            />
+            <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
+              <FormField label="Proveedor (opcional)" error={errors.supplierId}>
+                <Select
+                  value={formData.supplierId ? String(formData.supplierId) : ''}
+                  onChange={e => setFormData({ ...formData, supplierId: e.target.value ? Number(e.target.value) : null })}
+                >
+                  <option value="">Sin proveedor</option>
+                  {data.config.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </Select>
+              </FormField>
+              <p className="mt-2 text-xs text-gray-500 dark:text-slate-400">
+                El vuelo, el hotel y el costo se ponen al venderlo, y el voucher del proveedor se adjunta en la venta.
+              </p>
+            </div>
           ) : (<>
           {/* Vuelo - Estilo TicketForm Completo */}
           <div className="bg-gray-50 p-4 rounded-xl border border-gray-100 space-y-6">

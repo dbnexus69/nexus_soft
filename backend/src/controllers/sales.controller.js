@@ -23,7 +23,6 @@ const conResponsables = (req) => ({ ...alcanceDe(req), responsablesView: getEffe
 exports.voucherUrl = async (req, res, next) => {
   try {
     success(res, await voucher.getDownloadUrl(parseInt(req.params.id), alcanceDe(req), {
-      includeSupplierDocuments: req.query.includeSupplierDocuments === 'true',
       includeReservationVouchers: req.query.includeReservationVouchers === 'true',
     }));
   } catch (err) { next(err); }
@@ -189,20 +188,12 @@ exports.sendVoucher = async (req, res, next) => {
   try {
     const saleId = parseInt(req.params.id);
     success(res, await voucher.sendVoucher(saleId, alcanceDe(req), {
-      includeSupplierDocuments: req.validatedBody?.includeSupplierDocuments === true,
       includeReservationVouchers: req.validatedBody?.includeReservationVouchers === true,
       reservationVoucherLineIds: req.validatedBody?.reservationVoucherLineIds,
     }));
   } catch (err) {
     next(err);
   }
-};
-
-// Spec 060: los documentos de proveedor de la venta, para que el diálogo del voucher sepa si ofrece incluirlos.
-exports.listSupplierDocuments = async (req, res, next) => {
-  try {
-    success(res, await voucher.listSaleSupplierDocuments(parseInt(req.params.id), alcanceDe(req)));
-  } catch (err) { next(err); }
 };
 
 exports.create = async (req, res, next) => {

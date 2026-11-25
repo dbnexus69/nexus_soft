@@ -37,7 +37,6 @@ import ConfigForms from '../components/config/ConfigForms';
 import { findDuplicatePaymentMethod } from '../components/config/PaymentMethodForm';
 
 import { getConfigSection, getConfigItem, updateConfigItem, createConfigItem as addConfigItem, deleteConfigItem } from '../api/config';
-import { PackageDocumentCard } from '../components/config/PackageDocumentCard';
 import { formatCurrency, formatMealPlan } from '../utils/formatters';
 import { Pagination } from "../components/ui/Pagination";
 
@@ -193,8 +192,7 @@ function ConfigCatalog({ section }: { section?: string }) {
     try {
       const full = await getConfigItem('packages', item.id);
       return {
-        ...full, numero: item.numero, fullDetail: true,
-        supplierDocumentId: full.supplierDocument?.id ?? null, originLocked: full.unused === false,
+        ...full, numero: item.numero, fullDetail: true, originLocked: full.unused === false,
       };
     } catch (err: any) {
       setPackageError(err?.response?.data?.error?.message || 'No se pudo cargar el paquete');
@@ -684,7 +682,15 @@ function ConfigCatalog({ section }: { section?: string }) {
                 </div>
 
                 {viewingPackage.origin === 'supplier' ? (
-                  <PackageDocumentCard document={viewingPackage.supplierDocument} />
+                  <div className="rounded-2xl border border-gray-border bg-slate-100/70 p-5 dark:bg-white/[0.04]">
+                    <p className="text-xs text-gray-500 dark:text-slate-400">Proveedor</p>
+                    <p className="text-sm font-semibold text-gray-700 dark:text-slate-100">
+                      {viewingPackage.accommodation?.supplier || 'Sin proveedor'}
+                    </p>
+                    <p className="mt-2 text-xs text-gray-600 dark:text-slate-300">
+                      El vuelo, el hotel y el costo se ponen al venderlo; el voucher del proveedor se adjunta en la venta.
+                    </p>
+                  </div>
                 ) : (<>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="bg-blue-50/50 p-5 rounded-2xl border border-blue-100">

@@ -1,11 +1,9 @@
-import { useRef } from "react";
-import { addVoucherFiles } from "./voucherFiles";
-import { LuMap, LuFileText, LuUpload, LuFileCheck, LuX, LuSend } from "react-icons/lu";
+import { LuMap } from "react-icons/lu";
 import { Users, Trash2, PlusCircle } from "lucide-react";
 import { FormField, Input, Combobox, Textarea, Select } from "../../ui/Form";
 import { Button } from "../../ui/Button";
 import { TourData, GuestInfo } from "../../../types";
-import { ClientInfoSection, FinancialSection, ImagesField } from "./VoucherField";
+import { ClientInfoSection, FinancialSection, ImagesField, VoucherField } from "./VoucherField";
 import { DateTimePicker } from "./TicketForm";
 import type { AppData } from "../../../types";
 import type { ClienteDelFormulario } from "../wizardData";
@@ -26,7 +24,6 @@ interface TourFormProps {
 }
 
 export function TourForm({ tour, mainClient, data, onChange, triggerError, cotizando = false, allowPastDates = false, quoteId, lineId }: TourFormProps) {
-  const fileInputRef = useRef<HTMLInputElement>(null);
   // Hora local en el formato que espera el selector (`AAAA-MM-DDTHH:mm`), como en la SIM card.
   const minDateTime = allowPastDates ? "" : (() => {
     const now = new Date();
@@ -51,19 +48,6 @@ export function TourForm({ tour, mainClient, data, onChange, triggerError, cotiz
     const passengerName = gIdx === 0 ? (gUpdates.name || nextGuests[0]?.name || "") : (tour.passengerName || "");
     
     onChange({ guests: nextGuests, passengerName });
-  };
-
-  // Spec 061: hasta 5 vouchers de 5 MB; se suben todos al crear la venta.
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const next = await addVoucherFiles(tour.vouchers || [], e.target.files, triggerError);
-    onChange({ vouchers: next.length > 0 ? next : undefined });
-    if (fileInputRef.current) fileInputRef.current.value = "";
-  };
-
-  const removeVoucherFile = (vIdx: number) => {
-    const nextVouchers = (tour.vouchers || []).filter((_, i) => i !== vIdx);
-    onChange({ vouchers: nextVouchers.length > 0 ? nextVouchers : undefined });
-    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   return (
@@ -259,102 +243,13 @@ export function TourForm({ tour, mainClient, data, onChange, triggerError, cotiz
       />
 
       {!cotizando && (
-      <div className="mt-6 p-5 bg-accent/5 rounded-2xl border border-accent/10 space-y-4">
-        <div className="flex items-center justify-between">
-          <h4 className="text-xs font-bold text-accent uppercase tracking-widest flex items-center gap-2">
-            <LuFileText size={14} /> Gestión de Vouchers (Múltiples Archivos)
-          </h4>
-          <span className="text-xs font-bold bg-accent/10 text-accent px-2 py-1 rounded-full border border-accent/20">
-            Archivos Permitidos
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <FormField label="Documentos de Vouchers">
-            <div className="relative">
-              <input
-                type="file"
-                ref={fileInputRef}
-                onChange={handleFileChange}
-                className="hidden"
-                accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
-                multiple
-              />
-              
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="w-full flex items-center justify-center gap-3 px-4 py-3 border-2 border-dashed border-accent/30 rounded-xl bg-white hover:bg-accent/5 hover:border-accent transition-all group"
-              >
-                <div className="p-2 bg-accent/10 rounded-lg group-hover:scale-110 transition-transform">
-                  <LuUpload className="text-accent" size={18} />
-                </div>
-                <div className="text-left">
-                  <p className="text-sm font-bold text-gray-700">Subir Vouchers</p>
-                  <p className="text-xs text-gray-500">PDF, Imágenes o DOC (Múltiples permitidos)</p>
-                </div>
-              </button>
-            </div>
-          </FormField>
-
-          <div className="flex items-center gap-3 pt-6">
-            <label className="flex items-center gap-3 cursor-pointer group">
-              <div className="relative">
-                <input
-                  type="checkbox"
-                  className="sr-only"
-                  checked={tour.sendVoucher || false}
-                  onChange={(e) => onChange({ sendVoucher: e.target.checked })}
-                />
-                <div className={`w-12 h-6 rounded-full transition-colors duration-300 ${tour.sendVoucher ? 'bg-accent' : 'bg-gray-200'}`} />
-                <div className={`absolute left-1 top-1 w-4 h-4 bg-white rounded-full transition-transform duration-300 ${tour.sendVoucher ? 'translate-x-6' : 'translate-x-0'}`} />
-              </div>
-              <div className="flex flex-col">
-                <span className={`text-sm font-bold transition-colors ${tour.sendVoucher ? 'text-accent' : 'text-gray-500'}`}>
-                  Enviar Vouchers al Cliente
-                </span>
-                <span className="text-xs text-gray-500">Se enviarán automáticamente al finalizar</span>
-              </div>
-            </label>
-          </div>
-        </div>
-
-        {/* List of uploaded vouchers */}
-        {tour.vouchers && tour.vouchers.length > 0 && (
-          <div className="mt-3 space-y-2">
-            <p className="text-xs font-bold text-gray-500 uppercase">Archivos Adjuntos ({tour.vouchers.length})</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {tour.vouchers.map((v, vIdx) => (
-                <div key={vIdx} className="flex items-center justify-between p-3 bg-white border border-accent/20 rounded-xl animate-fade-in">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="p-2 bg-emerald-100 rounded-lg shrink-0">
-                      <LuFileCheck className="text-emerald-600" size={18} />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-gray-700 truncate" title={v.name}>{v.name}</p>
-                      <p className="text-xs text-emerald-600 font-medium">Archivo listo para enviar</p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => removeVoucherFile(vIdx)}
-                    className="p-2 hover:bg-red-50 text-gray-500 hover:text-red-500 rounded-lg transition-colors shrink-0"
-                  >
-                    <LuX size={18} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {tour.sendVoucher && tour.vouchers && tour.vouchers.length > 0 && (
-          <div className="mt-3 text-xs text-emerald-600 bg-emerald-50 p-2.5 rounded-lg flex items-center gap-2">
-            <LuSend size={12} className="shrink-0" /> 
-            <span>Confirmado: Se enviarán <strong>{tour.vouchers.length} archivo(s)</strong> de soporte al cliente.</span>
-          </div>
-        )}
-      </div>
+        <VoucherField
+          multiple
+          vouchers={tour.vouchers}
+          sendVoucher={tour.sendVoucher}
+          onChange={onChange}
+          onError={triggerError}
+        />
       )}
 
       {cotizando && (

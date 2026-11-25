@@ -4,9 +4,8 @@ import * as api from "../../../api";
 import { MAX_PRODUCT_VOUCHERS, type ProductVoucher } from "../../../types";
 
 /**
- * Los vouchers del proveedor de una línea de la venta (spec 061): internos, hasta 5. En pantalla se llaman
- * «Vouchers de la reserva» para no confundirlos con el «Documento del proveedor (catálogo)» de un paquete por
- * proveedor (spec 060), que es del catálogo y no de esta venta. Se bajan con URL firmada;
+ * Los vouchers del proveedor de una línea de la venta (spec 061): el voucher con la tarifa, hasta 5. Desde la
+ * spec 063 son el único adjunto del proveedor, así que en pantalla se llaman solo «Vouchers». Se bajan con URL firmada;
  * quien puede (la regla del servidor: crear ventas y que sea suya, o editar ventas en «todas») agrega y quita.
  */
 
@@ -84,7 +83,7 @@ export function LineVouchers({ saleId, detalleId, vouchers, canManage, onChanged
   return (
     <div className="mt-4">
       <p className="flex items-center gap-1.5 text-xs text-accent dark:text-slate-500">
-        <Paperclip size={13} aria-hidden /> Vouchers de la reserva ({vouchers.length}/{MAX_PRODUCT_VOUCHERS})
+        <Paperclip size={13} aria-hidden /> Vouchers ({vouchers.length}/{MAX_PRODUCT_VOUCHERS})
       </p>
       {vouchers.length > 0 ? (
         <ul className="mt-1.5 space-y-1">

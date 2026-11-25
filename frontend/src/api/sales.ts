@@ -1,5 +1,5 @@
 import api from './client';
-import type { Sale, PaymentRecord, LineCorrection, CorrectionResult, CorrectionEntry, SupplierDocument, ProductVoucher } from '../types';
+import type { Sale, PaymentRecord, LineCorrection, CorrectionResult, CorrectionEntry, ProductVoucher } from '../types';
 import type { Pagina, Recurso } from './tipos';
 import type { ClienteEnCartera, Credito } from '../components/sales/credit/ClientCreditRow';
 import type { TotalesCartera } from '../components/sales/credit/aging';
@@ -115,9 +115,8 @@ export async function deleteProductVoucher(saleId: number, detalleId: string, vo
   await api.delete(`/sales/${saleId}/products/${detalleId}/vouchers/${voucherId}`);
 }
 
-/** Lo que va aparte del PDF de la venta: el documento del catálogo (spec 060) y los vouchers de la reserva (spec 062). */
+/** Lo que va aparte del PDF de la venta: los vouchers de la reserva de cada línea (spec 062). */
 export interface VoucherExtras {
-  includeSupplierDocuments?: boolean;
   includeReservationVouchers?: boolean;
   /** Spec 062: solo los vouchers de la reserva de estas líneas (el envío al crear la venta); sin él, todos. */
   reservationVoucherLineIds?: string[];
@@ -126,37 +125,27 @@ export interface VoucherExtras {
 type SignedFile = { name: string; fileName: string; url: string };
 
 /**
- * URL firmada (5 min) del voucher en PDF; lo genera y lo guarda el servidor (spec 011). Con las casillas, también
- * las del documento del catálogo enviable y las de los vouchers de la reserva.
+ * URL firmada (5 min) del voucher en PDF; lo genera y lo guarda el servidor (spec 011). Con la casilla, también las
+ * de los vouchers de la reserva que se pueden enviar.
  */
 export async function getVoucherUrl(saleId: number, extras: VoucherExtras = {}) {
   const params = {
-    ...(extras.includeSupplierDocuments ? { includeSupplierDocuments: 'true' } : {}),
     ...(extras.includeReservationVouchers ? { includeReservationVouchers: 'true' } : {}),
   };
-  const res = await api.get<Recurso<{ url: string; expiraEn: number; supplierDocuments?: SignedFile[]; reservationVouchers?: SignedFile[] }>>(
+  const res = await api.get<Recurso<{ url: string; expiraEn: number; reservationVouchers?: SignedFile[] }>>(
     `/sales/${saleId}/voucher`, { params },
   );
   return res.data.data;
 }
 
-/** Solo lo marcado se adjunta: sin casillas, el correo lleva el voucher solo (specs 060 y 062). */
+/** Solo lo marcado se adjunta: sin la casilla, el correo lleva el voucher solo (spec 062). */
 export async function sendVoucher(saleId: number, extras: VoucherExtras = {}) {
   const body = {
-    ...(extras.includeSupplierDocuments ? { includeSupplierDocuments: true } : {}),
     ...(extras.includeReservationVouchers ? { includeReservationVouchers: true } : {}),
     ...(extras.reservationVoucherLineIds ? { reservationVoucherLineIds: extras.reservationVoucherLineIds } : {}),
   };
   const res = await api.post<Recurso<{ enviadoA: string; enviadoAt: string }>>(
     `/sales/${saleId}/send-voucher`, Object.keys(body).length ? body : undefined,
-  );
-  return res.data.data;
-}
-
-/** Los documentos de proveedor que copiaron las líneas de paquete de la venta (spec 060). */
-export async function getSaleSupplierDocuments(saleId: number) {
-  const res = await api.get<Recurso<Pick<SupplierDocument, 'id' | 'name' | 'fileName' | 'mimeType' | 'sendable'>[]>>(
-    `/sales/${saleId}/supplier-documents`,
   );
   return res.data.data;
 }

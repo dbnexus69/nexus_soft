@@ -14,7 +14,7 @@ export {
   listSales, getSale, getCreditPortfolio, getClientCredits, getSaleProducts, getSaleProductsByCategory, createSale, updateSale, voidSale,
   registerPayment, deletePayment, getSalePayments,
   uploadProductVoucher, listProductVouchers, getProductVoucherUrl, deleteProductVoucher,
-  sendVoucher, getVoucherUrl, getSaleSupplierDocuments, updateReviewStatus,
+  sendVoucher, getVoucherUrl, updateReviewStatus,
   getLineForCorrection, correctLine, listCorrections,
 } from './sales';
 export {
@@ -32,7 +32,6 @@ export {
 export type { QuoteDraft } from './quotes';
 export {
   getAllConfig, getConfigSection, getConfigItem, createConfigItem, updateConfigItem, deleteConfigItem,
-  listSupplierDocuments, uploadSupplierDocument, updateSupplierDocument, deleteSupplierDocument, getSupplierDocumentUrl,
 } from './config';
 export {
   getDashboard, getAttention, getCreditBreakdown, getIva, getPeriodReport,

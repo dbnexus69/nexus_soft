@@ -37,7 +37,7 @@ async function precargarCatalogos(body) {
     if (it.docNumber) documentos.add(normalizarDocumento(it.docNumber));
   }
   const codigosBuscados = [...codigosIata].map(c => String(c).trim().toUpperCase());
-  // Los paquetes del catálogo que usa la venta (spec 060): de ellos salen el tipo de la línea y su documento.
+  // Los paquetes del catálogo que usa la venta (spec 060): de ellos sale el tipo de la línea.
   const packageIds = [...new Set((Array.isArray(body.planData) ? body.planData : [])
     .map(p => Number(p?.packageId)).filter(id => Number.isInteger(id) && id > 0))];
 
@@ -60,7 +60,7 @@ async function precargarCatalogos(body) {
     }),
     prisma.tipos_documento.findMany({ select: { id: true, nombre: true, abreviatura: true } }),
     packageIds.length
-      ? prisma.paquetes.findMany({ where: { id: { in: packageIds } }, select: { id: true, origen: true, documento_proveedor_id: true } })
+      ? prisma.paquetes.findMany({ where: { id: { in: packageIds } }, select: { id: true, origen: true } })
       : [],
   ]);
 

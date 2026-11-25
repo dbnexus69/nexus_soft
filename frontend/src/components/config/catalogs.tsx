@@ -344,7 +344,7 @@ export const CATALOGS: CatalogDefinition[] = [
     etiqueta: 'Paquetes', singular: 'Paquete', createLabel: 'Nuevo paquete',
     desc: 'Paquetes turísticos armados',
     conDetalle: true,
-    // Spec 060: propios (armados a mano) o por proveedor (desde su documento).
+    // Spec 060: propios (armados a mano) o por proveedor (nombre, destino y proveedor).
     filtro: { clave: 'origin', etiqueta: 'Filtrar por origen', todos: 'Todos los orígenes', opciones: PACKAGE_ORIGINS },
     columnas: [
       COL_ID,

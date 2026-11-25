@@ -2,6 +2,8 @@
 
 **Estado: implementada (2026-11-25): migración aplicada en local y `test:paquetes-proveedor` correcto; falta la revisión en el navegador.** · **Toca la base compartida:** sí (`vouchers_venta.incluyo_vouchers_reserva`) · **Relacionadas:** 011 (voucher generado y enviado por el servidor), 060 (documentos de proveedor con casilla al enviar), 061 (varios vouchers por línea, internos)
 
+> **Ajustada por la spec 063 (2026-11-25):** el diálogo «Opciones de Voucher» queda con una sola casilla, la de los vouchers de la reserva; la del documento del catálogo se retiró con él, y el interruptor «Enviar Vouchers al Cliente» también está en Paquete.
+
 ## Qué y por qué
 
 Los formularios de Tours y Cruceros del asistente muestran un interruptor «Enviar Vouchers al Cliente» con el texto «Se enviará automáticamente al finalizar». El servidor no lo usa: `sendVoucher` llega con la línea y se descarta, y nada se envía. Promete algo que no pasa. La spec 061 decidió que los vouchers del proveedor son internos y dejó el interruptor como estaba para resolverlo aquí: el usuario quiere que funcione.

@@ -143,7 +143,7 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       if (plan.packageType === 'supplier') {
         // ── PAQUETE POR PROVEEDOR: solo campos mínimos ──────────────
         if (!plan.supplier || plan.supplier.trim().length === 0) errors.push("Proveedor (requerido)");
-        // El voucher de la reserva es opcional (spec 060): la referencia es el documento del proveedor.
+        // Los vouchers del proveedor son opcionales (spec 063): se pueden adjuntar después desde el detalle.
 
         if (plan.supplierCost === undefined || plan.supplierCost <= 0) errors.push("Costo Proveedor (> $0)");
         if (plan.ta === undefined || plan.ta < 0) errors.push("Ganancia (>= $0)");

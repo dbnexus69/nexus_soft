@@ -5,7 +5,6 @@
 // El label y la clave de respuesta salen de aquí, no de mapas sueltos.
 
 const { bogotaTime, storedDay, momentFields: momentOut } = require('../utils/fechas');
-const { supplierDocumentToApi } = require('../utils/supplierDocument');
 
 const PRODUCT_INCLUDES = {
   ticket: {
@@ -27,7 +26,7 @@ const PRODUCT_INCLUDES = {
   },
   hotel: { prod_hoteleria: true },
   insurance: { prod_seguros: true },
-  plan: { prod_planes: { include: { paquetes: true, aerolineas: true, documentos_proveedor: true } } },
+  plan: { prod_planes: { include: { paquetes: true, aerolineas: true } } },
   checkin: { prod_checkins: true },
   migration: { prod_migracion: true },
   simcard: { prod_simcards: true },
@@ -203,9 +202,6 @@ const PRODUCT_TRANSFORMS = {
       childrenCount: p.menores_count,
       transportType: p.tipo_transporte,
       packageType: p.tipo_paquete,
-      // Spec 060: el documento del proveedor que copió la línea. Sin él la clave no aparece, para no cambiar la
-      // huella del voucher de las ventas que no lo tienen.
-      ...(p.documentos_proveedor ? { supplierDocument: supplierDocumentToApi(p.documentos_proveedor) } : {}),
       airline: p.aerolineas?.nombre || null,
       flightNumber: p.nro_vuelo,
       reservationNumber: p.nro_reserva,

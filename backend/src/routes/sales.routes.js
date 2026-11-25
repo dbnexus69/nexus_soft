@@ -49,11 +49,10 @@ router.get('/:id/corrections', authorize('sales', 'view'), salesController.listC
 // Lectura de productos: la colección completa (la usa el voucher) y una categoría suelta.
 router.get('/:id/products', authorize('sales', 'view'), salesController.getProducts);
 router.get('/:id/products/:category', authorize('sales', 'view'), salesController.getProductsByCategory);
-// El voucher lo genera y lo guarda el servidor (spec 011): la descarga es una URL firmada. Los documentos del
-// proveedor de sus paquetes (spec 060) van aparte y solo si se piden (`includeSupplierDocuments`).
+// El voucher lo genera y lo guarda el servidor (spec 011): la descarga es una URL firmada. Los vouchers de la
+// reserva van aparte y solo si se piden (`includeReservationVouchers`, spec 062).
 router.get('/:id/voucher', authorize('sales', 'view'), validateQuery(voucherQuerySchema), salesController.voucherUrl);
 router.post('/:id/send-voucher', authorize('sales', 'view'), validate(sendVoucherSchema), salesController.sendVoucher);
-router.get('/:id/supplier-documents', authorize('sales', 'view'), salesController.listSupplierDocuments);
 // Los vouchers del proveedor de cada línea (spec 061), internos: se listan y se bajan con URL firmada.
 router.get('/:id/product-vouchers', authorize('sales', 'view'), productsController.listVouchers);
 router.get('/:id/product-vouchers/:voucherId/download', authorize('sales', 'view'), productsController.voucherDownloadUrl);

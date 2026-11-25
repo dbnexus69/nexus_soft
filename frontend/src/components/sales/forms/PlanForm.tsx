@@ -3,11 +3,10 @@ import { Package, Plane, Users, Briefcase, Trash2, PlusCircle, Link2, Plus, Car,
 import * as api from "../../../api";
 import { FormField, Input, Combobox, Select, CurrencyInput} from "../../ui/Form";
 import { Button } from "../../ui/Button";
-import { ImagesField } from "./VoucherField";
+import { ImagesField, VoucherField } from "./VoucherField";
 import { PlanData, GuestInfo, SaleProductId } from "../../../types";
 import { DateTimePicker } from "./TicketForm";
 import type { AppData, TravelPackage, CorrectionLock, PackageOrigin } from "../../../types";
-import { SupplierDocumentChip } from "../SupplierDocumentChip";
 import type { ClienteDelFormulario } from "../wizardData";
 import { calcularIva } from "../../../utils/iva";
 import { paymentSourceOptions } from "../../../utils/paymentSources";
@@ -100,7 +99,7 @@ export function PlanForm({
     } finally {
       setLoadingPackage(false);
     }
-    // Spec 060: un paquete por proveedor no trae hotel, vuelo ni incluidos (viven en su documento). El tipo de la
+    // Spec 060: un paquete por proveedor no trae hotel, vuelo ni incluidos (van en el voucher del proveedor). El tipo de la
     // línea es el del paquete; el servidor lo vuelve a decidir al guardar, así que aquí solo se refleja. Una
     // cotización no conoce el origen (spec 060, decisión 17): toma el paquete como siempre.
     if (pkg.origin === 'supplier' && !cotizando) {
@@ -110,8 +109,7 @@ export function PlanForm({
         packageName: pkg.name,
         planName: pkg.name,
         packageType: 'supplier',
-        supplierDocument: pkg.supplierDocument,
-        supplier: pkg.accommodation?.supplier || pkg.supplierDocument?.supplier || "",
+        supplier: pkg.accommodation?.supplier || "",
         adultsCount: 2,
         childrenCount: 0,
       });
@@ -122,7 +120,6 @@ export function PlanForm({
       packageName: pkg.name,
       planName: pkg.name,
       packageType: 'own',
-      supplierDocument: undefined,
       hotelName: pkg.accommodation?.hotel || "",
       supplier: pkg.accommodation?.supplier || "",
       airline: pkg.flight?.airline || "",
@@ -137,7 +134,7 @@ export function PlanForm({
   // Con un paquete del catálogo el tipo es el suyo: para cambiarlo hay que soltar el paquete.
   const fromCatalog = Boolean(plan.packageId);
   const fromSupplier = !cotizando && plan.packageType === 'supplier';
-  const releasePackage = () => onChange({ packageId: '', packageName: '', supplierDocument: undefined });
+  const releasePackage = () => onChange({ packageId: '', packageName: '' });
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -178,8 +175,6 @@ export function PlanForm({
         />
       )}
 
-      {fromSupplier && plan.supplierDocument && <SupplierDocumentChip document={plan.supplierDocument} />}
-
       <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
         <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
           <Package size={14} />
@@ -219,7 +214,7 @@ export function PlanForm({
         </div>
       </div>
 
-      {/* Spec 060: un paquete por proveedor no lleva hotel ni transporte; esos datos están en su documento. */}
+      {/* Spec 060: un paquete por proveedor no lleva hotel ni transporte; van en el voucher del proveedor. */}
       {!fromSupplier && (<>
       {/* ── Hotel: separado del vuelo/transporte, no se mezclan ─── */}
       <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
@@ -656,6 +651,18 @@ export function PlanForm({
         )}
       </div>
 
+      {/* Spec 063: el voucher con la tarifa del proveedor. Al corregir no se ofrece: la corrección no sube archivos
+          (los vouchers de una venta guardada se gestionan desde su detalle). */}
+      {!cotizando && !lock && (
+        <VoucherField
+          multiple
+          vouchers={plan.vouchers}
+          sendVoucher={plan.sendVoucher}
+          onChange={onChange}
+          onError={triggerError}
+        />
+      )}
+
       {cotizando && (
         <ImagesField
           images={plan.images}
@@ -719,7 +726,7 @@ function PlanTypePicker({ value, locked, onChange, onRelease }: {
       </div>
       <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
         {value === 'supplier'
-          ? 'Hotel y transporte vienen en el documento del proveedor: aquí solo van los viajeros, el costo y la ganancia.'
+          ? 'Hotel y transporte vienen en el voucher del proveedor: aquí van los viajeros, el costo, la ganancia y el voucher.'
           : 'Se registran el hotel y el transporte del plan.'}
         {locked ? ' El tipo es el del paquete elegido.' : ''}
       </p>

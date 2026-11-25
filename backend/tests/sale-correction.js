@@ -77,7 +77,7 @@ const PLANES = { 20: { tipo_tarifa: 'Basic', aerolinea: 'Avianca' }, 21: { tipo_
 const PROVEEDORES = { 30: 'Mayorista Uno', 31: 'Operador Dos' };
 const TIPOS_DOC = { CC: { id: 1, abreviatura: 'CC' }, PA: { id: 2, abreviatura: 'PA' } };
 // Spec 060: un paquete del catálogo por proveedor, con su documento.
-const PAQUETES = { 9: { origen: 'supplier', documento_proveedor_id: 40 } };
+const PAQUETES = { 9: { origen: 'supplier' } };
 const porNombre = (mapa, nombre) => {
   if (!nombre) return null;
   const hallado = Object.entries(mapa).find(([, v]) => v.toLowerCase() === String(nombre).toLowerCase());
@@ -239,16 +239,15 @@ for (const [slug, form] of Object.entries(EJEMPLOS)) {
   if (error) comprobar(`${slug}: ida y vuelta sin lanzar`, false, error.message);
 }
 
-// Spec 060: el tipo de la línea de paquete y su documento salen del paquete del catálogo, no del navegador.
+// Spec 060: el tipo de la línea de paquete sale del paquete del catálogo, no del navegador.
 {
   const porProveedor = { ...dinero, supplier: 'Mayorista Uno', planName: 'Tarifario', packageId: '9', packageType: 'own', adultsCount: 2, childrenCount: 0, guests: [] };
   const { own } = lineRows(CATEGORY_BY_SLUG.plan, porProveedor, ctx, ids);
   comprobar('plan del catálogo por proveedor: la línea es supplier aunque el navegador diga own', own.tipo_paquete === 'supplier');
-  comprobar('plan del catálogo por proveedor: copia el documento del paquete', own.documento_proveedor_id === 40);
   const manual = lineRows(CATEGORY_BY_SLUG.plan, { ...porProveedor, packageId: '', packageType: 'supplier' }, ctx, ids).own;
-  comprobar('plan por proveedor sin catálogo: vale el tipo del asistente y no hay documento', manual.tipo_paquete === 'supplier' && manual.documento_proveedor_id === null);
+  comprobar('plan por proveedor sin catálogo: vale el tipo del asistente', manual.tipo_paquete === 'supplier');
   const propio = lineRows(CATEGORY_BY_SLUG.plan, EJEMPLOS.plan, ctx, ids).own;
-  comprobar('plan propio sin paquete conocido: own y sin documento', propio.tipo_paquete === 'own' && propio.documento_proveedor_id === null);
+  comprobar('plan propio sin paquete conocido: own', propio.tipo_paquete === 'own');
   const conVuelos = lineRows(CATEGORY_BY_SLUG.plan, { ...EJEMPLOS.plan, packageId: '9' }, ctx, ids).own;
   comprobar('plan por proveedor: descarta hotel, transporte y sus fechas aunque lleguen',
     conVuelos.tipo_paquete === 'supplier' && conVuelos.nombre_hotel === null && conVuelos.fecha_salida_vuelo === null
@@ -256,19 +255,8 @@ for (const [slug, form] of Object.entries(EJEMPLOS)) {
   comprobar('plan propio: conserva sus vuelos', propio.fecha_salida_vuelo instanceof Date && propio.nombre_hotel === 'Hotel Sol');
   const { rows1, rows2 } = idaYVuelta('plan', porProveedor);
   comprobar('plan por proveedor: ida y vuelta da las mismas filas', isDeepStrictEqual(rows1, rows2));
-  const cargada = loadedFromRows('plan', rows1);
-  cargada.prod_planes.documentos_proveedor = {
-    id: 40, numero: 1, nombre: 'Tarifario 2027', nombre_original: 'tarifario.pdf', tipo_mime: 'application/pdf',
-    tamano_bytes: 1000, archivo: '/uploads/abc.pdf', enviable_al_cliente: true, creado_at: new Date('2026-11-25T12:00:00Z'),
-  };
-  const formulario = lineToForm('plan', cargada);
-  comprobar('plan por proveedor: el formulario muestra el documento enviable',
-    formulario.supplierDocument?.name === 'Tarifario 2027' && formulario.supplierDocument.sendable === true && formulario.packageType === 'supplier');
-  const sinMarcar = lineToForm('plan', { ...cargada, prod_planes: { ...cargada.prod_planes, documentos_proveedor: { ...cargada.prod_planes.documentos_proveedor, enviable_al_cliente: false } } });
-  comprobar('plan por proveedor: un documento sin marcar no es enviable',
-    sinMarcar.supplierDocument?.shareWithClient === false && sinMarcar.supplierDocument.sendable === false);
-  comprobar('plan por proveedor: el documento del formulario no cambia las filas',
-    isDeepStrictEqual(lineRows(CATEGORY_BY_SLUG.plan, formulario, ctx, ids), rows1));
+  const formulario = lineToForm('plan', loadedFromRows('plan', rows1));
+  comprobar('plan por proveedor: el formulario conserva el tipo', formulario.packageType === 'supplier');
 }
 
 // Tiquetes: cómo se reparten los tramos entre ida, escalas y regreso.

@@ -5,13 +5,14 @@ import * as api from "../../api";
 import { Badge } from "../ui/Badge";
 import { formatCurrency, formatDate, formatDayTime } from "../../utils/formatters";
 import { saleStatusLabel } from "../../utils/saleStatus";
-import { Sale, CorrectionEntry, CorrectionResult } from "../../types";
+import { Sale, CorrectionEntry, CorrectionResult, ProductVoucher } from "../../types";
 import { usePermissions } from "../../context/PermissionsContext";
 import { useAuth } from "../../context/AuthContext";
 import { useData } from "../../context/DataContext";
 import { describeCorrection } from "../../utils/correctionLabels";
 import CorrectServiceModal from "./CorrectServiceModal";
 import { ServiceRow } from "./detail/ServiceRow";
+import { LineVouchers } from "./detail/LineVouchers";
 import { formaDe } from "./detail/serviceShapes";
 
 interface SaleDetailContentProps {
@@ -74,6 +75,15 @@ export function SaleDetailContent({ selectedSale, layout = "dialog" }: SaleDetai
   const [historial, setHistorial] = useState<CorrectionEntry[] | null>(null);
   const [verHistorial, setVerHistorial] = useState(false);
   const [cargandoHistorial, setCargandoHistorial] = useState(false);
+  // Spec 061: los vouchers del proveedor de todas las líneas, en una sola petición; se agrupan por línea al pintar.
+  const [vouchers, setVouchers] = useState<ProductVoucher[]>([]);
+  const cargarVouchers = useCallback(() => {
+    const id = selectedSale.id;
+    api.listProductVouchers(id)
+      .then(lista => { if (ventaAbierta.current === id) setVouchers(lista); })
+      .catch(err => console.warn('[PRODUCT_VOUCHERS_LOAD_FAILED]', err?.message));
+  }, [selectedSale.id]);
+  useEffect(() => { setVouchers([]); cargarVouchers(); }, [cargarVouchers]);
 
   useEffect(() => {
     ventaAbierta.current = selectedSale.id;
@@ -194,6 +204,9 @@ export function SaleDetailContent({ selectedSale, layout = "dialog" }: SaleDetai
   const puedeCorregir = sale.status !== "anulado"
     && (alcanceCorregir === "all" || (alcanceCorregir === "own" && user?.id != null && sale.asesorId === user.id));
   const conServicios = inventario.filter(p => p.count > 0);
+  // La regla del servidor para agregar o quitar vouchers: crear ventas, y que sea suya o editar ventas en «todas».
+  const puedeAdjuntar = scopeOf("sales", "create") !== "none"
+    && ((user?.id != null && sale.asesorId === user.id) || scopeOf("sales", "edit") === "all");
 
   return (
     <>
@@ -284,6 +297,15 @@ export function SaleDetailContent({ selectedSale, layout = "dialog" }: SaleDetai
                   cargando={cargando === p.category}
                   onToggle={alternar}
                   onCorrect={puedeCorregir ? (item) => { setAviso(""); setCorrigiendo(item.detalleId); } : undefined}
+                  renderItemExtra={(item) => (item.detalleId ? (
+                    <LineVouchers
+                      saleId={sale.id}
+                      detalleId={item.detalleId}
+                      vouchers={vouchers.filter(v => v.detalleId === item.detalleId)}
+                      canManage={puedeAdjuntar}
+                      onChanged={cargarVouchers}
+                    />
+                  ) : null)}
                 />
               ))}
             </ul>

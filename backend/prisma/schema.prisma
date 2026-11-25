@@ -120,6 +120,8 @@ model detalle_venta {
   /// La tarjeta de la agencia con la que se le pagó al proveedor. El asistente
   /// elige una tarjeta concreta, no un método genérico; su método sale de ella.
   tarjeta_proveedor_id     Int?
+  /// Obsoleta desde la spec 061: los vouchers del proveedor viven en `vouchers_linea` (varios por línea). Se
+  /// copió allí en la migración y ya no se lee ni se escribe; se borra en una migración posterior.
   voucher_url              String?
   fecha_inicio_viaje       DateTime?
   fecha_fin_viaje          DateTime?
@@ -152,6 +154,7 @@ model detalle_venta {
   prod_tours               prod_tours?
   prod_visas               prod_visas?
   correcciones_venta       correcciones_venta[]
+  vouchers_linea           vouchers_linea[]
 
   empresa_id Int      @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
   empresas   empresas @relation(fields: [empresa_id], references: [id])
@@ -268,6 +271,7 @@ model empresas {
   cliente_destinos          cliente_destinos[]
   correcciones_venta        correcciones_venta[]
   documentos_proveedor      documentos_proveedor[]
+  vouchers_linea            vouchers_linea[]
 }
 
 enum EstadoEmpresa {
@@ -1166,6 +1170,7 @@ model usuarios {
   // dentro: sin este único, la clave ajena compuesta no se puede crear.
   vouchers_venta       vouchers_venta[]
   documentos_proveedor documentos_proveedor[]
+  vouchers_linea       vouchers_linea[]
   correcciones_venta   correcciones_venta[]
 
   @@unique([id, empresa_id])
@@ -1526,4 +1531,28 @@ model documentos_proveedor {
   @@unique([id, empresa_id])
   @@unique([empresa_id, numero])
   @@index([empresa_id, proveedor_id])
+}
+
+/// Vouchers del proveedor de una línea de venta (spec 061): hasta 5 por línea, internos (no se envían al
+/// cliente). El archivo vive en el bucket `adjuntos` (`<empresa>/<fichero>`) y se descarga con URL firmada.
+model vouchers_linea {
+  id               Int           @id @default(autoincrement())
+  detalle_venta_id String
+  /// `/uploads/<fichero>` del bucket `adjuntos`, el mismo formato que tenía `detalle_venta.voucher_url`.
+  archivo          String
+  nombre_original  String
+  tipo_mime        String
+  /// Nulo en los copiados de `detalle_venta.voucher_url`, que no guardaba el tamaño.
+  tamano_bytes     Int?
+  /// Nulo si quien sube está suplantando, o en los copiados de antes de la spec 061.
+  creado_por_id    Int?
+  creado_at        DateTime      @default(now())
+  detalle_venta    detalle_venta @relation(fields: [detalle_venta_id], references: [id], onDelete: Restrict)
+  usuarios         usuarios?     @relation(fields: [creado_por_id], references: [id], onDelete: Restrict)
+
+  empresa_id Int      @default(dbgenerated("NULLIF(current_setting('app.empresa_id', true), '')::integer"))
+  empresas   empresas @relation(fields: [empresa_id], references: [id])
+
+  @@index([detalle_venta_id])
+  @@index([empresa_id])
 }

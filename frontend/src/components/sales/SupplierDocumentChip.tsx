@@ -27,6 +27,8 @@ export function SupplierDocumentChip({ document }: { document: SupplierDocument 
     <div className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/15 bg-primary/5 p-3 dark:border-accent/20 dark:bg-accent/10">
       <FileText size={18} className="shrink-0 text-primary dark:text-accent" aria-hidden="true" />
       <div className="min-w-0 flex-1">
+        {/* El rótulo lo separa de los «Vouchers de la reserva» de la línea (spec 061), que son de esta venta. */}
+        <p className="text-xs font-medium text-slate-600 dark:text-slate-300">Documento del proveedor (catálogo)</p>
         <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">{document.name}</p>
         <p className="truncate text-xs text-slate-600 dark:text-slate-300">
           {document.fileName} · {document.sendable ? 'se puede enviar al cliente con el voucher' : 'documento interno'}

@@ -7,7 +7,7 @@ Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [004](..
 ## Crear una venta
 
 - Una venta se crea entera en un solo `POST /sales`, que valida cada servicio con el esquema de su categoría antes de escribir nada. Un dato inválido da 422 con el campo exacto, y no se crea nada; si algo falla a mitad, la transacción no deja nada escrito (002 B15, 001 A5).
-- Todo lo que pide el asistente llega a la base: el voucher del proveedor de cada servicio (se sube después del 201 con `PUT /sales/:id/products/:detalleId/voucher`), la tarjeta con la que se paga al proveedor (se guarda la tarjeta exacta, y su método sale de la tarjeta) y el tipo de hotel (002 B16, B18, T17).
+- Todo lo que pide el asistente llega a la base: los vouchers del proveedor de cada servicio (hasta 5 por línea, internos; se suben después del 201 con `POST /sales/:id/products/:detalleId/vouchers` y desde el detalle de la venta se agregan, bajan y quitan, spec 061), la tarjeta con la que se paga al proveedor (se guarda la tarjeta exacta, y su método sale de la tarjeta) y el tipo de hotel (002 B16, B18, T17).
 - Los ids que llegan en la venta (cliente, asesor, responsable, comisionista, método de pago, tarjeta) tienen que ser de la agencia; si no, 400 y no se crea nada (002 B4, B18).
 - Suplantando, hay que elegir un asesor de la agencia: el superadmin no puede quedar como asesor de la venta (002 T19).
 - Una cotización se convierte en venta con `quoteId` en el mismo `POST /sales`; no hay un paso de enlace aparte (039; detalle en el documento de cotizaciones).

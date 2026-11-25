@@ -69,6 +69,7 @@ import { ProductFormsModal, PRODUCT_MAP } from "./wizard";
 import { todayStr, formatSaleId } from "../../utils/formatters";
 import * as api from "../../api";
 import type { VentaCreada } from "../../api/sales";
+import { MAX_PRODUCT_VOUCHERS } from "../../types";
 import { usePermissions } from "../../context/PermissionsContext";
 
 interface Props {
@@ -449,9 +450,10 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
 
 
   /**
-   * Sube el voucher de cada producto que lo tenga, a la línea que devolvió el
-   * alta. `creada.products` viene en el mismo orden que cada lista del
-   * formulario, así que el producto se encuentra por categoría y posición.
+   * Sube los vouchers de cada producto que los tenga (hasta 5, spec 061), a la
+   * línea que devolvió el alta. `creada.products` viene en el mismo orden que
+   * cada lista del formulario, así que el producto se encuentra por categoría y
+   * posición. Antes se subía solo el primero aunque se hubieran elegido varios.
    */
   const subirVouchers = async (creada: VentaCreada) => {
     let subidos = 0;
@@ -459,16 +461,17 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
     for (const [categoria, config] of Object.entries(PRODUCT_MAP)) {
       const items = (form[config.key] as any[]) || [];
       for (const [indice, item] of items.entries()) {
-        const archivo = item?.voucher || item?.vouchers?.[0];
-        if (!archivo?.base64) continue;
+        const archivos = [item?.voucher, ...(item?.vouchers || [])].filter((a) => a?.base64).slice(0, MAX_PRODUCT_VOUCHERS);
         const nombre = `${config.labelSingular} ${indice + 1}`;
         const linea = creada.products.find((p) => p.category === categoria && p.index === indice);
-        try {
-          if (!linea?.detalleId) throw new Error("la venta no devolvió el producto");
-          await api.uploadProductVoucher(creada.id, linea.detalleId, dataUrlABlob(archivo.base64), archivo.name || "voucher");
-          subidos++;
-        } catch (err: any) {
-          fallidos.push(`${nombre} (${archivo.name}): ${err?.response?.data?.error?.message || err?.message || "error desconocido"}`);
+        for (const archivo of archivos) {
+          try {
+            if (!linea?.detalleId) throw new Error("la venta no devolvió el producto");
+            await api.uploadProductVoucher(creada.id, linea.detalleId, dataUrlABlob(archivo.base64), archivo.name || "voucher");
+            subidos++;
+          } catch (err: any) {
+            fallidos.push(`${nombre} (${archivo.name}): ${err?.response?.data?.error?.message || err?.message || "error desconocido"}`);
+          }
         }
       }
     }

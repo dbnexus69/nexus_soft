@@ -1,5 +1,5 @@
 import api from './client';
-import type { Sale, PaymentRecord, LineCorrection, CorrectionResult, CorrectionEntry, SupplierDocument } from '../types';
+import type { Sale, PaymentRecord, LineCorrection, CorrectionResult, CorrectionEntry, SupplierDocument, ProductVoucher } from '../types';
 import type { Pagina, Recurso } from './tipos';
 import type { ClienteEnCartera, Credito } from '../components/sales/credit/ClientCreditRow';
 import type { TotalesCartera } from '../components/sales/credit/aging';
@@ -88,15 +88,31 @@ export async function getSalePayments(saleId: number) {
 }
 
 // Los productos se crean con la venta, en `createSale`; no hay alta ni baja de
-// productos sueltos. El voucher de cada uno es un archivo y se sube aparte, tras
-// crear la venta, a la línea (`detalleId`) que devuelve `createSale`.
-export async function uploadProductVoucher(saleId: number, detalleId: string, file: Blob, nombre: string) {
-  const cuerpo = new FormData();
-  cuerpo.append('file', file, nombre);
-  const res = await api.put(`/sales/${saleId}/products/${detalleId}/voucher`, cuerpo, {
+// productos sueltos. Los vouchers del proveedor de cada uno son archivos (spec 061,
+// hasta 5 por línea, internos): se suben aparte, a la línea (`detalleId`) que
+// devuelve `createSale`, y el detalle de la venta agrega, baja y quita después.
+export async function uploadProductVoucher(saleId: number, detalleId: string, file: Blob, fileName: string) {
+  const body = new FormData();
+  body.append('file', file, fileName);
+  const res = await api.post<Recurso<ProductVoucher>>(`/sales/${saleId}/products/${detalleId}/vouchers`, body, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
-  return res.data.data as { detalleId: string; voucher_url: string };
+  return res.data.data;
+}
+
+export async function listProductVouchers(saleId: number) {
+  const res = await api.get<Recurso<ProductVoucher[]>>(`/sales/${saleId}/product-vouchers`);
+  return res.data.data;
+}
+
+/** URL firmada (5 min) que el navegador baja con el nombre original del archivo. */
+export async function getProductVoucherUrl(saleId: number, voucherId: number) {
+  const res = await api.get<Recurso<{ url: string; expiraEn: number }>>(`/sales/${saleId}/product-vouchers/${voucherId}/download`);
+  return res.data.data;
+}
+
+export async function deleteProductVoucher(saleId: number, detalleId: string, voucherId: number) {
+  await api.delete(`/sales/${saleId}/products/${detalleId}/vouchers/${voucherId}`);
 }
 
 /**

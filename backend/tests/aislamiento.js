@@ -217,10 +217,10 @@ async function main() {
   // `detalle_cotizacion`→cotizacion_id), +1 en spec 017 (`cliente_destinos`→cliente),
   // +1 en spec 022 (`responsables`→creado_por_id).
   // +1 en spec 042 (cruceros), +3 en spec 045 (`correcciones_venta`), +1 en spec 047 (fecha anterior), +1 en
-  // los medios de pago de la agencia (`liquidaciones_comision`→medio) y +4 en spec 060 (`documentos_proveedor`→
-  // proveedor/usuario, `paquetes` y `prod_planes`→documento).
+  // los medios de pago de la agencia (`liquidaciones_comision`→medio), +4 en spec 060 (`documentos_proveedor`→
+  // proveedor/usuario, `paquetes` y `prod_planes`→documento) y +2 en spec 061 (`vouchers_linea`→línea/usuario).
   // Una clave compuesta nueva sube este número; una que desaparece lo baja y pone esto en rojo.
-  const ESPERADAS = 72;
+  const ESPERADAS = 74;
   comprobar('siguen las claves ajenas compuestas', compuestas === ESPERADAS, `${compuestas} de ${ESPERADAS}`);
 
   // ── 4c. El número propio de cada agencia

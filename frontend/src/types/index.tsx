@@ -384,6 +384,20 @@ export interface SupplierDocument {
 
 export type PackageOrigin = 'own' | 'supplier';
 
+/** Un voucher del proveedor de una línea de venta (spec 061): hasta 5 por línea, internos. */
+export interface ProductVoucher {
+  id: number;
+  detalleId: string;
+  fileName: string;
+  mimeType: string;
+  /** Nulo en los vouchers de antes de la spec 061. */
+  size: number | null;
+  createdAt: string;
+}
+
+/** Spec 061: el máximo de vouchers del proveedor por línea de venta (el servidor responde 409 al pasarlo). */
+export const MAX_PRODUCT_VOUCHERS = 5;
+
 export interface PlanData {
   planName: string;
   hotelName: string;

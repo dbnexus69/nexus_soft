@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { ChevronRight, Loader2 } from "lucide-react";
 import { formatCurrency } from "../../../utils/formatters";
 import { formaDe, BotonCorregir } from "./serviceShapes";
@@ -26,6 +26,8 @@ interface ServiceRowProps {
   onToggle: (categoria: string) => void;
   /** Corregir un servicio de la venta (spec 045). Sin él, no hay botón. */
   onCorrect?: (item: any) => void;
+  /** Lo que va al pie de cada servicio: los vouchers del proveedor de la venta (spec 061). La cotización no lo usa. */
+  renderItemExtra?: (item: any) => ReactNode;
 }
 
 /**
@@ -40,7 +42,7 @@ interface ServiceRowProps {
  * re-renderiza cada vez que se abre o cierra cualquier otra.
  */
 export const ServiceRow = memo(function ServiceRow({
-  categoria, cantidad, items, abierta, cargando, onToggle, onCorrect,
+  categoria, cantidad, items, abierta, cargando, onToggle, onCorrect, renderItemExtra,
 }: ServiceRowProps) {
   const forma = formaDe(categoria);
   const { Icono, Detalle } = forma;
@@ -131,6 +133,7 @@ export const ServiceRow = memo(function ServiceRow({
                     {onCorrect && item.detalleId ? <BotonCorregir onClick={() => onCorrect(item)} /> : null}
                   </div>
                 ) : null}
+                {renderItemExtra ? renderItemExtra(item) : null}
               </div>
             ))
           )}

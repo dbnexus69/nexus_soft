@@ -152,19 +152,31 @@ async function main() {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
   const form = new FormData();
   form.append('file', new Blob([png], { type: 'image/png' }), 'prueba-aislamiento.png');
-  const subida = await pedir('PUT', `/sales/${ventaA.id}/products/${ventaA.products[0].detalleId}/voucher`, tokA, undefined, { form });
-  const urlFichero = subida.json?.data?.voucher_url;
-  comprobar('A sube el voucher de su venta', subida.status === 200 && urlFichero, `HTTP ${subida.status}`);
-  const f = (token) => pedir('GET', urlFichero, token, undefined, { base: BASE });
-  comprobar('el fichero sin sesión: 401', (await f(null)).status === 401);
+  // Spec 061: varios vouchers por línea, que se bajan con URL firmada bajo /api/v1 (ya no hay /uploads).
+  const conPng = (nombre) => { const g = new FormData(); g.append('file', new Blob([png], { type: 'image/png' }), nombre); return g; };
+  const lineaA = `/sales/${ventaA.id}/products/${ventaA.products[0].detalleId}/vouchers`;
+  const subida = await pedir('POST', lineaA, tokA, undefined, { form });
+  const voucherId = subida.json?.data?.id;
+  comprobar('A sube el voucher de su venta: 201', subida.status === 201 && voucherId, `HTTP ${subida.status}`);
+  const f = (token, id = voucherId, venta = ventaA.id) => pedir('GET', `/sales/${venta}/product-vouchers/${id}/download`, token);
+  comprobar('la descarga sin sesión: 401', (await f(null)).status === 401);
   const fB = await f(tokB);
-  comprobar('el fichero con la sesión de otra agencia: 404', fB.status === 404, `HTTP ${fB.status}`);
-  const resA = await fetch(BASE + urlFichero, { headers: { Authorization: `Bearer ${tokA}` } });
-  comprobar('el fichero con la sesión de su agencia: 200', resA.status === 200, `HTTP ${resA.status}`);
-  const subidaAjena = await pedir('PUT', `/sales/${ventaA.id}/products/${ventaA.products[0].detalleId}/voucher`, tokB, undefined, { form: (() => {
-    const g = new FormData(); g.append('file', new Blob([png], { type: 'image/png' }), 'intruso.png'); return g;
-  })() });
+  comprobar('la descarga con la sesión de otra agencia: 404', fB.status === 404, `HTTP ${fB.status}`);
+  const fA = await f(tokA);
+  comprobar('la descarga con la sesión de su agencia: URL firmada', fA.status === 200 && /^https?:\/\//.test(fA.json?.data?.url || ''), `HTTP ${fA.status}`);
+  comprobar('el archivo firmado se baja: 200', fA.status === 200 && (await fetch(fA.json.data.url)).status === 200);
+  comprobar('la venta de otra agencia no lista sus vouchers: 404', (await pedir('GET', `/sales/${ventaA.id}/product-vouchers`, tokB)).status === 404);
+  const subidaAjena = await pedir('POST', lineaA, tokB, undefined, { form: conPng('intruso.png') });
   comprobar('subir un voucher a la venta de otra agencia: 404', subidaAjena.status === 404, `HTTP ${subidaAjena.status}`);
+  comprobar('borrar un voucher de otra agencia: 404', (await pedir('DELETE', `${lineaA}/${voucherId}`, tokB)).status === 404);
+  for (let i = 2; i <= 5; i++) await pedir('POST', lineaA, tokA, undefined, { form: conPng(`extra-${i}.png`) });
+  const lista = await pedir('GET', `/sales/${ventaA.id}/product-vouchers`, tokA);
+  comprobar('la línea guarda los cinco', lista.json?.data?.length === 5, `${lista.json?.data?.length}`);
+  const sexto = await pedir('POST', lineaA, tokA, undefined, { form: conPng('sexto.png') });
+  comprobar('el sexto: 409 VOUCHER_LIMIT', sexto.status === 409 && sexto.json?.error?.code === 'VOUCHER_LIMIT', `HTTP ${sexto.status}`);
+  const ultimo = lista.json?.data?.[4]?.id;
+  comprobar('quitar uno: 204', (await pedir('DELETE', `${lineaA}/${ultimo}`, tokA)).status === 204);
+  comprobar('el quitado ya no se baja: 404', (await f(tokA, ultimo)).status === 404);
 
   // ── 4. Un asesor no pasa de su rol
   console.log('\n  Un asesor de la agencia');
@@ -191,14 +203,12 @@ async function main() {
   comprobar('…ni se anula', una((await pedir('POST', `/sales/${ventaA.id}/cancellation`, tokAsesor, { reason: 'prueba de aislamiento' })).status, 400, 403, 404));
 
   // Spec 022: los ficheros siguen el alcance de ver ventas, no solo la agencia.
-  comprobar('…ni se abre su voucher: 404', (await f(tokAsesor)).status === 404);
-  const subidaPropia = await pedir('PUT', `/sales/${ventaPropia?.id}/products/${ventaPropia?.products?.[0]?.detalleId}/voucher`, tokAsesor, undefined, { form: (() => {
-    const g = new FormData(); g.append('file', new Blob([png], { type: 'image/png' }), 'propio.png'); return g;
-  })() });
-  const urlPropia = subidaPropia.json?.data?.voucher_url;
-  comprobar('el voucher de su propia venta sí se abre: 200', Boolean(urlPropia) && (await fetch(BASE + urlPropia, { headers: { Authorization: `Bearer ${tokAsesor}` } })).status === 200,
+  comprobar('…ni se baja su voucher: 404', (await f(tokAsesor)).status === 404);
+  const subidaPropia = await pedir('POST', `/sales/${ventaPropia?.id}/products/${ventaPropia?.products?.[0]?.detalleId}/vouchers`, tokAsesor, undefined, { form: conPng('propio.png') });
+  const idPropio = subidaPropia.json?.data?.id;
+  comprobar('el voucher de su propia venta sí se baja: 200', Boolean(idPropio) && (await f(tokAsesor, idPropio, ventaPropia.id)).status === 200,
     `subida HTTP ${subidaPropia.status}`);
-  comprobar('el admin abre el voucher del asesor: 200', Boolean(urlPropia) && (await fetch(BASE + urlPropia, { headers: { Authorization: `Bearer ${tokA}` } })).status === 200);
+  comprobar('el admin baja el voucher del asesor: 200', Boolean(idPropio) && (await f(tokA, idPropio, ventaPropia.id)).status === 200);
 
   // Spec 019: el alcance 'own' de clientes vale también por id, no solo en la lista.
   const estado = async (metodo, ruta, cuerpo) => (await pedir(metodo, ruta, tokAsesor, cuerpo)).status;

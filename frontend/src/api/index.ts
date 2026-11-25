@@ -12,7 +12,8 @@ export {
 } from './responsables';
 export {
   listSales, getSale, getCreditPortfolio, getClientCredits, getSaleProducts, getSaleProductsByCategory, createSale, updateSale, voidSale,
-  registerPayment, deletePayment, getSalePayments, uploadProductVoucher,
+  registerPayment, deletePayment, getSalePayments,
+  uploadProductVoucher, listProductVouchers, getProductVoucherUrl, deleteProductVoucher,
   sendVoucher, getVoucherUrl, getSaleSupplierDocuments, updateReviewStatus,
   getLineForCorrection, correctLine, listCorrections,
 } from './sales';

@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { addVoucherFiles } from "./voucherFiles";
 import { LuMap, LuFileText, LuUpload, LuFileCheck, LuX, LuSend } from "react-icons/lu";
 import { Users, Trash2, PlusCircle } from "lucide-react";
 import { FormField, Input, Combobox, Textarea, Select } from "../../ui/Form";
@@ -52,30 +53,11 @@ export function TourForm({ tour, mainClient, data, onChange, triggerError, cotiz
     onChange({ guests: nextGuests, passengerName });
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (files && files.length > 0) {
-      const currentVouchers = tour.vouchers || [];
-      const newVouchers: Array<{ name: string; base64: string }> = [...currentVouchers];
-      let filesProcessed = 0;
-
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        const reader = new FileReader();
-        reader.onload = () => {
-          if (typeof reader.result === 'string') {
-            if (!newVouchers.some(v => v.name === file.name)) {
-              newVouchers.push({ name: file.name, base64: reader.result });
-            }
-          }
-          filesProcessed++;
-          if (filesProcessed === files.length) {
-            onChange({ vouchers: newVouchers });
-          }
-        };
-        reader.readAsDataURL(file);
-      }
-    }
+  // Spec 061: hasta 5 vouchers de 5 MB; se suben todos al crear la venta.
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const next = await addVoucherFiles(tour.vouchers || [], e.target.files, triggerError);
+    onChange({ vouchers: next.length > 0 ? next : undefined });
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   const removeVoucherFile = (vIdx: number) => {

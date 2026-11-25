@@ -5,6 +5,7 @@ import { ClientInfoSection, VoucherField, FinancialSection, ImagesField } from "
 import { DateTimePicker } from "./TicketForm";
 import type { ConfigData } from "../../../types";
 import type { ClienteDelFormulario } from "../wizardData";
+import { SectionHeading } from "../../ui/SectionHeading";
 
 interface CheckInFormProps {
   checkIn: CheckInData;
@@ -30,22 +31,20 @@ export function CheckInForm({ checkIn, client, suppliers, baggage, paymentMethod
     return new Date(now.getTime() - tzOffset).toISOString().slice(0, 16);
   })();
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-6">
       {client && <ClientInfoSection client={client} />}
 
-      <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
-        <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
-          <LuPlane size={14} /> Gestión de Check-in
-        </h4>
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
+        <SectionHeading as="h4">Gestión de check-in</SectionHeading>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {!cotizando && (
-            <FormField label="Nombre del Pasajero">
+            <FormField label="Nombre del pasajero">
               <Input value={checkIn.passengerName} onChange={(e) => onChange({ passengerName: e.target.value })} placeholder="Nombre completo" />
             </FormField>
           )}
           {!cotizando && (
             <div className="grid grid-cols-3 gap-2">
-              <FormField label="Tipo Doc" className="col-span-1">
+              <FormField label="Tipo doc" className="col-span-1">
                 <Combobox
                   value={checkIn.docType}
                   onChange={(val) => onChange({ docType: val })}
@@ -56,13 +55,13 @@ export function CheckInForm({ checkIn, client, suppliers, baggage, paymentMethod
                   ]}
                 />
               </FormField>
-              <FormField label="Nº Documento" className="col-span-2">
+              <FormField label="Nº documento" className="col-span-2">
                 <Input value={checkIn.docNumber} onChange={(e) => onChange({ docNumber: e.target.value })} placeholder="Número" />
               </FormField>
             </div>
           )}
           {!cotizando && (
-            <FormField label="Vuelo o Reserva">
+            <FormField label="Vuelo o reserva">
               <Input
                 value={checkIn.flightOrReservation}
                 onChange={(e) => {
@@ -74,7 +73,7 @@ export function CheckInForm({ checkIn, client, suppliers, baggage, paymentMethod
               />
             </FormField>
           )}
-          <FormField label="Fecha de Viaje">
+          <FormField label="Fecha de viaje">
             <DateTimePicker
               date={checkIn.travelDate || ""}
               time={checkIn.travelTime || ""}
@@ -85,7 +84,7 @@ export function CheckInForm({ checkIn, client, suppliers, baggage, paymentMethod
             />
           </FormField>
           {!cotizando && (
-            <FormField label="Silla Preferida">
+            <FormField label="Silla preferida">
               <Input
                 value={checkIn.seat}
                 onChange={(e) => {
@@ -105,8 +104,8 @@ export function CheckInForm({ checkIn, client, suppliers, baggage, paymentMethod
                 value: `${b.airlineName} - ${b.fareType}`,
                 label: `${b.airlineName} - ${b.fareType}`
               })) : [
-                { value: "Solo Artículo Personal", label: "Solo Artículo Personal" },
-                { value: "Maleta de Mano (10kg)", label: "Maleta de Mano (10kg)" },
+                { value: "Solo Artículo Personal", label: "Solo artículo personal" },
+                { value: "Maleta de Mano (10kg)", label: "Maleta de mano (10kg)" },
                 { value: "Bodega (23kg)", label: "Bodega (23kg)" },
               ]}
             />
@@ -125,10 +124,10 @@ export function CheckInForm({ checkIn, client, suppliers, baggage, paymentMethod
               className="w-4 h-4 rounded border-gray-300 text-primary focus:ring-primary"
             />
             <label htmlFor="wheelchair" className="text-sm font-medium text-gray-700">
-              Requiere Silla de Ruedas
+              Requiere silla de ruedas
             </label>
           </div>
-          <FormField label="Observaciones Especiales" className="md:col-span-2">
+          <FormField label="Observaciones especiales" className="md:col-span-2">
             <Input value={checkIn.specialNeeds} onChange={(e) => onChange({ specialNeeds: e.target.value })} placeholder="Alergias, asistencia, etc." />
           </FormField>
         </div>

@@ -8,6 +8,7 @@ import type { AppData } from "../../../types";
 import type { ClienteDelFormulario } from "../wizardData";
 import { calcularIva } from "../../../utils/iva";
 import { paymentSourceOptions } from "../../../utils/paymentSources";
+import { SectionHeading } from "../../ui/SectionHeading";
 
 interface InsuranceFormProps {
   insurance: InsuranceData;
@@ -45,14 +46,11 @@ export function InsuranceForm({ insurance, onChange, data, client, suppliers = [
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
-        <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
-          <AlertCircle size={14} />
-          Datos del Seguro de Viaje
-        </h4>
+    <div className="space-y-6">
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
+        <SectionHeading as="h4">Datos del seguro de viaje</SectionHeading>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <FormField label="Tipo de Seguro">
+          <FormField label="Tipo de seguro">
             <div className="relative pb-5">
               <Input
                 value={insurance.insuranceType || ""}
@@ -72,7 +70,7 @@ export function InsuranceForm({ insurance, onChange, data, client, suppliers = [
             </div>
           </FormField>
           {!cotizando && (
-            <FormField label="Teléfono del Cliente">
+            <FormField label="Teléfono del cliente">
               <Input
                 value={insurance.phone}
                 onChange={(e) => {
@@ -102,7 +100,7 @@ export function InsuranceForm({ insurance, onChange, data, client, suppliers = [
               placeholder="Ej: 50000"
             />
           </FormField>
-          <FormField label="Días de Cobertura">
+          <FormField label="Días de cobertura">
             <Input
               type="number"
               min={0}
@@ -111,14 +109,14 @@ export function InsuranceForm({ insurance, onChange, data, client, suppliers = [
               placeholder="Ej: 30"
             />
           </FormField>
-          <FormField label="Fecha Inicio Vigencia">
+          <FormField label="Fecha inicio vigencia">
             <Input
               type="date"
               value={insurance.startDate || ""}
               onChange={(e) => onChange({ startDate: e.target.value })}
             />
           </FormField>
-          <FormField label="Fecha Fin Vigencia">
+          <FormField label="Fecha fin vigencia">
             <Input
               type="date"
               value={insurance.endDate || ""}
@@ -129,12 +127,9 @@ export function InsuranceForm({ insurance, onChange, data, client, suppliers = [
       </div>
 
       {!cotizando && (
-      <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
         <div className="flex items-center justify-between mb-4">
-          <h4 className="text-xs font-bold text-primary uppercase tracking-widest flex items-center gap-2">
-            <Users size={14} />
-            Miembros del Grupo
-          </h4>
+          <SectionHeading as="h4" className="!mb-0">Miembros del grupo</SectionHeading>
           <Button variant="outline" size="sm" onClick={addMember}>
             <PlusCircle size={14} className="mr-1" />
             Agregar
@@ -202,12 +197,10 @@ export function InsuranceForm({ insurance, onChange, data, client, suppliers = [
       </div>
       )}
 
-      <div className="bg-emerald-50/20 dark:bg-emerald-500/10 p-4 rounded-xl border border-emerald-100 dark:border-emerald-500/20">
-        <h4 className="text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-widest mb-4 flex items-center gap-2">
-          <Briefcase size={14} /> Información Financiera
-        </h4>
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
+        <SectionHeading as="h4">Información financiera</SectionHeading>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <FormField label="Costo Proveedor">
+          <FormField label="Costo proveedor">
             <CurrencyInput
               required
               value={insurance.supplierCost === 0 ? "" : insurance.supplierCost}

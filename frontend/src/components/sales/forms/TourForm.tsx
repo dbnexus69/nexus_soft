@@ -7,6 +7,7 @@ import { ClientInfoSection, FinancialSection, ImagesField, VoucherField } from "
 import { DateTimePicker } from "./TicketForm";
 import type { AppData } from "../../../types";
 import type { ClienteDelFormulario } from "../wizardData";
+import { SectionHeading } from "../../ui/SectionHeading";
 
 interface TourFormProps {
   tour: TourData;
@@ -51,15 +52,13 @@ export function TourForm({ tour, mainClient, data, onChange, triggerError, cotiz
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-6">
       {mainClient && <ClientInfoSection client={mainClient} />}
 
-      <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
-        <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
-          <LuMap size={14} /> Tour Guiado
-        </h4>
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
+        <SectionHeading as="h4">Tour guiado</SectionHeading>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <FormField label="Nombre del Tour">
+          <FormField label="Nombre del tour">
             <Input
               value={tour.selectedTour}
               onChange={(e) => onChange({ selectedTour: e.target.value })}
@@ -67,7 +66,7 @@ export function TourForm({ tour, mainClient, data, onChange, triggerError, cotiz
               maxLength={80}
             />
           </FormField>
-          <FormField label="Fecha y Hora del Tour">
+          <FormField label="Fecha y hora del tour">
             <DateTimePicker
               date={tour.preferredDate || ""}
               time={tour.preferredTime || ""}
@@ -77,7 +76,7 @@ export function TourForm({ tour, mainClient, data, onChange, triggerError, cotiz
               fieldName="Fecha del tour"
             />
           </FormField>
-          <FormField label="Número de Adultos">
+          <FormField label="Número de adultos">
             <Input 
               type="text" 
               value={tour.adultsCount} 
@@ -88,7 +87,7 @@ export function TourForm({ tour, mainClient, data, onChange, triggerError, cotiz
               }} 
             />
           </FormField>
-          <FormField label="Número de Niños">
+          <FormField label="Número de niños">
             <Input 
               type="text" 
               value={tour.childrenCount} 
@@ -99,7 +98,7 @@ export function TourForm({ tour, mainClient, data, onChange, triggerError, cotiz
               }} 
             />
           </FormField>
-          <FormField label="Edades de Niños (Opcional)">
+          <FormField label="Edades de niños (opcional)">
             <Input 
               value={tour.childrenAges} 
               onChange={(e) => onChange({ childrenAges: e.target.value })} 
@@ -107,7 +106,7 @@ export function TourForm({ tour, mainClient, data, onChange, triggerError, cotiz
               maxLength={40}
             />
           </FormField>
-          <FormField label="Idioma del Guía">
+          <FormField label="Idioma del guía">
             <Combobox
               value={tour.guideLanguage}
               onChange={(val) => onChange({ guideLanguage: val })}
@@ -133,21 +132,21 @@ export function TourForm({ tour, mainClient, data, onChange, triggerError, cotiz
               className="w-4 h-4 rounded border-gray-300 text-primary focus:ring-primary"
             />
             <label htmlFor="needs-transport" className="text-sm font-medium text-gray-700">
-              Requiere Transporte
+              Requiere transporte
             </label>
           </div>
-          <FormField label="Punto de Recogida">
+          <FormField label="Punto de recogida">
             <Input 
               value={tour.pickupPoint} 
               onChange={(e) => {
                 const cleaned = e.target.value.replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ\s]/g, "");
                 onChange({ pickupPoint: cleaned });
               }} 
-              placeholder="Hotel, Aeropuerto, etc." 
+              placeholder="Hotel, aeropuerto, etc." 
               maxLength={30}
             />
           </FormField>
-          <FormField label="Condiciones Médicas">
+          <FormField label="Condiciones médicas">
             <Textarea value={tour.medicalConditions} onChange={(e) => onChange({ medicalConditions: e.target.value })} placeholder="Alergias, enfermedades, etc." rows={2} />
           </FormField>
           <FormField label="Toures" className="md:col-span-2">
@@ -157,12 +156,9 @@ export function TourForm({ tour, mainClient, data, onChange, triggerError, cotiz
       </div>
 
       {!cotizando && (
-      <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
         <div className="flex items-center justify-between mb-4">
-          <h4 className="text-xs font-bold text-primary uppercase tracking-widest flex items-center gap-2">
-            <Users size={14} />
-            Integrantes del Tour
-          </h4>
+          <SectionHeading as="h4" className="!mb-0">Integrantes del tour</SectionHeading>
           <Button type="button" variant="outline" size="sm" onClick={addGuest}>
             <PlusCircle size={14} className="mr-1" />
             Agregar

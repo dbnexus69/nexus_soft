@@ -5,6 +5,7 @@ import { ClientInfoSection, VoucherField, FinancialSection, ImagesField } from "
 import { DateTimePicker } from "./TicketForm";
 import type { ConfigData } from "../../../types";
 import type { ClienteDelFormulario } from "../wizardData";
+import { SectionHeading } from "../../ui/SectionHeading";
 
 interface CarRentalFormProps {
   car: CarRentalData;
@@ -29,16 +30,14 @@ export function CarRentalForm({ car, client, suppliers, paymentMethods, onChange
     return new Date(now.getTime() - tzOffset).toISOString().slice(0, 16);
   })();
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-6">
       {client && <ClientInfoSection client={client} />}
 
-      <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
-        <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
-          <Car size={14} /> Renta de Vehículo
-        </h4>
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
+        <SectionHeading as="h4">Renta de vehículo</SectionHeading>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {!cotizando && (
-            <FormField label="Conductor Principal">
+            <FormField label="Conductor principal">
               <Input
                 value={car.mainDriver}
                 onChange={(e) => onChange({ mainDriver: e.target.value })}
@@ -47,7 +46,7 @@ export function CarRentalForm({ car, client, suppliers, paymentMethods, onChange
             </FormField>
           )}
           {!cotizando && (
-            <FormField label="Número de Licencia">
+            <FormField label="Número de licencia">
               <Input
                 value={car.licenseNumber}
                 onChange={(e) => {
@@ -58,7 +57,7 @@ export function CarRentalForm({ car, client, suppliers, paymentMethods, onChange
               />
             </FormField>
           )}
-          <FormField label="Recogida (Fecha y Hora)">
+          <FormField label="Recogida (fecha y hora)">
             <DateTimePicker
               date={car.pickupDate || ""}
               time={car.pickupTime || ""}
@@ -68,7 +67,7 @@ export function CarRentalForm({ car, client, suppliers, paymentMethods, onChange
               fieldName="Recogida del vehículo"
             />
           </FormField>
-          <FormField label="Devolución (Fecha y Hora)">
+          <FormField label="Devolución (fecha y hora)">
             <DateTimePicker
               date={car.returnDate || ""}
               time={car.returnTime || ""}
@@ -78,7 +77,7 @@ export function CarRentalForm({ car, client, suppliers, paymentMethods, onChange
               fieldName="Devolución del vehículo"
             />
           </FormField>
-          <FormField label="Lugar de Recogida">
+          <FormField label="Lugar de recogida">
             <Combobox
               value={car.pickupLocation}
               onChange={(val) => onChange({ pickupLocation: val })}
@@ -90,7 +89,7 @@ export function CarRentalForm({ car, client, suppliers, paymentMethods, onChange
               ]}
             />
           </FormField>
-          <FormField label="Categoría de Vehículo">
+          <FormField label="Categoría de vehículo">
             <Combobox
               value={car.vehicleCategory}
               onChange={(val) => onChange({ vehicleCategory: val })}
@@ -103,7 +102,7 @@ export function CarRentalForm({ car, client, suppliers, paymentMethods, onChange
               ]}
             />
           </FormField>
-          <FormField label="Conductores Adicionales">
+          <FormField label="Conductores adicionales">
             <Input
               type="text"
               value={car.additionalDrivers}
@@ -115,7 +114,7 @@ export function CarRentalForm({ car, client, suppliers, paymentMethods, onChange
               placeholder="0 a 10"
             />
           </FormField>
-          <FormField label="Tipo de Seguro">
+          <FormField label="Tipo de seguro">
             <Combobox
               value={car.insuranceType}
               onChange={(val) =>
@@ -123,12 +122,12 @@ export function CarRentalForm({ car, client, suppliers, paymentMethods, onChange
               }
               options={[
                 { value: "basic", label: "Básico" },
-                { value: "all_risk", label: "Todo Riesgo" },
+                { value: "all_risk", label: "Todo riesgo" },
               ]}
             />
           </FormField>
           {!cotizando && (
-            <FormField label="Tarjeta de Garantía">
+            <FormField label="Tarjeta de garantía">
               <Input
                 value={car.guaranteeCreditCard}
                 onChange={(e) => {

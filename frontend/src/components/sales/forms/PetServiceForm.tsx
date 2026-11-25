@@ -7,6 +7,7 @@ import { DatePicker } from "./TicketForm";
 import { todayStr as todayStrHelper } from "../../../utils/formatters";
 import type { ConfigData } from "../../../types";
 import type { ClienteDelFormulario } from "../wizardData";
+import { SectionHeading } from "../../ui/SectionHeading";
 
 interface PetServiceFormProps {
   pet: PetServiceData;
@@ -25,16 +26,14 @@ interface PetServiceFormProps {
 export function PetServiceForm({ pet, client, suppliers, paymentMethods, onChange, triggerError, cotizando = false, quoteId, lineId }: PetServiceFormProps) {
   const todayStr = todayStrHelper();
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-6">
       {client && <ClientInfoSection client={client} />}
 
-      <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
-        <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
-          <LuDog size={14} /> Transporte de Mascotas
-        </h4>
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
+        <SectionHeading as="h4">Transporte de mascotas</SectionHeading>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
            {!cotizando && (
-            <FormField label="Nombre del Dueño">
+            <FormField label="Nombre del dueño">
               <Input
                 value={pet.ownerName}
                 onChange={(e) => {
@@ -49,7 +48,7 @@ export function PetServiceForm({ pet, client, suppliers, paymentMethods, onChang
               />
             </FormField>
           )}
-          <FormField label="Nombre de la Mascota">
+          <FormField label="Nombre de la mascota">
             <Input 
               value={pet.petName} 
               onChange={(e) => {
@@ -118,18 +117,18 @@ export function PetServiceForm({ pet, client, suppliers, paymentMethods, onChang
               ]}
             />
           </FormField>
-          <FormField label="Tipo de Viaje">
+          <FormField label="Tipo de viaje">
             <Combobox
               value={pet.travelType}
               onChange={(val) => onChange({ travelType: val })}
               options={[
-                { value: "cabina", label: "En Cabina" },
-                { value: "bodega", label: "En Bodega" },
+                { value: "cabina", label: "En cabina" },
+                { value: "bodega", label: "En bodega" },
                 { value: "terrestre", label: "Terrestre" },
               ]}
             />
           </FormField>
-          <FormField label="Fecha de Viaje">
+          <FormField label="Fecha de viaje">
             <DatePicker
               value={pet.travelDate}
               onChange={(val) => onChange({ travelDate: val })}
@@ -138,7 +137,7 @@ export function PetServiceForm({ pet, client, suppliers, paymentMethods, onChang
               fieldName="Viaje de la mascota"
             />
           </FormField>
-          <FormField label="País Destino">
+          <FormField label="País destino">
             <Input 
               value={pet.destinationCountry} 
               onChange={(e) => {
@@ -165,7 +164,7 @@ export function PetServiceForm({ pet, client, suppliers, paymentMethods, onChang
               />
             </FormField>
           )}
-          <FormField label="Nombre de la Empresa">
+          <FormField label="Nombre de la empresa">
             <div className="relative pb-5">
               <Input 
                 value={pet.transportCompany || ""} 
@@ -181,7 +180,7 @@ export function PetServiceForm({ pet, client, suppliers, paymentMethods, onChang
               )}
             </div>
           </FormField>
-          <FormField label="Condiciones Médicas">
+          <FormField label="Condiciones médicas">
             <Textarea 
               value={pet.medicalConditions} 
               onChange={(e) => onChange({ medicalConditions: e.target.value })} 

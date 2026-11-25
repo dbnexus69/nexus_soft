@@ -1,6 +1,6 @@
 # Spec 064 — Interfaz sin adornos
 
-**Estado: diseño aprobado por el usuario (2026-11-25), sin implementar.** · **Toca la base compartida:** no · **Relacionadas:** 006 (calendario y modales), 008 (accesibilidad), 050 (tabla de listados), 052 (navegación)
+**Estado: fases 1 y 2 implementadas y confirmadas en pantalla (2026-11-25); fases 3 a 7 pendientes.** · **Toca la base compartida:** no · **Relacionadas:** 006 (calendario y modales), 008 (accesibilidad), 050 (tabla de listados), 052 (navegación)
 
 ## Qué y por qué
 

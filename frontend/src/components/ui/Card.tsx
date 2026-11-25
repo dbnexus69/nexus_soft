@@ -28,11 +28,13 @@ interface CardProps {
  * `index.css` reescribe `.dark .bg-white` con `!important`, así que usar la
  * clase normal cambiaría también el color de las tarjetas en modo oscuro. El
  * problema era el modo claro; el oscuro se queda exactamente como estaba.
+ *
+ * Borde de 1 px y sin sombra (spec 064): una tarjeta está apoyada en la página, no flota.
  */
 export function Card({ children, className = '' }: CardProps) {
   const hasBackground = /\bbg-/.test(className);
   return (
-    <div className={`card ${hasBackground ? '' : 'bg-[#ffffff] dark:bg-[#131524]'} rounded-2xl border border-slate-200/60 dark:border-slate-800/85 shadow-sm transition-all duration-300 ${className}`}>
+    <div className={`card ${hasBackground ? '' : 'bg-[#ffffff] dark:bg-[#131524]'} rounded-xl border border-slate-200 dark:border-slate-800 ${className}`}>
       {children}
     </div>
   );

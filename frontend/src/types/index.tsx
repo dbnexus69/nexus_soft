@@ -263,7 +263,7 @@ export const SALE_PRODUCTS: SaleProductDef[] = [
   { id: "hotel", label: "Hotelería", icon: "LuBed", group: "main" },
   {
     id: "insurance",
-    label: "Seguros de Viaje",
+    label: "Seguros de viaje",
     icon: "LuShieldCheck",
     group: "main",
   },
@@ -277,20 +277,20 @@ export const SALE_PRODUCTS: SaleProductDef[] = [
   },
   {
     id: "migration",
-    label: "Documentación Migratoria",
+    label: "Documentación migratoria",
     icon: "LuFileText",
     group: "other",
   },
-  { id: "simcard", label: "SIM Card", icon: "LuSmartphone", group: "other" },
+  { id: "simcard", label: "SIM card", icon: "LuSmartphone", group: "other" },
   {
     id: "car",
-    label: "Renta de Vehículos",
+    label: "Renta de vehículos",
     icon: "LuCar",
     group: "other",
   },
   {
     id: "finca",
-    label: "Renta de Fincas",
+    label: "Renta de fincas",
     icon: "LuWarehouse",
     group: "other",
   },
@@ -298,7 +298,7 @@ export const SALE_PRODUCTS: SaleProductDef[] = [
   { id: "cruise", label: "Cruceros", icon: "LuShip", group: "other" },
   {
     id: "convention",
-    label: "Centros de Convención",
+    label: "Centros de convención",
     icon: "LuUsers",
     group: "other",
   },
@@ -312,7 +312,7 @@ export const SALE_PRODUCTS: SaleProductDef[] = [
   { id: "passport", label: "Pasaporte", icon: "LuBookOpen", group: "other" },
   {
     id: "pet",
-    label: "Servicio de Mascotas",
+    label: "Servicio de mascotas",
     icon: "LuDog",
     group: "other",
   },

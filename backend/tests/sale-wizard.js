@@ -69,11 +69,11 @@ for (const [category, key, item, updates] of [
 
 // Las exclusiones expresas de la spec 047 siguen rechazando el pasado.
 for (const [category, key, item, message] of [
-  ['migration', 'migrations', { passportExpiry: oldDay }, 'Vencimiento de Documento no puede ser pasado'],
-  ['visa', 'visas', { passportExpiration: oldDay }, 'Vencimiento de Documento no puede ser pasado'],
-  ['visa', 'visas', { estimatedTravelDate: oldDay }, 'Fecha Estimada de Viaje no puede ser pasada'],
-  ['passport', 'passports', { estimatedTravelDate: oldDay }, 'Fecha Estimada de Viaje no puede ser pasada'],
-  ['pet', 'petServices', { travelDate: oldDay }, 'Fecha de Viaje no puede ser pasada'],
+  ['migration', 'migrations', { passportExpiry: oldDay }, 'Vencimiento de documento no puede ser pasado'],
+  ['visa', 'visas', { passportExpiration: oldDay }, 'Vencimiento de documento no puede ser pasado'],
+  ['visa', 'visas', { estimatedTravelDate: oldDay }, 'Fecha estimada de viaje no puede ser pasada'],
+  ['passport', 'passports', { estimatedTravelDate: oldDay }, 'Fecha estimada de viaje no puede ser pasada'],
+  ['pet', 'petServices', { travelDate: oldDay }, 'Fecha de viaje no puede ser pasada'],
 ]) {
   assert(check({ saleDate: '2000-01-01', selectedProducts: [category], [key]: [item] }).messages.some(text => text.includes(message)), `${category}: se conserva el mínimo excluido`);
 }
@@ -89,8 +89,8 @@ for (const transportType of ['Aereo', 'Terrestre']) {
     assert(check(planForm({ transportType, [field]: '  ' })).messages.some(text => text.includes('no puede ser solo espacios')), `plan ${transportType}: ${field} con solo espacios se rechaza`);
   }
 }
-assert(check(planForm({ ticketNumber: '123' })).messages.some(text => text.includes('Número de Tiquete (mínimo 13')), 'plan: un tiquete escrito conserva su formato');
-assert(check(planForm({ flightNumber: 'av-12' })).messages.some(text => text.includes('Número de Vuelo (debe ser alfanumérico')), 'plan: un vuelo escrito conserva su formato');
+assert(check(planForm({ ticketNumber: '123' })).messages.some(text => text.includes('Número de tiquete (mínimo 13')), 'plan: un tiquete escrito conserva su formato');
+assert(check(planForm({ flightNumber: 'av-12' })).messages.some(text => text.includes('Número de vuelo (debe ser alfanumérico')), 'plan: un vuelo escrito conserva su formato');
 assert(check(planForm({ confirmationNumber: 'AB12' })).messages.some(text => text.includes('Confirmación (debe tener exactamente 6')), 'plan: una confirmación escrita conserva su formato');
 for (const confirmationNumber of ['AB-123', 'ab1234']) {
   assert(check(planForm({ confirmationNumber })).messages.some(text => text.includes('Confirmación (debe ser alfanumérico')), `plan: la confirmación ${confirmationNumber} se rechaza`);

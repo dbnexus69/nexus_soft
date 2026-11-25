@@ -5,6 +5,7 @@ import { ClientInfoSection, VoucherField, FinancialSection, ImagesField } from "
 import { DateTimePicker } from "./TicketForm";
 import type { ConfigData } from "../../../types";
 import type { ClienteDelFormulario } from "../wizardData";
+import { SectionHeading } from "../../ui/SectionHeading";
 
 interface FincaFormProps {
   finca: FincaData;
@@ -30,36 +31,34 @@ export function FincaForm({ finca, client, suppliers, paymentMethods, documentTy
     return new Date(now.getTime() - tzOffset).toISOString().slice(0, 16);
   })();
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-6">
       {client && <ClientInfoSection client={client} />}
 
-      <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
-        <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
-          <Home size={14} /> Renta de Finca
-        </h4>
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
+        <SectionHeading as="h4">Renta de finca</SectionHeading>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 pb-6 border-b border-gray-200">
-          <FormField label="Nombre de la Finca">
+          <FormField label="Nombre de la finca">
             <div className="relative pb-5">
               <Input value={finca.fincaName} maxLength={30} onChange={(e) => onChange({ fincaName: e.target.value })} placeholder="Ej. Finca La Esperanza" />
               {finca.fincaName !== undefined && finca.fincaName.length > 0 && (finca.fincaName.length < 3 || finca.fincaName.length > 30) && (
-                <p className="text-amber-500 text-xs mt-1 absolute bottom-0 left-0"><TriangleAlert size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Min 3, Max 30 caracteres</p>
+                <p className="text-amber-500 text-xs mt-1 absolute bottom-0 left-0"><TriangleAlert size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Min 3, max 30 caracteres</p>
               )}
             </div>
           </FormField>
-          <FormField label="Ciudad o Pueblo">
+          <FormField label="Ciudad o pueblo">
             <div className="relative pb-5">
               <Input value={finca.fincaCity} maxLength={50} onChange={(e) => onChange({ fincaCity: e.target.value })} placeholder="Ej. Santa Fe de Antioquia" />
               {finca.fincaCity !== undefined && finca.fincaCity.length > 0 && (finca.fincaCity.length < 3 || finca.fincaCity.length > 50) && (
-                <p className="text-amber-500 text-xs mt-1 absolute bottom-0 left-0"><TriangleAlert size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Min 3, Max 50 caracteres</p>
+                <p className="text-amber-500 text-xs mt-1 absolute bottom-0 left-0"><TriangleAlert size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Min 3, max 50 caracteres</p>
               )}
             </div>
           </FormField>
           <div className="md:col-span-2">
-            <FormField label="Dirección de la Finca">
+            <FormField label="Dirección de la finca">
               <div className="relative pb-5">
                 <Input value={finca.fincaAddress} maxLength={30} onChange={(e) => onChange({ fincaAddress: e.target.value })} placeholder="Ej. Vereda El Paso, Lote 4" />
                 {finca.fincaAddress !== undefined && finca.fincaAddress.length > 0 && (finca.fincaAddress.length < 5 || finca.fincaAddress.length > 30) && (
-                  <p className="text-amber-500 text-xs mt-1 absolute bottom-0 left-0"><TriangleAlert size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Min 5, Max 30 caracteres</p>
+                  <p className="text-amber-500 text-xs mt-1 absolute bottom-0 left-0"><TriangleAlert size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Min 5, max 30 caracteres</p>
                 )}
               </div>
             </FormField>
@@ -73,7 +72,7 @@ export function FincaForm({ finca, client, suppliers, paymentMethods, documentTy
             </FormField>
           )}
           {!cotizando && (
-            <FormField label="Tipo de Documento">
+            <FormField label="Tipo de documento">
               <Combobox
                 value={finca.docType || ""}
                 onChange={(val) => onChange({ docType: val })}
@@ -86,7 +85,7 @@ export function FincaForm({ finca, client, suppliers, paymentMethods, documentTy
             </FormField>
           )}
           {!cotizando && (
-            <FormField label="Número de Documento">
+            <FormField label="Número de documento">
               <Input value={finca.docNumber} onChange={(e) => onChange({ docNumber: e.target.value })} placeholder="C.C." />
             </FormField>
           )}
@@ -110,7 +109,7 @@ export function FincaForm({ finca, client, suppliers, paymentMethods, documentTy
               fieldName="Salida de la finca"
             />
           </FormField>
-          <FormField label="Número de Adultos">
+          <FormField label="Número de adultos">
             <Input 
               type="text" 
               value={finca.adultsCount} 
@@ -121,7 +120,7 @@ export function FincaForm({ finca, client, suppliers, paymentMethods, documentTy
               }} 
             />
           </FormField>
-          <FormField label="Número de Niños">
+          <FormField label="Número de niños">
             <Input 
               type="text" 
               value={finca.childrenCount} 
@@ -150,10 +149,10 @@ export function FincaForm({ finca, client, suppliers, paymentMethods, documentTy
             </FormField>
           )}
           <div className="md:col-span-2">
-            <FormField label="Observaciones (Opcional)">
+            <FormField label="Observaciones (opcional)">
               <div className="relative pb-5">
                 <textarea
-                  className="w-full bg-white border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all duration-200 resize-none"
+                  className="w-full bg-white border border-gray-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary resize-none"
                   rows={3}
                   value={finca.observations || ""}
                   onChange={(e) => onChange({ observations: e.target.value })}

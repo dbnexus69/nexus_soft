@@ -1,10 +1,9 @@
-import { ShoppingBag, ChevronDown, ChevronUp, Check, Link2 } from "lucide-react";
-import { Button } from "../../ui/Button";
+import { ChevronDown, ChevronUp, Link2, Pencil, Plus, Trash2 } from "lucide-react";
+import { SectionHeading } from "../../ui/SectionHeading";
 import * as LuIcons from "react-icons/lu";
 import { SALE_PRODUCTS, SaleProductId, AppData } from "../../../types";
 import type { WizardFormData, SetField } from "../wizardData";
 import { 
-  PRODUCT_IMAGES, 
   INITIAL_TICKET, 
   INITIAL_HOTEL, 
   INITIAL_INSURANCE, 
@@ -171,164 +170,83 @@ export function Step2Products({ form, set, data, errors, toggleProduct, actions 
     return items;
   };
 
+  const counts = Object.fromEntries(getActiveItems().map((i) => [i.id, i.count])) as Partial<Record<SaleProductId, number>>;
+
+  // Rejilla compacta de icono y nombre (spec 064): el tipo de servicio se elige por lo que es, sin fotos
+  // ni efectos. El elegido se marca con borde y fondo `highlight-soft`, y su contador dice cuántos lleva.
+  // Función y no componente: un componente declarado aquí dentro se volvería a montar en cada render.
+  const renderTile = (product: (typeof SALE_PRODUCTS)[number]) => {
+    const selected = form.selectedProducts.includes(product.id);
+    const count = counts[product.id] || 0;
+    return (
+      <button
+        key={product.id}
+        type="button"
+        onClick={() => handleProductClick(product.id)}
+        aria-pressed={selected}
+        className={`flex w-full items-center gap-3 rounded-lg border px-3 py-3 text-left transition-colors duration-150 ${
+          selected
+            ? "border-highlight bg-highlight-soft text-highlight-ink"
+            : "border-gray-border bg-white text-slate-700 hover:border-slate-400 dark:text-slate-200 dark:hover:border-slate-500"
+        }`}
+      >
+        <ProductIcon name={product.icon} size={18} className={`shrink-0 ${selected ? "text-highlight-ink" : "text-slate-500 dark:text-slate-400"}`} />
+        <span className="min-w-0 flex-1 text-sm font-medium leading-tight">{product.label}</span>
+        {count > 0 && (
+          <span className="shrink-0 rounded-full bg-highlight px-2 py-0.5 text-xs font-semibold tabular-nums text-white dark:text-slate-950" aria-label={`${count} ${count === 1 ? "añadido" : "añadidos"}`}>
+            {count}
+          </span>
+        )}
+      </button>
+    );
+  };
+
   return (
-    <div className="animate-fade-in space-y-5">
-        <div className="flex items-center gap-2 mb-2">
-          <div className="p-2 bg-primary/10 rounded-lg">
-            <ShoppingBag size={20} className="text-primary" />
-          </div>
-          <div>
-            <h3 className="font-bold text-primary text-base">
-              Productos y Servicios
-            </h3>
-            <p className="text-xs text-gray-500">
-              Selecciona los productos que el cliente desea adquirir.
-            </p>
-          </div>
-        </div>
+    <div className="space-y-5">
+        <SectionHeading description="Selecciona los productos que el cliente desea adquirir.">
+          Productos y servicios
+        </SectionHeading>
 
         {errors.products && (
-          <p className="text-sm text-red-500 font-medium bg-red-50 px-3 py-2 rounded-lg border border-red-100">
+          <p className="text-sm text-red-600 font-medium bg-red-50 px-3 py-2 rounded-lg border border-red-100">
             {errors.products}
           </p>
         )}
 
-        {/* Main Products Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          {mainProducts.map((product) => {
-            const selected = form.selectedProducts.includes(product.id);
-            return (
-              <div
-                key={product.id}
-                onClick={() => handleProductClick(product.id)}
-                className={`
-                  cursor-pointer relative flex flex-col items-center gap-0 p-0 rounded-2xl border-2 overflow-hidden
-                  transition-all duration-300 group h-full
-                  ${selected
-                    ? "border-primary bg-primary/5 shadow-xl shadow-primary/10 ring-4 ring-primary/10"
-                    : "border-gray-100 bg-white hover:border-primary/40 hover:shadow-lg"
-                  }
-                `}
-              >
-                <div className="w-full aspect-[4/3] bg-gray-50 overflow-hidden relative">
-                  {PRODUCT_IMAGES[product.id] ? (
-                    <img
-                      src={PRODUCT_IMAGES[product.id]}
-                      alt={product.label}
-                      className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-4xl text-primary/40">
-                      <ProductIcon name={product.icon} size={48} />
-                    </div>
-                  )}
-                  <div className={`absolute inset-0 bg-gradient-to-t from-black/60 to-transparent transition-opacity ${selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
-                  {(() => {
-                    const keyMap: Record<string, string> = {
-                      ticket: "tickets", hoteleria: "hotels", seguros_viaje: "insurances", planes: "plans",
-                      checkin: "checkIns", documentacion_migratoria: "migrations", simcard: "simCards",
-                      car: "carRentals", renta_fincas: "fincas", tours: "tour",
-                      convention: "conventions", restaurantes: "restaurants", visa: "visas",
-                      passport: "passports", servicio_mascotas: "petServices"
-                    };
-                    const targetKey = keyMap[product.id] as keyof WizardFormData | undefined;
-                    const count = targetKey ? ((form[targetKey] as unknown[] | undefined)?.length || 0) : 0;
-                    if (count === 0) return null;
-                    return (
-                      <div className="absolute top-3 left-3 bg-slate-900/85 backdrop-blur-md text-white text-xs font-bold px-2.5 py-0.5 rounded-full shadow-md border border-white/20">
-                        {count} {count === 1 ? 'añadido' : 'añadidos'}
-                      </div>
-                    );
-                  })()}
-                  {selected && (
-                    <div className="absolute top-3 right-3 bg-primary text-white p-1.5 rounded-full shadow-lg border-2 border-white animate-scale-in">
-                      <Check size={16} strokeWidth={3} />
-                    </div>
-                  )}
-                </div>
-                <div className="p-4 w-full text-center">
-                  <h4 className={`font-bold transition-colors ${selected ? 'text-primary' : 'text-gray-700'}`}>
-                    {product.label}
-                  </h4>
-                  <p className="text-xs text-gray-500 mt-1 uppercase tracking-wider font-semibold">
-                    {selected ? 'Configurar' : 'Añadir servicio'}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+          {mainProducts.map(renderTile)}
         </div>
 
-        {/* Other Products Section */}
-        <div className="pt-4 border-t border-gray-100">
+        <div>
           <button
             type="button"
             onClick={() => setShowOtherProducts(!showOtherProducts)}
-            className="flex items-center gap-2 text-primary font-bold text-sm hover:underline"
+            aria-expanded={showOtherProducts}
+            className="flex items-center gap-1.5 rounded-lg text-sm font-semibold text-slate-700 hover:text-slate-900 dark:text-slate-200 dark:hover:text-white"
           >
-            {showOtherProducts ? <LuIcons.LuChevronUp size={16} /> : <LuIcons.LuChevronDown size={16} />}
-            Otros Productos y Servicios
+            {showOtherProducts ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+            Otros productos y servicios
           </button>
 
           {showOtherProducts && (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4 animate-slide-down">
-              {otherProducts.map((product) => {
-                const selected = form.selectedProducts.includes(product.id);
-                return (
-                  <button
-                    key={product.id}
-                    type="button"
-                    onClick={() => handleProductClick(product.id)}
-                    className={`
-                      flex items-center gap-2 p-3 rounded-xl border text-left transition-all w-full
-                      ${
-                        selected
-                          ? "bg-primary border-primary text-white shadow-md shadow-primary/10"
-                          : "bg-gray-50 border-gray-100 text-gray-600 hover:bg-white hover:border-primary/40"
-                      }
-                    `}
-                  >
-                    <span className="text-lg flex-shrink-0">
-                      <ProductIcon name={product.icon} size={18} className={selected ? "text-white" : "text-gray-500"} />
-                    </span>
-                    <span
-                      className={`text-xs font-medium leading-tight ${
-                        selected ? "text-white" : "text-gray-600"
-                      }`}
-                    >
-                      {product.label}
-                    </span>
-                    {selected && (
-                      <Check
-                        size={14}
-                        className="text-white ml-auto flex-shrink-0"
-                      />
-                    )}
-                  </button>
-                );
-              })}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-3">
+              {otherProducts.map(renderTile)}
             </div>
           )}
         </div>
 
         {/* Resumen en tiempo real: la venta es costo de proveedor + ganancia + IVA (ver useSaleCalculations). */}
-        <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-2xl p-4 shadow-sm mb-6">
-          <div className="flex items-center justify-between gap-3 mb-3">
-            <div className="flex items-center gap-2 text-primary dark:text-white">
-              <LuIcons.LuCalculator size={16} />
-              <h4 className="text-sm font-bold">Resumen de la venta</h4>
-            </div>
-            <span className="text-xs text-gray-500 dark:text-slate-400">Se actualiza al agregar servicios</span>
-          </div>
+        <div className="bg-white border border-gray-border rounded-xl p-4">
+          <SectionHeading as="h4" description="Se actualiza al agregar servicios.">Resumen de la venta</SectionHeading>
 
-          <div className="rounded-xl bg-primary/5 dark:bg-primary/10 px-4 py-3 mb-3">
-            <p className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400">Venta total</p>
-            <p className="text-2xl sm:text-3xl font-black tabular-nums text-primary dark:text-white">
+          <div className="mb-3">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Venta total</p>
+            <p className="text-2xl sm:text-3xl font-bold tabular-nums text-[var(--color-text-main)]">
               ${(Number(form.total) || 0).toLocaleString("es-CO")}
             </p>
           </div>
 
-          <dl className="grid grid-cols-3 gap-2">
+          <dl className="grid grid-cols-3 gap-2 border-t border-gray-border pt-3">
             <div className="rounded-xl border border-gray-100 dark:border-slate-700 px-3 py-2.5">
               <dt className="text-xs font-semibold text-gray-500 dark:text-slate-400">Costo proveedor</dt>
               <dd className="text-sm font-bold tabular-nums text-rose-600 dark:text-rose-400">
@@ -351,10 +269,8 @@ export function Step2Products({ form, set, data, errors, toggleProduct, actions 
         </div>
 
         {/* Selected Services Summary */}
-        <div className="pt-2 border-t border-gray-100">
-          <h3 className="font-bold text-primary text-sm flex items-center gap-2 mb-4">
-             <LuIcons.LuListTodo size={16} /> Servicios en esta Venta
-          </h3>
+        <div>
+          <SectionHeading>Servicios en esta venta</SectionHeading>
           
           <div className="space-y-2">
             {(() => {
@@ -397,13 +313,10 @@ export function Step2Products({ form, set, data, errors, toggleProduct, actions 
 
               if (allItems.length === 0) {
                 return (
-                  <div className="text-center py-10 bg-slate-50/70 dark:bg-slate-900/40 rounded-2xl border-2 border-dashed border-gray-200 dark:border-slate-800 p-6 animate-fade-in">
-                    <div className="w-12 h-12 bg-primary/10 text-primary rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-sm">
-                      <LuIcons.LuPackagePlus size={24} />
-                    </div>
-                    <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200 mb-1">No hay servicios seleccionados aún</h4>
-                    <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                      Haz clic en una de las tarjetas superiores (Tiquetería, Hotelería, Paquetes, etc.) para agregar el primer servicio a esta venta.
+                  <div className="rounded-xl border border-dashed border-gray-border px-6 py-8 text-center">
+                    <p className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-1">Aún no hay servicios</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+                      Elige un tipo de servicio arriba (tiquetería, hotelería, paquetes…) para agregar el primero a esta venta.
                     </p>
                   </div>
                 );
@@ -412,14 +325,12 @@ export function Step2Products({ form, set, data, errors, toggleProduct, actions 
               return (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                   {allItems.map((item, i) => (
-                    <div key={`${item.productId}-${item.idx}`} className="flex items-center justify-between p-3 bg-white rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow group">
+                    <div key={`${item.productId}-${item.idx}`} className="flex items-center justify-between p-3 bg-white rounded-lg border border-gray-border">
                       <div className="flex items-center gap-3 overflow-hidden">
-                        <div className="w-8 h-8 bg-primary/5 rounded-lg flex items-center justify-center text-primary flex-shrink-0">
-                          <ProductIcon name={item.icon} size={16} />
-                        </div>
+                        <ProductIcon name={item.icon} size={16} className="shrink-0 text-slate-500 dark:text-slate-400" />
                         <div className="truncate">
                           <div className="flex items-center gap-1.5">
-                            <p className="text-xs font-bold text-primary truncate">{item.label} #{item.idx + 1}</p>
+                            <p className="text-sm font-semibold text-[var(--color-text-main)] truncate">{item.label} #{item.idx + 1}</p>
                             {item.linkedToPlanIndex !== undefined && item.linkedToPlanIndex !== null && (
                               <span className="text-xs bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300 px-1.5 py-0.5 rounded font-semibold shrink-0">
                                 <Link2 size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Paquete #{item.linkedToPlanIndex + 1}
@@ -429,15 +340,18 @@ export function Step2Products({ form, set, data, errors, toggleProduct, actions 
                           <p className="text-xs text-gray-500 truncate">{item.detail}</p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="flex items-center gap-1">
                         <button
+                          type="button"
                           onClick={() => openForm(item.productId, item.idx)}
-                          className="p-1.5 hover:bg-primary/10 text-primary rounded-lg transition-colors"
+                          className="p-1.5 hover:bg-gray-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-lg transition-colors"
                           title="Editar"
+                          aria-label={`Editar ${item.label} #${item.idx + 1}`}
                         >
-                          <LuIcons.LuPencil size={14} />
+                          <Pencil size={14} aria-hidden="true" />
                         </button>
                         <button
+                          type="button"
                           onClick={() => {
                             const nextItems = [...(form as any)[item.targetKey]];
                             nextItems.splice(item.idx, 1);
@@ -453,10 +367,11 @@ export function Step2Products({ form, set, data, errors, toggleProduct, actions 
                               openForm(null, null);
                             }
                           }}
-                          className="p-1.5 hover:bg-red-50 text-red-500 rounded-lg transition-colors"
+                          className="p-1.5 hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600 dark:text-red-400 rounded-lg transition-colors"
                           title="Eliminar"
+                          aria-label={`Eliminar ${item.label} #${item.idx + 1}`}
                         >
-                          <LuIcons.LuTrash2 size={14} />
+                          <Trash2 size={14} aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -467,20 +382,20 @@ export function Step2Products({ form, set, data, errors, toggleProduct, actions 
 
             {/* Botones para agregar múltiples ítems (Tiquete 2, Hotel 2, Tour 2, etc.) */}
             {form.selectedProducts.length > 0 && (
-              <div className="pt-4 border-t border-gray-100 space-y-2">
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-widest block">
-                  + Agregar ítems adicionales (Tiquete 2, Hotel 2, Tour 2, etc.):
-                </label>
+              <div className="pt-4 space-y-2">
+                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Agregar otro del mismo tipo (un segundo tiquete, otro hotel…):
+                </p>
                 <div className="flex flex-wrap gap-2">
                   {SALE_PRODUCTS.filter(p => form.selectedProducts.includes(p.id)).map(p => (
                     <button
                       key={p.id}
                       type="button"
                       onClick={(e) => handleAddAnotherProduct(p.id, e)}
-                      className="px-3 py-1.5 text-xs font-semibold bg-primary/5 text-primary border border-primary/20 rounded-xl hover:bg-primary/10 transition-all flex items-center gap-1.5 shadow-sm"
+                      className="px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 border border-gray-border rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-1.5"
                     >
-                      <LuIcons.LuPlus size={14} />
-                      <span>+ Agregar otro {p.label}</span>
+                      <Plus size={14} aria-hidden="true" />
+                      <span>{p.label}</span>
                     </button>
                   ))}
                 </div>

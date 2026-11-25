@@ -10,6 +10,7 @@ import type { AppData, TravelPackage, CorrectionLock, PackageOrigin } from "../.
 import type { ClienteDelFormulario } from "../wizardData";
 import { calcularIva } from "../../../utils/iva";
 import { paymentSourceOptions } from "../../../utils/paymentSources";
+import { SectionHeading } from "../../ui/SectionHeading";
 
 interface PlanFormProps {
   plan: PlanData;
@@ -137,13 +138,11 @@ export function PlanForm({
   const releasePackage = () => onChange({ packageId: '', packageName: '' });
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-6">
       {/* Selector de Catálogo */}
       {packages.length > 0 && (
-        <div className="bg-primary/5 p-4 rounded-xl border border-primary/10 mb-4">
-          <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-3 flex items-center gap-2">
-            <Package size={14} className="text-accent" /> Importar desde Catálogo de Paquetes
-          </h4>
+        <div className="bg-white p-4 rounded-xl border border-gray-border">
+          <SectionHeading as="h4">Importar desde catálogo de paquetes</SectionHeading>
           <Combobox
             value={plan.planName}
             onChange={(val) => handleSelectPackage(val)}
@@ -175,13 +174,10 @@ export function PlanForm({
         />
       )}
 
-      <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
-        <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
-          <Package size={14} />
-          Información General
-        </h4>
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
+        <SectionHeading as="h4">Información general</SectionHeading>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <FormField label="Nombre del Plan" className="md:col-span-3">
+          <FormField label="Nombre del plan" className="md:col-span-3">
             <Input
               value={plan.planName}
               onChange={(e) => onChange({ planName: e.target.value })}
@@ -217,13 +213,10 @@ export function PlanForm({
       {/* Spec 060: un paquete por proveedor no lleva hotel ni transporte; van en el voucher del proveedor. */}
       {!fromSupplier && (<>
       {/* ── Hotel: separado del vuelo/transporte, no se mezclan ─── */}
-      <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
-        <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
-          <Building2 size={14} />
-          Hotel del Plan
-        </h4>
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
+        <SectionHeading as="h4">Hotel del plan</SectionHeading>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <FormField label="Nombre del Hotel">
+          <FormField label="Nombre del hotel">
             <Input
               value={plan.hotelName}
               onChange={(e) => onChange({ hotelName: e.target.value })}
@@ -239,7 +232,7 @@ export function PlanForm({
                   const cleaned = e.target.value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
                   onChange({ reservationNumber: cleaned });
                 }}
-                placeholder="Código de hotel / voucher (Máx 20)"
+                placeholder="Código de hotel / voucher (máx 20)"
                 maxLength={20}
               />
             </FormField>
@@ -268,26 +261,19 @@ export function PlanForm({
       </div>
 
       {/* ── Vuelo / Transporte: separado del hotel, no se mezclan ─── */}
-      <div className={`p-4 rounded-xl border transition-all ${
-        plan.transportType === 'Terrestre'
-          ? 'bg-emerald-50/30 dark:bg-emerald-950/20 border-emerald-200/80 dark:border-emerald-800/40'
-          : 'bg-blue-50/30 dark:bg-blue-950/20 border-blue-200/80 dark:border-blue-800/40'
-      }`}>
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 gap-2">
-            <h4 className={`text-xs font-bold uppercase tracking-widest flex items-center gap-2 ${
-              plan.transportType === 'Terrestre' ? 'text-emerald-700 dark:text-emerald-300' : 'text-blue-700 dark:text-blue-300'
-            }`}>
-              {plan.transportType === 'Terrestre' ? <Car size={16} /> : <Plane size={16} />}
-              {plan.transportType === 'Terrestre' ? 'Transporte Terrestre del Plan' : 'Vuelo del Plan'}
-            </h4>
-            <div className="flex items-center gap-2 bg-white dark:bg-slate-800 p-1 rounded-lg border border-gray-200 dark:border-slate-700 shadow-sm">
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
+          <SectionHeading
+            as="h4"
+            actions={
+              <div className="flex items-center gap-1 p-1 rounded-lg border border-gray-border" role="group" aria-label="Tipo de transporte">
               <button
                 type="button"
                 onClick={() => onChange({ transportType: 'Aereo' })}
-                className={`px-3 py-1 text-xs font-bold rounded-md transition-colors ${
+                aria-pressed={plan.transportType !== 'Terrestre'}
+                className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors ${
                   plan.transportType !== 'Terrestre'
-                    ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300 shadow-sm'
-                    : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-slate-700'
+                    ? 'bg-highlight-soft text-highlight-ink'
+                    : 'text-slate-600 hover:bg-gray-100 dark:text-slate-300 dark:hover:bg-slate-700'
                 }`}
               >
                 <Plane size={14} aria-hidden="true" className="inline mr-1" /> Aéreo
@@ -295,18 +281,22 @@ export function PlanForm({
               <button
                 type="button"
                 onClick={() => onChange({ transportType: 'Terrestre' })}
-                className={`px-3 py-1 text-xs font-bold rounded-md transition-colors ${
+                aria-pressed={plan.transportType === 'Terrestre'}
+                className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors ${
                   plan.transportType === 'Terrestre'
-                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300 shadow-sm'
-                    : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-slate-700'
+                    ? 'bg-highlight-soft text-highlight-ink'
+                    : 'text-slate-600 hover:bg-gray-100 dark:text-slate-300 dark:hover:bg-slate-700'
                 }`}
               >
                 <Bus size={14} aria-hidden="true" className="inline mr-1" /> Terrestre
               </button>
-            </div>
-          </div>
+              </div>
+            }
+          >
+            {plan.transportType === 'Terrestre' ? 'Transporte terrestre del plan' : 'Vuelo del plan'}
+          </SectionHeading>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <FormField label={plan.transportType === 'Terrestre' ? 'Empresa de Transporte Terrestre' : 'Aerolínea'}>
+            <FormField label={plan.transportType === 'Terrestre' ? 'Empresa de transporte terrestre' : 'Aerolínea'}>
               {plan.transportType === 'Terrestre' ? (
                 <Combobox
                   value={plan.airline || ""}
@@ -318,10 +308,10 @@ export function PlanForm({
                     { value: "Copetran", label: "Copetran" },
                     { value: "Rápido Ochoa", label: "Rápido Ochoa" },
                     { value: "Coomotor", label: "Coomotor" },
-                    { value: "Transporte Especial Privado", label: "Transporte Especial Privado" },
-                    { value: "Bus de Turismo", label: "Bus de Turismo" },
-                    { value: "Chiva Turística", label: "Chiva Turística" },
-                    { value: "Van Privada", label: "Van Privada" },
+                    { value: "Transporte Especial Privado", label: "Transporte especial privado" },
+                    { value: "Bus de Turismo", label: "Bus de turismo" },
+                    { value: "Chiva Turística", label: "Chiva turística" },
+                    { value: "Van Privada", label: "Van privada" },
                   ]}
                   placeholder="Seleccionar o escribir empresa de transporte..."
                 />
@@ -422,13 +412,11 @@ export function PlanForm({
         </div>
       </>)}
 
-      <div className="bg-emerald-50/20 dark:bg-emerald-500/10 p-4 rounded-xl border border-emerald-100 dark:border-emerald-500/20">
-        <h4 className="text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-widest mb-4 flex items-center gap-2">
-          <Briefcase size={14} /> Finanzas
-        </h4>
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
+        <SectionHeading as="h4">Finanzas</SectionHeading>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {!cotizando && (
-          <FormField label="Nombre del Proveedor">
+          <FormField label="Nombre del proveedor">
             <Combobox
               value={plan.supplier}
               onChange={(val) => onChange({ supplier: val })}
@@ -437,7 +425,7 @@ export function PlanForm({
             />
           </FormField>
           )}
-          <FormField label="Costo Proveedor">
+          <FormField label="Costo proveedor">
             <CurrencyInput
               required
               value={plan.supplierCost === 0 ? "" : plan.supplierCost}
@@ -486,13 +474,10 @@ export function PlanForm({
         </div>
       </div>
 
-      <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
         {!cotizando && (
         <div className="flex items-center justify-between mb-4">
-          <h4 className="text-xs font-bold text-primary uppercase tracking-widest flex items-center gap-2">
-            <Users size={14} />
-            Integrantes del Plan
-          </h4>
+          <SectionHeading as="h4" className="!mb-0">Integrantes del plan</SectionHeading>
           {!integrantesBloqueados && <Button type="button" variant="outline" size="sm" onClick={addGuest}>
             <PlusCircle size={14} className="mr-1" />
             Agregar
@@ -562,7 +547,7 @@ export function PlanForm({
         <div className="mt-4">
           <FormField label="Observaciones">
             <textarea
-              className="w-full text-sm p-3 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all resize-none"
+              className="w-full text-sm p-3 border border-gray-border rounded-lg outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary resize-none"
               rows={3}
               value={plan.observations || ""}
               onChange={(e) => onChange({ observations: e.target.value })}
@@ -573,41 +558,25 @@ export function PlanForm({
       </div>
 
       {/* Sección de Servicios Adicionales Vinculados a este Paquete */}
-      <div className="bg-gradient-to-r from-purple-50/60 to-indigo-50/60 dark:from-purple-950/30 dark:to-indigo-950/30 p-5 rounded-2xl border border-purple-200/80 dark:border-purple-800/40 shadow-sm space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="p-2 bg-purple-600 text-white rounded-xl shadow-md">
-              <Link2 size={18} />
-            </div>
-            <div>
-              <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">
-                Servicios Adicionales Vinculados a este Paquete
-              </h4>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Si este paquete requiere servicios extra no incluidos (Tours, Tiquetes, Asistencia Médica, etc.), añádelos aquí.
-              </p>
-            </div>
-          </div>
-        </div>
+      <div className="bg-white p-4 rounded-xl border border-gray-border space-y-4">
+        <SectionHeading as="h4" className="!mb-0" description="Si este paquete requiere servicios extra no incluidos (tours, tiquetes, asistencia médica, etc.), añádelos aquí.">
+          Servicios adicionales vinculados a este paquete
+        </SectionHeading>
 
         {/* Lista de servicios ya vinculados a este paquete */}
         {linkedServices.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {linkedServices.map((item, idx) => (
-              <div key={idx} className="flex items-center justify-between bg-white dark:bg-slate-900 p-3 rounded-xl border border-purple-100 dark:border-purple-900/50 shadow-sm">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-purple-700 dark:text-purple-300">
-                    {item.label} #{item.idx + 1}
-                  </span>
-                  <span className="text-xs bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300 px-2 py-0.5 rounded-full font-medium">
-                    Vinculado
-                  </span>
-                </div>
+              <div key={idx} className="flex items-center justify-between p-3 rounded-lg border border-gray-border">
+                <span className="flex items-center gap-1.5 text-sm font-medium text-gray-700 dark:text-slate-200">
+                  <Link2 size={14} aria-hidden="true" className="shrink-0 text-slate-500" />
+                  {item.label} #{item.idx + 1}
+                </span>
                 {onEditLinkedService && (
                   <button
                     type="button"
                     onClick={() => onEditLinkedService(item.productId, item.idx)}
-                    className="text-xs text-primary font-bold hover:underline"
+                    className="text-xs font-semibold text-highlight-ink underline-offset-2 hover:underline"
                   >
                     Editar
                   </button>
@@ -616,34 +585,32 @@ export function PlanForm({
             ))}
           </div>
         ) : (
-          <div className="bg-[#ffffff] dark:bg-slate-900 p-3 rounded-xl border border-dashed border-purple-200 dark:border-purple-800 text-center">
+          <div className="p-3 rounded-lg border border-dashed border-gray-border text-center">
             <p className="text-xs text-slate-500">No hay otros servicios vinculados aún a este paquete.</p>
           </div>
         )}
 
         {/* Botones de acción rápida para añadir servicios directamente al paquete */}
         {onAddLinkedService && (
-          <div className="pt-2 border-t border-purple-100 dark:border-purple-900/30">
-            <label className="text-xs font-bold text-purple-700 dark:text-purple-300 uppercase tracking-widest block mb-2">
-              + Añadir servicio adicional a este paquete:
-            </label>
+          <div className="pt-3 border-t border-gray-border">
+            <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">Añadir un servicio a este paquete:</p>
             <div className="flex flex-wrap gap-2">
               {[
-                { id: 'tour', label: '+ Tour / Excursión' },
-                { id: 'ticket', label: '+ Tiquete Aéreo' },
-                { id: 'hotel', label: '+ Hotel Adicional' },
-                { id: 'insurance', label: '+ Asistencia Médica' },
-                { id: 'car', label: '+ Renta Vehículo' },
-                { id: 'finca', label: '+ Renta Finca' },
+                { id: 'tour', label: 'Tour / excursión' },
+                { id: 'ticket', label: 'Tiquete aéreo' },
+                { id: 'hotel', label: 'Hotel adicional' },
+                { id: 'insurance', label: 'Asistencia médica' },
+                { id: 'car', label: 'Renta de vehículo' },
+                { id: 'finca', label: 'Renta de finca' },
               ].map(btn => (
                 <button
                   key={btn.id}
                   type="button"
                   onClick={() => onAddLinkedService(btn.id as SaleProductId, planIndex)}
-                  className="px-3 py-1.5 text-xs font-semibold bg-white dark:bg-slate-800 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-700 rounded-lg hover:bg-purple-50 dark:hover:bg-purple-900/30 transition-all shadow-sm flex items-center gap-1"
+                  className="px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 border border-gray-border rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-1"
                 >
-                  <Plus size={12} />
-                  {btn.label.replace('+ ', '')}
+                  <Plus size={12} aria-hidden="true" />
+                  {btn.label}
                 </button>
               ))}
             </div>
@@ -696,9 +663,9 @@ function PlanTypePicker({ value, locked, onChange, onRelease }: {
   ];
   return (
     <fieldset>
-      <legend className="mb-2 text-xs font-bold uppercase tracking-widest text-primary">Tipo de paquete</legend>
+      <legend className="mb-2 text-sm font-semibold text-[var(--color-text-main)]">Tipo de paquete</legend>
       <div className="flex flex-wrap items-center gap-3">
-        <div role="radiogroup" aria-label="Tipo de paquete" className="inline-flex rounded-xl bg-slate-500/10 p-1">
+        <div role="radiogroup" aria-label="Tipo de paquete" className="inline-flex gap-1 rounded-lg border border-gray-border p-1">
           {options.map((o) => {
             const selected = value === o.value;
             return (
@@ -709,9 +676,9 @@ function PlanTypePicker({ value, locked, onChange, onRelease }: {
                 aria-checked={selected}
                 disabled={locked && !selected}
                 onClick={() => onChange(o.value)}
-                className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${selected
-                  ? 'bg-white text-primary shadow-sm dark:bg-slate-800 dark:text-accent'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}
+                className={`rounded-md px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${selected
+                  ? 'bg-highlight-soft text-highlight-ink'
+                  : 'text-slate-600 hover:bg-gray-100 dark:text-slate-300 dark:hover:bg-slate-700'}`}
               >
                 {o.label}
               </button>
@@ -719,7 +686,7 @@ function PlanTypePicker({ value, locked, onChange, onRelease }: {
           })}
         </div>
         {locked && (
-          <button type="button" onClick={onRelease} className="text-xs font-semibold text-primary underline underline-offset-2 hover:opacity-80 dark:text-accent">
+          <button type="button" onClick={onRelease} className="text-xs font-semibold text-highlight-ink underline underline-offset-2 hover:opacity-80">
             Quitar el paquete del catálogo
           </button>
         )}

@@ -18,19 +18,7 @@ import {
   PetServiceData,
   GuestInfo,
 } from "../../types";
-
-import imgTiqueteria from "../../assets/tiqueteria.webp";
-import imgHoteleria from "../../assets/hoteleria.webp";
-import imgSeguros from "../../assets/seguros.webp";
-import imgPlanes from "../../assets/planes.webp";
 import type { Client } from "../../types";
-
-export const PRODUCT_IMAGES: Record<string, string> = {
-  ticket: imgTiqueteria,
-  hotel: imgHoteleria,
-  insurance: imgSeguros,
-  plan: imgPlanes,
-};
 
 export interface PaymentData {
   amount: number;

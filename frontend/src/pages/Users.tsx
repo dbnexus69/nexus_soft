@@ -10,7 +10,6 @@ import { useToast } from "../context/ToastContext";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Modal";
 import { Card } from "../components/ui/Card";
-import StatCard from "../components/ui/StatCard";
 import PermissionsGrid from "../components/users/PermissionsGrid";
 import { ConfirmDialog } from "../components/ui/ConfirmDialog";
 import UserDetailPanel from "../components/users/UserDetailPanel";

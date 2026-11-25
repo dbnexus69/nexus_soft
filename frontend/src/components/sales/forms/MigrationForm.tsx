@@ -7,6 +7,7 @@ import { DatePicker } from "./TicketForm";
 import { todayStr as todayStrHelper } from "../../../utils/formatters";
 import type { ConfigData } from "../../../types";
 import type { ClienteDelFormulario } from "../wizardData";
+import { SectionHeading } from "../../ui/SectionHeading";
 
 interface MigrationFormProps {
   migration: MigrationData;
@@ -25,21 +26,19 @@ interface MigrationFormProps {
 export function MigrationForm({ migration, client, suppliers, paymentMethods, onChange, triggerError, cotizando = false, quoteId, lineId }: MigrationFormProps) {
   const todayStr = todayStrHelper();
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-6">
       {client && <ClientInfoSection client={client} />}
 
-      <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
-        <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
-          <LuMapPin size={14} /> Documentación Migratoria
-        </h4>
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
+        <SectionHeading as="h4">Documentación migratoria</SectionHeading>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {!cotizando && (
-            <FormField label="Nombre del Pasajero">
+            <FormField label="Nombre del pasajero">
               <Input value={migration.passengerName} onChange={(e) => onChange({ passengerName: e.target.value })} placeholder="Nombre completo" />
             </FormField>
           )}
           {!cotizando && (
-            <FormField label="Fecha de Nacimiento">
+            <FormField label="Fecha de nacimiento">
               <DatePicker
                 value={migration.birthDate}
                 onChange={(val) => onChange({ birthDate: val })}
@@ -63,22 +62,22 @@ export function MigrationForm({ migration, client, suppliers, paymentMethods, on
             </FormField>
           )}
           {!cotizando && (
-            <FormField label="Tipo de Documento">
+            <FormField label="Tipo de documento">
               <Combobox
                 value={migration.docType || "CC"}
                 onChange={(val) => onChange({ docType: val, docNumber: "" })}
                 options={[
-                  { value: "CC", label: "Cédula de Ciudadanía" },
-                  { value: "TI", label: "Tarjeta de Identidad" },
-                  { value: "CE", label: "Cédula de Extranjería" },
+                  { value: "CC", label: "Cédula de ciudadanía" },
+                  { value: "TI", label: "Tarjeta de identidad" },
+                  { value: "CE", label: "Cédula de extranjería" },
                   { value: "Pasaporte", label: "Pasaporte" },
-                  { value: "Otro", label: "Otro Documento" },
+                  { value: "Otro", label: "Otro documento" },
                 ]}
               />
             </FormField>
           )}
           {!cotizando && (
-            <FormField label="Número de Documento">
+            <FormField label="Número de documento">
               <div className="relative pb-5">
                 <Input
                   value={migration.docNumber}
@@ -101,7 +100,7 @@ export function MigrationForm({ migration, client, suppliers, paymentMethods, on
             </FormField>
           )}
           {!cotizando && (
-            <FormField label="Vencimiento de Documento">
+            <FormField label="Vencimiento de documento">
               <DatePicker
                 value={migration.passportExpiry}
                 onChange={(val) => onChange({ passportExpiry: val })}
@@ -111,7 +110,7 @@ export function MigrationForm({ migration, client, suppliers, paymentMethods, on
               />
             </FormField>
           )}
-          <FormField label="País de Destino">
+          <FormField label="País de destino">
             <Input 
               value={migration.destinationCountry} 
               onChange={(e) => {
@@ -124,7 +123,7 @@ export function MigrationForm({ migration, client, suppliers, paymentMethods, on
               placeholder="Ej: México" 
             />
           </FormField>
-          <FormField label="Trámite Solicitado">
+          <FormField label="Trámite solicitado">
             <Combobox
               value={migration.requestedDocType}
               onChange={(val) => onChange({ requestedDocType: val })}
@@ -138,7 +137,7 @@ export function MigrationForm({ migration, client, suppliers, paymentMethods, on
             />
           </FormField>
           {!cotizando && (
-            <FormField label="Correo Electrónico">
+            <FormField label="Correo electrónico">
               <Input
                 type="email"
                 value={migration.email}

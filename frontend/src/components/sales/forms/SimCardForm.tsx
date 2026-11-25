@@ -5,6 +5,7 @@ import { ClientInfoSection, VoucherField, FinancialSection, ImagesField } from "
 import { DateTimePicker } from "./TicketForm";
 import type { ConfigData } from "../../../types";
 import type { ClienteDelFormulario } from "../wizardData";
+import { SectionHeading } from "../../ui/SectionHeading";
 
 interface SimCardFormProps {
   sim: SimCardData;
@@ -30,21 +31,19 @@ export function SimCardForm({ sim, client, suppliers, paymentMethods, documentTy
     return new Date(now.getTime() - tzOffset).toISOString().slice(0, 16);
   })();
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-6">
       {client && <ClientInfoSection client={client} />}
       
-      <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
-        <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
-          <LuSmartphone size={14} /> Configuración de SIM Card
-        </h4>
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
+        <SectionHeading as="h4">Configuración de SIM card</SectionHeading>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {!cotizando && (
-            <FormField label="Nombre del Titular">
+            <FormField label="Nombre del titular">
               <Input value={sim.passengerName} onChange={(e) => onChange({ passengerName: e.target.value })} placeholder="Nombre completo" />
             </FormField>
           )}
           {!cotizando && (
-            <FormField label="Tipo de Documento">
+            <FormField label="Tipo de documento">
               <Combobox
                 value={sim.docType || ""}
                 onChange={(val) => onChange({ docType: val })}
@@ -57,11 +56,11 @@ export function SimCardForm({ sim, client, suppliers, paymentMethods, documentTy
             </FormField>
           )}
           {!cotizando && (
-            <FormField label="Número de Documento">
-              <Input value={sim.docNumber} onChange={(e) => onChange({ docNumber: e.target.value })} placeholder="C.C. o Pasaporte" />
+            <FormField label="Número de documento">
+              <Input value={sim.docNumber} onChange={(e) => onChange({ docNumber: e.target.value })} placeholder="C.C. o pasaporte" />
             </FormField>
           )}
-          <FormField label="País de Destino">
+          <FormField label="País de destino">
             <Input 
               value={sim.destinationCountry} 
               onChange={(e) => {
@@ -74,7 +73,7 @@ export function SimCardForm({ sim, client, suppliers, paymentMethods, documentTy
               placeholder="Ej: España, USA" 
             />
           </FormField>
-          <FormField label="Fecha y Hora de Llegada">
+          <FormField label="Fecha y hora de llegada">
             <DateTimePicker
               date={sim.arrivalDate || ""}
               time={sim.arrivalTime || ""}
@@ -84,7 +83,7 @@ export function SimCardForm({ sim, client, suppliers, paymentMethods, documentTy
               fieldName="Llegada de la SIM card"
             />
           </FormField>
-          <FormField label="Duración del Viaje (Días)">
+          <FormField label="Duración del viaje (días)">
             <Input 
               type="text" 
               value={sim.tripDuration} 
@@ -95,7 +94,7 @@ export function SimCardForm({ sim, client, suppliers, paymentMethods, documentTy
               placeholder="Ej: 15" 
             />
           </FormField>
-          <FormField label="Plan de Datos">
+          <FormField label="Plan de datos">
             <Input value={sim.dataPlan} onChange={(e) => onChange({ dataPlan: e.target.value })} placeholder="Ej: 10GB, Ilimitado" />
           </FormField>
           <FormField label="Tipo de SIM">
@@ -103,27 +102,27 @@ export function SimCardForm({ sim, client, suppliers, paymentMethods, documentTy
               value={sim.simType}
               onChange={(val) => onChange({ simType: val })}
               options={[
-                { value: "Física", label: "SIM Física (Chip)" },
-                { value: "eSIM", label: "eSIM (Digital)" },
+                { value: "Física", label: "SIM física (chip)" },
+                { value: "eSIM", label: "eSIM (digital)" },
                 { value: "MicroSIM", label: "Micro SIM" },
                 { value: "NanoSIM", label: "Nano SIM" },
               ]}
             />
           </FormField>
-          <FormField label="Método de Entrega">
+          <FormField label="Método de entrega">
             <Combobox
               value={sim.deliveryMethod}
               onChange={(val) => onChange({ deliveryMethod: val })}
               options={[
-                { value: "Correo Electrónico", label: "Correo Electrónico (Solo eSIM)" },
-                { value: "Domicilio", label: "Envío a Domicilio" },
-                { value: "Recogida en Oficina", label: "Recogida en Oficina" },
-                { value: "Aeropuerto", label: "Entrega en Aeropuerto" },
+                { value: "Correo Electrónico", label: "Correo electrónico (solo eSIM)" },
+                { value: "Domicilio", label: "Envío a domicilio" },
+                { value: "Recogida en Oficina", label: "Recogida en oficina" },
+                { value: "Aeropuerto", label: "Entrega en aeropuerto" },
               ]}
             />
           </FormField>
           {!cotizando && (
-            <FormField label="Correo Electrónico" className="md:col-span-2">
+            <FormField label="Correo electrónico" className="md:col-span-2">
               <Input
                 type="email"
                 value={sim.email}

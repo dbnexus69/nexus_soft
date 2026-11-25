@@ -11,7 +11,6 @@ import { Badge } from '../components/ui/Badge';
 import { Modal } from '../components/ui/Modal';
 import { FormField, Input, Select } from '../components/ui/Form';
 import { TableRow, TableCell } from '../components/ui/Table';
-import StatCard from '../components/ui/StatCard';
 import DebtorDetailModal from '../components/responsables/DebtorDetailModal';
 import { useData } from '../context/DataContext';
 import * as api from '../api';
@@ -46,7 +45,6 @@ export default function ResponsibleParties() {
   const [showError, setShowError] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
-  const [showConfetti, setShowConfetti] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmToggle, setConfirmToggle] = useState<{ id: number; name: string; newStatus: string } | null>(null);
   const [toggledResponsableId, setToggledResponsableId] = useState<number | null>(null);
@@ -219,8 +217,6 @@ export default function ResponsibleParties() {
       } else {
         await addResponsable(responsableData);
         setSuccessMessage('Nuevo deudor registrado correctamente');
-        setShowConfetti(true);
-        setTimeout(() => setShowConfetti(false), 3000);
       }
       setShowSuccess(true);
       setIsModalOpen(false);
@@ -354,29 +350,11 @@ export default function ResponsibleParties() {
   // así el alto no salta ni desaparecen los filtros en cada carga.
   return (
     <div className="space-y-6 relative">
-      {showConfetti && (
-        <div className="fixed inset-0 pointer-events-none z-[200] flex justify-center">
-          {[...Array(20)].map((_, i) => (
-            <div 
-              key={i} 
-              className="animate-confetti absolute top-0 text-2xl"
-              style={{ 
-                left: `${Math.random() * 100}%`, 
-                animationDelay: `${Math.random() * 2}s`,
-                color: ['#FFD700', '#FF4500', '#00BFFF', '#32CD32', '#FF69B4'][Math.floor(Math.random() * 5)]
-              }}
-            >
-              ★
-            </div>
-          ))}
-        </div>
-      )}
-
       {showSuccess && createPortal(
         <div className={`fixed top-20 right-6 z-[200] border px-6 py-4 rounded-xl shadow-xl flex items-center gap-3 animate-slide-in-right ${
           toggleAction === 'deactivated' ? 'bg-red-50 border-red-200 text-red-700' : 'bg-green-50 border-green-200 text-green-700'
         }`}>
-          <div className={`rounded-full p-1 text-white ${toggleAction === 'activated' ? 'bg-green-500 animate-pop-in' : toggleAction === 'deactivated' ? 'bg-red-500 animate-pop-in' : 'bg-green-500'}`}>
+          <div className={`rounded-full p-1 text-white ${toggleAction === 'activated' ? 'bg-green-500' : toggleAction === 'deactivated' ? 'bg-red-500' : 'bg-green-500'}`}>
             {toggleAction === 'activated' ? <UserCheck size={18} /> : toggleAction === 'deactivated' ? <UserX size={18} /> : <CheckCircle size={18} />}
           </div>
           <div>

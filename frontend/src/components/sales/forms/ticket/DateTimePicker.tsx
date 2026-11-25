@@ -254,12 +254,12 @@ export function DateTimePicker({
       )}
 
       {showTimePopover && (
-        <div className={`absolute right-0 bg-white border border-gray-200 rounded-xl shadow-xl p-3 z-50 w-52 text-xs text-gray-700 animate-fade-in ${
+        <div className={`absolute right-0 bg-white border border-gray-200 rounded-xl shadow-lg p-3 z-50 w-52 text-xs text-gray-700 ${
           direccionAuto === "down" ? "top-full mt-2" : "bottom-full mb-2"
         }`}>
           <div className="font-bold text-gray-800 border-b border-gray-100 pb-2 mb-3 flex items-center justify-between">
-            <span>Ajustar Hora</span>
-            <span className="text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded font-mono">12 horas</span>
+            <span>Ajustar hora</span>
+            <span className="text-xs font-normal text-slate-500">12 horas</span>
           </div>
 
           <div className="flex items-center justify-between gap-1 mb-3">
@@ -290,7 +290,7 @@ export function DateTimePicker({
                   type="button"
                   onClick={() => setTempPeriod(p)}
                   className={`px-1.5 py-1 text-xs font-bold rounded ${
-                    tempPeriod === p ? "bg-white text-primary shadow-sm" : "text-gray-500"
+                    tempPeriod === p ? "bg-white text-gray-900 ring-1 ring-gray-300" : "text-gray-500"
                   }`}
                 >
                   {p}
@@ -303,9 +303,9 @@ export function DateTimePicker({
             <button
               type="button"
               onClick={applyTime}
-              className="px-3 py-1 bg-primary text-white rounded-lg text-xs font-bold hover:bg-primary/90 transition-colors w-full"
+              className="px-3 py-1 bg-primary text-white rounded-lg text-xs font-semibold hover:bg-primary-dark dark:bg-slate-700 dark:hover:bg-slate-600 transition-colors w-full"
             >
-              Aplicar Hora
+              Aplicar hora
             </button>
           </div>
         </div>

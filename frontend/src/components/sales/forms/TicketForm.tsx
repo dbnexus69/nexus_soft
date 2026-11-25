@@ -16,6 +16,7 @@ import type { Client, ConfigData } from "../../../types";
 import type { ClienteDelFormulario } from "../wizardData";
 import { calcularIva } from "../../../utils/iva";
 import { paymentSourceOptions } from "../../../utils/paymentSources";
+import { SectionHeading } from "../../ui/SectionHeading";
 
 interface TicketFormProps {
   ticket: TicketData;
@@ -60,13 +61,13 @@ function AvisoBloqueo() {
 const FLIGHT_MODE_TABS = [
   {
     id: "one_way" as const,
-    label: "Solo Ida",
+    label: "Solo ida",
     icon: ArrowRight,
     description: "Un único trayecto de origen a destino",
   },
   {
     id: "round_trip" as const,
-    label: "Ida y Vuelta",
+    label: "Ida y vuelta",
     icon: ArrowLeftRight,
     description: "Trayecto de ida con regreso incluido",
   },
@@ -74,7 +75,7 @@ const FLIGHT_MODE_TABS = [
 
 const STOP_TYPE_PILLS = [
   { id: false, label: "Directo", desc: "Sin escalas intermedias" },
-  { id: true,  label: "Con Escalas", desc: "Paradas en aeropuertos intermedios" },
+  { id: true,  label: "Con escalas", desc: "Paradas en aeropuertos intermedios" },
 ];
 
 interface DatePickerProps {
@@ -156,7 +157,7 @@ export function DatePicker({
     };
     medir();
     // El campo suele montar dentro de la animación de entrada del modal
-    // (`animate-scale-in`, 0.3s): mientras escala desde 0, su posición real
+    // (`animate-modal-in`, 150 ms): mientras escala, su posición real
     // en la ventana no es la que tendrá en reposo. Una segunda medición tras
     // la animación corrige esa primera lectura, sin que se note: el
     // calendario todavía no está abierto.
@@ -457,50 +458,30 @@ export function TicketForm({
     color?: "primary" | "blue";
   }) => {
     const stops = type === "outbound" ? ticket.outboundStops : ticket.returnStops;
-    const colorMap = {
-      primary: {
-        title: "text-primary",
-        btn: "text-primary bg-primary/5 hover:bg-primary/10",
-        empty: "text-gray-500",
-      },
-      blue: {
-        title: "text-blue-600",
-        btn: "text-blue-600 bg-blue-50 hover:bg-blue-100",
-        empty: "text-blue-400/60",
-      },
-    };
-    const c = colorMap[color];
+    // Ida y vuelta se distinguían por color (marca y azul); ahora las separa su título (spec 064).
+    const c = { btn: "border border-gray-border text-slate-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-800", empty: "text-slate-500" };
     return (
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <span className={`text-xs font-bold uppercase tracking-widest flex items-center gap-1.5 ${c.title}`}>
-            <MapPin size={11} />
-            Escalas {type === "outbound" ? "de Ida" : "de Vuelta"}
+          <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+            Escalas {type === "outbound" ? "de ida" : "de vuelta"}
           </span>
           <button
             type="button"
             onClick={() => addStop(type)}
-            className={`flex items-center gap-1 text-xs font-bold px-2 py-1 rounded-md transition-colors ${c.btn}`}
+            className={`flex items-center gap-1 text-xs font-semibold px-2 py-1 rounded-lg transition-colors ${c.btn}`}
           >
-            <PlusCircle size={10} /> Añadir Escala
+            <PlusCircle size={10} /> Añadir escala
           </button>
         </div>
         <div className="space-y-4">
           {(stops || []).map((stop, sIdx) => (
             <div
               key={sIdx}
-              className={`p-4 rounded-xl border relative group transition-all duration-200 ${
-                color === "primary"
-                  // Aquí había un fondo de marca con la opacidad escrita dos
-                  // veces (dos barras), que Tailwind no genera. Daba igual
-                  // porque el `bg-white` que iba detrás era lo que se veía, así
-                  // que se deja solo ese: es lo que llevaba pintando siempre.
-                  ? "bg-white border-primary/20 hover:border-primary/40"
-                  : "bg-white border-blue-100 hover:border-blue-300"
-              }`}
+              className="p-4 rounded-lg border border-gray-border relative"
             >
-              <div className="absolute -top-2.5 left-3 bg-white px-2 py-0.5 rounded-full border border-gray-200 shadow-sm flex items-center gap-1">
-                <span className={`text-xs font-extrabold uppercase tracking-wide ${color === "primary" ? "text-primary" : "text-blue-600"}`}>
+              <div className="absolute -top-2.5 left-3 bg-white px-2 py-0.5 rounded-full border border-gray-border flex items-center gap-1.5">
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                   Escala #{sIdx + 1}
                 </span>
               </div>
@@ -508,8 +489,8 @@ export function TicketForm({
               {!bloqueado(stop) && <button
                 type="button"
                 onClick={() => removeStop(type, sIdx)}
-                className="absolute -top-2.5 right-3 bg-red-50 text-red-500 border border-red-100 rounded-full p-1 hover:bg-red-100 transition-colors shadow-sm"
-                title="Eliminar Escala"
+                className="absolute -top-2.5 right-3 bg-red-50 text-red-600 border border-red-200 rounded-full p-1 hover:bg-red-100 transition-colors"
+                title="Eliminar escala"
               >
                 <Trash2 size={11} />
               </button>}
@@ -538,7 +519,7 @@ export function TicketForm({
                   </FormField>
                   
                   {!cotizando && (
-                  <FormField label={<span>N° Vuelo <span className="text-red-500">*</span></span>}>
+                  <FormField label={<span>N° vuelo <span className="text-red-500">*</span></span>}>
                     <Input
                       required
                       maxLength={6}
@@ -551,7 +532,7 @@ export function TicketForm({
                       className="text-xs"
                     />
                     {stop.flightNumber?.length > 0 && stop.flightNumber.length < 3 && (
-                      <p className="text-xs text-amber-500 mt-1 font-medium animate-fade-in"><TriangleAlert size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Mínimo 3 caracteres.</p>
+                      <p className="text-xs text-amber-500 mt-1 font-medium"><TriangleAlert size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Mínimo 3 caracteres.</p>
                     )}
                   </FormField>
                   )}
@@ -567,7 +548,7 @@ export function TicketForm({
                       placeholder="Ej: Avianca"
                     />
                   </FormField>
-                  <FormField label="Plan de Equipaje">
+                  <FormField label="Plan de equipaje">
                     <Combobox
                       value={stop.baggagePlan || ticket.baggagePlan || ""}
                       onChange={(val) => updateStop(type, sIdx, { baggagePlan: val })}
@@ -606,7 +587,7 @@ export function TicketForm({
                   </FormField>
 
                   {!cotizando && (
-                  <FormField label="N° Tiquete (Opcional)">
+                  <FormField label="N° tiquete (opcional)">
                     <Input
                       minLength={8}
                       maxLength={16}
@@ -619,7 +600,7 @@ export function TicketForm({
                       className="text-xs"
                     />
                     {stop.ticketNumber && stop.ticketNumber.length > 0 && stop.ticketNumber.length < 8 && (
-                      <p className="text-xs text-amber-500 mt-1 font-medium animate-fade-in">
+                      <p className="text-xs text-amber-500 mt-1 font-medium">
                         <TriangleAlert size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Mínimo 8 caracteres.
                       </p>
                     )}
@@ -640,18 +621,16 @@ export function TicketForm({
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-6">
       <datalist id="cities-list-ticket">
         {airports?.map((a) => <option key={a.abbreviation} value={a.abbreviation} />)}
       </datalist>
 
       {/* ── Información General ─────────────────────────────── */}
-      <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
-        <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
-          <Plane size={14} /> Información General del Vuelo
-        </h4>
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
+        <SectionHeading as="h4">Información general del vuelo</SectionHeading>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <FormField label="Aerolínea Principal" required>
+          <FormField label="Aerolínea principal" required>
             <Combobox
               value={ticket.airline || ""}
               onChange={(val) => onChange({ airline: val })}
@@ -663,10 +642,8 @@ export function TicketForm({
       </div>
 
       {/* ── Modo de Vuelo ─────────────────────────────────────── */}
-      <div className="bg-white dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
-        <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
-          <Plane size={14} /> Tipo de Trayecto
-        </h4>
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
+        <SectionHeading as="h4">Tipo de trayecto</SectionHeading>
         <div className="grid grid-cols-2 gap-3 mb-4">
           {FLIGHT_MODE_TABS.map((tab) => {
             const Icon = tab.icon;
@@ -676,18 +653,17 @@ export function TicketForm({
                 key={tab.id}
                 type="button"
                 onClick={() => setFlightMode(tab.id)}
-                className={`flex items-center gap-3 p-3 rounded-xl border-2 transition-all duration-200 text-left ${
+                aria-pressed={active}
+                className={`flex items-center gap-3 p-3 rounded-lg border transition-colors duration-150 text-left ${
                   active
-                    ? "border-primary bg-primary/5 shadow-sm"
-                    : "border-gray-200 hover:border-gray-300 bg-white"
+                    ? "border-highlight bg-highlight-soft"
+                    : "border-gray-border hover:border-slate-400 bg-white"
                 }`}
               >
-                <div className={`p-2 rounded-lg ${active ? "bg-primary/10 text-primary" : "bg-gray-100 text-gray-400"}`}>
-                  <Icon size={18} />
-                </div>
+                <Icon size={18} aria-hidden="true" className={`shrink-0 ${active ? "text-highlight-ink" : "text-slate-500 dark:text-slate-400"}`} />
                 <div>
-                  <p className={`text-sm font-bold ${active ? "text-primary" : "text-gray-700"}`}>{tab.label}</p>
-                  <p className="text-xs text-gray-500">{tab.description}</p>
+                  <p className={`text-sm font-semibold ${active ? "text-highlight-ink" : "text-gray-700"}`}>{tab.label}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{tab.description}</p>
                 </div>
               </button>
             );
@@ -696,21 +672,22 @@ export function TicketForm({
 
         {/* ── Tipo de Paradas (Ida) ── */}
         <div className="mb-4">
-          <p className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-2">Paradas de Ida</p>
+          <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">Paradas de ida</p>
           <div className="flex gap-2">
             {STOP_TYPE_PILLS.map((pill) => (
               <button
                 key={String(pill.id)}
                 type="button"
                 onClick={() => onChange({ hasStops: pill.id })}
-                className={`flex-1 px-3 py-2 rounded-lg border text-xs font-semibold transition-all ${
+                aria-pressed={ticket.hasStops === pill.id}
+                className={`flex-1 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors ${
                   ticket.hasStops === pill.id
-                    ? "border-primary bg-primary/5 text-primary shadow-sm"
-                    : "border-gray-200 text-gray-500 hover:border-gray-300"
+                    ? "border-highlight bg-highlight-soft text-highlight-ink"
+                    : "border-gray-border text-slate-600 dark:text-slate-300 hover:border-slate-400"
                 }`}
               >
                 {pill.label}
-                <span className="block text-xs font-normal mt-0.5 opacity-70">{pill.desc}</span>
+                <span className="block text-xs font-normal mt-0.5">{pill.desc}</span>
               </button>
             ))}
           </div>
@@ -719,21 +696,22 @@ export function TicketForm({
         {/* ── Tipo de Paradas (Vuelta) ── */}
         {isRoundTrip && (
           <div className="mb-4">
-            <p className="text-xs font-bold text-blue-600 uppercase tracking-widest mb-2">Paradas de Vuelta</p>
+            <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">Paradas de vuelta</p>
             <div className="flex gap-2">
               {STOP_TYPE_PILLS.map((pill) => (
                 <button
                   key={String(pill.id)}
                   type="button"
                   onClick={() => onChange({ returnHasStops: pill.id })}
-                  className={`flex-1 px-3 py-2 rounded-lg border text-xs font-semibold transition-all ${
+                  aria-pressed={ticket.returnHasStops === pill.id}
+                className={`flex-1 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors ${
                     ticket.returnHasStops === pill.id
-                      ? "border-blue-500 bg-blue-50 text-blue-600 shadow-sm"
-                      : "border-gray-200 text-gray-500 hover:border-gray-300"
+                      ? "border-highlight bg-highlight-soft text-highlight-ink"
+                      : "border-gray-border text-slate-600 dark:text-slate-300 hover:border-slate-400"
                   }`}
                 >
                   {pill.label}
-                  <span className="block text-xs font-normal mt-0.5 opacity-70">{pill.desc}</span>
+                  <span className="block text-xs font-normal mt-0.5">{pill.desc}</span>
                 </button>
               ))}
             </div>
@@ -742,31 +720,29 @@ export function TicketForm({
       </div>
 
       {/* ── Tramos de Ida ──────────────────────────────────────── */}
-      <div className="bg-white dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
         <div className="flex items-center justify-between mb-4">
-          <h4 className="text-xs font-bold text-primary uppercase tracking-widest flex items-center gap-2">
-            <ArrowRight size={14} /> Trayecto de Ida
-          </h4>
+          <SectionHeading as="h4" className="!mb-0">Trayecto de ida</SectionHeading>
           <button
             type="button"
             onClick={addLeg}
-            className="flex items-center gap-1 text-xs font-bold text-primary bg-primary/5 hover:bg-primary/10 px-2.5 py-1.5 rounded-lg transition-colors"
+            className="flex items-center gap-1 text-xs font-semibold text-slate-700 dark:text-slate-200 border border-gray-border hover:bg-gray-100 dark:hover:bg-slate-800 px-2.5 py-1.5 rounded-lg transition-colors"
           >
-            <PlusCircle size={12} /> Añadir Tramo
+            <PlusCircle size={12} /> Añadir tramo
           </button>
         </div>
         <div className="space-y-4">
           {ticket.legs.map((leg, idx) => (
-            <div key={idx} className="p-4 bg-gray-50 rounded-xl border border-gray-100 relative group">
-              <div className="absolute -top-2.5 left-3 bg-white px-2 py-0.5 rounded-full border border-gray-200 shadow-sm">
-                <span className="text-xs font-extrabold uppercase tracking-wide text-primary">Tramo #{idx + 1}</span>
+            <div key={idx} className="p-4 rounded-lg border border-gray-border relative">
+              <div className="absolute -top-2.5 left-3 bg-white px-2 py-0.5 rounded-full border border-gray-border flex items-center gap-1.5">
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Tramo #{idx + 1}</span>
               </div>
               {ticket.legs.length > 1 && !bloqueado(leg) && (
                 <button
                   type="button"
                   onClick={() => removeLeg(idx)}
-                  className="absolute -top-2.5 right-3 bg-red-50 text-red-500 border border-red-100 rounded-full p-1 hover:bg-red-100 transition-colors shadow-sm"
-                  title="Eliminar Tramo"
+                  className="absolute -top-2.5 right-3 bg-red-50 text-red-600 border border-red-200 rounded-full p-1 hover:bg-red-100 transition-colors"
+                  title="Eliminar tramo"
                 >
                   <Trash2 size={11} />
                 </button>
@@ -793,7 +769,7 @@ export function TicketForm({
                     />
                   </FormField>
                   {!cotizando && (
-                  <FormField label={<span>N° Vuelo <span className="text-red-500">*</span></span>}>
+                  <FormField label={<span>N° vuelo <span className="text-red-500">*</span></span>}>
                     <Input
                       required
                       maxLength={6}
@@ -806,7 +782,7 @@ export function TicketForm({
                       className="text-xs"
                     />
                     {leg.flightNumber?.length > 0 && leg.flightNumber.length < 3 && (
-                      <p className="text-xs text-amber-500 mt-1 font-medium animate-fade-in"><TriangleAlert size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Mínimo 3 caracteres.</p>
+                      <p className="text-xs text-amber-500 mt-1 font-medium"><TriangleAlert size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Mínimo 3 caracteres.</p>
                     )}
                   </FormField>
                   )}
@@ -820,7 +796,7 @@ export function TicketForm({
                       placeholder="Ej: Avianca"
                     />
                   </FormField>
-                  <FormField label="Plan de Equipaje">
+                  <FormField label="Plan de equipaje">
                     <Combobox
                       value={leg.baggagePlan || ticket.baggagePlan || ""}
                       onChange={(val) => updateLeg(idx, { baggagePlan: val })}
@@ -835,7 +811,7 @@ export function TicketForm({
                   </FormField>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <FormField label={<span>Fecha y Hora Salida <span className="text-red-500">*</span></span>}>
+                  <FormField label={<span>Fecha y hora salida <span className="text-red-500">*</span></span>}>
                     <DateTimePicker
                       date={leg.date || ""}
               time={leg.time || ""}
@@ -845,7 +821,7 @@ export function TicketForm({
                       fieldName="Salida"
                     />
                   </FormField>
-                  <FormField label={<span>Fecha y Hora Llegada <span className="text-red-500">*</span></span>}>
+                  <FormField label={<span>Fecha y hora llegada <span className="text-red-500">*</span></span>}>
                     <DateTimePicker
                       date={leg.arrivalDate || ""}
               time={leg.arrivalTime || ""}
@@ -871,13 +847,11 @@ export function TicketForm({
 
       {/* ── Tramo de Vuelta ────────────────────────────────────── */}
       {isRoundTrip && (
-        <div className="bg-blue-50/30 dark:bg-blue-900/20 p-4 rounded-xl border border-blue-100 dark:border-blue-500/30">
-          <h4 className="text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-widest mb-4 flex items-center gap-2">
-            <ArrowLeft size={14} /> Trayecto de Vuelta
-          </h4>
-          <div className="p-4 bg-white rounded-xl border border-blue-100 relative">
-            <div className="absolute -top-2.5 left-3 bg-white px-2 py-0.5 rounded-full border border-blue-200 shadow-sm">
-              <span className="text-xs font-extrabold uppercase tracking-wide text-blue-600">Retorno</span>
+        <div className="bg-white p-4 rounded-xl border border-gray-border">
+          <SectionHeading as="h4">Trayecto de vuelta</SectionHeading>
+          <div className="p-4 rounded-lg border border-gray-border relative">
+            <div className="absolute -top-2.5 left-3 bg-white px-2 py-0.5 rounded-full border border-gray-border flex items-center gap-1.5">
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Retorno</span>
             </div>
             <fieldset disabled={bloqueado(ticket.returnLeg)} className="space-y-3 pt-1 min-w-0">
                 {bloqueado(ticket.returnLeg) && <AvisoBloqueo />}
@@ -901,7 +875,7 @@ export function TicketForm({
                   />
                 </FormField>
                 {!cotizando && (
-                <FormField label={<span>N° Vuelo <span className="text-red-500">*</span></span>}>
+                <FormField label={<span>N° vuelo <span className="text-red-500">*</span></span>}>
                   <Input
                     required
                     maxLength={6}
@@ -925,7 +899,7 @@ export function TicketForm({
                     placeholder="Ej: Avianca"
                   />
                 </FormField>
-                <FormField label="Plan de Equipaje">
+                <FormField label="Plan de equipaje">
                   <Combobox
                     value={ticket.returnLeg?.baggagePlan || ticket.baggagePlan || ""}
                     onChange={(val) => onChange({ returnLeg: { ...(ticket.returnLeg || { origin: "", destination: "", flightNumber: "", seat: "", date: "", arrivalDate: "", airline: "", baggagePlan: "" }), baggagePlan: val } })}
@@ -940,24 +914,24 @@ export function TicketForm({
                 </FormField>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <FormField label={<span>Fecha y Hora Salida <span className="text-red-500">*</span></span>}>
+                <FormField label={<span>Fecha y hora salida <span className="text-red-500">*</span></span>}>
                   <DateTimePicker
                     date={ticket.returnLeg?.date || ""}
                     time={ticket.returnLeg?.time || ""}
                     onChange={(d, t) => onChange({ returnLeg: { ...(ticket.returnLeg || { origin: "", destination: "", flightNumber: "", seat: "", date: "", arrivalDate: "", airline: "", baggagePlan: "" }), date: d, time: t } })}
                     min={minDateTime}
                     triggerError={triggerError}
-                    fieldName="Salida Vuelta"
+                    fieldName="Salida vuelta"
                   />
                 </FormField>
-                <FormField label={<span>Fecha y Hora Llegada <span className="text-red-500">*</span></span>}>
+                <FormField label={<span>Fecha y hora llegada <span className="text-red-500">*</span></span>}>
                   <DateTimePicker
                     date={ticket.returnLeg?.arrivalDate || ""}
                     time={ticket.returnLeg?.arrivalTime || ""}
                     onChange={(d, t) => onChange({ returnLeg: { ...(ticket.returnLeg || { origin: "", destination: "", flightNumber: "", seat: "", date: "", arrivalDate: "", airline: "", baggagePlan: "" }), arrivalDate: d, arrivalTime: t } })}
                     min={minDateTime}
                     triggerError={triggerError}
-                    fieldName="Llegada Vuelta"
+                    fieldName="Llegada vuelta"
                   />
                 </FormField>
               </div>
@@ -975,11 +949,9 @@ export function TicketForm({
         
       {/* ── Información de Pasajeros ─────────────────────────── */}
       {!cotizando && (
-      <div className="bg-violet-50/30 dark:bg-violet-900/20 p-4 rounded-xl border border-violet-100 dark:border-violet-500/30">
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
         <div className="flex items-center justify-between mb-4">
-          <h4 className="text-xs font-bold text-violet-700 dark:text-violet-400 uppercase tracking-widest flex items-center gap-2">
-            <User size={14} /> Información de Pasajeros
-          </h4>
+          <SectionHeading as="h4" className="!mb-0">Información de pasajeros</SectionHeading>
           {!pasajerosBloqueados && <button
             type="button"
             onClick={() => {
@@ -988,16 +960,16 @@ export function TicketForm({
                 passengers: [...currentPax, { name: "", docType: "", docNumber: "", birthDate: "", esTitular: currentPax.length === 0, asiento: "", nroReserva: "", nroTiquete: "" }],
               });
             }}
-            className="flex items-center gap-1 text-xs font-bold text-violet-600 bg-violet-50 hover:bg-violet-100 px-2.5 py-1.5 rounded-lg transition-colors"
+            className="flex items-center gap-1 text-xs font-semibold text-slate-700 dark:text-slate-200 border border-gray-border hover:bg-gray-100 dark:hover:bg-slate-800 px-2.5 py-1.5 rounded-lg transition-colors"
           >
-            <PlusCircle size={12} /> Añadir Pasajero
+            <PlusCircle size={12} /> Añadir pasajero
           </button>}
         </div>
         <div className="space-y-4">
           {(ticket.passengers || []).map((pax, pIdx: number) => (
-            <div key={pIdx} className="p-4 bg-white rounded-xl border border-violet-100 relative group">
-              <div className="absolute -top-2.5 left-3 bg-white px-2 py-0.5 rounded-full border border-violet-200 shadow-sm flex items-center gap-1.5">
-                <span className="text-xs font-extrabold uppercase tracking-wide text-violet-600">
+            <div key={pIdx} className="p-4 rounded-lg border border-gray-border relative">
+              <div className="absolute -top-2.5 left-3 bg-white px-2 py-0.5 rounded-full border border-gray-border flex items-center gap-1.5">
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                   Pasajero #{pIdx + 1}
                 </span>
                 {pax.esTitular && (
@@ -1012,15 +984,15 @@ export function TicketForm({
                     if (pax.esTitular && newPax.length > 0) newPax[0].esTitular = true;
                     onChange({ passengers: newPax });
                   }}
-                  className="absolute -top-2.5 right-3 bg-red-50 text-red-500 border border-red-100 rounded-full p-1 hover:bg-red-100 transition-colors shadow-sm"
-                  title="Eliminar Pasajero"
+                  className="absolute -top-2.5 right-3 bg-red-50 text-red-600 border border-red-200 rounded-full p-1 hover:bg-red-100 transition-colors"
+                  title="Eliminar pasajero"
                 >
                   <Trash2 size={11} />
                 </button>
               )}
               <div className="space-y-3 pt-2">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <FormField label={<span>Nombre Completo <span className="text-red-500">*</span></span>}>
+                  <FormField label={<span>Nombre completo <span className="text-red-500">*</span></span>}>
                     <Combobox
                       value={pax.name || ""}
                       onChange={(val) => {
@@ -1049,7 +1021,7 @@ export function TicketForm({
                       placeholder="Nombre del pasajero"
                     />
                   </FormField>
-                  <FormField label="Tipo de Documento">
+                  <FormField label="Tipo de documento">
                     <Combobox
                       value={pax.docType || ""}
                       onChange={(val) => {
@@ -1064,7 +1036,7 @@ export function TicketForm({
                       placeholder="Seleccionar..."
                     />
                   </FormField>
-                  <FormField label="Número de Documento">
+                  <FormField label="Número de documento">
                     <Input
                       value={pax.docNumber || ""}
                       onChange={(e) => {
@@ -1084,7 +1056,7 @@ export function TicketForm({
                   </FormField>
                 </div>
                 <div className={`grid grid-cols-2 ${pax.esTitular ? 'sm:grid-cols-3' : 'sm:grid-cols-4'} gap-3`}>
-                  <FormField label="Fecha de Nacimiento">
+                  <FormField label="Fecha de nacimiento">
                     <DatePicker
                       value={pax.birthDate || ""}
                       onChange={(val) => {
@@ -1098,7 +1070,7 @@ export function TicketForm({
                     />
                   </FormField>
                   
-                  <FormField label={pax.esTitular ? <span>N° Reserva (PNR) <span className="text-red-500">*</span></span> : "N° Reserva (PNR)"}>
+                  <FormField label={pax.esTitular ? <span>N° reserva (PNR) <span className="text-red-500">*</span></span> : "N° Reserva (PNR)"}>
                     <Input
                       value={pax.nroReserva || ""}
                       onChange={(e) => {
@@ -1112,7 +1084,7 @@ export function TicketForm({
                   </FormField>
 
                   <FormField 
-                    label={pax.esTitular ? <span>N° Tiquete <span className="text-red-500">*</span></span> : "N° Tiquete (Opcional)"}
+                    label={pax.esTitular ? <span>N° tiquete <span className="text-red-500">*</span></span> : "N° Tiquete (Opcional)"}
                     error={
                       pax.nroTiquete && pax.nroTiquete.trim().length > 0 && (pax.nroTiquete.trim().length < 8 || pax.nroTiquete.trim().length > 16)
                         ? "Debe tener entre 8 y 16 caracteres"
@@ -1187,10 +1159,8 @@ export function TicketForm({
       )}
 
       {/* ── Detalles Financieros ──────────────────────────────── */}
-      <div className="bg-emerald-50/20 dark:bg-emerald-500/10 p-4 rounded-xl border border-emerald-100 dark:border-emerald-500/20">
-        <h4 className="text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-widest mb-4 flex items-center gap-2">
-          <Briefcase size={14} /> Detalles Financieros
-        </h4>
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
+        <SectionHeading as="h4">Detalles financieros</SectionHeading>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {!cotizando && (
           <FormField label="Proveedor" required>
@@ -1202,7 +1172,7 @@ export function TicketForm({
             />
           </FormField>
           )}
-          <FormField label="Valor Pagado al Proveedor">
+          <FormField label="Valor pagado al proveedor">
             <CurrencyInput
               required
               value={ticket.supplierCost === 0 ? "" : ticket.supplierCost}

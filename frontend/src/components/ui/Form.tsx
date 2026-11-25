@@ -233,7 +233,7 @@ export function Combobox({ value, onChange, options, placeholder, error, classNa
       </div>
 
       {isOpen && (
-        <div id={idLista} role="listbox" className={`absolute z-[100] w-full bg-white border border-gray-200 rounded-xl shadow-xl max-h-60 overflow-y-auto animate-fade-in custom-scrollbar ${direction === 'up' ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
+        <div id={idLista} role="listbox" className={`absolute z-[100] w-full bg-white border border-gray-200 rounded-xl shadow-lg max-h-60 overflow-y-auto custom-scrollbar ${direction === 'up' ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
           {filteredOptions.length > 0 ? (
             filteredOptions.map((opt) => (
               <button

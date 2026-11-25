@@ -7,6 +7,7 @@ import { ClientInfoSection, FinancialSection, ImagesField, VoucherField } from "
 import { DatePicker } from "./TicketForm";
 import type { AppData } from "../../../types";
 import type { ClienteDelFormulario } from "../wizardData";
+import { SectionHeading } from "../../ui/SectionHeading";
 
 interface CruiseFormProps {
   cruise: CruiseData;
@@ -23,7 +24,7 @@ interface CruiseFormProps {
 
 const CATEGORIAS_CAMAROTE = [
   { value: "Interior", label: "Interior" },
-  { value: "Exterior", label: "Exterior / Vista al mar" },
+  { value: "Exterior", label: "Exterior / vista al mar" },
   { value: "Balcón", label: "Balcón" },
   { value: "Suite", label: "Suite" },
 ];
@@ -66,27 +67,25 @@ export function CruiseForm({ cruise, mainClient, data, onChange, triggerError, c
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-6">
       {mainClient && <ClientInfoSection client={mainClient} />}
 
-      <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
-        <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
-          <LuShip size={14} /> Crucero
-        </h4>
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
+        <SectionHeading as="h4">Crucero</SectionHeading>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <FormField label="Naviera">
             <Input value={cruise.cruiseLine} onChange={(e) => onChange({ cruiseLine: e.target.value })} placeholder="Royal Caribbean, Costa..." maxLength={80} />
           </FormField>
-          <FormField label="Nombre del Barco">
+          <FormField label="Nombre del barco">
             <Input value={cruise.shipName} onChange={(e) => onChange({ shipName: e.target.value })} placeholder="Symphony of the Seas" maxLength={80} />
           </FormField>
-          <FormField label="N° de Reserva (opcional)">
+          <FormField label="N° de reserva (opcional)">
             <Input value={cruise.reservationNumber || ""} onChange={(e) => onChange({ reservationNumber: e.target.value })} placeholder="Pendiente" maxLength={40} />
           </FormField>
-          <FormField label="Categoría de Camarote">
+          <FormField label="Categoría de camarote">
             <Combobox value={cruise.cabinCategory} onChange={(val) => onChange({ cabinCategory: val })} options={CATEGORIAS_CAMAROTE} />
           </FormField>
-          <FormField label="N° de Camarote (opcional)">
+          <FormField label="N° de camarote (opcional)">
             <Input value={cruise.cabinNumber || ""} onChange={(e) => onChange({ cabinNumber: e.target.value })} placeholder="Vacío = garantizado, sin asignar" maxLength={20} />
           </FormField>
           <FormField label="Noches">
@@ -99,10 +98,10 @@ export function CruiseForm({ cruise, mainClient, data, onChange, triggerError, c
               }}
             />
           </FormField>
-          <FormField label="Plan de Comidas y Bebidas">
+          <FormField label="Plan de comidas y bebidas">
             <Combobox value={cruise.diningPlan || ""} onChange={(val) => onChange({ diningPlan: val })} options={PLANES_COMIDA} />
           </FormField>
-          <FormField label="Número de Adultos">
+          <FormField label="Número de adultos">
             <Input
               type="text"
               value={cruise.adultsCount}
@@ -112,7 +111,7 @@ export function CruiseForm({ cruise, mainClient, data, onChange, triggerError, c
               }}
             />
           </FormField>
-          <FormField label="Número de Niños">
+          <FormField label="Número de niños">
             <Input
               type="text"
               value={cruise.childrenCount}
@@ -145,11 +144,9 @@ export function CruiseForm({ cruise, mainClient, data, onChange, triggerError, c
         </div>
       </div>
 
-      <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
         <div className="flex items-center justify-between mb-4">
-          <h4 className="text-xs font-bold text-primary uppercase tracking-widest flex items-center gap-2">
-            <LuMapPin size={14} /> Itinerario
-          </h4>
+          <SectionHeading as="h4" className="!mb-0">Itinerario</SectionHeading>
           <Button type="button" variant="outline" size="sm" onClick={addStop}>
             <PlusCircle size={14} className="mr-1" /> Agregar parada
           </Button>
@@ -177,11 +174,9 @@ export function CruiseForm({ cruise, mainClient, data, onChange, triggerError, c
       </div>
 
       {!cotizando && (
-        <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
+        <div className="bg-white p-4 rounded-xl border border-gray-border">
           <div className="flex items-center justify-between mb-4">
-            <h4 className="text-xs font-bold text-primary uppercase tracking-widest flex items-center gap-2">
-              <Users size={14} /> Pasajeros del Camarote
-            </h4>
+            <SectionHeading as="h4" className="!mb-0">Pasajeros del camarote</SectionHeading>
             <Button type="button" variant="outline" size="sm" onClick={addGuest}>
               <PlusCircle size={14} className="mr-1" /> Agregar
             </Button>

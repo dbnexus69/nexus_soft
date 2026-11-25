@@ -8,7 +8,8 @@ interface ModalProps {
   title: string;
   children: ReactNode;
   footer?: ReactNode;
-  size?: "sm" | "md" | "lg" | "xl" | "panel";
+  /** `form`: 576 px, para un formulario corto con texto de ayuda (líneas de ~65-75 caracteres). */
+  size?: "sm" | "md" | "form" | "lg" | "xl" | "panel";
   contentClassName?: string;
 }
 
@@ -72,9 +73,10 @@ export function Modal({
   const maxWidth = {
     sm: "max-w-sm",
     md: "max-w-md",
+    form: "max-w-xl",
     lg: "max-w-2xl",
     xl: "max-w-4xl",
-  }[size as "sm" | "md" | "lg" | "xl"];
+  }[size as "sm" | "md" | "form" | "lg" | "xl"];
 
   return createPortal(
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4">

@@ -523,8 +523,9 @@ function ConfigCatalog({ section }: { section?: string }) {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         title={editingItem ? `Editar ${def.singular.toLowerCase()}` : createLabel}
-        // Un catálogo de solo nombre (formas de cobro) no necesita un diálogo ancho.
-        size={currentSection === 'packages' ? 'xl' : currentSection === 'paymentMethods' ? 'sm' : 'lg'}
+        // Formas de cobro: un solo campo con ayuda y sugerencias; 576 px deja el texto en dos líneas
+        // y las sugerencias en dos filas (con 384 px se partía en cinco o seis líneas cortas).
+        size={currentSection === 'packages' ? 'xl' : currentSection === 'paymentMethods' ? 'form' : 'lg'}
         footer={
           <>
             <Button variant="outline" onClick={() => setIsModalOpen(false)} disabled={isSaving}>Cancelar</Button>

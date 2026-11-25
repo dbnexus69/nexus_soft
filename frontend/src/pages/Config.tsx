@@ -525,7 +525,8 @@ function ConfigCatalog({ section }: { section?: string }) {
         title={editingItem ? `Editar ${def.singular.toLowerCase()}` : createLabel}
         // Formas de cobro: un solo campo con ayuda y sugerencias; 576 px deja el texto en dos líneas
         // y las sugerencias en dos filas (con 384 px se partía en cinco o seis líneas cortas).
-        size={currentSection === 'packages' ? 'xl' : currentSection === 'paymentMethods' ? 'form' : 'lg'}
+        // Medios de pago: el tipo en opciones y tres campos cortos, igual de cómodo a 576 px.
+        size={currentSection === 'packages' ? 'xl' : currentSection === 'paymentMethods' || currentSection === 'cards' ? 'form' : 'lg'}
         footer={
           <>
             <Button variant="outline" onClick={() => setIsModalOpen(false)} disabled={isSaving}>Cancelar</Button>

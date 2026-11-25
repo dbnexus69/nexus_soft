@@ -3,80 +3,13 @@ import { Boxes, PlaneTakeoff, Building2, Coins, Database, MapPin, Luggage, Shiel
 import * as LuIcons from "react-icons/lu";
 import { FormField, Input, Select, Combobox } from '../ui/Form';
 import { Button } from '../ui/Button';
-import { PAYMENT_SOURCE_TYPES } from '../../utils/paymentSources';
 import { PaymentMethodForm } from './PaymentMethodForm';
+import { PaymentSourceForm } from './PaymentSourceForm';
 
 export default function ConfigForms({ section, formData, setFormData, errors, setErrors, data }: { section: string; formData: any; setFormData: (v: any) => void; errors: Record<string, string>; setErrors: (v: Record<string, string>) => void; data: Pick<AppData, 'config'> }) {
   switch (section) {
     case 'cards':
-      return (
-        <>
-          <FormField label="Nombre" error={errors.name}>
-            <Input 
-              value={formData.name || ''} 
-              onChange={e => {
-                setFormData({ ...formData, name: e.target.value });
-                if (errors.name) setErrors({ ...errors, name: '' });
-              }} 
-              placeholder="Ej. Bancolombia ahorros, Visa empresarial, Caja oficina"
-              error={errors.name}
-            />
-          </FormField>
-          <FormField label="Tipo" error={errors.type}>
-            <Select
-              value={formData.type || ''}
-              onChange={e => {
-                setFormData({ ...formData, type: e.target.value });
-                if (errors.type) setErrors({ ...errors, type: '' });
-              }}
-              options={[
-                { value: '', label: 'Seleccione el tipo de medio' },
-                ...PAYMENT_SOURCE_TYPES,
-              ]}
-              error={errors.type}
-            />
-          </FormField>
-          <FormField label="Últimos 4 dígitos (opcional)" error={errors.lastFourDigits}>
-            <Input 
-              value={formData.lastFourDigits || ''} 
-              onChange={e => {
-                const val = e.target.value.replace(/\D/g, '').slice(0, 4);
-                setFormData({ ...formData, lastFourDigits: val });
-                if (errors.lastFourDigits) setErrors({ ...errors, lastFourDigits: '' });
-              }} 
-              placeholder="Ej. 4321"
-              maxLength={4}
-              error={errors.lastFourDigits}
-            />
-          </FormField>
-          <FormField label="Estado" error={errors.status}>
-            <Select
-              value={formData.status || ''}
-              onChange={e => {
-                setFormData({ ...formData, status: e.target.value });
-                if (errors.status) setErrors({ ...errors, status: '' });
-              }}
-              options={[
-                { value: '', label: 'Seleccione un estado' },
-                { value: 'Activo', label: 'Activo' },
-                { value: 'Inactivo', label: 'Inactivo' }
-              ]}
-              error={errors.status}
-            />
-          </FormField>
-          <FormField label="Descripción" error={errors.description}>
-            <Input 
-              value={formData.description || ''} 
-              onChange={e => {
-                setFormData({ ...formData, description: e.target.value });
-                if (errors.description) setErrors({ ...errors, description: '' });
-              }} 
-              placeholder="Ej. Cuenta para pagos a mayoristas..."
-              error={errors.description}
-            />
-          </FormField>
-        </>
-      );
+      return <PaymentSourceForm formData={formData} setFormData={setFormData} errors={errors} setErrors={setErrors} />;
     case 'paymentMethods':
       return (
         <PaymentMethodForm formData={formData} setFormData={setFormData} errors={errors} setErrors={setErrors}

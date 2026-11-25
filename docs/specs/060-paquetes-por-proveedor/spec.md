@@ -1,6 +1,6 @@
 # Spec 060 — Paquetes armados desde un documento de proveedor
 
-**Estado: diseño cerrado, sin implementar (2026-11-25).** · **Toca la base compartida:** sí (tabla nueva `documentos_proveedor`, columnas nuevas en `paquetes`, `prod_planes` y `vouchers_venta`) · **Relacionadas:** 015 (paquete como servicio principal), 031 (adjuntos en Storage), 045 (corregir servicios de una venta), 054-057 (secciones del voucher)
+**Estado: completada (2026-11-25): migración aplicada en local, `test:paquetes-proveedor`, `test:aislamiento`, `check:prisma` y build correctos, confirmada en el navegador por el usuario.** · **Toca la base compartida:** sí (tabla nueva `documentos_proveedor`, columnas nuevas en `paquetes`, `prod_planes` y `vouchers_venta`) · **Relacionadas:** 015 (paquete como servicio principal), 031 (adjuntos en Storage), 045 (corregir servicios de una venta), 054-057 (secciones del voucher)
 
 ## Qué y por qué
 

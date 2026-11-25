@@ -27,11 +27,11 @@ Orden pensado para que cada bloque se pueda comprobar antes del siguiente. Las t
 ## Comprobación con BD y en el navegador
 
 - [x] T14. `pnpm test:paquetes-proveedor` 45/45 y `pnpm test:aislamiento` («Todo aislado») contra la base local (2026-11-25). `aislamiento.js` cuenta 74 claves compuestas y 11 disparadores de numeración: ya fallaba antes de esta spec (esperaba 62 y había 68 por las specs 042, 045, 047 y los medios de pago); se puso al día con el desglose.
-- [ ] T15. Revisión en el navegador por el usuario: los casos de «Cómo se comprobaría» de `spec.md`.
+- [x] T15. Revisión en el navegador por el usuario (2026-11-25).
 
 ## Cierre
 
-- [ ] T16. Documentación: `backend/CLAUDE.md`, `docs/architecture/`, fila de `docs/specs/README.md`, `.claude/rules/testing.md` y el script en `backend/package.json`.
+- [x] T16. Documentación: `backend/CLAUDE.md` (regla vigente), `docs/architecture/ventas.md`, fila de `docs/specs/README.md`, `.claude/rules/testing.md` y el script en `backend/package.json` (2026-11-25).
 
 ## Auditoría (2026-11-25)
 

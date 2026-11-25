@@ -1,6 +1,6 @@
 # Spec 063 — Un solo campo de vouchers
 
-**Estado: implementada (2026-11-25): migración aplicada en local; `test:paquetes-proveedor`, `test:aislamiento`, `test:correccion-venta`, `test:voucher-plantilla`, `test:sale-wizard`, `test:config-sections`, `check:prisma` y `tsc` correctos; falta la revisión en el navegador.** · **Toca la base compartida:** sí (borra `documentos_proveedor` y sus columnas) · **Relacionadas:** 060 (paquetes por proveedor, cuyo documento de catálogo se retira), 061 (vouchers por línea, que pasan a ser el único adjunto), 062 (envío al cliente, que pierde su segunda casilla)
+**Estado: completada (2026-11-25): migración aplicada en local; `test:paquetes-proveedor`, `test:aislamiento`, `test:correccion-venta`, `test:voucher-plantilla`, `test:sale-wizard`, `test:config-sections`, `check:prisma` y `tsc` correctos; confirmada en el navegador por el usuario.** · **Toca la base compartida:** sí (borra `documentos_proveedor` y sus columnas) · **Relacionadas:** 060 (paquetes por proveedor, cuyo documento de catálogo se retira), 061 (vouchers por línea, que pasan a ser el único adjunto), 062 (envío al cliente, que pierde su segunda casilla)
 
 ## Qué y por qué
 

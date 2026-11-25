@@ -9,7 +9,7 @@
 - [x] **T7 Envío y detalle.** Una casilla en «Opciones de Voucher»; el título «Vouchers» en el detalle; fuera los tipos y las funciones de API de documentos.
 - [x] **T8 Pruebas.** Adaptar `supplier-packages-api`, `sale-correction` y `aislamiento`; correr las del plan (base local, con permiso) y `tsc`.
 - [x] **T9 Documentación.** Notas en las specs 060 y 062, índice, documentos vivos y reglas.
-- [ ] **T10 Revisión en el navegador** (usuario): lo de «Cómo se comprobaría» en la spec.
+- [x] **T10 Revisión en el navegador** (usuario, 2026-11-25): lo de «Cómo se comprobaría» en la spec.
 
 ## Notas de la implementación
 

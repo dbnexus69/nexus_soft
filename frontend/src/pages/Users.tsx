@@ -13,7 +13,7 @@ import { Card } from "../components/ui/Card";
 import StatCard from "../components/ui/StatCard";
 import PermissionsGrid from "../components/users/PermissionsGrid";
 import { ConfirmDialog } from "../components/ui/ConfirmDialog";
-import UserDetailModal from "../components/users/UserDetailModal";
+import UserDetailPanel from "../components/users/UserDetailPanel";
 import { UserTable } from "../components/users/UserTable";
 import { UserModal } from "../components/users/UserModal";
 import { User, RolePermissions } from "../types";
@@ -51,7 +51,8 @@ export default function Users() {
 
   // Modal states
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+  // El panel de detalle tiene su propio usuario: no tapa la página, así que editar o crear otro no debe cambiarlo.
+  const [detailUserId, setDetailUserId] = useState<User["id"] | null>(null);
   const [editingUser, setEditingUser] = useState<User | null>(null);
 
   // Permissions state
@@ -63,6 +64,8 @@ export default function Users() {
   React.useEffect(() => {
     fetchUsers();
   }, [fetchUsers]);
+
+  const detailUser = useMemo(() => users.find(u => u.id === detailUserId) ?? null, [users, detailUserId]);
 
   const filteredUsers = useMemo(() => {
     let filtered = [...users];
@@ -230,7 +233,7 @@ export default function Users() {
               sortBy={sortConfig.key}
               sortOrder={sortConfig.direction}
               onSort={handleSort}
-              onViewDetail={(u) => { setEditingUser(u); setIsDetailModalOpen(true); }}
+              onViewDetail={(u) => setDetailUserId(u.id)}
               onEdit={(u) => handleOpenModal(u)}
               onDelete={handleDeleteUser}
               canEdit={canEdit('users')}
@@ -345,13 +348,15 @@ export default function Users() {
         onSave={handleSaveUser}
       />
 
-      {editingUser && (
-        <UserDetailModal
-          isOpen={isDetailModalOpen}
-          onClose={() => setIsDetailModalOpen(false)}
-          user={editingUser}
-        />
-      )}
+      {/* Se lee de la lista: refleja una edición y se cierra si el usuario se borra o se cambia de pestaña.
+          `key`: otro usuario es otro panel, sin nada del anterior. */}
+      <UserDetailPanel
+        key={detailUser?.id ?? "none"}
+        isOpen={activeTab === "users" && detailUser != null}
+        onClose={() => setDetailUserId(null)}
+        user={detailUser}
+        onEdit={canEdit('users') ? handleOpenModal : undefined}
+      />
 
     </div>
   );

@@ -7,6 +7,7 @@ import { formatCurrency, formatDate } from '../../utils/formatters';
 import { Responsable, Sale } from '../../types';
 import { Pagination } from '../ui/Pagination';
 import { listSales } from '../../api/sales';
+import { saleStatusLabel } from '../../utils/saleStatus';
 
 interface DebtorDetailModalProps {
   isOpen: boolean;
@@ -15,10 +16,7 @@ interface DebtorDetailModalProps {
   responsableFlights: any[];
 }
 
-// El estado de una venta en palabras: antes salía el valor crudo ("credito").
-const ESTADO_VENTA: Record<string, string> = {
-  credito: 'En crédito', abonado: 'Abonado', pagado: 'Pagado', anulado: 'Anulada',
-};
+
 
 const iniciales = (nombre: string) =>
   nombre.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join('').toUpperCase() || '?';
@@ -183,7 +181,7 @@ export default function DebtorDetailModal({ isOpen, onClose, responsable, respon
                             <td className="px-4 py-3 font-mono text-slate-500 dark:text-slate-400">#{(s.numero ?? s.id).toString().padStart(4, '0')}</td>
                             <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{formatDate(s.date)}</td>
                             <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-900 dark:text-white">{formatCurrency(s.total)}</td>
-                            <td className="px-4 py-3"><Badge variant={s.status}>{ESTADO_VENTA[s.status] || s.status}</Badge></td>
+                            <td className="px-4 py-3"><Badge variant={s.status}>{saleStatusLabel(s.status)}</Badge></td>
                           </tr>
                         ))}
                       </tbody>

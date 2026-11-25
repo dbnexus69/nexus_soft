@@ -12,6 +12,7 @@ const { PRODUCT_INCLUDES } = require('../../catalog/products');
 const { esquemaDeCategoria } = require('../../schemas/products.schema');
 const productValidation = require('../productValidation');
 const { lineRows, lineToForm, CATEGORY_BY_SLUG, rowsContext, resolvePeople } = require('../saleProducts');
+const { lockLiveSupplierDocuments } = require('../supplierDocuments.service');
 const { recalcularVenta, bloquearVenta } = require('../saleTotals');
 const { recalcularProducto } = require('../flights.service');
 const { ventaVisible, esDeOtro } = require('../ventasAlcance');
@@ -165,7 +166,14 @@ class SaleCorrectionService {
         throw invalido('No se puede corregir', violaciones.map(v => ({ ...v, field: `item.${v.field}` })));
       }
 
-      const rows = lineRows(cat, datos, ctx, { detalleId: loaded.id, ownId: own.id, keepLegIds: true });
+      // Spec 060: si el paquete del catálogo no cambia, la línea conserva el tipo y el documento con que se vendió,
+      // aunque el paquete tenga hoy otro documento. Si cambia, se derivan del paquete nuevo.
+      const keepsPackage = slug === 'plan' && own.paqueteId && Number(datos.packageId) === own.paqueteId;
+      const lineCtx = keepsPackage
+        ? { ...ctx, packageOf: () => ({ origen: own.tipo_paquete, documento_proveedor_id: own.documento_proveedor_id }) }
+        : ctx;
+      if (slug === 'plan' && !keepsPackage) await lockLiveSupplierDocuments(tx, [lineCtx.packageOf(datos.packageId)?.documento_proveedor_id]);
+      const rows = lineRows(cat, datos, lineCtx, { detalleId: loaded.id, ownId: own.id, keepLegIds: true });
       const guardados = own.tramos_vuelo || [];
       // Un tramo bloqueado tampoco cambia por lo que hereda del tiquete (su plan de equipaje, su aerolínea).
       const bloqueados = new Set(lock.legIds);

@@ -101,20 +101,20 @@ model comisionistas {
 }
 
 model detalle_venta {
-  id                       String              @id
+  id                       String               @id
   venta_id                 Int
   categoria                ProductCategory
   nombre_servicio          String?
-  subtotal                 Float?              @default(0)
-  ta                       Float?              @default(0)
+  subtotal                 Float?               @default(0)
+  ta                       Float?               @default(0)
   /// El IVA sobre la TA (el margen de la agencia), no sobre el costo del
   /// proveedor. Aparte de `ta`: si se sumaran, `ta_total` dejaría de ser el
   /// ingreso real de la agencia en el dashboard, el ranking de asesores y la
   /// cartera.
-  iva                      Float?              @default(0)
+  iva                      Float?               @default(0)
   /// Si el servicio lleva IVA (spec 041): por defecto sí, igual que siempre. Apagado, `iva` queda en 0.
-  incluye_iva              Boolean             @default(true)
-  costo_proveedor          Float?              @default(0)
+  incluye_iva              Boolean              @default(true)
+  costo_proveedor          Float?               @default(0)
   proveedor_id             Int?
   metodo_pago_proveedor_id Int?
   /// La tarjeta de la agencia con la que se le pagó al proveedor. El asistente
@@ -126,14 +126,14 @@ model detalle_venta {
   origen                   String?
   destino                  String?
   observaciones            String?
-  creado_at                DateTime?           @default(now())
-  parentDetalleId          String?             @map("parent_detalle_id")
-  metodos_pago             metodos_pago?       @relation(fields: [metodo_pago_proveedor_id], references: [id])
-  tarjetas_agencia         tarjetas_agencia?   @relation(fields: [tarjeta_proveedor_id], references: [id])
-  proveedores              proveedores?        @relation(fields: [proveedor_id], references: [id])
-  ventas                   ventas              @relation(fields: [venta_id], references: [id])
-  parentDetalle            detalle_venta?      @relation("DetalleVentaHierarchy", fields: [parentDetalleId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  childDetalles            detalle_venta[]     @relation("DetalleVentaHierarchy")
+  creado_at                DateTime?            @default(now())
+  parentDetalleId          String?              @map("parent_detalle_id")
+  metodos_pago             metodos_pago?        @relation(fields: [metodo_pago_proveedor_id], references: [id])
+  tarjetas_agencia         tarjetas_agencia?    @relation(fields: [tarjeta_proveedor_id], references: [id])
+  proveedores              proveedores?         @relation(fields: [proveedor_id], references: [id])
+  ventas                   ventas               @relation(fields: [venta_id], references: [id])
+  parentDetalle            detalle_venta?       @relation("DetalleVentaHierarchy", fields: [parentDetalleId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  childDetalles            detalle_venta[]      @relation("DetalleVentaHierarchy")
   pasajeros_detalle        pasajeros_detalle[]
   prod_autos               prod_autos?
   prod_checkins            prod_checkins?
@@ -203,12 +203,12 @@ model empresas {
   voucher_pie_imagen        String?
   /// Spec 057: la imagen de encabezado ya muestra los datos de la empresa. Si es false (por defecto) y hay
   /// imagen de encabezado, el voucher imprime el nombre, NIT y contacto en el pie de cada página.
-  voucher_imagen_con_datos  Boolean        @default(false)
+  voucher_imagen_con_datos  Boolean                     @default(false)
   /// Spec 058: horas de anticipación del aviso de un check-in pendiente (1–168, `CHECK` en la BD). También es la
   /// ventana de «crítico» en itinerarios y en el panel del dashboard.
-  aviso_checkin_horas       Int            @default(48)
+  aviso_checkin_horas       Int                         @default(48)
   /// Spec 058: días de anticipación del aviso de un crédito con saldo antes de su vencimiento (0–60, `CHECK`).
-  aviso_credito_dias        Int            @default(3)
+  aviso_credito_dias        Int                         @default(3)
   /// Licenciamiento (spec 029): tope de usuarios activos que el servidor hace cumplir al crear uno
   /// (`users.service.js::createUser`); nulo = sin límite (plan Deluxe). `nombre_plan`/`precio_plan`
   /// son solo para que el panel de superadmin los muestre — el servidor no los usa para nada.
@@ -267,6 +267,7 @@ model empresas {
   detalle_cotizacion        detalle_cotizacion[]
   cliente_destinos          cliente_destinos[]
   correcciones_venta        correcciones_venta[]
+  documentos_proveedor      documentos_proveedor[]
 }
 
 enum EstadoEmpresa {
@@ -477,6 +478,11 @@ model paquetes {
   creado_por_id             Int?
   creado_at                 DateTime                   @default(now())
   deleted_at                DateTime?
+  /// Spec 060: `own` (todo a mano) o `supplier` (nace de un documento del proveedor). Los mismos valores que
+  /// `prod_planes.tipo_paquete`. Un CHECK de la migración exige documento con `supplier` y lo prohíbe con `own`.
+  origen                    String                     @default("own")
+  documento_proveedor_id    Int?
+  documentos_proveedor      documentos_proveedor?      @relation(fields: [documento_proveedor_id], references: [id], onDelete: Restrict)
   paquete_asistencia_medica paquete_asistencia_medica?
   paquete_hotel             paquete_hotel[]
   paquete_proveedor         paquete_proveedor[]
@@ -492,6 +498,7 @@ model paquetes {
   @@unique([id, empresa_id])
   @@unique([empresa_id, numero])
   @@index([empresa_id])
+  @@index([documento_proveedor_id])
 }
 
 model pasajeros_detalle {
@@ -739,8 +746,8 @@ model prod_pasaportes {
 }
 
 model prod_planes {
-  id                          String           @id
-  detalle_venta_id            String           @unique
+  id                          String                @id
+  detalle_venta_id            String                @unique
   paqueteId                   Int?
   paquete_tarifa_id           Int?
   nombre_plan                 String?
@@ -759,22 +766,27 @@ model prod_planes {
   menores_count               Int?
   numero_confirmacion         String?
   observaciones               String?
-  checkin_status_ida          CheckinStatus?   @default(pendiente)
-  checkin_status_regreso      CheckinStatus?   @default(pendiente)
+  checkin_status_ida          CheckinStatus?        @default(pendiente)
+  checkin_status_regreso      CheckinStatus?        @default(pendiente)
   canceled_at_ida             DateTime?
-  reason_canceled_ida         String?          @db.VarChar(255)
+  reason_canceled_ida         String?               @db.VarChar(255)
   canceled_at_regreso         DateTime?
-  reason_canceled_regreso     String?          @db.VarChar(255)
-  tipo_paquete                String?          @default("own")
-  tipo_transporte             String?          @default("Aereo")
-  aerolineas                  aerolineas?      @relation(fields: [aerolineaId], references: [id])
-  detalle_venta               detalle_venta    @relation(fields: [detalle_venta_id], references: [id])
-  paquetes                    paquetes?        @relation(fields: [paqueteId], references: [id])
-  paquete_tarifas             paquete_tarifas? @relation(fields: [paquete_tarifa_id], references: [id])
-  empresa_id                  Int              @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
-  empresas                    empresas         @relation(fields: [empresa_id], references: [id])
+  reason_canceled_regreso     String?               @db.VarChar(255)
+  tipo_paquete                String?               @default("own")
+  tipo_transporte             String?               @default("Aereo")
+  /// Spec 060: el documento del proveedor que tenía el paquete al venderse. Se copia aquí para que la venta
+  /// conserve el suyo aunque después el paquete cambie de documento. Lo escribe el servidor, nunca el navegador.
+  documento_proveedor_id      Int?
+  documentos_proveedor        documentos_proveedor? @relation(fields: [documento_proveedor_id], references: [id], onDelete: Restrict)
+  aerolineas                  aerolineas?           @relation(fields: [aerolineaId], references: [id])
+  detalle_venta               detalle_venta         @relation(fields: [detalle_venta_id], references: [id])
+  paquetes                    paquetes?             @relation(fields: [paqueteId], references: [id])
+  paquete_tarifas             paquete_tarifas?      @relation(fields: [paquete_tarifa_id], references: [id])
+  empresa_id                  Int                   @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
+  empresas                    empresas              @relation(fields: [empresa_id], references: [id])
 
   @@index([empresa_id])
+  @@index([documento_proveedor_id])
 }
 
 model prod_restaurantes {
@@ -921,27 +933,28 @@ model prod_visas {
 }
 
 model proveedores {
-  id                Int                 @id @default(autoincrement())
+  id                   Int                    @id @default(autoincrement())
   /// El número que ve la agencia. El `id` es global y con huecos —los huecos
   /// son las filas de las otras agencias, contables por cualquiera—; este
   /// empieza en 1 en cada una. Lo pone un disparador de la base, no el código.
-  numero            Int?
-  nombre            String
-  tipo              String?
-  email_contacto    String?
-  telefono          String?
-  web               String?
-  observaciones     String?
+  numero               Int?
+  nombre               String
+  tipo                 String?
+  email_contacto       String?
+  telefono             String?
+  web                  String?
+  observaciones        String?
   /// Spec 037, fase 0: el documento (normalmente NIT) con que se relaciona como tercero en el software
   /// contable de la agencia. Opcionales y juntos (CHECK en la migración); se exigen al facturar, no al crear.
-  tipo_documento_id Int?
-  documento         String?
-  status            UserStatus          @default(active)
-  detalle_venta     detalle_venta[]
-  paquete_proveedor paquete_proveedor[]
-  tipos_documento   tipos_documento?    @relation(fields: [tipo_documento_id], references: [id], onDelete: Restrict)
-  empresa_id        Int                 @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
-  empresas          empresas            @relation(fields: [empresa_id], references: [id])
+  tipo_documento_id    Int?
+  documento            String?
+  status               UserStatus             @default(active)
+  detalle_venta        detalle_venta[]
+  paquete_proveedor    paquete_proveedor[]
+  documentos_proveedor documentos_proveedor[]
+  tipos_documento      tipos_documento?       @relation(fields: [tipo_documento_id], references: [id], onDelete: Restrict)
+  empresa_id           Int                    @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
+  empresas             empresas               @relation(fields: [empresa_id], references: [id])
 
   // Necesario para que otras tablas puedan apuntar a esta fila con su empresa
   // dentro: sin este único, la clave ajena compuesta no se puede crear.
@@ -1067,9 +1080,9 @@ model tarjetas_agencia {
 }
 
 model tipos_documento {
-  id          Int        @id @default(autoincrement())
+  id          Int           @id @default(autoincrement())
   nombre      String
-  abreviatura String     @unique
+  abreviatura String        @unique
   personas    personas[]
   proveedores proveedores[]
 }
@@ -1113,46 +1126,47 @@ model tramos_vuelo {
 }
 
 model usuarios {
-  id                   Int                    @id @default(autoincrement())
+  id                        Int                    @id @default(autoincrement())
   /// El número que ve la agencia. El `id` es global y con huecos —los huecos
   /// son las filas de las otras agencias, contables por cualquiera—; este
   /// empieza en 1 en cada una. Lo pone un disparador de la base, no el código.
-  numero               Int?
+  numero                    Int?
   /// Único solo entre los vivos, igual que `email`.
-  persona_id           Int                    @unique
+  persona_id                Int                    @unique
   /// Único, pero SOLO entre los vivos: el índice de la base lleva
   /// `WHERE deleted_at IS NULL`, para que dar de baja libere el correo.
   /// Buscar por aquí con `findUnique` puede devolver una fila dada de baja.
-  email                String                 @unique
-  password_hash        String
-  rol_id               Int
-  status               UserStatus             @default(active)
-  ultimo_login         DateTime?
-  creado_at            DateTime               @default(now())
-  clientes             clientes[]
-  codigos_recuperacion codigos_recuperacion[]
-  logs_usuarios        logs_usuarios[]
-  paquetes             paquetes[]
-  responsables         responsables[]
-  sesiones             sesiones[]
-  suplantaciones       suplantaciones[]
-  personas             personas               @relation(fields: [persona_id], references: [id])
-  roles                roles                  @relation(fields: [rol_id], references: [id])
-  ventas               ventas[] @relation("ventas_asesor")
-  ventas_con_fecha_ajustada ventas[] @relation("ventas_fecha_ajustada_por")
-  cotizaciones         cotizaciones[]
-  empresa_id           Int                    @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
-  empresas             empresas               @relation(fields: [empresa_id], references: [id])
+  email                     String                 @unique
+  password_hash             String
+  rol_id                    Int
+  status                    UserStatus             @default(active)
+  ultimo_login              DateTime?
+  creado_at                 DateTime               @default(now())
+  clientes                  clientes[]
+  codigos_recuperacion      codigos_recuperacion[]
+  logs_usuarios             logs_usuarios[]
+  paquetes                  paquetes[]
+  responsables              responsables[]
+  sesiones                  sesiones[]
+  suplantaciones            suplantaciones[]
+  personas                  personas               @relation(fields: [persona_id], references: [id])
+  roles                     roles                  @relation(fields: [rol_id], references: [id])
+  ventas                    ventas[]               @relation("ventas_asesor")
+  ventas_con_fecha_ajustada ventas[]               @relation("ventas_fecha_ajustada_por")
+  cotizaciones              cotizaciones[]
+  empresa_id                Int                    @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
+  empresas                  empresas               @relation(fields: [empresa_id], references: [id])
   /// Dar de baja no borra: el número no se reutiliza y el histórico
   /// —comisiones liquidadas, registros de actividad— conserva a quién
   /// señalaba. Los únicos de `email` y `persona_id` son parciales y solo
   /// se aplican entre los vivos, así que el correo sí se libera.
-  deleted_at           DateTime?
+  deleted_at                DateTime?
 
   // Necesario para que otras tablas puedan apuntar a esta fila con su empresa
   // dentro: sin este único, la clave ajena compuesta no se puede crear.
-  vouchers_venta     vouchers_venta[]
-  correcciones_venta correcciones_venta[]
+  vouchers_venta       vouchers_venta[]
+  documentos_proveedor documentos_proveedor[]
+  correcciones_venta   correcciones_venta[]
 
   @@unique([id, empresa_id])
   @@unique([empresa_id, numero])
@@ -1462,20 +1476,54 @@ enum PaymentSourceType {
 /// Los vouchers enviados al cliente (spec 011): qué PDF (huella y objeto en Storage), a quién y cuándo.
 /// Solo se escribe cuando el correo salió.
 model vouchers_venta {
-  id             String    @id @default(uuid())
-  venta_id       Int
-  huella         String
-  ruta           String
-  enviado_a      String
-  enviado_at     DateTime  @default(now())
+  id                 String    @id @default(uuid())
+  venta_id           Int
+  huella             String
+  ruta               String
+  enviado_a          String
+  enviado_at         DateTime  @default(now())
   /// Nulo si quien envía está suplantando: su id es de otra agencia (spec 002, T19).
-  enviado_por_id Int?
-  ventas         ventas    @relation(fields: [venta_id], references: [id])
-  usuarios       usuarios? @relation(fields: [enviado_por_id], references: [id])
+  enviado_por_id     Int?
+  /// Spec 060: si el correo llevó además los documentos del proveedor de las líneas de la venta.
+  incluyo_documentos Boolean   @default(false)
+  ventas             ventas    @relation(fields: [venta_id], references: [id])
+  usuarios           usuarios? @relation(fields: [enviado_por_id], references: [id])
 
   empresa_id Int      @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
   empresas   empresas @relation(fields: [empresa_id], references: [id])
 
   @@index([empresa_id])
   @@index([venta_id])
+}
+
+/// Documentos de proveedor (spec 060): la cotización o el tarifario que manda un proveedor en su propio formato.
+/// Se sube una vez y lo reutilizan los paquetes del catálogo de origen `supplier`. No se edita ni se reemplaza:
+/// para cambiarlo se sube otro. El borrado es lógico y se niega mientras lo use un paquete o una venta.
+model documentos_proveedor {
+  id              Int           @id @default(autoincrement())
+  /// El número que ve la agencia; lo pone el disparador `app_asignar_numero()`.
+  numero          Int?
+  proveedor_id    Int
+  /// El nombre con que se elige en el formulario (ej. «Tarifario Hotel X 2027»).
+  nombre          String
+  /// `/uploads/<fichero>` del bucket `adjuntos`, como `detalle_venta.voucher_url` (spec 031).
+  archivo         String
+  nombre_original String
+  tipo_mime       String
+  tamano_bytes    Int
+  /// Nulo si quien sube está suplantando: su id es de otra agencia.
+  creado_por_id   Int?
+  creado_at       DateTime      @default(now())
+  deleted_at      DateTime?
+  proveedores     proveedores   @relation(fields: [proveedor_id], references: [id], onDelete: Restrict)
+  usuarios        usuarios?     @relation(fields: [creado_por_id], references: [id], onDelete: Restrict)
+  paquetes        paquetes[]
+  prod_planes     prod_planes[]
+
+  empresa_id Int      @default(dbgenerated("NULLIF(current_setting('app.empresa_id', true), '')::integer"))
+  empresas   empresas @relation(fields: [empresa_id], references: [id])
+
+  @@unique([id, empresa_id])
+  @@unique([empresa_id, numero])
+  @@index([empresa_id, proveedor_id])
 }

@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import { Button } from "../../ui/Button";
 import { SaleProductId } from "../../../types";
-import { WizardFormData, INITIAL_TICKET, INITIAL_HOTEL, INITIAL_INSURANCE, INITIAL_PLAN, INITIAL_CHECKIN, INITIAL_MIGRATION, INITIAL_SIMCARD, INITIAL_CAR_RENTAL, INITIAL_FINCA, INITIAL_TOUR, INITIAL_CRUISE, INITIAL_CONVENTION, INITIAL_RESTAURANT, INITIAL_VISA, INITIAL_PASSPORT, INITIAL_PET_SERVICE } from "../wizardData";
+import { WizardFormData, type SetField, INITIAL_TICKET, INITIAL_HOTEL, INITIAL_INSURANCE, INITIAL_PLAN, INITIAL_CHECKIN, INITIAL_MIGRATION, INITIAL_SIMCARD, INITIAL_CAR_RENTAL, INITIAL_FINCA, INITIAL_TOUR, INITIAL_CRUISE, INITIAL_CONVENTION, INITIAL_RESTAURANT, INITIAL_VISA, INITIAL_PASSPORT, INITIAL_PET_SERVICE } from "../wizardData";
 import {
   HotelForm, InsuranceForm, CheckInForm, PlanForm, MigrationForm, SimCardForm,
   CarRentalForm, FincaForm, TourForm, CruiseForm, ConventionForm, RestaurantForm, VisaForm,
@@ -19,7 +19,7 @@ interface ProductFormsModalProps {
   activeIdx: number | null;
   form: WizardFormData;
   data: AppData;
-  set: (field: keyof WizardFormData, val: any) => void;
+  set: SetField;
   onCloseForm: () => void;
   onSwitchForm?: (productId: SaleProductId, idx: number) => void;
   triggerError: (msg: string) => void;
@@ -97,6 +97,18 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
   if (!activeForm || activeIdx === null) return null;
 
   const client = form.clientData;
+
+  /**
+   * Mezcla los cambios de un formulario en su servicio, sobre la lista vigente y no la de este render: un
+   * `onChange` que llega después de una espera (el detalle de un paquete del catálogo, la lectura de un archivo)
+   * pisaba lo que el usuario editó mientras tanto en ese servicio.
+   */
+  const updateItem = <K extends keyof WizardFormData>(key: K, idx: number) => (updates: object) =>
+    set(key, (current: WizardFormData[K]) => {
+      const next = [...((current as unknown as object[]) || [])];
+      next[idx] = { ...next[idx], ...updates };
+      return next as unknown as WizardFormData[K];
+    });
   const currentConfig = activeForm ? PRODUCT_MAP[activeForm] : null;
   const currentItems = currentConfig ? ((form as any)[currentConfig.key] || []) : [];
 
@@ -347,11 +359,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
               return (
                 <TicketForm
                   ticket={form.tickets[activeIdx] || INITIAL_TICKET(client)}
-                  onChange={(updates) => {
-                    const next = [...form.tickets];
-                    next[activeIdx] = { ...next[activeIdx], ...updates };
-                    set("tickets", next);
-                  }}
+                  onChange={updateItem("tickets", activeIdx)}
                   airlines={data.config.airlines}
                   suppliers={data.config.suppliers}
                   airports={data.config.airports}
@@ -373,11 +381,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   hotel={form.hotels[activeIdx] || INITIAL_HOTEL(client)}
                   mainClient={client}
                   data={data}
-                  onChange={(updates) => {
-                    const next = [...form.hotels];
-                    next[activeIdx] = { ...next[activeIdx], ...updates };
-                    set("hotels", next);
-                  }}
+                  onChange={updateItem("hotels", activeIdx)}
                   triggerError={triggerError}
                   suppliers={data.config.suppliers}
                   cotizando={cotizando}
@@ -390,11 +394,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
               return (
                 <InsuranceForm
                   insurance={form.insurances[activeIdx] || INITIAL_INSURANCE(client)}
-                  onChange={(updates) => {
-                    const next = [...form.insurances];
-                    next[activeIdx] = { ...next[activeIdx], ...updates };
-                    set("insurances", next);
-                  }}
+                  onChange={updateItem("insurances", activeIdx)}
                   data={data}
                   client={client}
                   suppliers={data.config.suppliers}
@@ -407,11 +407,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
               return (
                 <PlanForm
                   plan={form.plans[activeIdx] || INITIAL_PLAN(client)}
-                  onChange={(updates) => {
-                    const next = [...form.plans];
-                    next[activeIdx] = { ...next[activeIdx], ...updates };
-                    set("plans", next);
-                  }}
+                  onChange={updateItem("plans", activeIdx)}
                   data={data}
                   triggerError={triggerError}
                   mainClient={client}
@@ -433,11 +429,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   suppliers={data.config.suppliers}
                   baggage={data.config.baggage}
                   paymentMethods={data.config.cards}
-                  onChange={(updates) => {
-                    const next = [...form.checkIns];
-                    next[activeIdx] = { ...next[activeIdx], ...updates };
-                    set("checkIns", next);
-                  }}
+                  onChange={updateItem("checkIns", activeIdx)}
                   triggerError={triggerError}
                   cotizando={cotizando}
                   allowPastDates={allowPastDates}
@@ -452,11 +444,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   client={client}
                   suppliers={data.config.suppliers}
                   paymentMethods={data.config.cards}
-                  onChange={(updates) => {
-                    const next = [...form.migrations];
-                    next[activeIdx] = { ...next[activeIdx], ...updates };
-                    set("migrations", next);
-                  }}
+                  onChange={updateItem("migrations", activeIdx)}
                   triggerError={triggerError}
                   cotizando={cotizando}
                   quoteId={quoteId}
@@ -471,11 +459,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   suppliers={data.config.suppliers}
                   paymentMethods={data.config.cards}
                   documentTypes={data.config.documentTypes}
-                  onChange={(updates) => {
-                    const next = [...form.simCards];
-                    next[activeIdx] = { ...next[activeIdx], ...updates };
-                    set("simCards", next);
-                  }}
+                  onChange={updateItem("simCards", activeIdx)}
                   triggerError={triggerError}
                   cotizando={cotizando}
                   allowPastDates={allowPastDates}
@@ -490,11 +474,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   client={client}
                   suppliers={data.config.suppliers}
                   paymentMethods={data.config.cards}
-                  onChange={(updates) => {
-                    const next = [...form.carRentals];
-                    next[activeIdx] = { ...next[activeIdx], ...updates };
-                    set("carRentals", next);
-                  }}
+                  onChange={updateItem("carRentals", activeIdx)}
                   triggerError={triggerError}
                   cotizando={cotizando}
                   allowPastDates={allowPastDates}
@@ -510,11 +490,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   suppliers={data.config.suppliers}
                   paymentMethods={data.config.cards}
                   documentTypes={data.config.documentTypes}
-                  onChange={(updates) => {
-                    const next = [...form.fincas];
-                    next[activeIdx] = { ...next[activeIdx], ...updates };
-                    set("fincas", next);
-                  }}
+                  onChange={updateItem("fincas", activeIdx)}
                   triggerError={triggerError}
                   cotizando={cotizando}
                   allowPastDates={allowPastDates}
@@ -528,11 +504,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   tour={form.tours[activeIdx] || INITIAL_TOUR(client)}
                   mainClient={client}
                   data={data}
-                  onChange={(updates) => {
-                    const next = [...form.tours];
-                    next[activeIdx] = { ...next[activeIdx], ...updates };
-                    set("tours", next);
-                  }}
+                  onChange={updateItem("tours", activeIdx)}
                   triggerError={triggerError}
                   cotizando={cotizando}
                   allowPastDates={allowPastDates}
@@ -546,11 +518,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   cruise={form.cruises[activeIdx] || INITIAL_CRUISE(client)}
                   mainClient={client}
                   data={data}
-                  onChange={(updates) => {
-                    const next = [...form.cruises];
-                    next[activeIdx] = { ...next[activeIdx], ...updates };
-                    set("cruises", next);
-                  }}
+                  onChange={updateItem("cruises", activeIdx)}
                   triggerError={triggerError}
                   cotizando={cotizando}
                   quoteId={quoteId}
@@ -564,11 +532,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   client={client}
                   suppliers={data.config.suppliers}
                   paymentMethods={data.config.cards}
-                  onChange={(updates) => {
-                    const next = [...form.conventions];
-                    next[activeIdx] = { ...next[activeIdx], ...updates };
-                    set("conventions", next);
-                  }}
+                  onChange={updateItem("conventions", activeIdx)}
                   triggerError={triggerError}
                   cotizando={cotizando}
                   allowPastDates={allowPastDates}
@@ -583,11 +547,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   client={client}
                   suppliers={data.config.suppliers}
                   paymentMethods={data.config.cards}
-                  onChange={(updates) => {
-                    const next = [...form.restaurants];
-                    next[activeIdx] = { ...next[activeIdx], ...updates };
-                    set("restaurants", next);
-                  }}
+                  onChange={updateItem("restaurants", activeIdx)}
                   triggerError={triggerError}
                   cotizando={cotizando}
                   allowPastDates={allowPastDates}
@@ -602,11 +562,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   client={client}
                   suppliers={data.config.suppliers}
                   paymentMethods={data.config.cards}
-                  onChange={(updates) => {
-                    const next = [...form.visas];
-                    next[activeIdx] = { ...next[activeIdx], ...updates };
-                    set("visas", next);
-                  }}
+                  onChange={updateItem("visas", activeIdx)}
                   triggerError={triggerError}
                   cotizando={cotizando}
                   quoteId={quoteId}
@@ -620,11 +576,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   client={client}
                   suppliers={data.config.suppliers}
                   paymentMethods={data.config.cards}
-                  onChange={(updates) => {
-                    const next = [...form.passports];
-                    next[activeIdx] = { ...next[activeIdx], ...updates };
-                    set("passports", next);
-                  }}
+                  onChange={updateItem("passports", activeIdx)}
                   triggerError={triggerError}
                   cotizando={cotizando}
                   quoteId={quoteId}
@@ -638,11 +590,7 @@ export const ProductFormsModal: React.FC<ProductFormsModalProps> = ({
                   client={client}
                   suppliers={data.config.suppliers}
                   paymentMethods={data.config.cards}
-                  onChange={(updates) => {
-                    const next = [...form.petServices];
-                    next[activeIdx] = { ...next[activeIdx], ...updates };
-                    set("petServices", next);
-                  }}
+                  onChange={updateItem("petServices", activeIdx)}
                   triggerError={triggerError}
                   cotizando={cotizando}
                   quoteId={quoteId}

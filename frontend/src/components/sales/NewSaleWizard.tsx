@@ -61,7 +61,7 @@ import {
   INITIAL_RESTAURANT,
   INITIAL_VISA,
   INITIAL_PASSPORT,
-  INITIAL_PET_SERVICE, splitLegacyItem } from "./wizardData";
+  INITIAL_PET_SERVICE, splitLegacyItem, resolveField, type SetField } from "./wizardData";
 import { Step1Client } from "./steps/Step1Client";
 import { Step2Products } from "./steps/Step2Products";
 import { Step3Payment } from "./steps/Step3Payment";
@@ -390,11 +390,8 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
 
   /* ---- helpers --------------------------------------------------- */
 
-  const set = <K extends keyof WizardFormData>(
-    key: K,
-    value: WizardFormData[K],
-  ) => {
-    setForm((prev) => ({ ...prev, [key]: value }));
+  const set: SetField = (key, value) => {
+    setForm((prev) => ({ ...prev, [key]: resolveField(value, prev[key]) }));
     
     // Clear or update validation errors in real time
     if (key === "creditDueDate") {

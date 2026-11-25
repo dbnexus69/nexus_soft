@@ -94,6 +94,23 @@ export default function Sales() {
   const [voucherSale, setVoucherSale] = useState<Sale | null>(null);
   const [isPdfGenerating, setIsPdfGenerating] = useState(false);
   const [isSendingVoucher, setIsSendingVoucher] = useState(false);
+  // Spec 060: los documentos del proveedor de la venta, que se pueden incluir (casilla desmarcada por defecto).
+  const [sendableDocuments, setSendableDocuments] = useState(0);
+  const [includeSupplierDocuments, setIncludeSupplierDocuments] = useState(false);
+  const [documentLinks, setDocumentLinks] = useState<{ name: string; fileName: string; url: string }[] | null>(null);
+
+  useEffect(() => {
+    setIncludeSupplierDocuments(false);
+    setDocumentLinks(null);
+    setSendableDocuments(0);
+    if (!voucherSale) return;
+    let alive = true;
+    api.getSaleSupplierDocuments(voucherSale.id)
+      .then(docs => { if (alive) setSendableDocuments(docs.filter(d => d.sendable).length); })
+      // Sin la lista, el diálogo sigue como antes: voucher solo.
+      .catch(err => console.warn('[SUPPLIER_DOCUMENTS_LOAD_FAILED]', err?.message));
+    return () => { alive = false; };
+  }, [voucherSale]);
 
   // Búsqueda, estado, fechas, orden y alcance por rol los resuelve el servidor.
   // La tabla pinta la página que recibe, sin volver a filtrarla.
@@ -176,11 +193,14 @@ export default function Sales() {
     if (!voucherSale) return;
     setIsPdfGenerating(true);
     try {
-      const { url } = await api.getVoucherUrl(voucherSale.id);
+      const { url, supplierDocuments } = await api.getVoucherUrl(voucherSale.id, includeSupplierDocuments);
       // Navegar a la URL y no `window.open`: tras el `await` ya no cuenta como clic del usuario y el bloqueador
       // de ventanas emergentes lo frenaba en silencio. La URL responde como adjunto, así que la página no se va.
       window.location.assign(url);
-      setVoucherSale(null);
+      // Los documentos del proveedor se bajan uno a uno desde el diálogo: abrir varias descargas a la vez
+      // también lo frenaría el navegador.
+      if (supplierDocuments?.length) setDocumentLinks(supplierDocuments);
+      else setVoucherSale(null);
     } catch (err: any) {
       setSuccessMessage(err?.response?.data?.error?.message || 'No se pudo generar el voucher');
       setShowSuccess(true);
@@ -194,7 +214,7 @@ export default function Sales() {
     if (!voucherSale) return;
     setIsSendingVoucher(true);
     try {
-      const { enviadoA } = await api.sendVoucher(voucherSale.id);
+      const { enviadoA } = await api.sendVoucher(voucherSale.id, includeSupplierDocuments);
       setSuccessMessage(`Voucher enviado a ${enviadoA}`);
       setVoucherSale(null);
     } catch (err: any) {
@@ -489,6 +509,39 @@ export default function Sales() {
           <p className="text-gray-600 text-sm text-center">
             ¿Qué deseas hacer con el voucher de la venta <strong>#{voucherSale && formatSaleId(voucherSale.numero ?? voucherSale.id)}</strong>?
           </p>
+          {sendableDocuments > 0 && !documentLinks && (
+            <label className="flex items-start gap-3 rounded-xl border border-gray-200 p-3 text-sm dark:border-slate-700">
+              <input
+                type="checkbox"
+                checked={includeSupplierDocuments}
+                onChange={e => setIncludeSupplierDocuments(e.target.checked)}
+                disabled={isSendingVoucher || isPdfGenerating}
+                className="mt-0.5 h-4 w-4 accent-primary"
+              />
+              <span>
+                <span className="block font-medium text-gray-800 dark:text-slate-100">
+                  Incluir {sendableDocuments === 1 ? 'el documento del proveedor' : `los ${sendableDocuments} documentos del proveedor`}
+                </span>
+                <span className="block text-xs text-gray-500 dark:text-slate-400">
+                  Van como archivos aparte. Revisa que no muestren tarifas netas antes de enviarlos al cliente.
+                </span>
+              </span>
+            </label>
+          )}
+          {documentLinks && (
+            <div className="rounded-xl border border-gray-200 p-3 text-sm dark:border-slate-700">
+              <p className="mb-2 font-medium text-gray-800 dark:text-slate-100">El voucher se está descargando. Documentos del proveedor:</p>
+              <ul className="space-y-1">
+                {documentLinks.map(d => (
+                  <li key={d.url}>
+                    <a href={d.url} className="text-primary underline underline-offset-2 hover:opacity-80 dark:text-accent">{d.name}</a>
+                    <span className="text-xs text-gray-500 dark:text-slate-400"> · {d.fileName}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs text-gray-500 dark:text-slate-400">Los enlaces vencen en 5 minutos.</p>
+            </div>
+          )}
           <div className="flex flex-col gap-3 mt-4">
             <Button
               className="w-full bg-primary hover:bg-primary/90 text-white flex justify-center items-center gap-2"
@@ -519,7 +572,7 @@ export default function Sales() {
               onClick={() => { setVoucherSale(null); }}
               disabled={isSendingVoucher || isPdfGenerating}
             >
-              Cancelar
+              {documentLinks ? 'Cerrar' : 'Cancelar'}
             </Button>
           </div>
         </div>

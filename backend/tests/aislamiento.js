@@ -216,8 +216,11 @@ async function main() {
   // Eran 56 antes de spec 007: +4 nuevas (`cotizaciones`→cliente/usuario/venta y
   // `detalle_cotizacion`→cotizacion_id), +1 en spec 017 (`cliente_destinos`→cliente),
   // +1 en spec 022 (`responsables`→creado_por_id).
+  // +1 en spec 042 (cruceros), +3 en spec 045 (`correcciones_venta`), +1 en spec 047 (fecha anterior), +1 en
+  // los medios de pago de la agencia (`liquidaciones_comision`→medio) y +4 en spec 060 (`documentos_proveedor`→
+  // proveedor/usuario, `paquetes` y `prod_planes`→documento).
   // Una clave compuesta nueva sube este número; una que desaparece lo baja y pone esto en rojo.
-  const ESPERADAS = 62;
+  const ESPERADAS = 72;
   comprobar('siguen las claves ajenas compuestas', compuestas === ESPERADAS, `${compuestas} de ${ESPERADAS}`);
 
   // ── 4c. El número propio de cada agencia
@@ -240,8 +243,8 @@ async function main() {
   const [{ n: disparadores }] = await admin.$queryRawUnsafe(`
     SELECT count(*)::int AS n FROM pg_trigger
     WHERE NOT tgisinternal AND tgfoid = 'app_asignar_numero'::regproc`);
-  // Eran 9 antes de spec 007: +1 por `cotizaciones_numero`.
-  comprobar('siguen los disparadores que numeran', disparadores === 10, `${disparadores} de 10`);
+  // Eran 9 antes de spec 007: +1 por `cotizaciones_numero` y +1 en spec 060 por `documentos_proveedor_numero`.
+  comprobar('siguen los disparadores que numeran', disparadores === 11, `${disparadores} de 11`);
 
   // Y los únicos parciales, que son los que dejan que una baja libere su correo
   // sin que su número vuelva a salir.

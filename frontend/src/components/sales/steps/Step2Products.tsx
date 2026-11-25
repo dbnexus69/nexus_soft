@@ -2,7 +2,7 @@ import { ShoppingBag, ChevronDown, ChevronUp, Check, Link2 } from "lucide-react"
 import { Button } from "../../ui/Button";
 import * as LuIcons from "react-icons/lu";
 import { SALE_PRODUCTS, SaleProductId, AppData } from "../../../types";
-import type { WizardFormData, FijarCampo } from "../wizardData";
+import type { WizardFormData, SetField } from "../wizardData";
 import { 
   PRODUCT_IMAGES, 
   INITIAL_TICKET, 
@@ -34,7 +34,7 @@ type FijarGenerico = (clave: keyof WizardFormData, valor: unknown) => void;
 
 interface Props {
   form: WizardFormData;
-  set: FijarCampo;
+  set: SetField;
   data: AppData;
   errors: Record<string, string>;
   toggleProduct: (id: SaleProductId) => void;

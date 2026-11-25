@@ -9,8 +9,11 @@ const configController = require('../controllers/config.controller');
 const auth = require('../middleware/auth');
 const paginate = require('../middleware/paginate');
 const { authorize } = require('../middleware/authorize');
-const { validateBySection } = require('../middleware/validate');
+const { validate, validateQuery, validateBySection } = require('../middleware/validate');
 const { ESQUEMAS } = require('../schemas/config.schema');
+const upload = require('../middleware/upload');
+const supplierDocumentsController = require('../controllers/supplierDocuments.controller');
+const { createSupplierDocumentSchema, listSupplierDocumentsQuerySchema } = require('../schemas/supplierDocuments.schema');
 const { soloSuperadmin } = require('../middleware/soloSuperadmin');
 
 // Comunes a todas las agencias: los escribe solo el superadministrador (spec 039, H15). La base también lo exige.
@@ -19,6 +22,14 @@ const compartidoSoloSuperadmin = (req, res, next) =>
   (CATALOGOS_COMPARTIDOS.has(req.params.section) ? soloSuperadmin(req, res, next) : next());
 
 router.use(auth, authorize('config', 'view'));
+
+// Documentos de proveedor (spec 060). Antes de `/:section`: si no, `supplier-documents` se leería como un
+// catálogo. No hay PUT: un documento no se edita ni se reemplaza.
+router.get('/supplier-documents', validateQuery(listSupplierDocumentsQuerySchema), supplierDocumentsController.list);
+router.post('/supplier-documents', authorize('config', 'edit'), upload.single('file'),
+  validate(createSupplierDocumentSchema), supplierDocumentsController.create);
+router.get('/supplier-documents/:id/download', supplierDocumentsController.downloadUrl);
+router.delete('/supplier-documents/:id', authorize('config', 'edit'), supplierDocumentsController.remove);
 
 router.get('/all', configController.getAll);
 router.get('/:section', paginate, configController.getSection);

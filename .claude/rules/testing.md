@@ -29,6 +29,7 @@ No ejecutar pruebas por rutina. Elige la comprobación más pequeña que cubra e
 - Cambios en perfil/logo/vouchers: `pnpm test:voucher`, con permiso.
 - Cambios en límites de usuarios por empresa: `pnpm test:limite-usuarios`, con permiso.
 - Cambios en imágenes de cotizaciones: `pnpm test:cotizacion-imagenes`, con permiso.
+- Cambios en paquetes por proveedor o documentos de proveedor (spec 060): `pnpm test:paquetes-proveedor`, con permiso.
 - Cambios en el informe de Estadísticas (spec 053): `pnpm test:previous-period` y `pnpm test:ranking` sin BD y `pnpm test:estadisticas-api` con permiso, en `backend/`; `pnpm test:period-report` en `frontend/`.
 - Cambios en los filtros del listado de cotizaciones: `pnpm test:quote-filters` sin BD y `pnpm test:quote-filters-api` con permiso.
 - Cambios de documentación, comentarios o textos sin lógica: no ejecutes pruebas por defecto.
@@ -59,6 +60,7 @@ Desde `backend/`. Las que levantan servidor usan el montaje común `tests/montaj
 - `test:quote-filters-api` — filtros del listado de cotizaciones (spec 051) por la API: dos agencias y un asesor; búsqueda por cliente, nombre y número visible, rango de vencimiento, 422 por campo, alcance del asesor y aislamiento entre agencias; con BD.
 - `test:estadisticas-api` — informe de Estadísticas (spec 053) por la API: dos agencias y un asesor; totales y rankings del periodo, periodo anterior, anuladas fuera, alcance `own`, aislamiento y 422 por fecha; con BD.
 - `test:notificaciones` — avisos de la campana (spec 058) por la API: dos agencias y un asesor; ventana de check-in (47 h / 49 h, realizado, cancelado, anulada, ya salido), cambio a 72 h reflejado en la campana, en `status=critico` y en `/stats/attention`, créditos vencidos y por vencer (hoy, +3, +4, pagado, anulado), alcance `own`, asesor sin ver ventas y aislamiento; con BD.
+- `test:paquetes-proveedor` — paquetes armados desde un documento de proveedor (spec 060) por la API: dos agencias; subir, listar y descargar documentos por proveedor, reutilizarlos, paquete por proveedor (422 sin documento o con uno ajeno), venta que deriva tipo y documento del paquete y lo conserva si el paquete cambia, origen bloqueado al venderse, borrar en uso (409) y sin uso (lógico), voucher con y sin documentos y aislamiento; correo simulado; con BD.
 - `test:ranking` — el agrupado en «Otros métodos» del informe (spec 053): sin cambios hasta el máximo y el total del periodo conservado; sin BD.
 - `test:previous-period` — el periodo con el que se compara el informe (spec 053): mes en curso, mes completo, febrero, bisiesto, cambio de año y rangos sueltos; sin BD.
 - `test:quote-filters` — filtros del listado de cotizaciones (spec 051) sin BD: el `where` de búsqueda (cliente, nombre, número visible) y vencimiento, y `listQuotesQuerySchema`.

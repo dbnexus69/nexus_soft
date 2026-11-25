@@ -17,7 +17,8 @@ const upload = require('../middleware/upload');
 const { validate, validateQuery } = require('../middleware/validate');
 const {
   createSaleSchema, updateSaleSchema, registerPaymentSchema,
-  voidSaleSchema, reviewStatusSchema, listSalesQuerySchema, creditQuerySchema, correctLineSchema
+  voidSaleSchema, reviewStatusSchema, listSalesQuerySchema, creditQuerySchema, correctLineSchema,
+  sendVoucherSchema, voucherQuerySchema,
 } = require('../schemas/sales.schema');
 
 router.use(auth);
@@ -48,9 +49,11 @@ router.get('/:id/corrections', authorize('sales', 'view'), salesController.listC
 // Lectura de productos: la colección completa (la usa el voucher) y una categoría suelta.
 router.get('/:id/products', authorize('sales', 'view'), salesController.getProducts);
 router.get('/:id/products/:category', authorize('sales', 'view'), salesController.getProductsByCategory);
-// El voucher lo genera y lo guarda el servidor (spec 011): la descarga es una URL firmada y el envío no lleva cuerpo.
-router.get('/:id/voucher', authorize('sales', 'view'), salesController.voucherUrl);
-router.post('/:id/send-voucher', authorize('sales', 'view'), salesController.sendVoucher);
+// El voucher lo genera y lo guarda el servidor (spec 011): la descarga es una URL firmada. Los documentos del
+// proveedor de sus paquetes (spec 060) van aparte y solo si se piden (`includeSupplierDocuments`).
+router.get('/:id/voucher', authorize('sales', 'view'), validateQuery(voucherQuerySchema), salesController.voucherUrl);
+router.post('/:id/send-voucher', authorize('sales', 'view'), validate(sendVoucherSchema), salesController.sendVoucher);
+router.get('/:id/supplier-documents', authorize('sales', 'view'), salesController.listSupplierDocuments);
 
 // Los productos se crean con la venta (POST /sales) y no se agregan ni se borran
 // sueltos: los POST, PUT, PATCH y DELETE de producto no los usaba ninguna

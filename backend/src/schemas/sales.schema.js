@@ -192,7 +192,19 @@ const creditQuerySchema = z.object({
   clientId: z.coerce.number({ invalid_type_error: 'Debe ser un número' }).int('Debe ser un número entero').positive('Debe ser mayor que cero').optional(),
 }).passthrough();
 
+// Spec 060: incluir los documentos del proveedor en el envío o la descarga del voucher. Solo `true` los incluye:
+// sin cuerpo o sin el campo es el voucher solo, como antes, porque un correo a un cliente no se deshace.
+const sendVoucherSchema = z.object({
+  includeSupplierDocuments: z.boolean({ invalid_type_error: 'includeSupplierDocuments es true o false' }).optional(),
+}).strict('solo se admite includeSupplierDocuments').optional();
+
+const voucherQuerySchema = z.object({
+  includeSupplierDocuments: z.enum(['true', 'false'], { errorMap: () => ({ message: 'includeSupplierDocuments es true o false' }) }).optional(),
+}).passthrough();
+
 module.exports = {
+  sendVoucherSchema,
+  voucherQuerySchema,
   correctLineSchema,
   listSalesQuerySchema,
   creditQuerySchema,

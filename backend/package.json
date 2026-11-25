@@ -24,6 +24,7 @@
     "test:vuelos-api": "node tests/vuelos-api.js",
     "test:comisionistas-api": "node tests/comisionistas-api.js",
     "test:notificaciones": "node tests/notificaciones-api.js",
+    "test:paquetes-proveedor": "node tests/supplier-packages-api.js",
     "storage:buckets": "node scripts/setupBuckets.js",
     "test:voucher": "node tests/voucher-api.js",
     "test:ventas-filtros": "node tests/ventas-filtros-api.js",

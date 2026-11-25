@@ -98,6 +98,15 @@ for (const confirmationNumber of ['AB-123', 'ab1234']) {
 assert(check(planForm({ reservationNumber: 'A'.repeat(21) })).messages.some(text => text.includes('Código de reserva (máx 20')), 'plan: un código de reserva de 21 caracteres se rechaza');
 assert.deepEqual(check(planForm({ reservationNumber: 'A'.repeat(20) })).errors, {}, 'plan: un código de reserva de 20 caracteres vale');
 
+// Spec 060: un paquete por proveedor avanza sin voucher de la reserva, sin hotel y sin vuelo.
+const supplierPlan = {
+  saleDate: '2000-01-01', selectedProducts: ['plan'],
+  plans: [{ packageType: 'supplier', planName: 'Tarifario', supplier: 'Proveedor', supplierCost: 10, ta: 1, supplierPaymentMethod: '1', guests: [{ name: 'Ana Perez', docType: 'CC', docNumber: '12345678' }] }],
+};
+const supplierCheck = check(supplierPlan);
+assert.deepEqual(supplierCheck.errors, {}, `plan por proveedor: avanza sin voucher, hotel ni vuelo (${supplierCheck.messages.join('; ')})`);
+assert(check({ ...supplierPlan, plans: [{ ...supplierPlan.plans[0], supplier: '' }] }).messages.some(text => text.includes('Proveedor (requerido)')), 'plan por proveedor: el proveedor sigue siendo obligatorio');
+
 const creditErrors = validateStep(3, { saleDate: '2000-01-01', total: 10, status: 'credito', creditDueDate: oldDay }, data, () => {}, true);
 assert(creditErrors.creditDueDate, 'El vencimiento del crédito conserva el mínimo');
 

@@ -22,7 +22,9 @@ const conResponsables = (req) => ({ ...alcanceDe(req), responsablesView: getEffe
 // (ver `createSale`, el asesor de una venta sin asesor explícito).
 exports.voucherUrl = async (req, res, next) => {
   try {
-    success(res, await voucher.urlDeDescarga(parseInt(req.params.id), alcanceDe(req)));
+    success(res, await voucher.getDownloadUrl(parseInt(req.params.id), alcanceDe(req), {
+      includeSupplierDocuments: req.query.includeSupplierDocuments === 'true',
+    }));
   } catch (err) { next(err); }
 };
 
@@ -185,10 +187,19 @@ exports.listPayments = async (req, res, next) => {
 exports.sendVoucher = async (req, res, next) => {
   try {
     const saleId = parseInt(req.params.id);
-    success(res, await voucher.enviarVoucher(saleId, alcanceDe(req)));
+    success(res, await voucher.sendVoucher(saleId, alcanceDe(req), {
+      includeSupplierDocuments: req.validatedBody?.includeSupplierDocuments === true,
+    }));
   } catch (err) {
     next(err);
   }
+};
+
+// Spec 060: los documentos de proveedor de la venta, para que el diálogo del voucher sepa si ofrece incluirlos.
+exports.listSupplierDocuments = async (req, res, next) => {
+  try {
+    success(res, await voucher.listSaleSupplierDocuments(parseInt(req.params.id), alcanceDe(req)));
+  } catch (err) { next(err); }
 };
 
 exports.create = async (req, res, next) => {

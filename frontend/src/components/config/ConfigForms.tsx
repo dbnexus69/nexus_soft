@@ -5,8 +5,50 @@ import { FormField, Input, Select, Combobox } from '../ui/Form';
 import { Button } from '../ui/Button';
 import { PaymentMethodForm } from './PaymentMethodForm';
 import { PaymentSourceForm } from './PaymentSourceForm';
+import { SupplierDocumentPicker } from './SupplierDocumentPicker';
+import { PACKAGE_ORIGINS } from './catalogs';
+import type { PackageOrigin } from '../../types';
 
-export default function ConfigForms({ section, formData, setFormData, errors, setErrors, data }: { section: string; formData: any; setFormData: (v: any) => void; errors: Record<string, string>; setErrors: (v: Record<string, string>) => void; data: Pick<AppData, 'config'> }) {
+/**
+ * Propio o Por proveedor (spec 060), como grupo de opciones. Un paquete ya vendido no cambia de origen: sus
+ * ventas se armaron con el formulario de ese origen (el servidor también lo rechaza, 409).
+ */
+function PackageOriginPicker({ value, locked, onChange }: { value: PackageOrigin; locked: boolean; onChange: (v: PackageOrigin) => void }) {
+  return (
+    <fieldset>
+      <legend className="mb-2 block text-sm font-medium text-gray-700 dark:text-slate-200">Origen del paquete</legend>
+      <div role="radiogroup" className="inline-flex rounded-xl bg-slate-500/10 p-1">
+        {PACKAGE_ORIGINS.map(o => {
+          const selected = value === o.value;
+          return (
+            <button
+              key={o.value}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              disabled={locked && !selected}
+              onClick={() => onChange(o.value as PackageOrigin)}
+              className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${selected
+                ? 'bg-white text-primary shadow-sm dark:bg-slate-800 dark:text-accent'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}
+            >
+              {o.label}
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
+        {locked
+          ? 'Este paquete ya se vendió: su origen no se puede cambiar.'
+          : value === 'supplier'
+            ? 'Se arma desde el documento que mandó el proveedor; el costo y la ganancia se escriben en cada venta.'
+            : 'Se arma a mano: hotel, transporte, incluidos y tarifas.'}
+      </p>
+    </fieldset>
+  );
+}
+
+export default function ConfigForms({ section, formData, setFormData, errors, setErrors, data }: { section: string; formData: any; setFormData: React.Dispatch<React.SetStateAction<any>>; errors: Record<string, string>; setErrors: React.Dispatch<React.SetStateAction<Record<string, string>>>; data: Pick<AppData, 'config'> }) {
   switch (section) {
     case 'cards':
       return <PaymentSourceForm formData={formData} setFormData={setFormData} errors={errors} setErrors={setErrors} />;
@@ -337,9 +379,16 @@ export default function ConfigForms({ section, formData, setFormData, errors, se
           </FormField>
         </>
       );
-    case 'packages':
+    case 'packages': {
+      // Spec 060: un paquete por proveedor solo lleva nombre, destino y documento; el resto vive en el documento.
+      const fromSupplier = formData.origin === 'supplier';
       return (
         <div className="space-y-6 max-h-[70vh] overflow-y-auto px-1 custom-scrollbar">
+          <PackageOriginPicker
+            value={fromSupplier ? 'supplier' : 'own'}
+            locked={Boolean(formData.originLocked)}
+            onChange={origin => setFormData({ ...formData, origin, supplierDocumentId: origin === 'supplier' ? formData.supplierDocumentId : null })}
+          />
           {/* Información Básica */}
           <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
             <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
@@ -360,6 +409,7 @@ export default function ConfigForms({ section, formData, setFormData, errors, se
                   placeholder="Ej. Cancún, México"
                 />
               </FormField>
+              {!fromSupplier && (
               <FormField label="Noches" error={errors.nights}>
                 <Input 
                   type="number"
@@ -368,9 +418,24 @@ export default function ConfigForms({ section, formData, setFormData, errors, se
                   placeholder="Ej. 5"
                 />
               </FormField>
+              )}
             </div>
           </div>
 
+          {fromSupplier ? (
+            <SupplierDocumentPicker
+              suppliers={data.config.suppliers}
+              value={formData.supplierDocumentId ?? null}
+              initialDocument={formData.supplierDocument}
+              // Sobre el estado vigente, no el de este render: la subida responde tarde y, con `{ ...formData }`,
+              // deshacía lo que el usuario cambió mientras tanto (nombre, destino).
+              onChange={supplierDocumentId => {
+                setFormData((current: any) => ({ ...current, supplierDocumentId }));
+                setErrors(current => (current.supplierDocumentId ? { ...current, supplierDocumentId: '' } : current));
+              }}
+              error={errors.supplierDocumentId}
+            />
+          ) : (<>
           {/* Vuelo - Estilo TicketForm Completo */}
           <div className="bg-gray-50 p-4 rounded-xl border border-gray-100 space-y-6">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 gap-2">
@@ -710,8 +775,10 @@ export default function ConfigForms({ section, formData, setFormData, errors, se
               </div>
             </div>
           </div>
+          </>)}
         </div>
       );
+    }
     default:
       return null;
   }

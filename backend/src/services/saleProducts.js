@@ -3,6 +3,7 @@ const { enHoraColombia, momentFields } = require('../utils/fechas');
 const { datosFinancieros } = require('./saleTotals');
 const { normalizarDocumento } = require('../utils/datosPersona');
 const { roundTripDirections } = require('../utils/flightDirections');
+const { supplierDocumentToApi } = require('../utils/supplierDocument');
 
 function cruiseRow(cruise) {
   const quantity = (value, fallback) => value == null || String(value).trim() === '' ? fallback : Number(value);
@@ -65,6 +66,21 @@ const lista = (v) => (v ? String(v).split(', ') : []);
 const invitadosDe = (people) => people.map(({ name, docType, docNumber }) => ({ name, docType, docNumber }));
 const nombrePlan = (pe) => (pe ? `${pe.aerolineas?.nombre ?? ''} - ${pe.tipo_tarifa}` : '');
 
+/**
+ * Spec 060: un paquete por proveedor no lleva hotel ni transporte (están en su documento). Si la línea llega con
+ * esos datos —el formulario los ocultó pero conservaba lo escrito antes de cambiar de tipo, o un borrador viejo—
+ * se descartan: si no, sus fechas de vuelo generaban vuelos y check-ins que nadie veía en el formulario.
+ */
+function withoutSupplierStay(row) {
+  if (row.tipo_paquete !== 'supplier') return row;
+  return {
+    ...row,
+    nombre_hotel: null, nro_reserva: null, fecha_viaje_inicio: null, fecha_viaje_fin: null,
+    aerolineaId: null, nro_vuelo: null, nro_tiquete: null, numero_confirmacion: null,
+    fecha_salida_vuelo: null, fecha_llegada_vuelo: null, fecha_regreso_vuelo: null, fecha_llegada_regreso_vuelo: null,
+  };
+}
+
 // Una entrada por categoría, en el orden en que se escriben (los planes primero: sus hijos se cuelgan de ellos).
 //  - `proveedor`: el campo del cuerpo que trae el nombre del proveedor (tiquete, hotel, seguro y plan usan `supplier`).
 //  - `linea`: columnas extra de `detalle_venta`.   - `fila(x, c)`: la fila de la tabla propia de la categoría.
@@ -72,7 +88,7 @@ const nombrePlan = (pe) => (pe ? `${pe.aerolineas?.nombre ?? ''} - ${pe.tipo_tar
 const CATEGORIAS = [
   {
     campo: 'planData', categoria: 'plan', tabla: 'prod_planes', proveedor: 'supplier', sinPadre: true,
-    fila: (p, c) => ({
+    fila: (p, c) => withoutSupplierStay({
       nombre_plan: p.planName || null, nombre_hotel: p.hotelName || null,
       aerolineaId: c.aerolineaId(p.airline),
       nro_vuelo: p.flightNumber || null, nro_reserva: p.reservationNumber || null,
@@ -90,7 +106,10 @@ const CATEGORIAS = [
       paquete_tarifa_id: p.packageRateId ? Number(p.packageRateId) : null,
       paqueteId: p.packageId ? Number(p.packageId) : null,
       numero_confirmacion: p.confirmationNumber || null,
-      tipo_paquete: p.packageType || 'own',
+      // Spec 060: con un paquete del catálogo, el tipo y el documento son los del paquete, nunca los del navegador.
+      // El documento se copia en la línea para que la venta conserve el suyo aunque el paquete cambie después.
+      tipo_paquete: c.packageOf(p.packageId)?.origen ?? (p.packageType || 'own'),
+      documento_proveedor_id: c.packageOf(p.packageId)?.documento_proveedor_id ?? null,
       tipo_transporte: p.transportType || 'Aereo',
       adultos_count: Number(p.adultsCount || 1),
       menores_count: Number(p.childrenCount || 0),
@@ -106,6 +125,8 @@ const CATEGORIAS = [
       confirmationNumber: txt(p.numero_confirmacion), packageType: p.tipo_paquete || 'own', transportType: p.tipo_transporte || 'Aereo',
       adultsCount: num(p.adultos_count), childrenCount: num(p.menores_count), observations: txt(p.observaciones),
       guests: invitadosDe(people),
+      // Solo para mostrarlo: el servidor no lo lee al guardar (lo deriva del paquete).
+      ...(p.documentos_proveedor ? { supplierDocument: supplierDocumentToApi(p.documentos_proveedor) } : {}),
     }),
     personas: (p) => invitados(p.guests),
   },
@@ -428,7 +449,7 @@ const CATEGORY_BY_SLUG = Object.fromEntries(CATEGORIAS.map(c => [c.categoria, c]
  * (sin resolver: `people` es la salida de `personas`). Es el cuerpo de `escribirProductos`, y la
  * corrección de un servicio (spec 045) escribe con ella, así que los dos caminos dan las mismas filas.
  *
- * `ctx`: `aeropuertoId`, `aerolineaId`, `planEquipajeId`, `proveedorId` y `tarjetaDe`.
+ * `ctx`: `aeropuertoId`, `aerolineaId`, `planEquipajeId`, `proveedorId`, `tarjetaDe` y `packageOf`.
  * `keepLegIds`: solo al corregir; cada tramo conserva el `id` que trae.
  */
 function lineRows(cat, x, ctx, { detalleId, ownId, keepLegIds = false }) {
@@ -505,6 +526,8 @@ function rowsContext(catalogos, { tarjetaDe, planEquipajeId }) {
       const buscado = String(nombre).toLowerCase();
       return catalogos.proveedores.find(x => (x.nombre || '').toLowerCase() === buscado)?.id ?? null;
     },
+    // El paquete del catálogo (`origen`, `documento_proveedor_id`) de una línea de plan, o `undefined` sin paquete.
+    packageOf: (packageId) => catalogos.paquetes?.get(Number(packageId)),
   };
 }
 

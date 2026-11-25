@@ -4,6 +4,7 @@ import {
   Car, Warehouse, Compass, Ship, Users, Utensils, Stamp, BookOpen, Dog, PencilLine,
 } from "lucide-react";
 import { formatCurrency, formatDate, formatDateTime, formatDayTime, formatTime } from "../../../utils/formatters";
+import { SupplierDocumentChip } from "../SupplierDocumentChip";
 
 /**
  * Forma propia de cada categoría de servicio.
@@ -400,6 +401,12 @@ export const FORMAS: Record<string, Forma> = {
       // columna de fechas se oculta, y un segundo paquete no tiene cabecera.
       return (
         <Bloque>
+          {/* Spec 060: hotel y transporte de un paquete por proveedor están en su documento. */}
+          {p.packageType === "supplier" ? (
+            p.supplierDocument
+              ? <SupplierDocumentChip document={p.supplierDocument} />
+              : <p className="text-xs text-slate-600 dark:text-slate-400">Paquete por proveedor, sin documento del catálogo.</p>
+          ) : null}
           {hasStay || hasTransport ? (
             <ol className="relative before:absolute before:left-[10.5px] before:top-3 before:bottom-3 before:w-px before:bg-highlight/30">
               {hasTransport ? (

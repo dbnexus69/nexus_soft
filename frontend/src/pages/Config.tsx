@@ -36,7 +36,8 @@ import { ConfigData } from '../types';
 import ConfigForms from '../components/config/ConfigForms';
 import { findDuplicatePaymentMethod } from '../components/config/PaymentMethodForm';
 
-import { getConfigSection, updateConfigItem, createConfigItem as addConfigItem, deleteConfigItem } from '../api/config';
+import { getConfigSection, getConfigItem, updateConfigItem, createConfigItem as addConfigItem, deleteConfigItem } from '../api/config';
+import { PackageDocumentCard } from '../components/config/PackageDocumentCard';
 import { formatCurrency, formatMealPlan } from '../utils/formatters';
 import { Pagination } from "../components/ui/Pagination";
 
@@ -181,15 +182,42 @@ function ConfigCatalog({ section }: { section?: string }) {
     });
   }, []);
 
-  const handleOpenModal = (item?: any) => {
+  /**
+   * El paquete completo, para verlo o editarlo. El listado es ligero (sin hotel, vuelo, incluidos ni documento)
+   * y el servidor rehace las secciones de un paquete con lo que recibe al guardar: editar desde la fila ligera
+   * las borraba. `originLocked`: un paquete vendido no cambia de origen (spec 060).
+   */
+  const [packageError, setPackageError] = useState<string | null>(null);
+  const loadFullPackage = async (item: any) => {
+    setPackageError(null);
+    try {
+      const full = await getConfigItem('packages', item.id);
+      return {
+        ...full, numero: item.numero, fullDetail: true,
+        supplierDocumentId: full.supplierDocument?.id ?? null, originLocked: full.unused === false,
+      };
+    } catch (err: any) {
+      setPackageError(err?.response?.data?.error?.message || 'No se pudo cargar el paquete');
+      return null;
+    }
+  };
+
+  const openPackageDetail = async (item: any) => {
+    const full = await loadFullPackage(item);
+    if (full) setViewingPackage(full);
+  };
+
+  const handleOpenModal = async (item?: any) => {
     setErrors({});
     setAvisoGuardado(null);
     if (item) {
-      setEditingItem(item);
-      setFormData({ ...item });
+      const full = currentSection === 'packages' && !item.fullDetail ? await loadFullPackage(item) : item;
+      if (!full) return;
+      setEditingItem(full);
+      setFormData({ ...full });
     } else {
       setEditingItem(null);
-      setFormData(currentSection === 'cards' ? { status: 'Activo', type: '' } : {});
+      setFormData(currentSection === 'cards' ? { status: 'Activo', type: '' } : currentSection === 'packages' ? { origin: 'own' } : {});
     }
     setIsModalOpen(true);
   };
@@ -340,6 +368,15 @@ function ConfigCatalog({ section }: { section?: string }) {
           </>}
         />
 
+        {packageError && (
+          <div className="px-4 pt-4">
+            <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+              <span className="flex items-center gap-2"><TriangleAlert size={16} aria-hidden="true" /> {packageError}</span>
+              <button type="button" onClick={() => setPackageError(null)} className="font-bold underline underline-offset-2 hover:opacity-80">Cerrar</button>
+            </div>
+          </div>
+        )}
+
         {sectionError ? (
           <div className="p-4">
             <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
@@ -476,7 +513,7 @@ function ConfigCatalog({ section }: { section?: string }) {
                   {(def.detalle || def.conDetalle) && (
                     <button
                       type="button"
-                      onClick={() => (def.conDetalle ? setViewingPackage(item) : setViendoItem(item))}
+                      onClick={() => (def.conDetalle ? openPackageDetail(item) : setViendoItem(item))}
                       title="Ver detalle"
                       aria-label={`Ver el detalle de ${item.name}`}
                       disabled={isOptimisticId(item)}
@@ -632,13 +669,23 @@ function ConfigCatalog({ section }: { section?: string }) {
                       <p className="text-xs text-gray-500 dark:text-slate-400">Destino</p>
                       <p className="text-sm font-semibold text-gray-700 dark:text-slate-100">{viewingPackage.destination}</p>
                     </div>
-                    <div>
-                      <p className="text-xs text-gray-500 dark:text-slate-400">Duración</p>
-                      <p className="text-sm font-semibold text-gray-700 dark:text-slate-100">{viewingPackage.nights} Noches</p>
-                    </div>
+                    {viewingPackage.origin === 'supplier' ? (
+                      <div>
+                        <p className="text-xs text-gray-500 dark:text-slate-400">Origen</p>
+                        <p className="text-sm font-semibold text-gray-700 dark:text-slate-100">Por proveedor</p>
+                      </div>
+                    ) : (
+                      <div>
+                        <p className="text-xs text-gray-500 dark:text-slate-400">Duración</p>
+                        <p className="text-sm font-semibold text-gray-700 dark:text-slate-100">{viewingPackage.nights} Noches</p>
+                      </div>
+                    )}
                   </div>
                 </div>
 
+                {viewingPackage.origin === 'supplier' ? (
+                  <PackageDocumentCard document={viewingPackage.supplierDocument} />
+                ) : (<>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="bg-blue-50/50 p-5 rounded-2xl border border-blue-100">
                     <h4 className="text-sm font-bold text-blue-700 mb-4 flex items-center gap-2">
@@ -689,10 +736,12 @@ function ConfigCatalog({ section }: { section?: string }) {
                     <p className="text-xs text-gray-600 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">{viewingPackage.notIncluded || 'No especificado'}</p>
                   </div>
                 </div>
+                </>)}
               </div>
 
               {/* Sidebar Info (Rates & Assistance) */}
               <div className="space-y-4">
+                {viewingPackage.origin !== 'supplier' && (<>
                 <div className="bg-purple-600 p-5 rounded-2xl text-white shadow-lg shadow-purple-200">
                   <h4 className="text-xs font-bold uppercase tracking-widest mb-4 opacity-80">Tarifas del Paquete</h4>
                   <div className="space-y-4">
@@ -722,6 +771,7 @@ function ConfigCatalog({ section }: { section?: string }) {
                     </div>
                   </div>
                 </div>
+                </>)}
 
                 <Button 
                   className="w-full mt-4" 

@@ -6,11 +6,11 @@ import * as api from "../../../api";
 import { Button } from "../../ui/Button";
 import { DatePicker } from "../forms/TicketForm";
 import { todayStr, todayInBogota, formatDate } from "../../../utils/formatters";
-import type { WizardFormData, FijarCampo } from "../wizardData";
+import type { WizardFormData, SetField } from "../wizardData";
 import type { AppData } from "../../../types";
 import { usePermissions } from "../../../context/PermissionsContext";
 
-interface Props { form: WizardFormData; set: FijarCampo; data: AppData; errors: Record<string, string> }
+interface Props { form: WizardFormData; set: SetField; data: AppData; errors: Record<string, string> }
 
 export function Step3Payment({ form, set, data, errors }: Props) {
   // Sin ver responsables no se ofrece el campo: la búsqueda daría 403 y el servidor tampoco deja

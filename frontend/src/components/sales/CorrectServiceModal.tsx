@@ -5,7 +5,7 @@ import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { useData } from "../../context/DataContext";
 import { ProductFormsModal, PRODUCT_MAP } from "./wizard/ProductFormsModal";
-import { INITIAL_FORM, WizardFormData } from "./wizardData";
+import { INITIAL_FORM, WizardFormData, resolveField, type SetField } from "./wizardData";
 import type { CorrectionResult, FlightLeg, LineCorrection, SaleProductId } from "../../types";
 
 interface CorrectServiceModalProps {
@@ -95,7 +95,7 @@ export default function CorrectServiceModal({ isOpen, saleId, lineId, onClose, o
     }
   };
 
-  const set = (field: keyof WizardFormData, val: any) => setDraft(prev => (prev ? { ...prev, [field]: val } : prev));
+  const set: SetField = (field, val) => setDraft(prev => (prev ? { ...prev, [field]: resolveField(val, prev[field]) } : prev));
 
   const notice = aviso ? (
     <div role="alert" className={`mb-5 rounded-xl border px-4 py-3 text-sm ${

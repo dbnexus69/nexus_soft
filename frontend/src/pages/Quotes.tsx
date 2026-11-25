@@ -26,7 +26,7 @@ import { useData } from "../context/DataContext";
 import { useSaleCalculations } from "../hooks/useSaleCalculations";
 import { formatCurrency, formatDate, todayStr } from "../utils/formatters";
 import { type Quote, type SaleProductId } from "../types";
-import { INITIAL_FORM, type WizardFormData, type FijarCampo } from "../components/sales/wizardData";
+import { INITIAL_FORM, resolveField, type WizardFormData, type SetField } from "../components/sales/wizardData";
 import * as api from "../api";
 import { getLinkIcon } from '../components/layout/navigation';
 
@@ -156,7 +156,7 @@ export default function Quotes() {
       .map((u: any) => ({ value: u.name, label: u.name, data: u }));
   }, []);
 
-  const set: FijarCampo = (key, value) => setDraft((prev) => ({ ...prev, [key]: value }));
+  const set: SetField = (key, value) => setDraft((prev) => ({ ...prev, [key]: resolveField(value, prev[key]) }));
 
   const toggleProduct = (id: SaleProductId) => {
     setDraft((prev) => {

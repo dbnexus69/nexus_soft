@@ -13,7 +13,7 @@ export {
 export {
   listSales, getSale, getCreditPortfolio, getClientCredits, getSaleProducts, getSaleProductsByCategory, createSale, updateSale, voidSale,
   registerPayment, deletePayment, getSalePayments, uploadProductVoucher,
-  sendVoucher, getVoucherUrl, updateReviewStatus,
+  sendVoucher, getVoucherUrl, getSaleSupplierDocuments, updateReviewStatus,
   getLineForCorrection, correctLine, listCorrections,
 } from './sales';
 export {
@@ -31,6 +31,7 @@ export {
 export type { QuoteDraft } from './quotes';
 export {
   getAllConfig, getConfigSection, getConfigItem, createConfigItem, updateConfigItem, deleteConfigItem,
+  listSupplierDocuments, uploadSupplierDocument, deleteSupplierDocument, getSupplierDocumentUrl,
 } from './config';
 export {
   getDashboard, getAttention, getCreditBreakdown, getIva, getPeriodReport,

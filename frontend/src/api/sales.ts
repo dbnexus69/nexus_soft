@@ -1,5 +1,5 @@
 import api from './client';
-import type { Sale, PaymentRecord, LineCorrection, CorrectionResult, CorrectionEntry } from '../types';
+import type { Sale, PaymentRecord, LineCorrection, CorrectionResult, CorrectionEntry, SupplierDocument } from '../types';
 import type { Pagina, Recurso } from './tipos';
 import type { ClienteEnCartera, Credito } from '../components/sales/credit/ClientCreditRow';
 import type { TotalesCartera } from '../components/sales/credit/aging';
@@ -99,16 +99,33 @@ export async function uploadProductVoucher(saleId: number, detalleId: string, fi
   return res.data.data as { detalleId: string; voucher_url: string };
 }
 
-/** URL firmada (5 min) del voucher en PDF; lo genera y lo guarda el servidor (spec 011). */
-export async function getVoucherUrl(saleId: number) {
-  const res = await api.get<Recurso<{ url: string; expiraEn: number }>>(`/sales/${saleId}/voucher`);
+/**
+ * URL firmada (5 min) del voucher en PDF; lo genera y lo guarda el servidor (spec 011). Con
+ * `includeSupplierDocuments`, también las de los documentos del proveedor que se pueden enviar (spec 060).
+ */
+export async function getVoucherUrl(saleId: number, includeSupplierDocuments = false) {
+  const res = await api.get<Recurso<{ url: string; expiraEn: number; supplierDocuments?: { name: string; fileName: string; url: string }[] }>>(
+    `/sales/${saleId}/voucher`, { params: includeSupplierDocuments ? { includeSupplierDocuments: 'true' } : undefined },
+  );
   return res.data.data;
 }
 
-export async function sendVoucher(saleId: number) {
-  const res = await api.post<Recurso<{ enviadoA: string; enviadoAt: string }>>(`/sales/${saleId}/send-voucher`);
+/** Solo `true` adjunta los documentos del proveedor: sin la casilla, el correo lleva el voucher solo (spec 060). */
+export async function sendVoucher(saleId: number, includeSupplierDocuments = false) {
+  const res = await api.post<Recurso<{ enviadoA: string; enviadoAt: string }>>(
+    `/sales/${saleId}/send-voucher`, includeSupplierDocuments ? { includeSupplierDocuments: true } : undefined,
+  );
   return res.data.data;
 }
+
+/** Los documentos de proveedor que copiaron las líneas de paquete de la venta (spec 060). */
+export async function getSaleSupplierDocuments(saleId: number) {
+  const res = await api.get<Recurso<Pick<SupplierDocument, 'id' | 'name' | 'fileName' | 'mimeType' | 'sendable'>[]>>(
+    `/sales/${saleId}/supplier-documents`,
+  );
+  return res.data.data;
+}
+
 
 export async function updateReviewStatus(id: number, isReviewed: boolean) {
   const res = await api.patch(`/sales/${id}/review-status`, { isReviewed });

@@ -2,7 +2,7 @@ import { useCallback, useState, useId } from "react";
 import { Users, TriangleAlert, CircleHelp } from "lucide-react";
 import { FormField, Input, Combobox, Select } from "../../ui/Form";
 import { AsyncCombobox } from "../../ui/AsyncCombobox";
-import { WizardFormData, FijarCampo, conClienteComoPrimerViajero } from "../wizardData";
+import { WizardFormData, SetField, conClienteComoPrimerViajero } from "../wizardData";
 import type { AppData } from "../../../types";
 import { DatePicker } from "../forms/TicketForm";
 import { Button } from "../../ui/Button";
@@ -10,7 +10,7 @@ import { getAvatarGradient, todayInBogota, formatDate } from "../../../utils/for
 import * as api from "../../../api";
 import { usePermissions } from "../../../context/PermissionsContext";
 
-interface Props { form: WizardFormData; set: FijarCampo; data: AppData; errors: Record<string, string> }
+interface Props { form: WizardFormData; set: SetField; data: AppData; errors: Record<string, string> }
 
 export function Step1Client({ form, set, data, errors }: Props) {
   // El cliente elegido se guarda aquí: ya no se puede buscar en data.clients,

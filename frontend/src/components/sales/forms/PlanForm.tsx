@@ -6,7 +6,8 @@ import { Button } from "../../ui/Button";
 import { ImagesField } from "./VoucherField";
 import { PlanData, GuestInfo, SaleProductId } from "../../../types";
 import { DateTimePicker } from "./TicketForm";
-import type { AppData, TravelPackage, CorrectionLock } from "../../../types";
+import type { AppData, TravelPackage, CorrectionLock, PackageOrigin } from "../../../types";
+import { SupplierDocumentChip } from "../SupplierDocumentChip";
 import type { ClienteDelFormulario } from "../wizardData";
 import { calcularIva } from "../../../utils/iva";
 import { paymentSourceOptions } from "../../../utils/paymentSources";
@@ -99,22 +100,44 @@ export function PlanForm({
     } finally {
       setLoadingPackage(false);
     }
-    {
+    // Spec 060: un paquete por proveedor no trae hotel, vuelo ni incluidos (viven en su documento). El tipo de la
+    // línea es el del paquete; el servidor lo vuelve a decidir al guardar, así que aquí solo se refleja. Una
+    // cotización no conoce el origen (spec 060, decisión 17): toma el paquete como siempre.
+    if (pkg.origin === 'supplier' && !cotizando) {
       onChange({
+        ...SUPPLIER_CLEARED_FIELDS,
         packageId: pkg.id,
         packageName: pkg.name,
         planName: pkg.name,
-        hotelName: pkg.accommodation?.hotel || "",
-        supplier: pkg.accommodation?.supplier || "",
-        airline: pkg.flight?.airline || "",
-        flightNumber: (pkg.flight?.legs?.[0]?.flightNumber || "").replace(/[^a-zA-Z0-9- ]/g, "").toUpperCase().slice(0, 8),
-        transportType: pkg.flight?.transportType || 'Aereo',
-        observations: `Incluye: ${pkg.includedServices || 'N/A'}\nNo Incluye: ${pkg.notIncluded || 'N/A'}`,
+        packageType: 'supplier',
+        supplierDocument: pkg.supplierDocument,
+        supplier: pkg.accommodation?.supplier || pkg.supplierDocument?.supplier || "",
         adultsCount: 2,
         childrenCount: 0,
       });
+      return;
     }
+    onChange({
+      packageId: pkg.id,
+      packageName: pkg.name,
+      planName: pkg.name,
+      packageType: 'own',
+      supplierDocument: undefined,
+      hotelName: pkg.accommodation?.hotel || "",
+      supplier: pkg.accommodation?.supplier || "",
+      airline: pkg.flight?.airline || "",
+      flightNumber: (pkg.flight?.legs?.[0]?.flightNumber || "").replace(/[^a-zA-Z0-9- ]/g, "").toUpperCase().slice(0, 8),
+      transportType: pkg.flight?.transportType || 'Aereo',
+      observations: `Incluye: ${pkg.includedServices || 'N/A'}\nNo Incluye: ${pkg.notIncluded || 'N/A'}`,
+      adultsCount: 2,
+      childrenCount: 0,
+    });
   };
+
+  // Con un paquete del catálogo el tipo es el suyo: para cambiarlo hay que soltar el paquete.
+  const fromCatalog = Boolean(plan.packageId);
+  const fromSupplier = !cotizando && plan.packageType === 'supplier';
+  const releasePackage = () => onChange({ packageId: '', packageName: '', supplierDocument: undefined });
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -127,7 +150,12 @@ export function PlanForm({
           <Combobox
             value={plan.planName}
             onChange={(val) => handleSelectPackage(val)}
-            options={packages.map((p) => ({ value: p.name, label: `${p.name} - ${p.destination} (${p.nights} noches)` }))}
+            options={packages.map((p) => ({
+              value: p.name,
+              label: p.origin === 'supplier'
+                ? `${p.name} - ${p.destination} (por proveedor)`
+                : `${p.name} - ${p.destination}${p.nights ? ` (${p.nights} noches)` : ''}`,
+            }))}
             placeholder="Busca un paquete registrado..."
           />
           <p className="text-xs text-gray-500 mt-2 italic">
@@ -137,6 +165,20 @@ export function PlanForm({
           </p>
         </div>
       )}
+
+      {/* Una cotización no conoce el origen del paquete (spec 060, decisión 17). */}
+      {!cotizando && (
+        <PlanTypePicker
+          value={fromSupplier ? 'supplier' : 'own'}
+          locked={fromCatalog}
+          // Al pasar a «Por proveedor» se vacía lo que el formulario deja de mostrar: si no, sus fechas de vuelo
+          // se guardaban y generaban vuelos y check-ins invisibles (el servidor también lo descarta).
+          onChange={(packageType) => onChange(packageType === 'supplier' ? { packageType, ...SUPPLIER_CLEARED_FIELDS } : { packageType })}
+          onRelease={releasePackage}
+        />
+      )}
+
+      {fromSupplier && plan.supplierDocument && <SupplierDocumentChip document={plan.supplierDocument} />}
 
       <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
         <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
@@ -177,6 +219,8 @@ export function PlanForm({
         </div>
       </div>
 
+      {/* Spec 060: un paquete por proveedor no lleva hotel ni transporte; esos datos están en su documento. */}
+      {!fromSupplier && (<>
       {/* ── Hotel: separado del vuelo/transporte, no se mezclan ─── */}
       <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
         <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
@@ -381,6 +425,7 @@ export function PlanForm({
             </fieldset>
           </div>
         </div>
+      </>)}
 
       <div className="bg-emerald-50/20 dark:bg-emerald-500/10 p-4 rounded-xl border border-emerald-100 dark:border-emerald-500/20">
         <h4 className="text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-widest mb-4 flex items-center gap-2">
@@ -621,5 +666,63 @@ export function PlanForm({
         />
       )}
     </div>
+  );
+}
+/** Lo que un paquete por proveedor no lleva: hotel, transporte y sus fechas (spec 060). */
+const SUPPLIER_CLEARED_FIELDS: Partial<PlanData> = {
+  hotelName: "", reservationNumber: "", startDate: "", startTime: "", endDate: "", endTime: "",
+  airline: "", flightNumber: "", ticketNumber: "", confirmationNumber: "",
+  flightDepartureDate: "", flightDepartureTime: "", flightDepartureArrivalDate: "", flightDepartureArrivalTime: "",
+  flightReturnDate: "", flightReturnTime: "", flightReturnArrivalDate: "", flightReturnArrivalTime: "",
+};
+
+/**
+ * Propio o Por proveedor (spec 060). Con un paquete del catálogo el tipo es el del paquete y no se cambia aquí:
+ * se suelta el paquete para elegirlo a mano.
+ */
+function PlanTypePicker({ value, locked, onChange, onRelease }: {
+  value: PackageOrigin; locked: boolean; onChange: (v: PackageOrigin) => void; onRelease: () => void;
+}) {
+  const options: { value: PackageOrigin; label: string }[] = [
+    { value: 'own', label: 'Propio' },
+    { value: 'supplier', label: 'Por proveedor' },
+  ];
+  return (
+    <fieldset>
+      <legend className="mb-2 text-xs font-bold uppercase tracking-widest text-primary">Tipo de paquete</legend>
+      <div className="flex flex-wrap items-center gap-3">
+        <div role="radiogroup" aria-label="Tipo de paquete" className="inline-flex rounded-xl bg-slate-500/10 p-1">
+          {options.map((o) => {
+            const selected = value === o.value;
+            return (
+              <button
+                key={o.value}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                disabled={locked && !selected}
+                onClick={() => onChange(o.value)}
+                className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${selected
+                  ? 'bg-white text-primary shadow-sm dark:bg-slate-800 dark:text-accent'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}
+              >
+                {o.label}
+              </button>
+            );
+          })}
+        </div>
+        {locked && (
+          <button type="button" onClick={onRelease} className="text-xs font-semibold text-primary underline underline-offset-2 hover:opacity-80 dark:text-accent">
+            Quitar el paquete del catálogo
+          </button>
+        )}
+      </div>
+      <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
+        {value === 'supplier'
+          ? 'Hotel y transporte vienen en el documento del proveedor: aquí solo van los viajeros, el costo y la ganancia.'
+          : 'Se registran el hotel y el transporte del plan.'}
+        {locked ? ' El tipo es el del paquete elegido.' : ''}
+      </p>
+    </fieldset>
   );
 }

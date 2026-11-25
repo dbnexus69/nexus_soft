@@ -168,6 +168,21 @@ const COL_NOMBRE: ColumnaCatalogo = {
   ),
 };
 
+/** Spec 060: los dos orígenes de un paquete, con los valores de `paquetes.origen`. */
+export const PACKAGE_ORIGINS = [
+  { value: 'own', label: 'Propio' },
+  { value: 'supplier', label: 'Por proveedor' },
+];
+
+/** Por proveedor se marca; propio es lo de siempre y va en texto discreto. */
+const OrigenPaquete = ({ valor }: { valor?: string | null }) => (valor === 'supplier' ? (
+  <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary dark:bg-accent/15 dark:text-accent">
+    Por proveedor
+  </span>
+) : (
+  <span className="text-xs text-slate-600 dark:text-slate-300">Propio</span>
+));
+
 // ── Los ocho catálogos ──────────────────────────────────────────────────────
 
 export const CATALOGS: CatalogDefinition[] = [
@@ -329,10 +344,13 @@ export const CATALOGS: CatalogDefinition[] = [
     etiqueta: 'Paquetes', singular: 'Paquete', createLabel: 'Nuevo paquete',
     desc: 'Paquetes turísticos armados',
     conDetalle: true,
+    // Spec 060: propios (armados a mano) o por proveedor (desde su documento).
+    filtro: { clave: 'origin', etiqueta: 'Filtrar por origen', todos: 'Todos los orígenes', opciones: PACKAGE_ORIGINS },
     columnas: [
       COL_ID,
       COL_NOMBRE,
       { clave: 'destination', rotulo: 'Destino', orden: 'destination', render: i => texto(i.destination) },
+      { clave: 'origin', rotulo: 'Origen', render: i => <OrigenPaquete valor={i.origin} /> },
       {
         clave: 'nights', rotulo: 'Noches', derecha: true,
         render: i => (i.nights ? <span className="tabular-nums">{i.nights}</span> : <Vacio />),

@@ -96,10 +96,22 @@ const ESQUEMAS = {
       path: ['airlineName'],
     }),
 
+  // Spec 060: un paquete por proveedor lleva su documento y uno propio no. Sin `origin` es propio, como antes.
   'packages': z.object({
     name: nombre,
     destination: texto(160).min(1, 'El destino es obligatorio'),
-  }).passthrough(),
+    origin: z.enum(['own', 'supplier'], { errorMap: () => ({ message: 'El origen es own o supplier' }) }).optional(),
+    supplierDocumentId: z.coerce.number().int('El documento no es válido').positive('El documento no es válido')
+      .nullable().optional(),
+  }).passthrough().superRefine((d, ctx) => {
+    const fromSupplier = d.origin === 'supplier';
+    if (fromSupplier && !d.supplierDocumentId) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['supplierDocumentId'], message: 'Un paquete por proveedor necesita su documento' });
+    }
+    if (!fromSupplier && d.supplierDocumentId) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['supplierDocumentId'], message: 'Un paquete propio no lleva documento de proveedor' });
+    }
+  }),
 };
 
 module.exports = { ESQUEMAS, TIPOS_DE_MEDIO };

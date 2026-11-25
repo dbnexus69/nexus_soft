@@ -367,6 +367,23 @@ export interface HotelData {
   lineId?: string;
 }
 
+/** Un documento de proveedor (spec 060): la cotización o el tarifario que manda el proveedor en su formato. */
+export interface SupplierDocument {
+  id: number;
+  numero: number | null;
+  name: string;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  /** PDF, JPG o PNG: se puede enviar al cliente con el voucher. Un Word queda interno. */
+  sendable: boolean;
+  createdAt: string;
+  /** Solo en el detalle de un paquete del catálogo: el proveedor del documento. */
+  supplier?: string;
+}
+
+export type PackageOrigin = 'own' | 'supplier';
+
 export interface PlanData {
   planName: string;
   hotelName: string;
@@ -409,7 +426,9 @@ export interface PlanData {
   supplier: string;
   airline: string;
   guests: GuestInfo[];
-  packageType?: 'own' | 'supplier';
+  packageType?: PackageOrigin;
+  /** Spec 060: el documento del proveedor que copió la línea. Lo decide el servidor; aquí solo se muestra. */
+  supplierDocument?: SupplierDocument;
   voucher?: { name: string; base64: string };
   vouchers?: Array<{ name: string; base64: string }>;
   sendVoucher?: boolean;
@@ -1044,6 +1063,9 @@ export interface TravelPackage {
   id: number;
   name: string;
   destination: string;
+  /** Spec 060: propio (armado a mano) o por proveedor (desde su documento). */
+  origin?: PackageOrigin;
+  supplierDocument?: SupplierDocument;
   nights: number;
   flight: {
     airline: string;

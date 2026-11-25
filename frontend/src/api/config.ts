@@ -1,4 +1,5 @@
 import api from './client';
+import type { SupplierDocument } from '../types';
 
 import { CATALOGS } from '../components/config/catalogs';
 
@@ -45,4 +46,31 @@ export async function updateConfigItem(section: string, id: number, data: Record
 export async function deleteConfigItem(section: string, id: number) {
   const urlSection = SECTION_MAP[section] || section;
   await api.delete(`/config/${urlSection}/${id}`);
+}
+
+// ── Documentos de proveedor (spec 060) ──────────────────────────────────────
+// No se editan ni se reemplazan: se suben, se eligen en un paquete y se borran si nada los usa.
+
+export async function listSupplierDocuments(supplierId: number) {
+  const res = await api.get('/config/supplier-documents', { params: { supplierId } });
+  return res.data.data as SupplierDocument[];
+}
+
+export async function uploadSupplierDocument(supplierId: number, name: string, file: File) {
+  const body = new FormData();
+  body.append('supplierId', String(supplierId));
+  body.append('name', name);
+  body.append('file', file, file.name);
+  const res = await api.post('/config/supplier-documents', body, { headers: { 'Content-Type': 'multipart/form-data' } });
+  return res.data.data as SupplierDocument;
+}
+
+export async function deleteSupplierDocument(id: number) {
+  await api.delete(`/config/supplier-documents/${id}`);
+}
+
+/** URL firmada (5 min) que el navegador baja con el nombre original del archivo. */
+export async function getSupplierDocumentUrl(id: number) {
+  const res = await api.get(`/config/supplier-documents/${id}/download`);
+  return res.data.data as { url: string; expiraEn: number };
 }

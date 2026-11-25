@@ -458,6 +458,8 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
   const subirVouchers = async (creada: VentaCreada) => {
     let subidos = 0;
     const fallidos: string[] = [];
+    // Spec 062: las líneas con «Enviar Vouchers al Cliente» encendido y algún voucher subido.
+    const lineasParaEnviar: string[] = [];
     for (const [categoria, config] of Object.entries(PRODUCT_MAP)) {
       const items = (form[config.key] as any[]) || [];
       for (const [indice, item] of items.entries()) {
@@ -469,13 +471,33 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
             if (!linea?.detalleId) throw new Error("la venta no devolvió el producto");
             await api.uploadProductVoucher(creada.id, linea.detalleId, dataUrlABlob(archivo.base64), archivo.name || "voucher");
             subidos++;
+            if (item?.sendVoucher && !lineasParaEnviar.includes(linea.detalleId)) lineasParaEnviar.push(linea.detalleId);
           } catch (err: any) {
             fallidos.push(`${nombre} (${archivo.name}): ${err?.response?.data?.error?.message || err?.message || "error desconocido"}`);
           }
         }
       }
     }
-    return { subidos, fallidos };
+    return { subidos, fallidos, lineasParaEnviar };
+  };
+
+  /**
+   * Spec 062: «Enviar Vouchers al Cliente» manda, al terminar la venta, el correo del voucher con los vouchers de la
+   * reserva de esas líneas (los de las demás no). La venta ya existe: si el correo falla, se avisa y se puede
+   * enviar después desde «Opciones de Voucher». Devuelve a quién se envió, o `null` si no se envió.
+   */
+  const enviarVouchersAlCliente = async (creada: VentaCreada, lineas: string[], venta: string) => {
+    if (!lineas.length) return null;
+    try {
+      const { enviadoA } = await api.sendVoucher(creada.id, { includeReservationVouchers: true, reservationVoucherLineIds: lineas });
+      return enviadoA;
+    } catch (err: any) {
+      toastError(
+        `${venta} registrada, pero no se pudo enviar el voucher al cliente: ` +
+        `${err?.response?.data?.error?.message || "error desconocido"}. Envíalo desde «Opciones de Voucher».`
+      );
+      return null;
+    }
   };
 
   const handleSubmit = async () => {
@@ -595,8 +617,9 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
       borradoresEnMemoria.delete(draftKey);
       localStorage.removeItem(draftKey);
 
-      const { subidos, fallidos } = await subirVouchers(creada);
+      const { subidos, fallidos, lineasParaEnviar } = await subirVouchers(creada);
       const venta = `Venta N.º ${formatSaleId(creada.numero ?? creada.id)}`;
+      const enviadoA = await enviarVouchersAlCliente(creada, lineasParaEnviar, venta);
       if (fallidos.length) {
         // La venta ya existe: el aviso dice qué archivo falta, para que no se
         // dé por adjuntado un voucher que no llegó.
@@ -606,9 +629,9 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
         );
       }
       onSuccess(
-        subidos > 0
+        (subidos > 0
           ? `${venta} registrada con ${subidos} ${subidos === 1 ? "voucher" : "vouchers"}`
-          : `${venta} registrada`
+          : `${venta} registrada`) + (enviadoA ? `; voucher enviado a ${enviadoA}` : "")
       );
       onClose();
     } catch (err: any) {

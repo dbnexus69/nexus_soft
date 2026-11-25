@@ -8,7 +8,7 @@ const emailService = require('../../utils/emailService');
 const { TEMPLATE_VERSION, generar, soloUtilizable, saleNumber, voucherFileName } = require('./template');
 const { ticketsOf } = require('./sections');
 const VENTA_DE_EJEMPLO = require('./ventaDeEjemplo');
-const { storedFileName } = require('../../utils/supplierDocument');
+const { isSendable, storedFileName } = require('../../utils/supplierDocument');
 
 /**
  * Generar, guardar y entregar el voucher de una venta (spec 011).
@@ -20,8 +20,10 @@ const { storedFileName } = require('../../utils/supplierDocument');
  */
 
 const DESCARGA_SEGUNDOS = 300;
-// Tope de un correo de voucher con los documentos del proveedor (spec 060): margen bajo el límite de Resend.
-const MAX_EMAIL_BYTES = 35 * 1024 * 1024;
+// Tope de un correo de voucher con archivos aparte (specs 060 y 062). Resend limita el correo a 40 MB con los
+// adjuntos ya codificados en Base64, que ocupan 4/3 de su tamaño; se deja 1 MB para el cuerpo y las cabeceras.
+const MAX_EMAIL_ENCODED_BYTES = 39 * 1024 * 1024;
+const base64Size = (bytes) => Math.ceil(bytes / 3) * 4;
 
 async function empresaYConfig(borrador = {}) {
   const e = await prisma.empresas.findFirst({ where: { id: empresaActual(), deleted_at: null } });
@@ -138,46 +140,90 @@ async function listSaleSupplierDocuments(ventaId, alcance) {
  * La URL firmada del voucher. Con `includeSupplierDocuments`, también las de los documentos de proveedor que
  * se pueden enviar al cliente: van aparte, nunca dentro del PDF (spec 060).
  */
-async function getDownloadUrl(ventaId, alcance, { includeSupplierDocuments = false } = {}) {
+/**
+ * Los vouchers de la reserva de la venta (spec 061) que se pueden enviar al cliente: PDF e imágenes (spec 062).
+ * Un Word queda interno, como el documento del catálogo.
+ */
+async function reservationVouchersOf(ventaId, lineIds) {
+  const rows = await prisma.vouchers_linea.findMany({
+    // `lineIds` (el envío al crear la venta): solo esas líneas; siempre dentro de la venta.
+    where: { detalle_venta: { venta_id: ventaId }, ...(lineIds ? { detalle_venta_id: { in: lineIds } } : {}) },
+    orderBy: [{ creado_at: 'asc' }, { id: 'asc' }],
+    select: { id: true, archivo: true, nombre_original: true, tipo_mime: true, tamano_bytes: true },
+  });
+  return rows.filter(v => isSendable(v.tipo_mime));
+}
+
+/**
+ * Lo que va aparte del PDF de la venta, según lo que eligió quien envía o baja (specs 060 y 062): el documento del
+ * catálogo que quien lo subió marcó como enviable, y los vouchers de la reserva. `[{ kind, name, fileName, path }]`.
+ */
+async function extraFilesOf(venta, { includeSupplierDocuments, includeReservationVouchers, reservationVoucherLineIds }) {
+  const documents = includeSupplierDocuments
+    ? supplierDocumentsOf(venta).filter(d => d.sendable)
+      .map(d => ({ kind: 'supplierDocument', name: d.name, fileName: d.fileName, path: d.storagePath, size: d.size }))
+    : [];
+  const vouchers = includeReservationVouchers
+    ? (await reservationVouchersOf(venta.id, reservationVoucherLineIds))
+      .map(v => ({ kind: 'reservationVoucher', name: v.nombre_original, fileName: v.nombre_original, path: v.archivo, size: v.tamano_bytes }))
+    : [];
+  return [...documents, ...vouchers];
+}
+
+/**
+ * La URL firmada del voucher. Con `includeSupplierDocuments` / `includeReservationVouchers`, también las del
+ * documento del catálogo enviable y las de los vouchers de la reserva: van aparte, nunca dentro del PDF.
+ */
+async function getDownloadUrl(ventaId, alcance, { includeSupplierDocuments = false, includeReservationVouchers = false } = {}) {
   const { nombre, venta } = await obtenerVoucher(ventaId, alcance);
   const url = await almacenamiento.firmar('vouchers', nombre, DESCARGA_SEGUNDOS, {
     descarga: voucherFileName(venta),
   });
-  if (!includeSupplierDocuments) return { url, expiraEn: DESCARGA_SEGUNDOS };
+  if (!includeSupplierDocuments && !includeReservationVouchers) return { url, expiraEn: DESCARGA_SEGUNDOS };
 
-  const supplierDocuments = await Promise.all(supplierDocumentsOf(venta).filter(d => d.sendable).map(async (d) => ({
-    name: d.name,
-    fileName: d.fileName,
-    url: await almacenamiento.firmar('adjuntos', storedFileName(d.storagePath), DESCARGA_SEGUNDOS, { descarga: d.fileName }),
+  const extras = await extraFilesOf(venta, { includeSupplierDocuments, includeReservationVouchers });
+  const signed = await Promise.all(extras.map(async (f) => ({
+    kind: f.kind,
+    name: f.name,
+    fileName: f.fileName,
+    url: await almacenamiento.firmar('adjuntos', storedFileName(f.path), DESCARGA_SEGUNDOS, { descarga: f.fileName }),
   })));
-  return { url, expiraEn: DESCARGA_SEGUNDOS, supplierDocuments };
+  return {
+    url, expiraEn: DESCARGA_SEGUNDOS,
+    supplierDocuments: signed.filter(f => f.kind === 'supplierDocument').map(({ kind, ...f }) => f),
+    reservationVouchers: signed.filter(f => f.kind === 'reservationVoucher').map(({ kind, ...f }) => f),
+  };
 }
 
-async function sendVoucher(ventaId, alcance, { includeSupplierDocuments = false } = {}) {
+async function sendVoucher(ventaId, alcance, { includeSupplierDocuments = false, includeReservationVouchers = false, reservationVoucherLineIds } = {}) {
   const { nombre, huella, venta, buffer } = await obtenerVoucher(ventaId, alcance);
   if (venta.status === 'anulado') throw new BadRequestError('Una venta anulada no se envía al cliente');
   if (!venta.clientEmail) throw new BadRequestError('El cliente no tiene correo registrado: regístralo para enviarle el voucher');
 
   const pdf = buffer || await almacenamiento.leer('vouchers', nombre);
-  // Spec 060: los documentos del proveedor, solo si quien envía lo eligió y solo los que se pueden enviar (PDF,
-  // JPG, PNG). Se comprueba el tamaño antes de leerlos: un correo demasiado grande lo rechaza Resend.
-  const documents = includeSupplierDocuments ? supplierDocumentsOf(venta).filter(d => d.sendable) : [];
-  const totalBytes = pdf.length + documents.reduce((sum, d) => sum + (d.size || 0), 0);
-  if (totalBytes > MAX_EMAIL_BYTES) {
-    throw new BadRequestError('El voucher con los documentos del proveedor supera el tamaño máximo de un correo: envíalo sin ellos y compártelos por otro medio');
+  // Specs 060 y 062: lo que quien envía eligió, y solo lo enviable (PDF, JPG, PNG). El tope se mide en Base64,
+  // como lo cuenta Resend. Antes de leer nada se descarta lo que ya se sabe que no cabe (los archivos que guardan
+  // su tamaño); luego se lee de a uno y se para al pasarse, para no retener en memoria más de lo que cabe en un
+  // correo (los vouchers de antes de la spec 061 no guardan su tamaño).
+  const extras = await extraFilesOf(venta, { includeSupplierDocuments, includeReservationVouchers, reservationVoucherLineIds });
+  const tooBig = () => new BadRequestError('El voucher con los archivos elegidos supera el tamaño máximo de un correo: envíalo con menos archivos y comparte el resto por otro medio');
+  let budget = MAX_EMAIL_ENCODED_BYTES - base64Size(pdf.length);
+  if (budget - extras.reduce((sum, f) => sum + (f.size ? base64Size(f.size) : 0), 0) < 0) throw tooBig();
+  const extraAttachments = [];
+  for (const f of extras) {
+    const content = await almacenamiento.leer('adjuntos', storedFileName(f.path));
+    if (!content) throw new AppError(`No se encontró el archivo «${f.name}»: el correo no se envió`, 500, 'ATTACHMENT_MISSING');
+    budget -= base64Size(content.length);
+    if (budget < 0) throw tooBig();
+    extraAttachments.push({ kind: f.kind, filename: f.fileName, content });
   }
-  const documentAttachments = await Promise.all(documents.map(async (d) => {
-    const content = await almacenamiento.leer('adjuntos', storedFileName(d.storagePath));
-    if (!content) throw new AppError(`No se encontró el archivo del documento «${d.name}»: el correo no se envió`, 500, 'SUPPLIER_DOCUMENT_MISSING');
-    return { filename: d.fileName, content };
-  }));
 
   const { nombre: agencia } = await emailService.marcaDeCorreo();
   const res = await emailService.sendEmail({
     to: venta.clientEmail,
     subject: `${agencia} · Voucher de tu reserva #${saleNumber(venta)}`,
     html: voucherEmailHtml({ agency: agencia, clientName: venta.clientName }),
-    attachments: [{ filename: voucherFileName(venta), content: pdf }, ...documentAttachments],
+    attachments: [{ filename: voucherFileName(venta), content: pdf }, ...extraAttachments.map(({ filename, content }) => ({ filename, content }))],
   });
   if (!res.success) throw new AppError('No se pudo enviar el correo al cliente: vuelve a intentarlo', 502, 'EMAIL_SEND_FAILED');
 
@@ -187,7 +233,8 @@ async function sendVoucher(ventaId, alcance, { includeSupplierDocuments = false 
     data: {
       venta_id: venta.id, huella, ruta: nombre, enviado_a: venta.clientEmail,
       enviado_por_id: alcance.suplantando ? null : (alcance.user?.id ?? null),
-      incluyo_documentos: documentAttachments.length > 0,
+      incluyo_documentos: extraAttachments.some(a => a.kind === 'supplierDocument'),
+      incluyo_vouchers_reserva: extraAttachments.some(a => a.kind === 'reservationVoucher'),
     },
   });
   return { enviadoA: fila.enviado_a, enviadoAt: fila.enviado_at };

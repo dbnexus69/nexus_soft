@@ -194,12 +194,18 @@ const creditQuerySchema = z.object({
 
 // Spec 060: incluir los documentos del proveedor en el envío o la descarga del voucher. Solo `true` los incluye:
 // sin cuerpo o sin el campo es el voucher solo, como antes, porque un correo a un cliente no se deshace.
+// Spec 062: igual con los vouchers de la reserva de cada línea (`includeReservationVouchers`).
 const sendVoucherSchema = z.object({
   includeSupplierDocuments: z.boolean({ invalid_type_error: 'includeSupplierDocuments es true o false' }).optional(),
-}).strict('solo se admite includeSupplierDocuments').optional();
+  includeReservationVouchers: z.boolean({ invalid_type_error: 'includeReservationVouchers es true o false' }).optional(),
+  // El envío al crear la venta (interruptor «Enviar Vouchers al Cliente»): solo los vouchers de esas líneas.
+  reservationVoucherLineIds: z.array(z.string().uuid('línea inválida')).min(1, 'indica al menos una línea').max(200, 'demasiadas líneas').optional(),
+}).strict('solo se admiten includeSupplierDocuments, includeReservationVouchers y reservationVoucherLineIds').optional();
 
+const queryFlag = (name) => z.enum(['true', 'false'], { errorMap: () => ({ message: `${name} es true o false` }) }).optional();
 const voucherQuerySchema = z.object({
-  includeSupplierDocuments: z.enum(['true', 'false'], { errorMap: () => ({ message: 'includeSupplierDocuments es true o false' }) }).optional(),
+  includeSupplierDocuments: queryFlag('includeSupplierDocuments'),
+  includeReservationVouchers: queryFlag('includeReservationVouchers'),
 }).passthrough();
 
 module.exports = {

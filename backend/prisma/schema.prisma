@@ -1481,18 +1481,20 @@ enum PaymentSourceType {
 /// Los vouchers enviados al cliente (spec 011): qué PDF (huella y objeto en Storage), a quién y cuándo.
 /// Solo se escribe cuando el correo salió.
 model vouchers_venta {
-  id                 String    @id @default(uuid())
-  venta_id           Int
-  huella             String
-  ruta               String
-  enviado_a          String
-  enviado_at         DateTime  @default(now())
+  id                       String    @id @default(uuid())
+  venta_id                 Int
+  huella                   String
+  ruta                     String
+  enviado_a                String
+  enviado_at               DateTime  @default(now())
   /// Nulo si quien envía está suplantando: su id es de otra agencia (spec 002, T19).
-  enviado_por_id     Int?
+  enviado_por_id           Int?
   /// Spec 060: si el correo llevó además los documentos del proveedor de las líneas de la venta.
-  incluyo_documentos Boolean   @default(false)
-  ventas             ventas    @relation(fields: [venta_id], references: [id])
-  usuarios           usuarios? @relation(fields: [enviado_por_id], references: [id])
+  incluyo_documentos       Boolean   @default(false)
+  /// Spec 062: si llevó además los vouchers de la reserva de las líneas (PDF e imágenes).
+  incluyo_vouchers_reserva Boolean   @default(false)
+  ventas                   ventas    @relation(fields: [venta_id], references: [id])
+  usuarios                 usuarios? @relation(fields: [enviado_por_id], references: [id])
 
   empresa_id Int      @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
   empresas   empresas @relation(fields: [empresa_id], references: [id])

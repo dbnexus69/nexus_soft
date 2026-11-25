@@ -24,6 +24,7 @@ exports.voucherUrl = async (req, res, next) => {
   try {
     success(res, await voucher.getDownloadUrl(parseInt(req.params.id), alcanceDe(req), {
       includeSupplierDocuments: req.query.includeSupplierDocuments === 'true',
+      includeReservationVouchers: req.query.includeReservationVouchers === 'true',
     }));
   } catch (err) { next(err); }
 };
@@ -189,6 +190,8 @@ exports.sendVoucher = async (req, res, next) => {
     const saleId = parseInt(req.params.id);
     success(res, await voucher.sendVoucher(saleId, alcanceDe(req), {
       includeSupplierDocuments: req.validatedBody?.includeSupplierDocuments === true,
+      includeReservationVouchers: req.validatedBody?.includeReservationVouchers === true,
+      reservationVoucherLineIds: req.validatedBody?.reservationVoucherLineIds,
     }));
   } catch (err) {
     next(err);

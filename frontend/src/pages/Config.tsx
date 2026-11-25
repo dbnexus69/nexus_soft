@@ -34,6 +34,7 @@ import { usePermissions } from '../context/PermissionsContext';
 import { useAuth } from '../context/AuthContext';
 import { ConfigData } from '../types';
 import ConfigForms from '../components/config/ConfigForms';
+import { findDuplicatePaymentMethod } from '../components/config/PaymentMethodForm';
 
 import { getConfigSection, updateConfigItem, createConfigItem as addConfigItem, deleteConfigItem } from '../api/config';
 import { formatCurrency, formatMealPlan } from '../utils/formatters';
@@ -214,7 +215,13 @@ function ConfigCatalog({ section }: { section?: string }) {
 
   const [avisoGuardado, setAvisoGuardado] = useState<string | null>(null);
 
+  // Una forma de cobro repetida (sin mayúsculas ni tildes) no se envía: el formulario ya lo avisa.
+  const duplicatePaymentMethod = currentSection === 'paymentMethods'
+    ? findDuplicatePaymentMethod(formData?.name || '', config?.paymentMethods || [], formData?.id ?? null)
+    : null;
+
   const handleSubmit = async () => {
+    if (duplicatePaymentMethod) return;
     setIsSaving(true);
     setErrors({});
     setAvisoGuardado(null);
@@ -516,12 +523,13 @@ function ConfigCatalog({ section }: { section?: string }) {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         title={editingItem ? `Editar ${def.singular.toLowerCase()}` : createLabel}
-        size={currentSection === 'packages' ? 'xl' : 'lg'}
+        // Un catálogo de solo nombre (formas de cobro) no necesita un diálogo ancho.
+        size={currentSection === 'packages' ? 'xl' : currentSection === 'paymentMethods' ? 'sm' : 'lg'}
         footer={
           <>
             <Button variant="outline" onClick={() => setIsModalOpen(false)} disabled={isSaving}>Cancelar</Button>
-            <Button onClick={handleSubmit} disabled={isSaving}>
-              {isSaving ? 'Guardando...' : 'Guardar Cambios'}
+            <Button onClick={handleSubmit} disabled={isSaving || !!duplicatePaymentMethod}>
+              {isSaving ? 'Guardando...' : editingItem ? 'Guardar cambios' : 'Crear'}
             </Button>
           </>
         }

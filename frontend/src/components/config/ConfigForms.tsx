@@ -4,6 +4,7 @@ import * as LuIcons from "react-icons/lu";
 import { FormField, Input, Select, Combobox } from '../ui/Form';
 import { Button } from '../ui/Button';
 import { PAYMENT_SOURCE_TYPES } from '../../utils/paymentSources';
+import { PaymentMethodForm } from './PaymentMethodForm';
 
 export default function ConfigForms({ section, formData, setFormData, errors, setErrors, data }: { section: string; formData: any; setFormData: (v: any) => void; errors: Record<string, string>; setErrors: (v: Record<string, string>) => void; data: Pick<AppData, 'config'> }) {
   switch (section) {
@@ -78,9 +79,8 @@ export default function ConfigForms({ section, formData, setFormData, errors, se
       );
     case 'paymentMethods':
       return (
-        <FormField label="Nombre" error={errors.name}>
-          <Input value={formData.name || ''} onChange={e => setFormData({ ...formData, name: e.target.value })} error={errors.name} />
-        </FormField>
+        <PaymentMethodForm formData={formData} setFormData={setFormData} errors={errors} setErrors={setErrors}
+          existing={data?.config?.paymentMethods || []} editingId={formData.id ?? null} />
       );
     case 'documentTypes':
       return (

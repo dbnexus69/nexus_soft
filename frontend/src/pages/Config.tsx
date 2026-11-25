@@ -96,6 +96,8 @@ function ConfigCatalog({ section }: { section?: string }) {
   const [paginatedData, setPaginatedData] = useState<any[]>([]);
   const [paginationMeta, setPaginationMeta] = useState<any>(null);
   const [isSectionLoading, setIsSectionLoading] = useState(false);
+  // Un fallo al cargar no es un catálogo vacío: se dice y se deja reintentar.
+  const [sectionError, setSectionError] = useState<string | null>(null);
 
   const { user } = useAuth();
   const def = CATALOGO_POR_ID[currentSection];
@@ -111,6 +113,8 @@ function ConfigCatalog({ section }: { section?: string }) {
   // El valor del filtro que declara el catálogo (`def.filtro`); vacío es «todos».
   const [filtro, setFiltro] = useState('');
   const peticion = useRef(0);
+  // La etiqueta del filtro elegido («Efectivo»), para que la lista vacía no diga que no hay ninguno.
+  const filtroActivo = (def.filtro && filtro && def.filtro.opciones.find(o => o.value === filtro)?.label?.toLowerCase()) || '';
 
   useEffect(() => { setPage(1); }, [currentSection, searchTerm, orden, filtro]);
 
@@ -138,6 +142,7 @@ function ConfigCatalog({ section }: { section?: string }) {
   const cargarSeccion = useCallback(async () => {
     const mia = ++peticion.current;
     setIsSectionLoading(true);
+    setSectionError(null);
     try {
       const res = await getConfigSection(currentSection, {
         page, perPage: 12,
@@ -150,7 +155,12 @@ function ConfigCatalog({ section }: { section?: string }) {
       setPaginatedData(res?.data || []);
       setPaginationMeta(res?.meta || null);
     } catch (err) {
-      if (mia === peticion.current) { console.error(err); setPaginatedData([]); }
+      if (mia === peticion.current) {
+        console.error('[CONFIG_SECTION_LOAD_FAILED]', (err as any)?.message);
+        setPaginatedData([]);
+        setPaginationMeta(null);
+        setSectionError((err as any)?.response?.data?.error?.message || 'No se pudo cargar el catálogo.');
+      }
     } finally {
       if (mia === peticion.current) setIsSectionLoading(false);
     }
@@ -330,7 +340,14 @@ function ConfigCatalog({ section }: { section?: string }) {
           </>}
         />
 
-        {def.vista === 'fichas' ? (
+        {sectionError ? (
+          <div className="p-4">
+            <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+              <span className="flex items-center gap-2"><TriangleAlert size={16} aria-hidden="true" /> {sectionError}</span>
+              <button type="button" onClick={cargarSeccion} className="font-bold underline underline-offset-2 hover:opacity-80">Reintentar</button>
+            </div>
+          </div>
+        ) : def.vista === 'fichas' ? (
           <div className="p-4">
             {isSectionLoading && paginatedData.length === 0 ? (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
@@ -432,8 +449,10 @@ function ConfigCatalog({ section }: { section?: string }) {
           sort={{ key: orden.por || '', direction: orden.sentido, onChange: ordenarPor }}
           pagination={{ currentPage: paginationMeta?.page || 1, totalPages: paginationMeta?.totalPages || 0, total: paginationMeta?.total || 0, perPage: 12, onPageChange: setPage }}
           emptyMessage={searchTerm.trim()
-            ? `Nada coincide con "${searchTerm.trim()}". Prueba con otro término.`
-            : `Aún no hay ${def.etiqueta.toLowerCase()}.${soloLectura ? '' : ` Crea el primer registro con "${createLabel}".`}`}
+            ? `Nada coincide con "${searchTerm.trim()}"${filtroActivo ? ` entre los de ${filtroActivo}` : ''}. Prueba con otro término.`
+            : filtroActivo
+              ? `No hay ${def.etiqueta.toLowerCase()} de ${filtroActivo}. Elige otro tipo o «${def.filtro?.todos}».`
+              : `Aún no hay ${def.etiqueta.toLowerCase()}.${soloLectura ? '' : ` Crea el primer registro con "${createLabel}".`}`}
         >
           {paginatedData.map((item: any) => (
             <TableRow

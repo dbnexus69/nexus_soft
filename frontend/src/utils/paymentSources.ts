@@ -8,11 +8,16 @@ import type { ConfigData } from '../types';
 export type PaymentSource = ConfigData['cards'][number];
 export type PaymentSourceType = PaymentSource['type'];
 
-/** Los tipos en el orden en que se agrupan las listas, con su etiqueta. */
+/**
+ * Los tipos con su etiqueta, en el MISMO orden en que se declaran en el enum `PaymentSourceType`
+ * (schema.prisma): Postgres ordena un enum por ese orden, así que ordenar por «Tipo» en
+ * Configuración agrupa igual que los selectores del asistente y de liquidar. Un tipo nuevo va en
+ * el mismo sitio en los dos lados.
+ */
 export const PAYMENT_SOURCE_TYPES: { value: PaymentSourceType; label: string }[] = [
-  { value: 'bank_account', label: 'Cuenta bancaria' },
   { value: 'credit_card', label: 'Tarjeta de crédito' },
   { value: 'debit_card', label: 'Tarjeta débito' },
+  { value: 'bank_account', label: 'Cuenta bancaria' },
   { value: 'cash', label: 'Efectivo' },
   { value: 'other', label: 'Otro' },
 ];

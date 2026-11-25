@@ -1449,6 +1449,8 @@ enum UserStatus {
 
 /// Tipo de un medio de pago de la agencia (`tarjetas_agencia.tipo`). Los
 /// mismos valores viajan en la API; el frontend pone las etiquetas.
+/// El orden importa: Postgres ordena por él al ordenar por tipo, y el
+/// frontend agrupa en el mismo (`utils/paymentSources.ts`).
 enum PaymentSourceType {
   credit_card
   debit_card

@@ -324,7 +324,7 @@ for (const [slug, form] of Object.entries(EJEMPLOS)) {
 // ── T4: reglas puras de la corrección
 {
   const error = fallaEn(() => {
-    const { LOCKED_CHECKIN, lockState, lockViolations, moneyViolations, formDiff } = require('../src/services/saleCorrection/rules');
+    const { LOCKED_CHECKIN, lockState, lockViolations, planRowViolations, moneyViolations, formDiff } = require('../src/services/saleCorrection/rules');
     comprobar('LOCKED_CHECKIN es realizado y cancelado', LOCKED_CHECKIN.join() === 'realizado,cancelado');
     const clon = (o) => JSON.parse(JSON.stringify(o));
     const campos = (v) => v.map(x => x.field).join();
@@ -395,6 +395,15 @@ for (const [slug, form] of Object.entries(EJEMPLOS)) {
       comprobar('plan: cambiar la fecha de regreso no es violación', lockViolations('plan', before, vuelta, lock).length === 0);
       const huespedes = clon(before); huespedes.guests.push(huesped('Eva Paz', '5555555'));
       comprobar('plan: agregar un huésped es violación', lockViolations('plan', before, huespedes, lock).length === 1);
+      // Conserva las fechas pero cambia a un paquete por proveedor: el formulario pasa, la fila guardada las borraría.
+      const aProveedor = clon(before); aProveedor.packageId = '9';
+      comprobar('plan: cambiar a un paquete por proveedor pasa el formulario', lockViolations('plan', before, aProveedor, lock).length === 0);
+      const filaProveedor = lineRows(CATEGORY_BY_SLUG.plan, aProveedor, ctx, ids).own;
+      comprobar('plan: pero la fila guardada borraría la ida bloqueada', planRowViolations(loaded.prod_planes, filaProveedor, lock).length === 1);
+      const filaIgual = lineRows(CATEGORY_BY_SLUG.plan, clon(before), ctx, ids).own;
+      comprobar('plan: sin cambios la fila no altera la ida', planRowViolations(loaded.prod_planes, filaIgual, lock).length === 0);
+      const filaVuelta = lineRows(CATEGORY_BY_SLUG.plan, vuelta, ctx, ids).own;
+      comprobar('plan: cambiar el regreso no altera la ida en la fila', planRowViolations(loaded.prod_planes, filaVuelta, lock).length === 0);
     }
 
     // Un servicio sin check-in no tiene nada bloqueado.

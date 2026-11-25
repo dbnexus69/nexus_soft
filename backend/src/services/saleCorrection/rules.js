@@ -15,6 +15,11 @@ const CAMPOS_DE_SENTIDO = {
   ida: ['flightDepartureDate', 'flightDepartureTime', 'flightDepartureArrivalDate', 'flightDepartureArrivalTime'],
   regreso: ['flightReturnDate', 'flightReturnTime', 'flightReturnArrivalDate', 'flightReturnArrivalTime'],
 };
+// Las mismas fechas en las columnas de `prod_planes`, lo que de verdad se guarda.
+const COLUMNAS_DE_SENTIDO = {
+  ida: ['fecha_salida_vuelo', 'fecha_llegada_vuelo'],
+  regreso: ['fecha_regreso_vuelo', 'fecha_llegada_regreso_vuelo'],
+};
 // Dónde están las personas de cada categoría que se pueden bloquear.
 const PERSONAS = { ticket: 'passengers', plan: 'guests' };
 // Contabilidad de la pantalla, no datos del servicio: no cuentan como cambio.
@@ -299,4 +304,16 @@ function formDiff(before, after) {
   return diferencias(before, after, '', {}, identidadDeTramos(before, after));
 }
 
-module.exports = { LOCKED_CHECKIN, lockState, lockViolations, moneyViolations, formDiff };
+/**
+ * Lo bloqueado de un plan, comparado con la fila que se va a guardar y no con el formulario recibido. La fila sale
+ * después de derivar el tipo del paquete y normalizar (`withoutSupplierStay`): una petición que conserva las fechas
+ * pero cambia a un paquete por proveedor pasa `lockViolations` y aun así borraría el vuelo con su check-in.
+ */
+function planRowViolations(guardada, nueva, lock) {
+  const instante = (v) => (v ? new Date(v).getTime() : null);
+  return (lock.planDirections || [])
+    .filter(sentido => COLUMNAS_DE_SENTIDO[sentido].some(c => instante(guardada?.[c]) !== instante(nueva?.[c])))
+    .map(sentido => ({ field: 'item', message: `El cambio alteraría el vuelo de ${sentido}, que tiene el check-in hecho o cancelado: devuélvelo a pendiente primero` }));
+}
+
+module.exports = { LOCKED_CHECKIN, lockState, lockViolations, planRowViolations, moneyViolations, formDiff };

@@ -1,4 +1,4 @@
-import { useState, useEffect, useId } from "react";
+import { useState, useEffect, useId, useRef } from "react";
 import { Package, Plane, Users, Briefcase, Trash2, PlusCircle, Link2, Plus, Car, Bus, Building2 } from "lucide-react";
 import * as api from "../../../api";
 import { FormField, Input, Combobox, Select, CurrencyInput} from "../../ui/Form";
@@ -32,6 +32,15 @@ interface PlanFormProps {
   /** Al corregir una venta (spec 045): lo bloqueado por el check-in. */
   lock?: CorrectionLock;
 }
+
+/**
+ * La elección de paquete pendiente, marcada en el propio servicio. Es un símbolo: pasa de una versión del servicio a
+ * la siguiente con cada `{ ...servicio, ...cambios }`, pero `JSON.stringify` lo omite, así que no llega al servidor
+ * ni al borrador. Sirve para aplicar el detalle que llega tarde solo al servicio que lo pidió, y no al que ocupe
+ * su posición después de eliminarlo.
+ */
+const PENDING_PACKAGE = Symbol('pendingPackage');
+type WithPendingPackage = { [PENDING_PACKAGE]?: symbol };
 
 export function PlanForm({
   plan,
@@ -80,31 +89,74 @@ export function PlanForm({
   const [packages, setPackages] = useState<TravelPackage[]>([]);
   const [loadingPackage, setLoadingPackage] = useState(false);
 
+  // El listado viene paginado (100 como máximo por página): se recorren todas las páginas, porque la búsqueda del
+  // selector es local y con solo la primera los demás paquetes no se podían elegir.
   useEffect(() => {
     let vivo = true;
-    api.getConfigSection('packages')
-      .then((res) => { if (vivo) setPackages(Array.isArray(res) ? res : (res?.data || [])); })
-      .catch(() => { if (vivo) setPackages([]); });
+    (async () => {
+      const all: TravelPackage[] = [];
+      try {
+        for (let page = 1; vivo; page++) {
+          const res = await api.getConfigSection('packages', { page, perPage: 100 });
+          const rows: TravelPackage[] = Array.isArray(res) ? res : (res?.data || []);
+          all.push(...rows);
+          if (!res?.meta?.hasNext || rows.length === 0) break;
+        }
+      } catch {
+        // Se queda con las páginas que llegaron.
+      }
+      if (vivo) setPackages(all);
+    })();
     return () => { vivo = false; };
   }, []);
 
-  const handleSelectPackage = async (packageName: string) => {
-    const resumen = packages.find((p) => p.name === packageName);
+  // Se elige por id, no por nombre: la base admite dos paquetes con el mismo nombre. El prefijo evita que un número
+  // escrito en el buscador coincida con un id.
+  const packageOptionValue = (id: number | string) => `pkg:${id}`;
+
+  // El detalle de un paquete llega tarde y se aplica sobre el servicio y el `onChange` de ese momento, no los del clic.
+  const latestSelection = useRef(0);
+  const latestPlan = useRef(plan);
+  latestPlan.current = plan;
+  const latestOnChange = useRef(onChange);
+  latestOnChange.current = onChange;
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  const handleSelectPackage = async (value: string) => {
+    const resumen = packages.find((p) => packageOptionValue(p.id) === value);
     if (!resumen) return;
+    const selection = ++latestSelection.current;
+    const token = Symbol();
+    const planAtSelection = plan;
+    onChange({ [PENDING_PACKAGE]: token } as Partial<PlanData>);
     setLoadingPackage(true);
     let pkg = resumen;
+    let failed = false;
     try {
       pkg = await api.getConfigItem('packages', resumen.id);
     } catch {
-      triggerError?.('No se pudo cargar el detalle del paquete');
-    } finally {
-      setLoadingPackage(false);
+      failed = true;
     }
+    // Desmontado (se cerró el formulario o se eliminó el servicio): nada que aplicar.
+    // Una elección posterior en este formulario también la descarta.
+    if (!mounted.current || selection !== latestSelection.current) return;
+    setLoadingPackage(false);
+    // Solo el mismo servicio y su última elección: el que se ve ahora es el del clic (aún sin volver a pintar) o lleva
+    // la marca de esta elección. Otro servicio en la misma posición, o una elección posterior, no la llevan.
+    const current = latestPlan.current as PlanData & WithPendingPackage;
+    if (current !== planAtSelection && current[PENDING_PACKAGE] !== token) return;
+    if (failed) triggerError?.('No se pudo cargar el detalle del paquete');
+    const apply = (updates: Partial<PlanData>) =>
+      latestOnChange.current({ ...updates, [PENDING_PACKAGE]: undefined } as Partial<PlanData>);
     // Spec 060: un paquete por proveedor no trae hotel, vuelo ni incluidos (van en el voucher del proveedor). El tipo de la
     // línea es el del paquete; el servidor lo vuelve a decidir al guardar, así que aquí solo se refleja. Una
     // cotización no conoce el origen (spec 060, decisión 17): toma el paquete como siempre.
     if (pkg.origin === 'supplier' && !cotizando) {
-      onChange({
+      apply({
         ...SUPPLIER_CLEARED_FIELDS,
         packageId: pkg.id,
         packageName: pkg.name,
@@ -116,7 +168,7 @@ export function PlanForm({
       });
       return;
     }
-    onChange({
+    apply({
       packageId: pkg.id,
       packageName: pkg.name,
       planName: pkg.name,
@@ -135,7 +187,12 @@ export function PlanForm({
   // Con un paquete del catálogo el tipo es el suyo: para cambiarlo hay que soltar el paquete.
   const fromCatalog = Boolean(plan.packageId);
   const fromSupplier = !cotizando && plan.packageType === 'supplier';
-  const releasePackage = () => onChange({ packageId: '', packageName: '' });
+  const releasePackage = () => {
+    // Soltar el paquete también descarta un detalle que aún no ha llegado.
+    latestSelection.current++;
+    setLoadingPackage(false);
+    onChange({ packageId: '', packageName: '', [PENDING_PACKAGE]: undefined } as Partial<PlanData>);
+  };
 
   return (
     <div className="space-y-6">
@@ -144,10 +201,10 @@ export function PlanForm({
         <div className="bg-white p-4 rounded-xl border border-gray-border">
           <SectionHeading as="h4">Importar desde catálogo de paquetes</SectionHeading>
           <Combobox
-            value={plan.planName}
+            value={packages.some((p) => String(p.id) === String(plan.packageId)) ? packageOptionValue(plan.packageId!) : plan.planName}
             onChange={(val) => handleSelectPackage(val)}
             options={packages.map((p) => ({
-              value: p.name,
+              value: packageOptionValue(p.id),
               label: p.origin === 'supplier'
                 ? `${p.name} - ${p.destination} (por proveedor)`
                 : `${p.name} - ${p.destination}${p.nights ? ` (${p.nights} noches)` : ''}`,

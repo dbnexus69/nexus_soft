@@ -7,6 +7,7 @@ Fuentes: specs [007](../specs/007-cotizaciones/spec.md) (de Darío), [011](../sp
 ## Cotizaciones
 
 - Una cotización usa los mismos formularios por categoría que una venta, con el prop `cotizando`. Al cotizar se ocultan los campos que dependen de una venta que aún no existe: números de tiquete, reserva y vuelo, asiento, identidad de pasajeros y huéspedes, proveedor y método de pago al proveedor. Lo que describe el servicio (tipo de hotel, fechas, cantidades, costo, ganancia) se queda (007, decisión 13 y T12).
+- Al cotizar, un paquete «Por proveedor» del catálogo no pide nada: el formulario se cambia por una ficha de solo lectura con nombre, destino, costo, ganancia, IVA y su documento, y un selector para cambiar de paquete (065).
 - Nada es obligatorio en una cotización, ni el costo del proveedor. Lo que sí se manda se valida igual que en una venta: un aeropuerto inexistente da 422 (007 C6, C10).
 - La pantalla no tiene selector de cliente. El cliente es opcional (`cotizaciones.cliente_id` admite nulo) e informativo hasta convertirla en venta (007). El buscador del listado busca por cliente, por nombre de la cotización y por su número visible (`12` o `#12`, nunca el `id` global), y el listado se filtra por un rango de días de vencimiento, futuros incluidos; como `fecha_vencimiento` guarda la medianoche UTC del día escrito, el rango compara días UTC (051).
 - Cada cotización tiene un nombre libre (007 T13), y su número es propio de la agencia, desde 1, como el de las ventas (007 C4).
@@ -34,6 +35,7 @@ Fuentes: specs [007](../specs/007-cotizaciones/spec.md) (de Darío), [011](../sp
 
 - Al pulsar «Enviar» se elige: por correo (manda el PDF al cliente) o por otro medio (solo pasa a «enviada»). Solo `viaEmail: true` manda correo (043, 044).
 - Por correo, si el cliente no tiene correo registrado, se bloquea con un mensaje y el estado no cambia (043).
+- Por correo, cada paquete «Por proveedor» con documento lo adjunta aparte, junto al PDF (065).
 - El correo sale antes de cambiar el estado: si falla, la cotización queda como estaba (043).
 
 ## Voucher de una venta

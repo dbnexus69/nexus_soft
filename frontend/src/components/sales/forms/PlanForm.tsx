@@ -1,5 +1,5 @@
 import { useState, useEffect, useId, useRef } from "react";
-import { Package, Plane, Users, Briefcase, Trash2, PlusCircle, Link2, Plus, Car, Bus, Building2 } from "lucide-react";
+import { Package, Plane, Users, Briefcase, Trash2, PlusCircle, Link2, Plus, Car, Bus, Building2, FileText } from "lucide-react";
 import * as api from "../../../api";
 import { FormField, Input, Combobox, Select, CurrencyInput} from "../../ui/Form";
 import { Button } from "../../ui/Button";
@@ -11,6 +11,7 @@ import type { ClienteDelFormulario } from "../wizardData";
 import { calcularIva } from "../../../utils/iva";
 import { paymentSourceOptions } from "../../../utils/paymentSources";
 import { SectionHeading } from "../../ui/SectionHeading";
+import { formatCurrency } from "../../../utils/formatters";
 
 interface PlanFormProps {
   plan: PlanData;
@@ -126,6 +127,34 @@ export function PlanForm({
     return () => { mounted.current = false; };
   }, []);
 
+  // Spec 060: el paquete de catálogo del que salió esta línea, si salió de uno. Se pide al vuelo, no viaja precargado
+  // en el formulario, para no quedar con una URL firmada (5 min) vieja si el formulario está abierto un rato. En Ventas
+  // sirve para ver el documento; en Cotizaciones, si es «Por proveedor», la línea no pide nada más.
+  const [catalogPackage, setCatalogPackage] = useState<TravelPackage | null>(null);
+  useEffect(() => {
+    if (!plan.packageId) { setCatalogPackage(null); return; }
+    let vivo = true;
+    api.getConfigItem('packages', Number(plan.packageId))
+      .then((pkg: TravelPackage) => { if (vivo) setCatalogPackage(pkg); })
+      .catch(() => { if (vivo) setCatalogPackage(null); });
+    return () => { vivo = false; };
+  }, [plan.packageId]);
+  const esPorProveedor = catalogPackage?.origin === 'supplier';
+
+  const [cargandoDocumento, setCargandoDocumento] = useState(false);
+  const verDocumentoDelPaquete = async () => {
+    if (!catalogPackage?.document) return;
+    setCargandoDocumento(true);
+    try {
+      const { url } = await api.getSupplierDocumentUrl(catalogPackage.document.id);
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } catch {
+      triggerError?.('No se pudo abrir el documento del paquete');
+    } finally {
+      setCargandoDocumento(false);
+    }
+  };
+
   const handleSelectPackage = async (value: string) => {
     const resumen = packages.find((p) => packageOptionValue(p.id) === value);
     if (!resumen) return;
@@ -152,17 +181,31 @@ export function PlanForm({
     if (failed) triggerError?.('No se pudo cargar el detalle del paquete');
     const apply = (updates: Partial<PlanData>) =>
       latestOnChange.current({ ...updates, [PENDING_PACKAGE]: undefined } as Partial<PlanData>);
-    // Spec 060: un paquete por proveedor no trae hotel, vuelo ni incluidos (van en el voucher del proveedor). El tipo de la
-    // línea es el del paquete; el servidor lo vuelve a decidir al guardar, así que aquí solo se refleja. Una
-    // cotización no conoce el origen (spec 060, decisión 17): toma el paquete como siempre.
-    if (pkg.origin === 'supplier' && !cotizando) {
-      apply({
+    // Spec 060: un paquete por proveedor no trae hotel, vuelo ni incluidos (van en su documento); trae el costo, la
+    // ganancia y el IVA del catálogo. En una venta el tipo de la línea es el del paquete; el servidor lo vuelve a
+    // decidir al guardar, así que aquí solo se refleja. Al cotizar, la línea queda con los datos del catálogo y el
+    // formulario se cambia por una ficha de solo lectura.
+    if (pkg.origin === 'supplier') {
+      const fromRates = {
+        supplierCost: pkg.rates?.supplierCost || 0,
+        ta: pkg.rates?.ta || 0,
+        incluyeIva: pkg.rates?.incluyeIva !== false,
+      };
+      apply(cotizando ? {
+        packageId: pkg.id,
+        packageName: pkg.name,
+        planName: pkg.name,
+        ...fromRates,
+        adultsCount: 2,
+        childrenCount: 0,
+      } : {
         ...SUPPLIER_CLEARED_FIELDS,
         packageId: pkg.id,
         packageName: pkg.name,
         planName: pkg.name,
         packageType: 'supplier',
         supplier: pkg.accommodation?.supplier || "",
+        ...fromRates,
         adultsCount: 2,
         childrenCount: 0,
       });
@@ -193,6 +236,56 @@ export function PlanForm({
     setLoadingPackage(false);
     onChange({ packageId: '', packageName: '', [PENDING_PACKAGE]: undefined } as Partial<PlanData>);
   };
+
+  // Al cotizar, un paquete «Por proveedor» no pide nada más: lo que hace falta ya está en el catálogo (nombre, destino,
+  // costo, ganancia e IVA), nada que transcribir del documento (spec 060).
+  if (cotizando && esPorProveedor) {
+    const filas: Array<[string, string]> = [
+      ['Paquete', catalogPackage?.name || ''],
+      ['Destino', catalogPackage?.destination || ''],
+      ['Costo proveedor', formatCurrency(catalogPackage?.rates?.supplierCost || 0)],
+      ['Ganancia', formatCurrency(catalogPackage?.rates?.ta || 0)],
+      ['IVA', catalogPackage?.rates?.incluyeIva !== false ? 'Incluido' : 'No incluido'],
+    ];
+    return (
+      <div className="space-y-6">
+        <div className="bg-white p-4 rounded-xl border border-gray-border space-y-3">
+          <SectionHeading as="h4">Paquete por proveedor</SectionHeading>
+          <dl className="divide-y divide-gray-border">
+            {filas.map(([dt, dd]) => (
+              <div key={dt} className="flex items-baseline justify-between gap-4 py-2">
+                <dt className="text-sm text-gray-500 dark:text-slate-400">{dt}</dt>
+                <dd className="text-sm font-semibold text-gray-700 dark:text-slate-100 text-right">{dd}</dd>
+              </div>
+            ))}
+          </dl>
+          {catalogPackage?.document ? (
+            <button
+              type="button"
+              disabled={cargandoDocumento}
+              onClick={verDocumentoDelPaquete}
+              className="flex items-center gap-1.5 text-sm text-highlight hover:underline disabled:opacity-50"
+            >
+              <FileText size={14} aria-hidden="true" /> {cargandoDocumento ? 'Abriendo...' : catalogPackage.document.name}
+            </button>
+          ) : (
+            <p className="text-sm text-gray-500 dark:text-slate-400">Sin documento todavía.</p>
+          )}
+        </div>
+
+        {packages.length > 0 && (
+          <FormField label="¿No es este paquete?">
+            <Combobox
+              value={packageOptionValue(plan.packageId!)}
+              onChange={(val) => handleSelectPackage(val)}
+              options={packages.map((p) => ({ value: packageOptionValue(p.id), label: `${p.name} - ${p.destination}` }))}
+              placeholder="Buscar otro paquete..."
+            />
+          </FormField>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -229,6 +322,19 @@ export function PlanForm({
           onChange={(packageType) => onChange(packageType === 'supplier' ? { packageType, ...SUPPLIER_CLEARED_FIELDS } : { packageType })}
           onRelease={releasePackage}
         />
+      )}
+
+      {esPorProveedor && catalogPackage?.document && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={cargandoDocumento}
+          onClick={verDocumentoDelPaquete}
+          className="flex items-center gap-2"
+        >
+          <FileText size={14} aria-hidden="true" /> {cargandoDocumento ? 'Abriendo...' : `Ver documento del paquete (${catalogPackage.document.name})`}
+        </Button>
       )}
 
       <div className="bg-white p-4 rounded-xl border border-gray-border">

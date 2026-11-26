@@ -384,11 +384,30 @@ class QuotesService {
     const pdf = buffer || await almacenamiento.leer('quotes', nombre);
     const { nombre: agencia } = await emailService.marcaDeCorreo();
     const numero = completa.numero ?? completa.id;
+    const attachments = [{ filename: `Cotizacion-${numero}.pdf`, content: pdf }];
+
+    // Spec 060: un paquete "Por proveedor" manda su documento aparte, junto al PDF — nunca fusionado.
+    const paqueteIds = completa.lines
+      .filter(l => l.categoria === 'plan' && l.detalle?.packageId)
+      .map(l => Number(l.detalle.packageId));
+    if (paqueteIds.length) {
+      const paquetes = await prisma.paquetes.findMany({
+        where: { id: { in: paqueteIds }, origen: 'supplier' },
+        include: { documentos_proveedor: true },
+      });
+      for (const p of paquetes) {
+        const doc = p.documentos_proveedor;
+        if (!doc) continue;
+        const archivo = await almacenamiento.leer('adjuntos', doc.archivo.split('/').pop());
+        if (archivo) attachments.push({ filename: doc.nombre_original, content: archivo });
+      }
+    }
+
     const envio = await emailService.sendEmail({
       to: completa.clientEmail,
       subject: `${agencia} · Tu cotización #${numero}`,
       html: quoteEmailHtml({ agency: agencia, clientName: completa.clientName }),
-      attachments: [{ filename: `Cotizacion-${numero}.pdf`, content: pdf }],
+      attachments,
     });
     if (!envio.success) throw new AppError('No se pudo enviar el correo al cliente: vuelve a intentarlo', 502, 'EMAIL_SEND_FAILED');
 

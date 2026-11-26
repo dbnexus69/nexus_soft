@@ -46,3 +46,38 @@ export async function deleteConfigItem(section: string, id: number) {
   const urlSection = SECTION_MAP[section] || section;
   await api.delete(`/config/${urlSection}/${id}`);
 }
+
+export interface SupplierDocument {
+  id: number;
+  name: string;
+  originalName: string;
+  url: string;
+  mimeType: string;
+  createdAt: string;
+}
+
+// Documentos de proveedor (spec 060): viven dentro del formulario de Paquetes, no en su propia sección.
+export async function listSupplierDocuments(supplierName: string) {
+  const res = await api.get<{ data: SupplierDocument[] }>('/config/packages/documents', { params: { supplierName } });
+  return res.data.data;
+}
+
+export async function uploadSupplierDocument(supplierName: string, file: File) {
+  const body = new FormData();
+  body.append('file', file);
+  body.append('supplierName', supplierName);
+  const res = await api.post<{ data: SupplierDocument }>('/config/packages/documents', body, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return res.data.data;
+}
+
+export async function deleteSupplierDocument(id: number) {
+  await api.delete(`/config/packages/documents/${id}`);
+}
+
+/** URL firmada (5 min) para ver el documento desde Ventas (spec 060, decisión 12), de solo lectura. */
+export async function getSupplierDocumentUrl(id: number) {
+  const res = await api.get<{ data: { url: string; expiraEn: number } }>(`/config/packages/documents/${id}/url`);
+  return res.data.data;
+}

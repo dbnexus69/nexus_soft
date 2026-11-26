@@ -81,9 +81,13 @@ export interface CatalogDefinition {
   conDetalle?: boolean;
   /**
    * Un filtro de la lista, que el servidor aplica con `?<clave>=<valor>` (la sección lo declara en
-   * `config.service.js`, `filtros`). Vacío es «todos».
+   * `config.service.js`, `filtros`). Vacío es «todos». `opciones` es una función cuando la lista sale
+   * de otro catálogo ya cargado (ej. proveedores en Paquetes, spec 060) en vez de ser fija.
    */
-  filtro?: { clave: string; etiqueta: string; todos: string; opciones: { value: string; label: string }[] };
+  filtro?: {
+    clave: string; etiqueta: string; todos: string;
+    opciones: { value: string; label: string }[] | ((config: any) => { value: string; label: string }[]);
+  };
 }
 
 // ── Celdas ──────────────────────────────────────────────────────────────────
@@ -344,13 +348,17 @@ export const CATALOGS: CatalogDefinition[] = [
     etiqueta: 'Paquetes', singular: 'Paquete', createLabel: 'Nuevo paquete',
     desc: 'Paquetes turísticos armados',
     conDetalle: true,
-    // Spec 060: propios (armados a mano) o por proveedor (nombre, destino y proveedor).
-    filtro: { clave: 'origin', etiqueta: 'Filtrar por origen', todos: 'Todos los orígenes', opciones: PACKAGE_ORIGINS },
+    // Spec 060: ver de un vistazo los paquetes de un proveedor en particular.
+    filtro: {
+      clave: 'supplierId', etiqueta: 'Filtrar por proveedor', todos: 'Todos los proveedores',
+      opciones: (config: any) => (config?.suppliers || []).map((s: any) => ({ value: String(s.id), label: s.name })),
+    },
     columnas: [
       COL_ID,
       COL_NOMBRE,
       { clave: 'destination', rotulo: 'Destino', orden: 'destination', render: i => texto(i.destination) },
       { clave: 'origin', rotulo: 'Origen', render: i => <OrigenPaquete valor={i.origin} /> },
+      { clave: 'supplierName', rotulo: 'Proveedor', render: i => (i.supplierName ? texto(i.supplierName) : <Vacio />) },
       {
         clave: 'nights', rotulo: 'Noches', derecha: true,
         render: i => (i.nights ? <span className="tabular-nums">{i.nights}</span> : <Vacio />),

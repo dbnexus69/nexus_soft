@@ -1,8 +1,9 @@
 /**
- * Paquetes por proveedor (spec 060) y sus vouchers (specs 061 a 063) por la API real. `pnpm test:paquetes-proveedor`
+ * Paquetes por proveedor (specs 060 y 065) y sus vouchers (specs 061 a 063) por la API real. `pnpm test:paquetes-proveedor`
  *
- * Dos agencias en la base local: el paquete por proveedor del catálogo (nombre, destino y proveedor, sin documento
- * desde la spec 063), el filtro por origen, la venta que deriva el tipo del paquete y descarta hotel y vuelo, el
+ * Dos agencias en la base local: los documentos del proveedor y el paquete por proveedor del catálogo (nombre, destino,
+ * documento opcional y costo, ganancia e IVA, spec 065), el filtro por proveedor, la venta que deriva el tipo del
+ * paquete y descarta hotel y vuelo, el
  * origen bloqueado al venderse, el voucher con y sin los vouchers de la reserva (solo PDF e imágenes, y solo las
  * líneas pedidas) y el aislamiento entre agencias. El correo es simulado (`EMAIL_SIMULADO=1`). Se desmonta al terminar.
  */
@@ -11,6 +12,13 @@ const { admin, comprobar, pedir, entrar, levantarServidor, montarAgencia, ejecut
 const PREFIJO = 'prueba-paq-prov-';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+const subirDocumento = (token, supplierName, { contenido = PNG, nombre = 'tarifario.png', tipo = 'image/png' } = {}) => {
+  const form = new FormData();
+  form.append('file', new Blob([contenido], { type: tipo }), nombre);
+  form.append('supplierName', supplierName);
+  return pedir('POST', '/config/packages/documents', token, undefined, { form });
+};
 
 const subirVoucher = (token, ventaId, lineaId, { contenido = PNG, nombre = 'reserva.png', tipo = 'image/png' } = {}) => {
   const form = new FormData();
@@ -32,30 +40,38 @@ async function main() {
   comprobar('la agencia A tiene al menos dos proveedores', prov1 && prov2, `${proveedores.length}`);
   const provB = ((await pedir('GET', '/config/suppliers?perPage=100', tokB)).json?.data || [])[0];
 
-  // ── 1. Paquetes del catálogo
-  console.log('\n  Paquetes');
+  // ── 1. Documentos del proveedor y paquetes del catálogo (spec 065)
+  console.log('\n  Documentos y paquetes');
+  const doc1 = await subirDocumento(tokA, prov1.name);
+  comprobar('subir un documento del proveedor: 201', doc1.status === 201, `HTTP ${doc1.status} ${JSON.stringify(doc1.json?.error)}`);
+  const docB = await subirDocumento(tokB, provB.name);
+  comprobar('B sube su propio documento: 201', docB.status === 201, `HTTP ${docB.status}`);
+  const lista = await pedir('GET', `/config/packages/documents?supplierName=${encodeURIComponent(prov1.name)}`, tokA);
+  comprobar('la lista del proveedor trae el documento', lista.status === 200 && lista.json?.data?.some(d => d.id === doc1.json?.data?.id),
+    `HTTP ${lista.status}`);
+
   const paquete = (cuerpo) => pedir('POST', '/config/packages', tokA, { destination: 'Cartagena', ...cuerpo });
-  const p1 = await paquete({ name: 'Cartagena proveedor', origin: 'supplier', supplierId: prov1.id });
-  comprobar('crear un paquete por proveedor con su proveedor: 201', p1.status === 201, `HTTP ${p1.status} ${JSON.stringify(p1.json?.error)}`);
-  const p2 = await paquete({ name: 'Cartagena sin ventas', origin: 'supplier', supplierId: prov2.id });
-  comprobar('un segundo paquete por proveedor: 201', p2.status === 201, `HTTP ${p2.status}`);
-  const sinNada = await paquete({ name: 'Sin proveedor', origin: 'supplier' });
-  comprobar('por proveedor sin proveedor: 201', sinNada.status === 201, `HTTP ${sinNada.status}`);
-  const provAjeno = await paquete({ name: 'Proveedor ajeno', origin: 'supplier', supplierId: provB.id });
-  comprobar('con el proveedor de otra agencia: 422', provAjeno.status === 422, `HTTP ${provAjeno.status}`);
+  const tarifas = { supplierCost: 1000, ta: 500, incluyeIva: false };
+  const p1 = await paquete({ name: 'Cartagena proveedor', origin: 'supplier', documentId: doc1.json.data.id, rates: tarifas });
+  comprobar('crear un paquete por proveedor con su documento: 201', p1.status === 201, `HTTP ${p1.status} ${JSON.stringify(p1.json?.error)}`);
+  const p2 = await paquete({ name: 'Cartagena sin ventas', origin: 'supplier' });
+  comprobar('por proveedor sin documento todavía: 201', p2.status === 201, `HTTP ${p2.status} ${JSON.stringify(p2.json?.error)}`);
+  const docAjeno = await paquete({ name: 'Documento ajeno', origin: 'supplier', documentId: docB.json.data.id });
+  comprobar('con el documento de otra agencia: 400 y no se crea', docAjeno.status === 400, `HTTP ${docAjeno.status}`);
 
   const detalle = (await pedir('GET', `/config/packages/${p1.json.data.id}`, tokA)).json?.data;
-  comprobar('el detalle trae origen y proveedor, sin documento',
-    detalle?.origin === 'supplier' && detalle.supplierId === prov1.id && detalle.accommodation?.supplier === prov1.name && !('supplierDocument' in detalle),
-    JSON.stringify({ origin: detalle?.origin, supplierId: detalle?.supplierId, supplier: detalle?.accommodation?.supplier }));
-  const filtro = await pedir('GET', '/config/packages?origin=supplier&perPage=100', tokA);
-  comprobar('el filtro por origen trae los tres por proveedor', filtro.json?.data?.length === 3 && filtro.json.data.every(p => p.origin === 'supplier'),
+  comprobar('el detalle trae origen, documento, proveedor y el bloque financiero',
+    detalle?.origin === 'supplier' && detalle.document?.id === doc1.json.data.id && detalle.document?.supplierName === prov1.name
+      && detalle.accommodation?.supplier === prov1.name
+      && detalle.rates?.supplierCost === 1000 && detalle.rates?.ta === 500 && detalle.rates?.incluyeIva === false,
+    JSON.stringify({ origin: detalle?.origin, document: detalle?.document, supplier: detalle?.accommodation?.supplier, rates: detalle?.rates }));
+  const filtro = await pedir('GET', `/config/packages?supplierId=${prov1.id}&perPage=100`, tokA);
+  comprobar('el filtro por proveedor trae solo el del documento', filtro.json?.data?.length === 1 && filtro.json.data[0].id === p1.json.data.id,
     `${filtro.json?.data?.length}`);
-  const filtroMalo = await pedir('GET', '/config/packages?origin=otro', tokA);
-  comprobar('un origen desconocido: 422', filtroMalo.status === 422, `HTTP ${filtroMalo.status}`);
-  // Spec 063: la ruta de documentos del catálogo ya no existe (cae en `/:section`, que no la conoce).
-  comprobar('los documentos del catálogo ya no existen: 404',
-    (await pedir('GET', `/config/supplier-documents?supplierId=${prov1.id}`, tokA)).status === 404);
+  const url = await pedir('GET', `/config/packages/documents/${doc1.json.data.id}/url`, tokA);
+  comprobar('la URL firmada del documento', url.status === 200 && /^https?:\/\//.test(url.json?.data?.url || ''), `HTTP ${url.status}`);
+  const borrarEnUso = await pedir('DELETE', `/config/packages/documents/${doc1.json.data.id}`, tokA);
+  comprobar('borrar un documento en uso: 409', borrarEnUso.status === 409, `HTTP ${borrarEnUso.status}`);
 
   // ── 2. La venta
   console.log('\n  Venta');
@@ -132,6 +148,8 @@ async function main() {
   comprobar('B no envía el voucher de una venta de A: 404',
     (await pedir('POST', `/sales/${ventaId}/send-voucher`, tokB, { includeReservationVouchers: true })).status === 404);
   comprobar('B no ve el paquete de A: 404', (await pedir('GET', `/config/packages/${p1.json.data.id}`, tokB)).status === 404);
+  comprobar('B no abre el documento de A: 404',
+    (await pedir('GET', `/config/packages/documents/${doc1.json.data.id}/url`, tokB)).status === 404);
 }
 
 ejecutar('Paquetes por proveedor y sus vouchers', PREFIJO, main);

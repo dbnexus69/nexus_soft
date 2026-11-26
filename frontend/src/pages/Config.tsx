@@ -2,7 +2,7 @@ import { ListToolbar } from "../components/ui/ListToolbar";
 import { CreateButton } from "../components/ui/CreateButton";
 import { DataTable } from '../components/ui/DataTable';
 import { PageHeader } from '../components/ui/PageHeader';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { SKELETON } from '../components/ui/Skeleton';
 import { 
@@ -22,8 +22,7 @@ import {
   List,
   Compass,
   Eye,
-  ShieldCheck,
-  Info, TriangleAlert } from 'lucide-react';
+  TriangleAlert, FileText } from 'lucide-react';
 import { Card, CardBody } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
@@ -36,7 +35,7 @@ import { ConfigData } from '../types';
 import ConfigForms from '../components/config/ConfigForms';
 import { findDuplicatePaymentMethod } from '../components/config/PaymentMethodForm';
 
-import { getConfigSection, getConfigItem, updateConfigItem, createConfigItem as addConfigItem, deleteConfigItem } from '../api/config';
+import { getConfigSection, getConfigItem, updateConfigItem, createConfigItem as addConfigItem, deleteConfigItem, getSupplierDocumentUrl } from '../api/config';
 import { formatCurrency, formatMealPlan } from '../utils/formatters';
 import { Pagination } from "../components/ui/Pagination";
 
@@ -71,6 +70,16 @@ export default function Config() {
   return <ConfigCatalog key={section ?? ''} section={section} />;
 }
 
+/** Una fila `dt`/`dd` del detalle de un paquete — mismo lenguaje visual que `CatalogDetailModal`. */
+function FilaDetalle({ rotulo, valor }: { rotulo: string; valor: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 py-2.5">
+      <dt className="text-sm text-slate-500 dark:text-slate-400">{rotulo}</dt>
+      <dd className="text-sm text-slate-800 dark:text-slate-100 text-right">{valor}</dd>
+    </div>
+  );
+}
+
 function ConfigCatalog({ section }: { section?: string }) {
   // Antes leía de ConfigContext, una copia del catálogo completamente aparte de
   // la de DataContext —que es la que alimenta los selectores del asistente de
@@ -89,6 +98,18 @@ function ConfigCatalog({ section }: { section?: string }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [deleteItemId, setDeleteItemId] = useState<number | null>(null);
   const [viewingPackage, setViewingPackage] = useState<any>(null);
+  const [abriendoDocumento, setAbriendoDocumento] = useState(false);
+  const abrirDocumentoDelPaquete = async (documentId: number) => {
+    setAbriendoDocumento(true);
+    try {
+      const { url } = await getSupplierDocumentUrl(documentId);
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } catch {
+      setSectionError('No se pudo abrir el documento del paquete');
+    } finally {
+      setAbriendoDocumento(false);
+    }
+  };
   const [viendoItem, setViendoItem] = useState<any>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -113,8 +134,10 @@ function ConfigCatalog({ section }: { section?: string }) {
   // El valor del filtro que declara el catálogo (`def.filtro`); vacío es «todos».
   const [filtro, setFiltro] = useState('');
   const peticion = useRef(0);
+  // `opciones` puede ser una función cuando sale de otro catálogo ya cargado (proveedores en Paquetes, spec 060).
+  const opcionesDeFiltro = def.filtro ? (typeof def.filtro.opciones === 'function' ? def.filtro.opciones(config) : def.filtro.opciones) : [];
   // La etiqueta del filtro elegido («Efectivo»), para que la lista vacía no diga que no hay ninguno.
-  const filtroActivo = (def.filtro && filtro && def.filtro.opciones.find(o => o.value === filtro)?.label?.toLowerCase()) || '';
+  const filtroActivo = (def.filtro && filtro && opcionesDeFiltro.find(o => o.value === filtro)?.label?.toLowerCase()) || '';
 
   useEffect(() => { setPage(1); }, [currentSection, searchTerm, orden, filtro]);
 
@@ -335,7 +358,7 @@ function ConfigCatalog({ section }: { section?: string }) {
                 className="px-3 text-sm text-gray-600 focus:outline-none dark:text-slate-300"
               >
                 <option value="">{def.filtro.todos}</option>
-                {def.filtro.opciones.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                {opcionesDeFiltro.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             )}
             {def.vista === 'fichas' && (
@@ -650,146 +673,105 @@ function ConfigCatalog({ section }: { section?: string }) {
       <Modal
         isOpen={viewingPackage !== null}
         onClose={() => setViewingPackage(null)}
-        title={`Detalle del Paquete: ${viewingPackage?.name}`}
-        size="xl"
+        title={viewingPackage?.name || 'Paquete'}
+        size="lg"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setViewingPackage(null)}
+              className="rounded-lg px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              Cerrar
+            </button>
+            <button
+              type="button"
+              onClick={() => { const p = viewingPackage; setViewingPackage(null); handleOpenModal(p); }}
+              className="rounded-lg bg-highlight px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90"
+            >
+              Editar
+            </button>
+          </div>
+        }
       >
         {viewingPackage && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {/* Main Info */}
-              <div className="md:col-span-2 space-y-6">
-                <div className="bg-slate-100/70 dark:bg-white/[0.04] p-5 rounded-2xl border border-gray-border">
-                  <h4 className="text-sm font-bold text-primary mb-4 flex items-center gap-2">
-                    <Info size={16} className="text-accent" /> Información General
-                  </h4>
-                  <div className="grid grid-cols-2 gap-y-4">
-                    <div>
-                      <p className="text-xs text-gray-500 dark:text-slate-400">Destino</p>
-                      <p className="text-sm font-semibold text-gray-700 dark:text-slate-100">{viewingPackage.destination}</p>
-                    </div>
-                    {viewingPackage.origin === 'supplier' ? (
-                      <div>
-                        <p className="text-xs text-gray-500 dark:text-slate-400">Origen</p>
-                        <p className="text-sm font-semibold text-gray-700 dark:text-slate-100">Por proveedor</p>
-                      </div>
-                    ) : (
-                      <div>
-                        <p className="text-xs text-gray-500 dark:text-slate-400">Duración</p>
-                        <p className="text-sm font-semibold text-gray-700 dark:text-slate-100">{viewingPackage.nights} Noches</p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {viewingPackage.origin === 'supplier' ? (
-                  <div className="rounded-2xl border border-gray-border bg-slate-100/70 p-5 dark:bg-white/[0.04]">
-                    <p className="text-xs text-gray-500 dark:text-slate-400">Proveedor</p>
-                    <p className="text-sm font-semibold text-gray-700 dark:text-slate-100">
-                      {viewingPackage.accommodation?.supplier || 'Sin proveedor'}
-                    </p>
-                    <p className="mt-2 text-xs text-gray-600 dark:text-slate-300">
-                      El vuelo, el hotel y el costo se ponen al venderlo; el voucher del proveedor se adjunta en la venta.
-                    </p>
-                  </div>
-                ) : (<>
+          <div className="space-y-6 px-1 py-1">
+            <dl className="divide-y divide-slate-200 dark:divide-slate-800">
+              <FilaDetalle rotulo="Destino" valor={viewingPackage.destination || '-'} />
+              {viewingPackage.origin === 'supplier' ? (
+                <FilaDetalle rotulo="Proveedor" valor={viewingPackage.document?.supplierName || '-'} />
+              ) : (
+                <FilaDetalle rotulo="Duracion" valor={`${viewingPackage.nights || 0} noches`} />
+              )}
+            </dl>
+            {viewingPackage.origin === 'supplier' ? (
+              <>
+                <section>
+                  <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Documento</h3>
+                  {viewingPackage.document ? (
+                    <button
+                      type="button"
+                      disabled={abriendoDocumento}
+                      onClick={() => abrirDocumentoDelPaquete(viewingPackage.document.id)}
+                      className="mt-1.5 flex items-center gap-1.5 text-sm text-highlight hover:underline disabled:opacity-50"
+                    >
+                      <FileText size={14} /> {abriendoDocumento ? 'Abriendo...' : viewingPackage.document.name}
+                    </button>
+                  ) : (
+                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Sin documento todavia.</p>
+                  )}
+                </section>
+                <dl className="divide-y divide-slate-200 dark:divide-slate-800">
+                  <FilaDetalle rotulo="Costo Proveedor" valor={formatCurrency(viewingPackage.rates?.supplierCost || 0)} />
+                  <FilaDetalle rotulo="Ganancia" valor={formatCurrency(viewingPackage.rates?.ta || 0)} />
+                  <FilaDetalle rotulo="IVA" valor={viewingPackage.rates?.incluyeIva !== false ? 'Incluido' : 'No incluido'} />
+                </dl>
+              </>
+            ) : (
+              <>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="bg-blue-50/50 p-5 rounded-2xl border border-blue-100">
-                    <h4 className="text-sm font-bold text-blue-700 mb-4 flex items-center gap-2">
-                      <PlaneTakeoff size={16} /> Vuelo
-                    </h4>
-                    <div className="space-y-3">
-                      <div>
-                        <p className="text-xs text-blue-400 uppercase font-bold">Aerolínea / Ruta</p>
-                        <p className="text-xs font-semibold text-blue-800">{viewingPackage.flight?.airline || '-'} | {viewingPackage.flight?.route || '-'}</p>
-                      </div>
-                      <div className="flex justify-between">
-                        <div>
-                          <p className="text-xs text-blue-400 uppercase font-bold">Cabina</p>
-                          <p className="text-xs font-semibold text-blue-800">{viewingPackage.flight?.cabinBaggage || '-'}</p>
-                        </div>
-                        <div>
-                          <p className="text-xs text-blue-400 uppercase font-bold">Bodega</p>
-                          <p className="text-xs font-semibold text-blue-800">{viewingPackage.flight?.checkedBaggage || '-'}</p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="bg-emerald-50/50 p-5 rounded-2xl border border-emerald-100">
-                    <h4 className="text-sm font-bold text-emerald-700 mb-4 flex items-center gap-2">
-                      <Building2 size={16} /> Alojamiento
-                    </h4>
-                    <div className="space-y-3">
-                      <div>
-                        <p className="text-xs text-emerald-400 uppercase font-bold">Hotel / Tipo</p>
-                        <p className="text-xs font-semibold text-emerald-800">{viewingPackage.accommodation?.hotel || '-'} | {viewingPackage.accommodation?.hotelType || '-'}</p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-emerald-400 uppercase font-bold">Régimen</p>
-                        <p className="text-xs font-semibold text-emerald-800">{formatMealPlan(viewingPackage.accommodation?.mealPlan)}</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-slate-100/70 dark:bg-white/[0.04] p-5 rounded-2xl border border-gray-border space-y-4">
                   <div>
-                    <h4 className="text-xs font-medium text-gray-500 dark:text-slate-400 mb-2">Servicios Incluidos</h4>
-                    <p className="text-xs text-gray-600 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">{viewingPackage.includedServices || 'No especificado'}</p>
+                    <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                      <PlaneTakeoff size={14} className="inline mr-1.5 -mt-0.5" /> Vuelo
+                    </h3>
+                    <dl className="divide-y divide-slate-200 dark:divide-slate-800">
+                      <FilaDetalle rotulo="Aerolinea" valor={viewingPackage.flight?.airline || '-'} />
+                      <FilaDetalle rotulo="Ruta" valor={viewingPackage.flight?.route || '-'} />
+                      <FilaDetalle rotulo="Equipaje" valor={`${viewingPackage.flight?.cabinBaggage || '-'} / ${viewingPackage.flight?.checkedBaggage || '-'}`} />
+                    </dl>
                   </div>
-                  <div className="pt-4 border-t border-gray-border">
-                    <h4 className="text-xs font-medium text-gray-500 dark:text-slate-400 mb-2">No Incluye</h4>
-                    <p className="text-xs text-gray-600 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">{viewingPackage.notIncluded || 'No especificado'}</p>
-                  </div>
-                </div>
-                </>)}
-              </div>
-
-              {/* Sidebar Info (Rates & Assistance) */}
-              <div className="space-y-4">
-                {viewingPackage.origin !== 'supplier' && (<>
-                <div className="bg-purple-600 p-5 rounded-2xl text-white shadow-lg shadow-purple-200">
-                  <h4 className="text-xs font-bold uppercase tracking-widest mb-4 opacity-80">Tarifas del Paquete</h4>
-                  <div className="space-y-4">
-                    <div className="flex justify-between items-end border-b border-white/20 pb-2">
-                      <span className="text-xs font-medium">Tarifa Adulto</span>
-                      <span className="text-xl font-bold">{new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(viewingPackage.rates?.adult || 0)}</span>
-                    </div>
-                    <div className="flex justify-between items-end">
-                      <span className="text-xs font-medium">Tarifa Menor</span>
-                      <span className="text-lg font-bold opacity-90">{new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(viewingPackage.rates?.child || 0)}</span>
-                    </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                      <Building2 size={14} className="inline mr-1.5 -mt-0.5" /> Alojamiento
+                    </h3>
+                    <dl className="divide-y divide-slate-200 dark:divide-slate-800">
+                      <FilaDetalle rotulo="Hotel" valor={viewingPackage.accommodation?.hotel || '-'} />
+                      <FilaDetalle rotulo="Tipo" valor={viewingPackage.accommodation?.hotelType || '-'} />
+                      <FilaDetalle rotulo="Regimen" valor={formatMealPlan(viewingPackage.accommodation?.mealPlan)} />
+                    </dl>
                   </div>
                 </div>
 
-                <div className="bg-amber-50 p-5 rounded-2xl border border-amber-100">
-                  <h4 className="text-xs font-bold text-amber-700 mb-3 uppercase flex items-center gap-2">
-                    <ShieldCheck size={14} /> Asistencia Médica
-                  </h4>
-                  <div className="space-y-2">
-                    <div className="flex justify-between">
-                      <span className="text-xs text-amber-600 font-bold uppercase">Monto</span>
-                      <span className="text-xs font-bold text-amber-900">{viewingPackage.medicalAssistance?.amountUsd ? `${viewingPackage.medicalAssistance.amountUsd} USD` : '-'}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-xs text-amber-600 font-bold uppercase">Cobertura</span>
-                      <span className="text-xs font-bold text-amber-900">{viewingPackage.medicalAssistance?.coverageDays ? `${viewingPackage.medicalAssistance.coverageDays} Días` : '-'}</span>
-                    </div>
-                  </div>
-                </div>
-                </>)}
-
-                <Button 
-                  className="w-full mt-4" 
-                  onClick={() => {
-                    setViewingPackage(null);
-                    handleOpenModal(viewingPackage);
-                  }}
-                >
-                  <Pencil size={14} /> Editar Paquete
-                </Button>
-              </div>
-            </div>
+                <section>
+                  <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Servicios incluidos</h3>
+                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">{viewingPackage.includedServices || 'No especificado'}</p>
+                </section>
+                <section>
+                  <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">No incluye</h3>
+                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">{viewingPackage.notIncluded || 'No especificado'}</p>
+                </section>
+                <dl className="divide-y divide-slate-200 dark:divide-slate-800">
+                  <FilaDetalle rotulo="Tarifa adulto" valor={formatCurrency(viewingPackage.rates?.adult || 0)} />
+                  <FilaDetalle rotulo="Tarifa menor" valor={formatCurrency(viewingPackage.rates?.child || 0)} />
+                  <FilaDetalle
+                    rotulo="Asistencia medica"
+                    valor={viewingPackage.medicalAssistance?.amountUsd
+                      ? `${viewingPackage.medicalAssistance.amountUsd} USD / ${viewingPackage.medicalAssistance.coverageDays || 0} dias`
+                      : 'No especificado'}
+                  />
+                </dl>
+              </>
+            )}
           </div>
         )}
       </Modal>

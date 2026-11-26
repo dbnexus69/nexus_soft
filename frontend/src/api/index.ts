@@ -32,7 +32,9 @@ export {
 export type { QuoteDraft } from './quotes';
 export {
   getAllConfig, getConfigSection, getConfigItem, createConfigItem, updateConfigItem, deleteConfigItem,
+  listSupplierDocuments, uploadSupplierDocument, deleteSupplierDocument, getSupplierDocumentUrl,
 } from './config';
+export type { SupplierDocument } from './config';
 export {
   getDashboard, getAttention, getCreditBreakdown, getIva, getPeriodReport,
 } from './stats';

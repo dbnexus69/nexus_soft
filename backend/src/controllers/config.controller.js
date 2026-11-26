@@ -1,5 +1,6 @@
 const configService = require('../services/config.service');
 const { success, noContent } = require('../utils/apiResponse');
+const { BadRequestError } = require('../errors/AppError');
 
 exports.getSection = async (req, res, next) => {
   try {
@@ -58,6 +59,42 @@ exports.updateItem = async (req, res, next) => {
 exports.removeItem = async (req, res, next) => {
   try {
     await configService.deleteItem(req.params.section, req.params.id);
+    noContent(res);
+  } catch (err) { next(err); }
+};
+
+// Documentos de proveedor (spec 060): viven dentro del formulario de Paquetes, no en su propia sección.
+exports.listSupplierDocuments = async (req, res, next) => {
+  try {
+    const supplierName = req.query.supplierName;
+    if (!supplierName) throw new BadRequestError('Falta el proveedor (supplierName)');
+    success(res, await configService.documentosDeProveedor(supplierName));
+  } catch (err) { next(err); }
+};
+
+exports.uploadSupplierDocument = async (req, res, next) => {
+  try {
+    if (!req.file) throw new BadRequestError('Falta el archivo (campo "file")');
+    const supplierName = req.body.supplierName;
+    if (!supplierName) throw new BadRequestError('Falta el proveedor (supplierName)');
+
+    const data = await configService.subirDocumentoProveedor(
+      { proveedorNombre: supplierName, nombre: req.body.name, file: req.file },
+      req.suplantacion ? null : req.user.id,
+    );
+    success(res, data, null, 201);
+  } catch (err) { next(err); }
+};
+
+exports.getSupplierDocumentUrl = async (req, res, next) => {
+  try {
+    success(res, await configService.urlDeDocumentoProveedor(req.params.documentId));
+  } catch (err) { next(err); }
+};
+
+exports.deleteSupplierDocument = async (req, res, next) => {
+  try {
+    await configService.borrarDocumentoProveedor(req.params.documentId);
     noContent(res);
   } catch (err) { next(err); }
 };

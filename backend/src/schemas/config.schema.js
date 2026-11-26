@@ -96,14 +96,14 @@ const ESQUEMAS = {
       path: ['airlineName'],
     }),
 
-  // Spec 060: un paquete por proveedor lleva nombre, destino y, si se elige, su proveedor (la spec 063 le quitó el
-  // documento). Sin `origin` es propio, como antes.
+  // Spec 060: `origin` decide si el detalle se llena a mano (`own`, como siempre) o viene de un documento de
+  // proveedor (`supplier`); el documento es opcional y se puede subir después. Sin `origin` es propio al crear, y al
+  // editar no cambia el origen.
   'packages': z.object({
     name: nombre,
     destination: texto(160).min(1, 'El destino es obligatorio'),
     origin: z.enum(['own', 'supplier'], { errorMap: () => ({ message: 'El origen es own o supplier' }) }).optional(),
-    supplierId: z.coerce.number().int('El proveedor no es válido').positive('El proveedor no es válido')
-      .nullable().optional(),
+    documentId: idRel,
   }).passthrough(),
 };
 

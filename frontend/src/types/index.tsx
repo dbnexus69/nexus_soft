@@ -1045,6 +1045,10 @@ export interface TravelPackage {
   name: string;
   destination: string;
   nights: number;
+  /** Spec 060: `supplier` nace de un documento de proveedor y no llena el resto del detalle. */
+  origin?: 'own' | 'supplier';
+  documentId?: number;
+  document?: { id: number; name: string; url: string; supplierId: number; supplierName?: string };
   flight: {
     airline: string;
     supplier?: string;
@@ -1081,9 +1085,13 @@ export interface TravelPackage {
     amountUsd: number;
     coverageDays: number;
   };
+  /** `supplier` trae costo/ganancia/IVA (como una venta real); `own` trae la tarifa por persona (spec 060). */
   rates: {
-    adult: number;
-    child: number;
+    adult?: number;
+    child?: number;
+    supplierCost?: number;
+    ta?: number;
+    incluyeIva?: boolean;
   };
 }
 

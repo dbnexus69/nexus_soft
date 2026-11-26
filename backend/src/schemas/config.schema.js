@@ -96,9 +96,13 @@ const ESQUEMAS = {
       path: ['airlineName'],
     }),
 
+  // Spec 060: `origin` decide si el resto del detalle se llena a mano (`own`, como siempre) o viene de
+  // un documento de proveedor (`supplier`) — el documento es opcional, se puede subir después.
   'packages': z.object({
     name: nombre,
     destination: texto(160).min(1, 'El destino es obligatorio'),
+    origin: z.enum(['own', 'supplier']).default('own'),
+    documentId: idRel,
   }).passthrough(),
 };
 

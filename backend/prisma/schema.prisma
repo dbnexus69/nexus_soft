@@ -234,6 +234,7 @@ model empresas {
   paquete_tarifas           paquete_tarifas[]
   paquete_vuelo             paquete_vuelo[]
   paquetes                  paquetes[]
+  documentos_proveedor      documentos_proveedor[]
   pasajeros_detalle         pasajeros_detalle[]
   permisos_rol              permisos_rol[]
   personas                  personas[]
@@ -433,6 +434,11 @@ model paquete_tarifas {
   paquete_id     Int
   tarifa_adulto  Float         @default(0)
   tarifa_menor   Float?
+  /// Spec 060: el bloque financiero de un paquete "Por proveedor" — igual que una línea de venta real
+  /// (costo del proveedor, ganancia y si lleva IVA), no la tarifa por persona que usa uno "Propio".
+  costo_proveedor Float?
+  ta             Float?
+  incluye_iva    Boolean       @default(true)
   vigencia_desde DateTime?
   vigencia_hasta DateTime?
   paquetes       paquetes      @relation(fields: [paquete_id], references: [id])
@@ -463,6 +469,36 @@ model paquete_vuelo {
   @@index([empresa_id])
 }
 
+/// Spec 060: la cotización o el tarifario que manda un proveedor, guardado en el bucket `adjuntos` y
+/// reutilizable por varios paquetes del catálogo. No se edita ni se reemplaza; el borrado es lógico, y
+/// está bloqueado mientras algún paquete lo tenga asignado (FK `ON DELETE RESTRICT` desde `paquetes`).
+model documentos_proveedor {
+  id              Int         @id @default(autoincrement())
+  /// El número que ve la agencia. El `id` es global y con huecos —los huecos
+  /// son las filas de las otras agencias, contables por cualquiera—; este
+  /// empieza en 1 en cada una. Lo pone un disparador de la base, no el código.
+  numero          Int?
+  proveedor_id    Int
+  nombre          String
+  /// `/uploads/<fichero>` del bucket `adjuntos`, como `detalle_venta.voucher_url` (spec 031).
+  archivo         String
+  nombre_original String
+  tipo_mime       String
+  tamano_bytes    Int
+  creado_por_id   Int?
+  creado_at       DateTime    @default(now())
+  deleted_at      DateTime?
+  proveedores     proveedores @relation(fields: [proveedor_id], references: [id])
+  usuarios        usuarios?   @relation(fields: [creado_por_id], references: [id])
+  paquetes        paquetes[]
+  empresa_id      Int         @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
+  empresas        empresas    @relation(fields: [empresa_id], references: [id])
+
+  @@unique([id, empresa_id])
+  @@unique([empresa_id, numero])
+  @@index([empresa_id, proveedor_id])
+}
+
 model paquetes {
   id                        Int                        @id @default(autoincrement())
   /// El número que ve la agencia. El `id` es global y con huecos —los huecos
@@ -474,6 +510,10 @@ model paquetes {
   servicios_incluidos       String?
   no_incluido               String?
   status                    EstadoPaquete              @default(activo)
+  /// Spec 060: `own` (a mano, como siempre) o `supplier` (nace de un documento de proveedor). El
+  /// documento es obligatorio con `supplier` y prohibido con `own` (CHECK en la migración).
+  origen                    String                     @default("own")
+  documento_proveedor_id    Int?
   creado_por_id             Int?
   creado_at                 DateTime                   @default(now())
   deleted_at                DateTime?
@@ -483,6 +523,7 @@ model paquetes {
   paquete_tarifas           paquete_tarifas[]
   paquete_vuelo             paquete_vuelo[]
   usuarios                  usuarios?                  @relation(fields: [creado_por_id], references: [id])
+  documentos_proveedor      documentos_proveedor?      @relation(fields: [documento_proveedor_id], references: [id])
   prod_planes               prod_planes[]
   empresa_id                Int                        @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
   empresas                  empresas                   @relation(fields: [empresa_id], references: [id])
@@ -492,6 +533,7 @@ model paquetes {
   @@unique([id, empresa_id])
   @@unique([empresa_id, numero])
   @@index([empresa_id])
+  @@index([documento_proveedor_id])
 }
 
 model pasajeros_detalle {
@@ -939,6 +981,7 @@ model proveedores {
   status            UserStatus          @default(active)
   detalle_venta     detalle_venta[]
   paquete_proveedor paquete_proveedor[]
+  documentos_proveedor documentos_proveedor[]
   tipos_documento   tipos_documento?    @relation(fields: [tipo_documento_id], references: [id], onDelete: Restrict)
   empresa_id        Int                 @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
   empresas          empresas            @relation(fields: [empresa_id], references: [id])
@@ -1133,6 +1176,7 @@ model usuarios {
   codigos_recuperacion codigos_recuperacion[]
   logs_usuarios        logs_usuarios[]
   paquetes             paquetes[]
+  documentos_proveedor documentos_proveedor[]
   responsables         responsables[]
   sesiones             sesiones[]
   suplantaciones       suplantaciones[]

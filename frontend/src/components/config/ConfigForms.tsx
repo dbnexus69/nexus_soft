@@ -1,10 +1,12 @@
 import type { AppData } from "../../types";
 import { Boxes, PlaneTakeoff, Building2, Coins, Database, MapPin, Luggage, ShieldCheck, Info, Briefcase, ArrowRight, ArrowLeftRight, ArrowLeft, PlusCircle, Trash2, Plane, Bus } from 'lucide-react';
 import * as LuIcons from "react-icons/lu";
-import { FormField, Input, Select, Combobox } from '../ui/Form';
+import { FormField, Input, Select, Combobox, CurrencyInput } from '../ui/Form';
 import { Button } from '../ui/Button';
 import { PaymentMethodForm } from './PaymentMethodForm';
 import { PaymentSourceForm } from './PaymentSourceForm';
+import { SupplierDocumentPicker } from './SupplierDocumentPicker';
+import { calcularIva } from '../../utils/iva';
 
 export default function ConfigForms({ section, formData, setFormData, errors, setErrors, data }: { section: string; formData: any; setFormData: (v: any) => void; errors: Record<string, string>; setErrors: (v: Record<string, string>) => void; data: Pick<AppData, 'config'> }) {
   switch (section) {
@@ -360,18 +362,59 @@ export default function ConfigForms({ section, formData, setFormData, errors, se
                   placeholder="Ej. Cancún, México"
                 />
               </FormField>
-              <FormField label="Noches" error={errors.nights}>
-                <Input 
-                  type="number"
-                  value={formData.nights || ''} 
-                  onChange={e => setFormData({ ...formData, nights: parseInt(e.target.value) })} 
-                  placeholder="Ej. 5"
-                />
-              </FormField>
+              {formData.origin !== 'supplier' && (
+                <FormField label="Noches" error={errors.nights}>
+                  <Input
+                    type="number"
+                    value={formData.nights || ''}
+                    onChange={e => setFormData({ ...formData, nights: parseInt(e.target.value) })}
+                    placeholder="Ej. 5"
+                  />
+                </FormField>
+              )}
             </div>
           </div>
 
+          {/* Origen del paquete (spec 060): a mano, como siempre, o desde un documento de proveedor */}
+          <div className="bg-gray-50 p-4 rounded-xl border border-gray-100 space-y-4">
+            <div className="flex items-center gap-2 bg-white dark:bg-slate-800 p-1 rounded-lg border border-gray-200 dark:border-slate-700 w-fit">
+              <button
+                type="button"
+                onClick={() => setFormData({ ...formData, origin: 'own' })}
+                className={`px-3 py-1 text-xs font-bold rounded-md transition-colors ${
+                  formData.origin !== 'supplier'
+                    ? 'bg-primary/10 text-primary'
+                    : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-slate-700'
+                }`}
+              >
+                Propio
+              </button>
+              <button
+                type="button"
+                onClick={() => setFormData({ ...formData, origin: 'supplier' })}
+                className={`px-3 py-1 text-xs font-bold rounded-md transition-colors ${
+                  formData.origin === 'supplier'
+                    ? 'bg-primary/10 text-primary'
+                    : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-slate-700'
+                }`}
+              >
+                Por proveedor
+              </button>
+            </div>
+            {formData.origin === 'supplier' && (
+              <SupplierDocumentPicker
+                suppliers={data.config.suppliers}
+                supplierName={formData.document?.supplierName || ''}
+                documentId={formData.documentId ? String(formData.documentId) : ''}
+                onChange={({ supplierName, documentId }) =>
+                  setFormData({ ...formData, documentId: documentId || undefined, document: { ...formData.document, supplierName } })
+                }
+              />
+            )}
+          </div>
+
           {/* Vuelo - Estilo TicketForm Completo */}
+          {formData.origin !== 'supplier' && (
           <div className="bg-gray-50 p-4 rounded-xl border border-gray-100 space-y-6">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 gap-2">
               <h4 className="text-xs font-bold text-primary uppercase tracking-widest flex items-center gap-2">
@@ -576,11 +619,13 @@ export default function ConfigForms({ section, formData, setFormData, errors, se
                   ]}
                 />
               </FormField>
-              
+
             </div>
           </div>
+          )}
 
           {/* Alojamiento - Estilo HotelForm */}
+          {formData.origin !== 'supplier' && (
           <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
             <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
               <Building2 size={14} className="text-emerald-600" /> Alojamiento (Plantilla)
@@ -633,8 +678,10 @@ export default function ConfigForms({ section, formData, setFormData, errors, se
               </FormField>
             </div>
           </div>
+          )}
 
           {/* Servicios - Estilo Observaciones */}
+          {formData.origin !== 'supplier' && (
           <div className="grid grid-cols-1 gap-6">
             <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
               <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
@@ -659,9 +706,11 @@ export default function ConfigForms({ section, formData, setFormData, errors, se
               />
             </div>
           </div>
+          )}
 
           {/* Otros Detalles */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {formData.origin !== 'supplier' && (
             <div className="bg-amber-50/20 p-4 rounded-xl border border-amber-100">
               <h4 className="text-xs font-bold text-amber-700 uppercase tracking-widest mb-4 flex items-center gap-2">
                 <ShieldCheck size={14} /> Asistencia Médica
@@ -685,30 +734,69 @@ export default function ConfigForms({ section, formData, setFormData, errors, se
                 </FormField>
               </div>
             </div>
+            )}
 
-            <div className="bg-emerald-50/20 p-4 rounded-xl border border-emerald-100">
-              <h4 className="text-xs font-bold text-emerald-700 uppercase tracking-widest mb-4 flex items-center gap-2">
-                <Briefcase size={14} /> Tarifas Base del Catálogo
-              </h4>
-              <div className="grid grid-cols-1 gap-4">
-                <FormField label="Tarifa Adulto">
-                  <Input 
-                    type="number"
-                    value={formData.rates?.adult || ''} 
-                    onChange={e => setFormData({ ...formData, rates: { ...formData.rates, adult: parseInt(e.target.value) } })} 
-                    placeholder="Ej. 3500000"
+            {formData.origin === 'supplier' ? (
+              // Spec 060: el mismo bloque financiero de una venta real, no la tarifa por persona de un
+              // paquete "Propio" — igual que `PlanForm.tsx`, sin inventar otro cálculo de IVA.
+              <div className="bg-emerald-50/20 p-4 rounded-xl border border-emerald-100">
+                <h4 className="text-xs font-bold text-emerald-700 uppercase tracking-widest mb-4 flex items-center gap-2">
+                  <Briefcase size={14} /> Finanzas
+                </h4>
+                <div className="grid grid-cols-1 gap-4">
+                  <FormField label="Costo Proveedor">
+                    <CurrencyInput
+                      value={formData.rates?.supplierCost || ''}
+                      onChange={val => setFormData({ ...formData, rates: { ...formData.rates, supplierCost: val === '' ? 0 : Number(val) } })}
+                    />
+                  </FormField>
+                  <FormField label="Ganancia">
+                    <CurrencyInput
+                      value={formData.rates?.ta || ''}
+                      onChange={val => setFormData({ ...formData, rates: { ...formData.rates, ta: val === '' ? 0 : Number(val) } })}
+                    />
+                  </FormField>
+                </div>
+                <div className="flex items-center gap-3 mt-4">
+                  <input
+                    type="checkbox"
+                    id="packageSupplierIva"
+                    checked={formData.rates?.incluyeIva !== false}
+                    onChange={e => setFormData({ ...formData, rates: { ...formData.rates, incluyeIva: e.target.checked } })}
+                    className="w-4 h-4 rounded border-gray-300 text-primary focus:ring-primary"
                   />
-                </FormField>
-                <FormField label="Tarifa Menor">
-                  <Input 
-                    type="number"
-                    value={formData.rates?.child || ''} 
-                    onChange={e => setFormData({ ...formData, rates: { ...formData.rates, child: parseInt(e.target.value) } })} 
-                    placeholder="Ej. 2800000"
-                  />
-                </FormField>
+                  <label htmlFor="packageSupplierIva" className="text-sm font-medium text-gray-700 dark:text-slate-300">
+                    Este servicio lleva IVA (19% sobre la ganancia)
+                    {formData.rates?.incluyeIva !== false && (formData.rates?.ta || 0) > 0 &&
+                      ` — $${calcularIva(Number(formData.rates.ta) || 0).toLocaleString('es-CO', { minimumFractionDigits: 0 })}`}
+                  </label>
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="bg-emerald-50/20 p-4 rounded-xl border border-emerald-100">
+                <h4 className="text-xs font-bold text-emerald-700 uppercase tracking-widest mb-4 flex items-center gap-2">
+                  <Briefcase size={14} /> Tarifas Base del Catálogo
+                </h4>
+                <div className="grid grid-cols-1 gap-4">
+                  <FormField label="Tarifa Adulto">
+                    <Input
+                      type="number"
+                      value={formData.rates?.adult || ''}
+                      onChange={e => setFormData({ ...formData, rates: { ...formData.rates, adult: parseInt(e.target.value) } })}
+                      placeholder="Ej. 3500000"
+                    />
+                  </FormField>
+                  <FormField label="Tarifa Menor">
+                    <Input
+                      type="number"
+                      value={formData.rates?.child || ''}
+                      onChange={e => setFormData({ ...formData, rates: { ...formData.rates, child: parseInt(e.target.value) } })}
+                      placeholder="Ej. 2800000"
+                    />
+                  </FormField>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       );

@@ -4,7 +4,9 @@ const router = Router();
 
 // Un id no numérico es un 400, no el 500 que salía de `parseInt` -> NaN -> Prisma.
 // El id del elemento del catálogo. `section` es texto y no se valida aquí.
-paramsNumericos(router, 'id');
+// `documentId`, con nombre distinto de `id`: un mismo router no puede repetir el nombre de un
+// parámetro con otro significado (ver el comentario de `paramsNumericos`).
+paramsNumericos(router, 'id', 'documentId');
 const configController = require('../controllers/config.controller');
 const auth = require('../middleware/auth');
 const paginate = require('../middleware/paginate');
@@ -12,6 +14,7 @@ const { authorize } = require('../middleware/authorize');
 const { validateBySection } = require('../middleware/validate');
 const { ESQUEMAS } = require('../schemas/config.schema');
 const { soloSuperadmin } = require('../middleware/soloSuperadmin');
+const upload = require('../middleware/upload');
 
 // Comunes a todas las agencias: los escribe solo el superadministrador (spec 039, H15). La base también lo exige.
 const CATALOGOS_COMPARTIDOS = new Set(['airlines', 'airports', 'baggage', 'document-types']);
@@ -21,6 +24,14 @@ const compartidoSoloSuperadmin = (req, res, next) =>
 router.use(auth, authorize('config', 'view'));
 
 router.get('/all', configController.getAll);
+
+// Documentos de proveedor (spec 060): rutas literales, antes de `/:section/:id` para que
+// "documents" no se interprete como un id de la sección "packages".
+router.get('/packages/documents', configController.listSupplierDocuments);
+router.post('/packages/documents', authorize('config', 'edit'), upload.single('file'), configController.uploadSupplierDocument);
+router.get('/packages/documents/:documentId/url', configController.getSupplierDocumentUrl);
+router.delete('/packages/documents/:documentId', authorize('config', 'edit'), configController.deleteSupplierDocument);
+
 router.get('/:section', paginate, configController.getSection);
 // Detalle de un elemento: el listado es ligero, el detalle se pide al elegirlo.
 router.get('/:section/:id', configController.getItem);

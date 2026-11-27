@@ -116,6 +116,8 @@ const ESQUEMAS = {
     destination: texto(160).min(1, 'El destino es obligatorio'),
     origin: z.enum(['own', 'supplier'], { errorMap: () => ({ message: 'El origen es own o supplier' }) }).optional(),
     documentId: idRel,
+    // El proveedor de uno por proveedor, por id: se guarda aunque no haya documento (2026-11-27).
+    supplierId: idRel,
     // Los importes del catálogo (spec 065): la tarifa por persona de uno propio y el costo, la ganancia y el IVA de
     // uno por proveedor. Antes entraban sin validar: un negativo se guardaba y un texto llegaba a Prisma (500).
     rates: z.object({

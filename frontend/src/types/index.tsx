@@ -1065,6 +1065,9 @@ export interface TravelPackage {
   origin?: PackageOrigin;
   documentId?: number;
   document?: { id: number; name: string; url: string; supplierId: number; supplierName?: string };
+  /** El proveedor de uno por proveedor: se guarda aunque no tenga documento; con documento, es el del documento. */
+  supplierId?: number;
+  supplierName?: string;
   flight: {
     airline: string;
     supplier?: string;

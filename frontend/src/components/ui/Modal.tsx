@@ -6,6 +6,8 @@ interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
   title: string;
+  /** Una línea bajo el título, p. ej. el tipo y el destino de un paquete en su detalle. */
+  subtitle?: string;
   children: ReactNode;
   footer?: ReactNode;
   /** `form`: 576 px, para un formulario corto con texto de ayuda (líneas de ~65-75 caracteres). */
@@ -17,6 +19,7 @@ export function Modal({
   isOpen,
   onClose,
   title,
+  subtitle,
   children,
   footer,
   size = "md",
@@ -81,9 +84,12 @@ export function Modal({
         {/* Cabecera: franja plana del color de la marca, sin degradado (specs 006 y 064). En oscuro,
             `primary` es un gris claro que no sostiene texto blanco, así que la franja pasa a slate-800. */}
         <div className="px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between flex-shrink-0 rounded-t-xl bg-primary dark:bg-slate-800">
-          <h2 className="text-base sm:text-lg font-heading font-semibold text-white truncate">
-            {title}
-          </h2>
+          <div className="min-w-0">
+            <h2 className="text-base sm:text-lg font-heading font-semibold text-white truncate">
+              {title}
+            </h2>
+            {subtitle && <p className="mt-0.5 text-sm text-white/80 truncate">{subtitle}</p>}
+          </div>
           <button
             onClick={onClose}
             aria-label="Cerrar"

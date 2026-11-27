@@ -2,16 +2,15 @@ import { useId } from 'react';
 import { FormField, Input, CurrencyInput } from '../ui/Form';
 import { SectionHeading } from '../ui/SectionHeading';
 import { SupplierDocumentPicker } from './SupplierDocumentPicker';
-import { calcularIva } from '../../utils/iva';
-import { formatCurrency } from '../../utils/formatters';
+import { PackagePriceSummary } from './PackagePriceSummary';
 
 interface Supplier { id: number; name: string }
 
 /**
  * Paquete «Por proveedor» del catálogo (specs 060 y 065): nombre, destino, proveedor con su documento opcional y el
- * bloque financiero de una venta. Un solo panel con tres secciones y el precio que resulta a la vista, sumado como lo
- * suma el servidor (`saleTotals.js::precioProducto`: costo + ganancia + IVA). Es solo una vista previa: el IVA que se
- * guarda lo recalcula siempre el servidor.
+ * bloque financiero de una venta. Un solo panel con tres secciones y el precio que resulta a la vista
+ * (`PackagePriceSummary`, el mismo del detalle). Es solo una vista previa: el IVA que se guarda lo recalcula siempre el
+ * servidor.
  */
 export function SupplierPackageForm({ formData, setFormData, errors, suppliers }: {
   formData: any;
@@ -24,7 +23,6 @@ export function SupplierPackageForm({ formData, setFormData, errors, suppliers }
   const supplierCost = Number(rates.supplierCost) || 0;
   const profit = Number(rates.ta) || 0;
   const withIva = rates.incluyeIva !== false;
-  const iva = calcularIva(profit, withIva);
   const setRate = (changes: Record<string, unknown>) => setFormData({ ...formData, rates: { ...rates, ...changes } });
 
   return (
@@ -53,10 +51,11 @@ export function SupplierPackageForm({ formData, setFormData, errors, suppliers }
         <SectionHeading as="h4" description="El documento es opcional: queda como respaldo del paquete.">Proveedor</SectionHeading>
         <SupplierDocumentPicker
           suppliers={suppliers}
-          supplierId={formData.document?.supplierId ? String(formData.document.supplierId) : ''}
+          // El proveedor se guarda aunque no haya documento (`supplierId`); con documento, el servidor usa el de este.
+          supplierId={formData.supplierId ? String(formData.supplierId) : ''}
           documentId={formData.documentId ? String(formData.documentId) : ''}
           onChange={({ supplierId, documentId }) =>
-            setFormData({ ...formData, documentId: documentId || undefined, document: { ...formData.document, supplierId: supplierId ? Number(supplierId) : undefined } })
+            setFormData({ ...formData, supplierId: supplierId ? Number(supplierId) : undefined, documentId: documentId || undefined })
           }
         />
       </section>
@@ -90,21 +89,9 @@ export function SupplierPackageForm({ formData, setFormData, errors, suppliers }
           </label>
         </div>
 
-        <dl className="mt-4 space-y-1 border-t border-gray-border pt-3 text-sm tabular-nums">
-          <div className="flex justify-between text-slate-600 dark:text-slate-300">
-            <dt>Costo del proveedor</dt><dd>{formatCurrency(supplierCost)}</dd>
-          </div>
-          <div className="flex justify-between text-slate-600 dark:text-slate-300">
-            <dt>Ganancia</dt><dd>{formatCurrency(profit)}</dd>
-          </div>
-          <div className="flex justify-between text-slate-600 dark:text-slate-300">
-            <dt>IVA</dt><dd>{withIva ? formatCurrency(iva) : 'No lleva'}</dd>
-          </div>
-          <div className="flex items-baseline justify-between pt-2 text-[var(--color-text-main)]">
-            <dt className="font-semibold">Precio de venta</dt>
-            <dd className="text-lg font-bold" aria-live="polite">{formatCurrency(supplierCost + profit + iva)}</dd>
-          </div>
-        </dl>
+        <div className="mt-4 border-t border-gray-border pt-1">
+          <PackagePriceSummary supplierCost={supplierCost} profit={profit} withIva={withIva} live />
+        </div>
       </section>
     </div>
   );

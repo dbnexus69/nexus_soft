@@ -7,6 +7,19 @@ const { columnasDeDocumento } = require('../utils/tipoDocumento');
 const almacenamiento = require('../utils/almacenamiento');
 const { nombreUnico } = require('../middleware/upload');
 
+/**
+ * El proveedor va por id (spec 065): una agencia puede tener dos proveedores con el mismo nombre, y por nombre se
+ * tomaba el primero que apareciera. Uno que no es de la agencia no se ve (RLS) y da 422.
+ */
+async function findAgencySupplier(supplierId) {
+  const proveedor = await prisma.proveedores.findFirst({ where: { id: Number(supplierId) }, select: { id: true } });
+  if (!proveedor) {
+    throw new AppError('Datos inválidos: supplierId: El proveedor no existe', 422, 'VALIDATION_ERROR',
+      [{ field: 'supplierId', message: 'El proveedor no existe' }]);
+  }
+  return proveedor.id;
+}
+
 const SECTION_MAP = {
   // Medios de pago de la agencia: de dónde sale el dinero para pagar a
   // proveedores y comisionistas. La sección y la tabla conservan el nombre de
@@ -160,9 +173,18 @@ const SECTION_MAP = {
     buscarEn: ['nombre', 'destino'],
     usos: [{ etiqueta: 'planes vendidos', modelo: 'prod_planes', campo: 'paqueteId' }],
     orden: { defecto: 'name', campos: { name: 'nombre', destination: 'destino', id: 'id' } },
-    // Spec 060: filtrar la lista por el proveedor del documento — cualquier id vale (`libre`), no una
-    // lista cerrada como los demás filtros.
-    filtros: { supplierId: { campo: 'documentos_proveedor.proveedor_id', libre: true, parse: Number } },
+    // Spec 060: filtrar la lista por proveedor — cualquier id vale (`libre`), no una lista cerrada como los demás
+    // filtros. Desde 2026-11-27 el proveedor de uno por proveedor se guarda en `paquete_proveedor` aunque no tenga
+    // documento; el del documento queda para los creados antes, que no lo guardaban.
+    filtros: {
+      supplierId: {
+        libre: true, parse: Number,
+        where: (id) => ({
+          origen: 'supplier',
+          OR: [{ paquete_proveedor: { some: { proveedor_id: id } } }, { documentos_proveedor: { proveedor_id: id } }],
+        }),
+      },
+    },
     include: {
       paquete_hotel: true, paquete_tarifas: true, paquete_asistencia_medica: true,
       paquete_vuelo: { include: { aerolineas: true } }, paquete_proveedor: { include: { proveedores: true } },
@@ -176,6 +198,7 @@ const SECTION_MAP = {
       paquete_hotel: { select: { noches: true } },
       paquete_tarifas: { select: { tarifa_adulto: true, tarifa_menor: true } },
       documentos_proveedor: { select: { proveedor_id: true, proveedores: { select: { nombre: true } } } },
+      paquete_proveedor: { select: { proveedores: { select: { nombre: true } } } },
     },
     listTransform: (r) => ({
       id: r.id,
@@ -183,7 +206,9 @@ const SECTION_MAP = {
       name: r.nombre,
       destination: r.destino,
       origin: r.origen,
-      supplierName: r.documentos_proveedor?.proveedores?.nombre,
+      supplierName: r.origen === 'supplier'
+        ? (r.paquete_proveedor?.[0]?.proveedores?.nombre || r.documentos_proveedor?.proveedores?.nombre)
+        : undefined,
       nights: r.paquete_hotel?.[0]?.noches || null,
       rates: r.paquete_tarifas?.[0]
         ? { adult: r.paquete_tarifas[0].tarifa_adulto, child: r.paquete_tarifas[0].tarifa_menor }
@@ -196,6 +221,11 @@ const SECTION_MAP = {
       nights: r.paquete_hotel?.[0]?.noches || null,
       origin: r.origen,
       documentId: r.documentos_proveedor?.id,
+      // El proveedor de uno por proveedor: el guardado, o el de su documento si se creó antes de guardarlo (2026-11-27).
+      ...(r.origen === 'supplier' ? {
+        supplierId: r.paquete_proveedor?.[0]?.proveedor_id ?? r.documentos_proveedor?.proveedor_id,
+        supplierName: r.paquete_proveedor?.[0]?.proveedores?.nombre || r.documentos_proveedor?.proveedores?.nombre,
+      } : {}),
       // `Por proveedor` (spec 060): sin secciones de detalle, solo el documento.
       document: r.documentos_proveedor ? {
         id: r.documentos_proveedor.id,
@@ -247,6 +277,17 @@ const SECTION_MAP = {
       const supplierId = d.accommodation?.supplier
         ? await idPorNombre('proveedores', d.accommodation.supplier, 'accommodation.supplier')
         : null;
+      // Uno por proveedor guarda su proveedor aunque no tenga documento (2026-11-27): antes salía solo del documento y,
+      // sin él, el elegido se perdía. Con documento manda el del documento, para que los dos no puedan diferir; uno de
+      // otra agencia no se ve (RLS) y la clave ajena lo rechaza al crear (400), como antes.
+      let packageSupplierId = null;
+      if (esPorProveedor) {
+        const doc = d.documentId
+          ? await prisma.documentos_proveedor.findFirst({ where: { id: Number(d.documentId), deleted_at: null }, select: { proveedor_id: true } })
+          : null;
+        if (doc) packageSupplierId = doc.proveedor_id;
+        else if (d.supplierId) packageSupplierId = await findAgencySupplier(d.supplierId);
+      }
 
       return {
         nombre: d.name || 'Sin nombre',
@@ -299,8 +340,8 @@ const SECTION_MAP = {
         paquete_asistencia_medica: (!esPorProveedor && d.medicalAssistance?.amountUsd) ? {
           create: { cobertura_usd: d.medicalAssistance.amountUsd, dias_cobertura: d.medicalAssistance.coverageDays || 0 }
         } : undefined,
-        paquete_proveedor: (!esPorProveedor && supplierId) ? {
-          create: [{ proveedor_id: supplierId }]
+        paquete_proveedor: (esPorProveedor ? packageSupplierId : supplierId) ? {
+          create: [{ proveedor_id: esPorProveedor ? packageSupplierId : supplierId }]
         } : undefined
       };
     }
@@ -342,6 +383,12 @@ class ConfigService {
         ]);
       }
       const procesado = filtro.parse ? filtro.parse(valor) : valor;
+      // Un filtro con `where` arma su condición (una relación de varias filas, un OR…). Va en `AND` para no pisar el
+      // `OR` de la búsqueda de abajo.
+      if (filtro.where) {
+        where.AND = [...(where.AND || []), filtro.where(procesado)];
+        continue;
+      }
       const [rel, sub] = filtro.campo.split('.');
       if (sub) where[rel] = { ...(where[rel] || {}), [sub]: procesado };
       else where[filtro.campo] = procesado;
@@ -562,21 +609,9 @@ class ConfigService {
    * entre varios paquetes "Por proveedor". No viven como un catálogo propio de `SECTION_MAP` porque se
    * usan siempre dentro del formulario de Paquetes, nunca en su propia pantalla.
    */
-  /**
-   * El proveedor va por id (spec 065): una agencia puede tener dos proveedores con el mismo nombre, y por nombre se
-   * tomaba el primero que apareciera. Uno que no es de la agencia no se ve (RLS) y da 422.
-   */
-  async _proveedorDeLaAgencia(proveedorId) {
-    const proveedor = await prisma.proveedores.findFirst({ where: { id: Number(proveedorId) }, select: { id: true } });
-    if (!proveedor) {
-      throw new AppError('Datos inválidos: supplierId: El proveedor no existe', 422, 'VALIDATION_ERROR',
-        [{ field: 'supplierId', message: 'El proveedor no existe' }]);
-    }
-    return proveedor.id;
-  }
 
   async documentosDeProveedor(supplierId) {
-    const proveedorId = await this._proveedorDeLaAgencia(supplierId);
+    const proveedorId = await findAgencySupplier(supplierId);
     const docs = await prisma.documentos_proveedor.findMany({
       where: { proveedor_id: proveedorId, deleted_at: null },
       orderBy: { creado_at: 'desc' },
@@ -588,7 +623,7 @@ class ConfigService {
   }
 
   async subirDocumentoProveedor({ supplierId, nombre, file }, actorId) {
-    const proveedorId = await this._proveedorDeLaAgencia(supplierId);
+    const proveedorId = await findAgencySupplier(supplierId);
 
     const nombreArchivo = nombreUnico(file);
     await almacenamiento.subir('adjuntos', nombreArchivo, file.buffer, file.mimetype);

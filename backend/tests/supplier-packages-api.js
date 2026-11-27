@@ -80,6 +80,24 @@ async function main() {
   const filtro = await pedir('GET', `/config/packages?supplierId=${prov1.id}&perPage=100`, tokA);
   comprobar('el filtro por proveedor trae solo el del documento', filtro.json?.data?.length === 1 && filtro.json.data[0].id === p1.json.data.id,
     `${filtro.json?.data?.length}`);
+  // El proveedor se guarda aunque no haya documento (2026-11-27); con documento manda el del documento.
+  const p3 = await paquete({ name: 'Sin documento con proveedor', origin: 'supplier', supplierId: prov2.id, rates: tarifas });
+  const detalleP3 = (await pedir('GET', `/config/packages/${p3.json?.data?.id}`, tokA)).json?.data;
+  comprobar('por proveedor sin documento guarda su proveedor',
+    p3.status === 201 && detalleP3?.supplierId === prov2.id && detalleP3?.supplierName === prov2.name && !detalleP3?.document,
+    `HTTP ${p3.status} ${JSON.stringify({ supplierId: detalleP3?.supplierId, supplierName: detalleP3?.supplierName })}`);
+  const filtroP3 = await pedir('GET', `/config/packages?supplierId=${prov2.id}&perPage=100`, tokA);
+  comprobar('el filtro por proveedor encuentra uno sin documento',
+    filtroP3.json?.data?.length === 1 && filtroP3.json.data[0].id === p3.json?.data?.id && filtroP3.json.data[0].supplierName === prov2.name,
+    `${filtroP3.json?.data?.length}`);
+  const conAjeno = await paquete({ name: 'Proveedor ajeno', origin: 'supplier', supplierId: provB.id });
+  comprobar('con el proveedor de otra agencia: 422 en supplierId',
+    conAjeno.status === 422 && conAjeno.json?.error?.details?.[0]?.field === 'supplierId', `HTTP ${conAjeno.status}`);
+  const p4 = await paquete({ name: 'Documento manda', origin: 'supplier', documentId: doc1.json.data.id, supplierId: prov2.id });
+  const detalleP4 = (await pedir('GET', `/config/packages/${p4.json?.data?.id}`, tokA)).json?.data;
+  comprobar('con documento, el proveedor es el del documento', p4.status === 201 && detalleP4?.supplierId === prov1.id,
+    `HTTP ${p4.status} ${detalleP4?.supplierId}`);
+
   const url = await pedir('GET', `/config/packages/documents/${doc1.json.data.id}/url`, tokA);
   comprobar('la URL firmada del documento', url.status === 200 && /^https?:\/\//.test(url.json?.data?.url || ''), `HTTP ${url.status}`);
   const borrarEnUso = await pedir('DELETE', `/config/packages/documents/${doc1.json.data.id}`, tokA);

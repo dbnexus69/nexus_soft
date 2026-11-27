@@ -53,7 +53,41 @@ Con el usuario se decidió:
 5. **Documento.** El aviso «sin documentos» y el botón de subir son un solo recuadro, que dice qué se acepta («PDF, imagen o Word · máx. 5 MB»: lo mismo que `accept` y `middleware/upload.js`). Su texto cambia a «Subir otro documento» si el proveedor ya tiene alguno.
 6. **El botón de crear dice qué crea:** «Crear paquete», «Crear aerolínea»… en todos los catálogos de Configuración (`Config.tsx`, con el `singular` de `catalogs.tsx`).
 
-El formulario «Propio» (transporte, alojamiento, servicios, asistencia y tarifas) se rediseñará en otra spec o en la fase 5 de la 064.
+El formulario «Propio» (transporte, alojamiento, servicios, asistencia y tarifas) se rediseñará en otra spec o en la fase 5 de la 064 (hecho en la spec 066).
+
+## Detalle del paquete (2026-11-27)
+
+Una segunda crítica con `impeccable`, en las mismas condiciones, revisó la ventana de detalle de un paquete por proveedor (`Config.tsx`). Encontró:
+
+- «IVA: Incluido», que es falso: el IVA va sobre la ganancia y se suma aparte (spec 005);
+- que faltaba el precio de venta;
+- un nombre de archivo largo como único acceso al documento, que además se cambiaba por «Abriendo...» al pulsarlo;
+- un error al abrir el documento que salía en la página, detrás de la ventana;
+- un encabezado sin el origen del paquete;
+- un «Editar» teal con texto blanco hecho a mano, que en modo oscuro no llega a 4,5:1.
+
+Se cambió:
+
+1. **El precio con el mismo desglose del formulario:** costo, ganancia, «IVA (19 % de la ganancia)» con su importe o «No lleva», y precio de venta. Formulario y detalle usan el mismo componente, `PackagePriceSummary.tsx`, así que no pueden contar cosas distintas.
+2. **Dos secciones con `SectionHeading`:**
+   - Paquete: destino, proveedor y documento.
+   - Precio.
+3. **El documento es una fila más de la lista.** Es un botón con el nombre recortado (completo en `title`) y el ícono de enlace externo, y avisa a los lectores de pantalla que se abre en una pestaña nueva. Mientras abre conserva el nombre. Si falla, el error aparece debajo, dentro del detalle.
+4. **Encabezado con el origen y el destino** («Por proveedor · Cancún»). Para eso, `Modal` tiene ahora un `subtitle` opcional.
+5. **Botones del pie con `Button`:** «Cerrar» (contorno) y «Editar paquete» (principal), también en el detalle de un paquete «Propio».
+6. **Tildes en el detalle «Propio»:** Duración, Aerolínea, Régimen, Asistencia médica y días.
+
+## El proveedor se guarda aunque no haya documento (2026-11-27)
+
+Hasta aquí el proveedor de un paquete por proveedor salía solo de su documento. El formulario deja elegir el proveedor y subir el documento después, así que sin documento el proveedor elegido se perdía: en el detalle salía «—» y el filtro por proveedor no lo encontraba. El usuario decidió guardarlo siempre. Así se deshace en parte el punto 1 de «Qué cambia», que había quitado `paquete_proveedor` en uno `supplier`.
+
+1. **Dónde se guarda.** En `paquete_proveedor`, la misma tabla del proveedor de uno propio, así que no hace falta migración. El formulario lo manda por id (`supplierId`, validado con Zod). Uno de otra agencia da 422 en `supplierId`.
+2. **Con documento manda el del documento.** El servidor toma el proveedor del documento e ignora `supplierId`, para que los dos no puedan diferir.
+3. **Lectura.** El detalle (`GET /config/packages/:id`) trae `supplierId` y `supplierName` en uno por proveedor. Toma el guardado y, si no hay, el del documento, para los paquetes creados antes de este cambio. La lista y su columna Proveedor leen igual.
+4. **Filtro por proveedor.** Busca en `paquete_proveedor` o en el proveedor del documento, solo entre los paquetes por proveedor. Para eso los filtros del catálogo aceptan un `where` propio, que va en `AND` para no pisar el `OR` de la búsqueda.
+5. **El resto ya leía bien.** La venta y `convertToSale` ya tomaban `paquete_proveedor` cuando faltaba el documento.
+
+`test:paquetes-proveedor` lo cubre: un paquete sin documento con proveedor, el filtro que lo encuentra, el 422 con un proveedor de otra agencia y que con documento manda el del documento. Pasa contra la base local (2026-11-27).
 
 ## Fuera de alcance
 

@@ -15,7 +15,7 @@ import { useAuth } from '../context/AuthContext';
 import { CompanyMark, CompanyStatus, DEFAULT_COLORS } from '../components/companies/companyBrand';
 import { CompanyPanel } from '../components/companies/CompanyPanel';
 import { CreateCompanyModal } from '../components/companies/CreateCompanyModal';
-import { EditCompanyModal } from '../components/companies/EditCompanyModal';
+import { useCompanySelection } from '../components/companies/useCompanySelection';
 import { ImpersonateModal } from '../components/companies/ImpersonateModal';
 
 /**
@@ -46,11 +46,12 @@ export default function Companies() {
   const [reload, setReload] = useState(0);
   const request = useRef(0);
 
-  const [selected, setSelected] = useState<Empresa | null>(null);
+  // La agencia del panel. Editarla es un modo del propio panel (2026-11-27): no abre otra con cambios sin guardar.
+  const selection = useCompanySelection();
+  const selected = selection.selected;
   const [panelKey, setPanelKey] = useState(0);
   const rowButtons = useRef(new Map<number, HTMLButtonElement>());
   const [creating, setCreating] = useState(false);
-  const [editing, setEditing] = useState<Empresa | null>(null);
   const [impersonating, setImpersonating] = useState<Empresa | null>(null);
   const [suspending, setSuspending] = useState<Empresa | null>(null);
   const [changingStatus, setChangingStatus] = useState(false);
@@ -92,7 +93,7 @@ export default function Companies() {
   // Al cerrar el panel, el foco vuelve a la fila que lo abrió.
   const closePanel = () => {
     const id = selected?.id;
-    setSelected(null);
+    selection.close();
     if (id != null) requestAnimationFrame(() => rowButtons.current.get(id)?.focus());
   };
 
@@ -176,7 +177,7 @@ export default function Companies() {
                     <button
                       type="button"
                       ref={el => { if (el) rowButtons.current.set(company.id, el); else rowButtons.current.delete(company.id); }}
-                      onClick={() => setSelected(company)}
+                      onClick={() => selection.select(company)}
                       aria-pressed={isSelected}
                       className={`flex w-full items-center gap-3 overflow-hidden rounded-xl border pr-4 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-highlight ${isSelected ? 'border-highlight/50 bg-highlight-soft/40 dark:bg-slate-800/60' : 'border-slate-200 bg-[#ffffff] hover:border-slate-300 dark:border-slate-800 dark:bg-[#131524] dark:hover:border-slate-700'}`}
                     >
@@ -212,7 +213,9 @@ export default function Companies() {
             refreshKey={panelKey}
             isOwn={selected.id === user?.empresaId}
             onClose={closePanel}
-            onEdit={setEditing}
+            onChanged={refresh}
+            onBackgroundSaveError={setStatusError}
+            {...selection.panelProps}
             onImpersonate={setImpersonating}
             onSuspend={setSuspending}
             onReactivate={company => setStatusOf(company, 'activa')}
@@ -221,13 +224,6 @@ export default function Companies() {
       </RightPanel>
 
       {creating && <CreateCompanyModal onClose={() => setCreating(false)} onCreated={() => { setCreating(false); refresh(); }} />}
-      {editing && (
-        <EditCompanyModal
-          company={editing}
-          onClose={changed => { setEditing(null); if (changed) refresh(); }}
-          onSaved={() => { setEditing(null); refresh(); }}
-        />
-      )}
       <ImpersonateModal company={impersonating} onClose={() => setImpersonating(null)} />
 
       <ConfirmDialog

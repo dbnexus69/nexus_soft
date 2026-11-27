@@ -2,7 +2,7 @@ import { Globe, Hash, Loader2, Mail, MapPin, Phone, Upload } from 'lucide-react'
 import type { PerfilEmpresa } from '../../api';
 import { Card, CardHeader, CardBody } from '../ui/Card';
 import { FormField, Input } from '../ui/Form';
-import { SelectorDeColores } from '../empresa/SelectorDeColores';
+import { BrandColorPicker } from '../empresa/BrandColorPicker';
 import { CONTACT_FIELDS, type ProfileForm } from './profileForm';
 
 interface Props {
@@ -102,9 +102,11 @@ export function CompanyDataTab({ profile, form, errors, editable, set, uploading
             <Input value={form.nombreComercial} onChange={e => set('nombreComercial', e.target.value)} />
           </FormField>
           <div>
-            <p className="mb-2 text-sm font-semibold text-gray-700 dark:text-slate-200">Colores de la marca</p>
-            <p className="mb-3 text-xs text-gray-500 dark:text-slate-400">Se usan en el voucher que recibe el cliente.</p>
-            <SelectorDeColores colores={form.colores} onChange={(key, value) => set('colores', { ...form.colores, [key]: value })} />
+            <BrandColorPicker
+              colors={form.colores}
+              onChange={(key, value) => set('colores', { ...form.colores, [key]: value })}
+              preview={{ name: form.nombreComercial || profile.nombre, logoUrl: profile.logoUrl }}
+            />
             {(errors.colorPrimario || errors.colorAcento || errors.colorRealce) && (
               <p className="mt-2 text-xs text-red-600" role="alert">{errors.colorPrimario || errors.colorAcento || errors.colorRealce}</p>
             )}

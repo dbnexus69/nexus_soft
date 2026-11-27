@@ -104,6 +104,9 @@ coverage/
 # Los datos de las skills son CSV: el *.csv de arriba los dejaba fuera y la búsqueda de ui-ux-pro-max
 # no funcionaba en un clon nuevo.
 !.claude/skills/**/*.csv
+# design-taste-frontend pesa 40 MB (imágenes, SVG y ejemplos): queda solo en el equipo de cada uno.
+.agents/skills/design-taste-frontend/
+.claude/skills/design-taste-frontend
 
 # ==========================================
 # Temporales de trabajo y respaldos

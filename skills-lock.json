@@ -34,10 +34,10 @@
     },
     "impeccable": {
       "source": "pbakaus/impeccable",
-      "commit": "9e460a87ef338ee9d12c7beed8fedc597a5af5f7",
+      "commit": "2fc5e1459efbbf06d92c7306517c286bf12490cf",
       "sourceType": "github",
       "skillPath": ".agents/skills/impeccable/SKILL.md",
-      "computedHash": "b89bce2429b2b581d38620af9b555e2b4762b12f6f4f61fb07fba7757a284b3e"
+      "computedHash": "ba5494cb853df34dc3284176083f954829717c42474107d5d01934b2f43930b4"
     },
     "ponytail": {
       "source": "dietrichgebert/ponytail",

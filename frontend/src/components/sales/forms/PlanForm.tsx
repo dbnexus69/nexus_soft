@@ -538,6 +538,7 @@ export function PlanForm({
             <fieldset disabled={idaBloqueada} className="contents">
             <FormField label={<span>{plan.transportType === 'Terrestre' ? 'Salida Origen (Ida)' : 'Fecha Ida (Vuelo)'} <span className="text-red-500">*</span></span>}>
               <DateTimePicker
+                disabled={idaBloqueada}
                 date={plan.flightDepartureDate || ""}
               time={plan.flightDepartureTime || ""}
                 onChange={(d, t) => onChange({ flightDepartureDate: d, flightDepartureTime: t })}
@@ -548,6 +549,7 @@ export function PlanForm({
             </FormField>
             <FormField label={<span>{plan.transportType === 'Terrestre' ? 'Llegada Destino (Ida)' : 'Llegada Ida (Vuelo)'} <span className="text-red-500">*</span></span>}>
               <DateTimePicker
+                disabled={idaBloqueada}
                 date={plan.flightDepartureArrivalDate || ""}
               time={plan.flightDepartureArrivalTime || ""}
                 onChange={(d, t) => onChange({ flightDepartureArrivalDate: d, flightDepartureArrivalTime: t })}
@@ -560,6 +562,7 @@ export function PlanForm({
             <fieldset disabled={regresoBloqueado} className="contents">
             <FormField label={<span>{plan.transportType === 'Terrestre' ? 'Salida Destino (Regreso)' : 'Fecha Vuelta (Vuelo)'} <span className="text-red-500">*</span></span>}>
               <DateTimePicker
+                disabled={regresoBloqueado}
                 date={plan.flightReturnDate || ""}
               time={plan.flightReturnTime || ""}
                 onChange={(d, t) => onChange({ flightReturnDate: d, flightReturnTime: t })}
@@ -570,6 +573,7 @@ export function PlanForm({
             </FormField>
             <FormField label={<span>{plan.transportType === 'Terrestre' ? 'Llegada Origen (Regreso)' : 'Llegada Vuelta (Vuelo)'} <span className="text-red-500">*</span></span>}>
               <DateTimePicker
+                disabled={regresoBloqueado}
                 date={plan.flightReturnArrivalDate || ""}
               time={plan.flightReturnArrivalTime || ""}
                 onChange={(d, t) => onChange({ flightReturnArrivalDate: d, flightReturnArrivalTime: t })}

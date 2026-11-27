@@ -18,6 +18,12 @@ export interface DateTimePickerProps {
   fieldName: string;
   className?: string;
   popoverDirection?: "up" | "down";
+  /**
+   * Bloquea el campo, el calendario y la hora. Hace falta pasarlo aunque el campo esté en un `<fieldset disabled>`
+   * (un tramo con check-in al corregir una venta, spec 045): el calendario vive en un portal a `document.body`, fuera
+   * del fieldset, y seguía abriéndose y cambiando la fecha.
+   */
+  disabled?: boolean;
 }
 
 export function DateTimePicker({
@@ -29,6 +35,7 @@ export function DateTimePicker({
   fieldName,
   className = "",
   popoverDirection = "up",
+  disabled = false,
 }: DateTimePickerProps) {
   const [displayValue, setDisplayValue] = useState("");
   const [showTimePopover, setShowTimePopover] = useState(false);
@@ -204,6 +211,7 @@ export function DateTimePicker({
         value={displayValue}
         onChange={handleTextChange}
         onBlur={handleBlur}
+        disabled={disabled}
         placeholder="DD/MM/AAAA HH:MM"
         className="w-full px-3 py-2 pr-10 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/50 text-xs bg-white text-gray-700"
       />
@@ -214,7 +222,7 @@ export function DateTimePicker({
 
       {/* El calendario de la librería vive en un portal a `document.body`, no aquí dentro — ver el
           comentario de arriba y el de `DatePicker` en `TicketForm.tsx`, mismo arreglo. */}
-      {posicionActiva && createPortal(
+      {posicionActiva && !disabled && createPortal(
         <div
           style={{ position: "fixed", top: posicionActiva.top, left: posicionActiva.left, width: 32, height: 32 }}
           className="z-[300] cursor-pointer [&>div]:w-full [&>div]:h-full [&_input]:w-full [&_input]:h-full [&_input]:cursor-pointer [&_input]:opacity-0 [&_input]:absolute [&_input]:inset-0 [&_div.absolute]:right-0 [&_div.absolute]:left-auto"
@@ -253,7 +261,7 @@ export function DateTimePicker({
         document.body
       )}
 
-      {showTimePopover && (
+      {showTimePopover && !disabled && (
         <div className={`absolute right-0 bg-white border border-gray-200 rounded-xl shadow-lg p-3 z-50 w-52 text-xs text-gray-700 ${
           direccionAuto === "down" ? "top-full mt-2" : "bottom-full mb-2"
         }`}>

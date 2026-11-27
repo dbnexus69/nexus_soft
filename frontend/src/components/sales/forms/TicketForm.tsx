@@ -573,6 +573,7 @@ export function TicketForm({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <FormField label={<span>Salida <span className="text-red-500">*</span></span>}>
                     <DateTimePicker
+                      disabled={bloqueado(stop)}
                       date={stop.date || ""}
               time={stop.time || ""}
                       onChange={(d, t) => updateStop(type, sIdx, { date: d, time: t })}
@@ -584,6 +585,7 @@ export function TicketForm({
                   
                   <FormField label={<span>Llegada <span className="text-red-500">*</span></span>}>
                     <DateTimePicker
+                      disabled={bloqueado(stop)}
                       date={stop.arrivalDate || ""}
               time={stop.arrivalTime || ""}
                       onChange={(d, t) => updateStop(type, sIdx, { arrivalDate: d, arrivalTime: t })}
@@ -820,6 +822,7 @@ export function TicketForm({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <FormField label={<span>Fecha y hora salida <span className="text-red-500">*</span></span>}>
                     <DateTimePicker
+                      disabled={bloqueado(leg)}
                       date={leg.date || ""}
               time={leg.time || ""}
                       onChange={(d, t) => updateLeg(idx, { date: d, time: t })}
@@ -830,6 +833,7 @@ export function TicketForm({
                   </FormField>
                   <FormField label={<span>Fecha y hora llegada <span className="text-red-500">*</span></span>}>
                     <DateTimePicker
+                      disabled={bloqueado(leg)}
                       date={leg.arrivalDate || ""}
               time={leg.arrivalTime || ""}
                       onChange={(d, t) => updateLeg(idx, { arrivalDate: d, arrivalTime: t })}
@@ -923,6 +927,7 @@ export function TicketForm({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <FormField label={<span>Fecha y hora salida <span className="text-red-500">*</span></span>}>
                   <DateTimePicker
+                    disabled={bloqueado(ticket.returnLeg)}
                     date={ticket.returnLeg?.date || ""}
                     time={ticket.returnLeg?.time || ""}
                     onChange={(d, t) => onChange({ returnLeg: { ...(ticket.returnLeg || { origin: "", destination: "", flightNumber: "", seat: "", date: "", arrivalDate: "", airline: "", baggagePlan: "" }), date: d, time: t } })}
@@ -933,6 +938,7 @@ export function TicketForm({
                 </FormField>
                 <FormField label={<span>Fecha y hora llegada <span className="text-red-500">*</span></span>}>
                   <DateTimePicker
+                    disabled={bloqueado(ticket.returnLeg)}
                     date={ticket.returnLeg?.arrivalDate || ""}
                     time={ticket.returnLeg?.arrivalTime || ""}
                     onChange={(d, t) => onChange({ returnLeg: { ...(ticket.returnLeg || { origin: "", destination: "", flightNumber: "", seat: "", date: "", arrivalDate: "", airline: "", baggagePlan: "" }), arrivalDate: d, arrivalTime: t } })}

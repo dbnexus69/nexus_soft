@@ -73,7 +73,8 @@ export function fieldErrorsOf(err: any): Record<string, string> {
 /** Qué pestaña tiene cada campo, para llevar a quien guarda a la que tiene el error. */
 export const TAB_OF_FIELD: Record<string, 'data' | 'voucher' | 'notices'> = {
   nombreComercial: 'data', nit: 'data', direccion: 'data', telefono: 'data', emailContacto: 'data', sitioWeb: 'data',
-  colorPrimario: 'data', colorAcento: 'data', colorRealce: 'data',
+  // Los colores se editan en la pestaña Voucher, junto a su vista previa (2026-11-27).
+  colorPrimario: 'voucher', colorAcento: 'voucher', colorRealce: 'voucher',
   voucherPie: 'voucher', voucherTerminos: 'voucher', voucherImagenConDatos: 'voucher',
   checkinNoticeHours: 'notices', creditNoticeDays: 'notices',
 };

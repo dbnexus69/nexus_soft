@@ -11,6 +11,7 @@ import type { ClienteDelFormulario } from "../wizardData";
 import { calcularIva } from "../../../utils/iva";
 import { paymentSourceOptions } from "../../../utils/paymentSources";
 import { SectionHeading } from "../../ui/SectionHeading";
+import { SegmentedControl } from "../../ui/SegmentedControl";
 import { formatCurrency } from "../../../utils/formatters";
 
 interface PlanFormProps {
@@ -835,26 +836,13 @@ function PlanTypePicker({ value, locked, onChange, onRelease }: {
     <fieldset>
       <legend className="mb-2 text-sm font-semibold text-[var(--color-text-main)]">Tipo de paquete</legend>
       <div className="flex flex-wrap items-center gap-3">
-        <div role="radiogroup" aria-label="Tipo de paquete" className="inline-flex gap-1 rounded-lg border border-gray-border p-1">
-          {options.map((o) => {
-            const selected = value === o.value;
-            return (
-              <button
-                key={o.value}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                disabled={locked && !selected}
-                onClick={() => onChange(o.value)}
-                className={`rounded-md px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${selected
-                  ? 'bg-highlight-soft text-highlight-ink'
-                  : 'text-slate-600 hover:bg-gray-100 dark:text-slate-300 dark:hover:bg-slate-700'}`}
-              >
-                {o.label}
-              </button>
-            );
-          })}
-        </div>
+        <SegmentedControl
+          label="Tipo de paquete"
+          options={options}
+          value={value}
+          onChange={onChange}
+          isDisabled={v => locked && v !== value}
+        />
         {locked && (
           <button type="button" onClick={onRelease} className="text-xs font-semibold text-highlight-ink underline underline-offset-2 hover:opacity-80">
             Quitar el paquete del catálogo

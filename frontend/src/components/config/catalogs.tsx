@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { PackageOrigin } from '../../types';
 import { ExternalLink } from 'lucide-react';
 import { formatCurrency } from '../../utils/formatters';
 import { PAYMENT_SOURCE_TYPES, paymentSourceTypeLabel } from '../../utils/paymentSources';
@@ -173,7 +174,7 @@ const COL_NOMBRE: ColumnaCatalogo = {
 };
 
 /** Spec 060: los dos orígenes de un paquete, con los valores de `paquetes.origen`. */
-export const PACKAGE_ORIGINS = [
+export const PACKAGE_ORIGINS: { value: PackageOrigin; label: string }[] = [
   { value: 'own', label: 'Propio' },
   { value: 'supplier', label: 'Por proveedor' },
 ];

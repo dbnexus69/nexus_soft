@@ -13,6 +13,7 @@ import { useData } from '../context/DataContext';
 import { useAuth } from '../context/AuthContext';
 import ConfigForms from '../components/config/ConfigForms';
 import { findDuplicatePaymentMethod } from '../components/config/PaymentMethodForm';
+import { describeBaggage } from '../components/config/OwnPackageForm';
 
 import { getConfigSection, getConfigItem, updateConfigItem, createConfigItem as addConfigItem, deleteConfigItem, getSupplierDocumentUrl } from '../api/config';
 import { formatCurrency, formatMealPlan } from '../utils/formatters';
@@ -716,7 +717,7 @@ function ConfigCatalog({ section }: { section?: string }) {
                     <dl className="divide-y divide-slate-200 dark:divide-slate-800">
                       <FilaDetalle rotulo="Aerolinea" valor={viewingPackage.flight?.airline || '-'} />
                       <FilaDetalle rotulo="Ruta" valor={viewingPackage.flight?.route || '-'} />
-                      <FilaDetalle rotulo="Equipaje" valor={`${viewingPackage.flight?.cabinBaggage || '-'} / ${viewingPackage.flight?.checkedBaggage || '-'}`} />
+                      <FilaDetalle rotulo="Equipaje" valor={describeBaggage(viewingPackage.flight?.baggagePlan, config.baggage || [])} />
                     </dl>
                   </div>
                   <div>

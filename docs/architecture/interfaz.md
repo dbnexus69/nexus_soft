@@ -34,6 +34,8 @@ La interfaz no debe parecer generada: se conservan la paleta y las tipografías 
 
 ## Componentes compartidos
 
+- `FormField` marca un campo obligatorio con `required`: un asterisco tras la etiqueta, oculto al lector de pantalla, y `aria-required` en el control conectado (o «(obligatorio)» para el lector si el hijo es un envoltorio). Solo se marca lo obligatorio, nunca lo opcional (066).
+- `SegmentedControl` elige una opción entre pocas como un grupo de radios: borde `gray-border` y la elegida en `highlight-soft`, sin tinte por opción. Lo usan el tipo de paquete de la venta, el origen del paquete y Aéreo/Terrestre del catálogo (066).
 - Los calendarios de fecha (`DatePicker`, `DateTimePicker`) se dibujan en un portal, para que el scroll de una modal no los recorte, y abren hacia el lado con más espacio. Una dirección forzada (`popoverDirection`) se respeta (006, 042 T9).
 - `DateTimePicker` tiene campos separados de día y hora (048; ver [fechas](fechas.md)).
 

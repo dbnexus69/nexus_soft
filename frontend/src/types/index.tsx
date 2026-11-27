@@ -1069,8 +1069,7 @@ export interface TravelPackage {
     airline: string;
     supplier?: string;
     route: string;
-    cabinBaggage?: string;
-    checkedBaggage?: string;
+    /** Solo el nombre del plan («Avianca - Classic»); cabina y bodega se leen del catálogo de Equipaje (spec 066). */
     baggagePlan?: string;
     flightMode?: 'one_way' | 'round_trip';
     transportType?: string;

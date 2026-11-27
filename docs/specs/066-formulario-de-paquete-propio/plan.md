@@ -1,0 +1,10 @@
+# Plan — Spec 066
+
+1. `FormField` (`frontend/src/components/ui/Form.tsx`): respetar `required` con un asterisco `aria-hidden` tras la etiqueta y `aria-required` en el control conectado, igual que `aria-invalid`. (decisión 3, confirmada).
+2. Selector segmentado: sacar el aspecto de `PlanTypePicker` a un componente común pequeño (`frontend/src/components/ui/SegmentedControl.tsx`: opciones, valor, `onChange`, nombre accesible y `disabled` por opción) y usarlo en `PackageOriginPicker` y en Aéreo/Terrestre. `PlanTypePicker` puede pasar a usarlo en el mismo cambio si no altera su comportamiento (bloqueo y «Quitar el paquete del catálogo»); si no, se queda como está.
+3. `OwnPackageForm.tsx`: el panel con las seis secciones de la spec, la conversión de números a `null`, los tramos con su botón de quitar visible y el foco a «Agregar tramo», los errores por campo y los textos en minúscula. Mismas claves de `formData` que hoy.
+4. `ConfigForms.tsx`: `case 'packages'` elige entre `SupplierPackageForm` y `OwnPackageForm`; fuera los imports que queden sin uso (`react-icons`, iconos de Lucide de las cajas).
+5. `SupplierPackageForm.tsx`: `required` en Nombre y Destino.
+6. Prueba jsdom `frontend/tests/own-package-form.cjs` (`pnpm test:own-package-form`) con el montaje de `config-sections.cjs`; correrla con tope de memoria (`timeout 60 systemd-run --user --scope -q -p MemoryMax=512M -p MemorySwapMax=0 node --max-old-space-size=512 tests/own-package-form.cjs`) y comparar nodos con `assert.ok(a === b, …)`, nunca con `assert.equal`.
+7. Comprobar: el recuento de la spec en los archivos tocados, `pnpm build`, `test:own-package-form` y `test:config-sections`. Revisión del usuario en pantalla (claro, oscuro, móvil), con permiso.
+8. Documentación: `frontend/CLAUDE.md` (los dos formularios del catálogo y `required` en `FormField`), `docs/architecture/interfaz.md` (asterisco de obligatorio y selector segmentado en «Componentes compartidos»), `.claude/rules/testing.md` (la prueba nueva), el índice `docs/specs/README.md` y la fase 5 de la 064 (el paquete «Propio», adelantado por la 066).

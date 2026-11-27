@@ -32,14 +32,14 @@ export function SupplierPackageForm({ formData, setFormData, errors, suppliers }
       <section className="p-4">
         <SectionHeading as="h4">Paquete</SectionHeading>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <FormField label="Nombre" error={errors.name} className="mb-0">
+          <FormField label="Nombre" error={errors.name} required className="mb-0">
             <Input
               value={formData.name || ''}
               onChange={e => setFormData({ ...formData, name: e.target.value })}
               placeholder="Cancún mágico"
             />
           </FormField>
-          <FormField label="Destino" error={errors.destination} className="mb-0">
+          <FormField label="Destino" error={errors.destination} required className="mb-0">
             <Input
               value={formData.destination || ''}
               onChange={e => setFormData({ ...formData, destination: e.target.value })}

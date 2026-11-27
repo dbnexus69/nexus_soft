@@ -12,6 +12,7 @@
     "test:quotes-hook": "node tests/quotes-hook.cjs",
     "test:sidebar": "node tests/sidebar.cjs",
     "test:config-sections": "node tests/config-sections.cjs",
+    "test:own-package-form": "node tests/own-package-form.cjs",
     "test:period-report": "node tests/period-report.cjs",
     "preview": "vite preview"
   },

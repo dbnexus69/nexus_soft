@@ -66,20 +66,16 @@ exports.removeItem = async (req, res, next) => {
 // Documentos de proveedor (spec 060): viven dentro del formulario de Paquetes, no en su propia sección.
 exports.listSupplierDocuments = async (req, res, next) => {
   try {
-    const supplierName = req.query.supplierName;
-    if (!supplierName) throw new BadRequestError('Falta el proveedor (supplierName)');
-    success(res, await configService.documentosDeProveedor(supplierName));
+    success(res, await configService.documentosDeProveedor(req.query.supplierId));
   } catch (err) { next(err); }
 };
 
 exports.uploadSupplierDocument = async (req, res, next) => {
   try {
     if (!req.file) throw new BadRequestError('Falta el archivo (campo "file")');
-    const supplierName = req.body.supplierName;
-    if (!supplierName) throw new BadRequestError('Falta el proveedor (supplierName)');
-
+    const { supplierId, name } = req.validatedBody;
     const data = await configService.subirDocumentoProveedor(
-      { proveedorNombre: supplierName, nombre: req.body.name, file: req.file },
+      { supplierId, nombre: name, file: req.file },
       req.suplantacion ? null : req.user.id,
     );
     success(res, data, null, 201);

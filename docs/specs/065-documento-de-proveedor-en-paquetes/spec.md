@@ -23,6 +23,38 @@ La spec 060 de `feat-bayrol` y la de `feat-dario` son dos diseños distintos con
 - **`origin` sigue opcional en el esquema** (como en esta rama), para que editar sin `origin` no lo cambie; se añade `documentId`.
 - **Documento vacío.** Un paquete «Por proveedor» sin documento guarda `documento_proveedor_id` nulo; en `feat-dario` `Number('')` daba 0 y `Number(undefined)`, `NaN`.
 
+## Revisión del 2026-11-26
+
+Auditoría del código traído y de la fusión. Se corrigió:
+
+1. **Convertir una cotización en venta.** La línea cotizada no guarda el tipo del paquete, así que el asistente abría el formulario «Propio», pedía hotel y vuelo, y el servidor los descartaba al guardar la línea `supplier`. Ahora `quotes.service.js::convertToSale` pone en cada paquete el tipo de su paquete de catálogo y, en uno por proveedor, el proveedor del paquete, nunca el que traiga la línea (al cotizar el proveedor está oculto: el de la línea solo puede venir de un paquete propio elegido antes en ella). Ya pasaba en esta rama antes de la fusión (decisión 17 de la 060).
+2. **La ficha de la cotización** enseña los importes de la línea, que son los que suman el total y salen en el PDF, no los del catálogo de ese momento.
+3. **Cambiar de paquete al cotizar** a uno por proveedor vacía el hotel y el vuelo del anterior y pone el proveedor del nuevo.
+4. **Importes del catálogo validados** (`rates`): solo números o cadenas numéricas decimales, no negativos; vacío es «no puesto». Un texto daba 500 y ahora da 422; sin `z.coerce`, que convertía `true`, `false` y los arreglos en números.
+5. **El proveedor del documento va por id** (`supplierId`) al listar y al subir, con Zod: una agencia puede tener dos proveedores con el mismo nombre. Uno de otra agencia da 422. En el selector, el valor de cada opción lleva prefijo (`sup:`), para que escribir un número no elija al proveedor con ese id.
+
+Queda para otra revisión: el tipo de contenido de las subidas lo declara el navegador (afecta también a vouchers y check-in), no hay pantalla para borrar un documento, los endpoints de documentos devuelven la ruta interna del archivo y el correo de una cotización no tiene tope de tamaño para sus adjuntos.
+
+## Formulario del catálogo (2026-11-27)
+
+Una crítica con la skill `impeccable` (en un solo contexto, sobre el código y una captura del usuario, sin navegador) encontró en el formulario «Nuevo paquete» por proveedor:
+
+- dos barras de desplazamiento, la de la ventana y una propia del formulario (`max-h-[70vh]`), que dejaban fuera de la vista el selector de origen;
+- el precio que resulta sin mostrar;
+- el bloque de finanzas a media anchura, con la otra mitad vacía;
+- cajas con tinte y rótulos en mayúsculas.
+
+Con el usuario se decidió:
+
+1. **Componente propio.** La versión por proveedor es `frontend/src/components/config/SupplierPackageForm.tsx`. Es un solo panel con tres secciones (Paquete, Proveedor y Precio) y sigue las reglas de la spec 064. `ConfigForms` la devuelve antes del formulario «Propio», que no cambia salvo por la barra de desplazamiento.
+2. **Precio de venta a la vista.** Debajo de costo, ganancia y la casilla del IVA, un resumen muestra costo, ganancia, IVA (o «No lleva») y precio de venta. Suma como el servidor (`saleTotals.js::precioProducto`: costo + ganancia + IVA, con `calcularIva`). Es solo una vista previa: lo que se guarda lo recalcula el servidor.
+3. **Costo o ganancia en 0 son casos reales:** no se avisa ni se bloquea.
+4. **Una sola barra de desplazamiento,** la del cuerpo del `Modal`, también para el paquete «Propio».
+5. **Documento.** El aviso «sin documentos» y el botón de subir son un solo recuadro, que dice qué se acepta («PDF, imagen o Word · máx. 5 MB»: lo mismo que `accept` y `middleware/upload.js`). Su texto cambia a «Subir otro documento» si el proveedor ya tiene alguno.
+6. **El botón de crear dice qué crea:** «Crear paquete», «Crear aerolínea»… en todos los catálogos de Configuración (`Config.tsx`, con el `singular` de `catalogs.tsx`).
+
+El formulario «Propio» (transporte, alojamiento, servicios, asistencia y tarifas) se rediseñará en otra spec o en la fase 5 de la 064.
+
 ## Fuera de alcance
 
 - Pasar el documento a la línea de una venta o adjuntarlo al voucher de una venta.

@@ -191,10 +191,16 @@ export function PlanForm({
         ta: pkg.rates?.ta || 0,
         incluyeIva: pkg.rates?.incluyeIva !== false,
       };
+      // Al cotizar se vacía también lo de un paquete anterior de la línea: si no, su hotel y su vuelo quedaban en el
+      // detalle y salían en el PDF y en la venta.
       apply(cotizando ? {
+        ...SUPPLIER_CLEARED_FIELDS,
+        packageType: 'supplier',
         packageId: pkg.id,
         packageName: pkg.name,
         planName: pkg.name,
+        // El del paquete, también vacío: si no, quedaba el proveedor de un paquete propio elegido antes.
+        supplier: pkg.accommodation?.supplier || "",
         ...fromRates,
         adultsCount: 2,
         childrenCount: 0,
@@ -238,14 +244,15 @@ export function PlanForm({
   };
 
   // Al cotizar, un paquete «Por proveedor» no pide nada más: lo que hace falta ya está en el catálogo (nombre, destino,
-  // costo, ganancia e IVA), nada que transcribir del documento (spec 060).
+  // costo, ganancia e IVA), nada que transcribir del documento (spec 065). Los importes son los de la línea, que se
+  // copiaron al elegir el paquete y son los que suman el total y salen en el PDF; el catálogo puede cambiar después.
   if (cotizando && esPorProveedor) {
     const filas: Array<[string, string]> = [
       ['Paquete', catalogPackage?.name || ''],
       ['Destino', catalogPackage?.destination || ''],
-      ['Costo proveedor', formatCurrency(catalogPackage?.rates?.supplierCost || 0)],
-      ['Ganancia', formatCurrency(catalogPackage?.rates?.ta || 0)],
-      ['IVA', catalogPackage?.rates?.incluyeIva !== false ? 'Incluido' : 'No incluido'],
+      ['Costo proveedor', formatCurrency(Number(plan.supplierCost) || 0)],
+      ['Ganancia', formatCurrency(Number(plan.ta) || 0)],
+      ['IVA', plan.incluyeIva !== false ? 'Incluido' : 'No incluido'],
     ];
     return (
       <div className="space-y-6">

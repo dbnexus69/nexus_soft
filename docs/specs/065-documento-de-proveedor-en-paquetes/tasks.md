@@ -5,5 +5,9 @@
 - [x] T3. `check:prisma` y `pnpm build` del frontend correctos.
 - [x] T4. Actualizar `test:paquetes-proveedor` y los conteos de `test:aislamiento`.
 - [x] T5. `test:paquetes-proveedor` y `test:aislamiento` en verde contra la base local (2026-11-26).
+- [x] T8. Correcciones de la revisión del 2026-11-26 (spec.md, «Revisión»): conversión de cotización, ficha con los importes de la línea, limpieza al cambiar de paquete, validación de importes y proveedor por id.
+- [x] T10. Formulario del catálogo por proveedor (spec.md, «Formulario del catálogo»): `SupplierPackageForm`, resumen del precio de venta, una sola barra de desplazamiento, recuadro de subida con formatos y límite, y «Crear <catálogo>» en el botón. `pnpm build` correcto (2026-11-27). `test:config-sections` vuelve a pasar: desde T1 fallaba al cargar `api/client.ts` (el selector de documento importa `api/index.ts`, que la prueba no simulaba).
+- [x] T11. Código muerto de Configuración (2026-11-27): imports sin uso en `ConfigForms.tsx` y `Config.tsx`, y `addConfigItem`/`updateConfigItem`/`deleteConfigItem` de `DataContext` con sus tipos, que nadie usaba (`Config.tsx` guarda con `api/config` y recarga con `fetchConfig`); además `Sale`, `invalidateConfigCache` y `backgroundLoadingRef` sin uso en `DataContext`, y `getCurrentMonth` de `utils/formatters.ts`, que se quedó sin llamador. `pnpm build` y `test:config-sections` correctos.
+- [ ] T9. Correr `test:paquetes-proveedor` con las pruebas nuevas de T8.
 - [ ] T6. Revisión en pantalla: crear un paquete por proveedor con y sin documento, filtrarlo, cotizarlo y venderlo.
 - [ ] T7. Aplicar la migración en producción, solo con orden expresa.

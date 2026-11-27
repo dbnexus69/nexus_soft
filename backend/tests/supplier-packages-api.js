@@ -13,10 +13,10 @@ const PREFIJO = 'prueba-paq-prov-';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
-const subirDocumento = (token, supplierName, { contenido = PNG, nombre = 'tarifario.png', tipo = 'image/png' } = {}) => {
+const subirDocumento = (token, supplierId, { contenido = PNG, nombre = 'tarifario.png', tipo = 'image/png' } = {}) => {
   const form = new FormData();
   form.append('file', new Blob([contenido], { type: tipo }), nombre);
-  form.append('supplierName', supplierName);
+  form.append('supplierId', String(supplierId));
   return pedir('POST', '/config/packages/documents', token, undefined, { form });
 };
 
@@ -42,11 +42,16 @@ async function main() {
 
   // ── 1. Documentos del proveedor y paquetes del catálogo (spec 065)
   console.log('\n  Documentos y paquetes');
-  const doc1 = await subirDocumento(tokA, prov1.name);
+  const doc1 = await subirDocumento(tokA, prov1.id);
   comprobar('subir un documento del proveedor: 201', doc1.status === 201, `HTTP ${doc1.status} ${JSON.stringify(doc1.json?.error)}`);
-  const docB = await subirDocumento(tokB, provB.name);
+  const docB = await subirDocumento(tokB, provB.id);
   comprobar('B sube su propio documento: 201', docB.status === 201, `HTTP ${docB.status}`);
-  const lista = await pedir('GET', `/config/packages/documents?supplierName=${encodeURIComponent(prov1.name)}`, tokA);
+  const conProveedorAjeno = await subirDocumento(tokA, provB.id);
+  comprobar('subir con el proveedor de otra agencia: 422 en supplierId',
+    conProveedorAjeno.status === 422 && conProveedorAjeno.json?.error?.details?.[0]?.field === 'supplierId', `HTTP ${conProveedorAjeno.status}`);
+  comprobar('un proveedor que no es un id: 422',
+    (await pedir('GET', '/config/packages/documents?supplierId=Accor', tokA)).status === 422);
+  const lista = await pedir('GET', `/config/packages/documents?supplierId=${prov1.id}`, tokA);
   comprobar('la lista del proveedor trae el documento', lista.status === 200 && lista.json?.data?.some(d => d.id === doc1.json?.data?.id),
     `HTTP ${lista.status}`);
 
@@ -56,6 +61,13 @@ async function main() {
   comprobar('crear un paquete por proveedor con su documento: 201', p1.status === 201, `HTTP ${p1.status} ${JSON.stringify(p1.json?.error)}`);
   const p2 = await paquete({ name: 'Cartagena sin ventas', origin: 'supplier' });
   comprobar('por proveedor sin documento todavía: 201', p2.status === 201, `HTTP ${p2.status} ${JSON.stringify(p2.json?.error)}`);
+  const negativo = await paquete({ name: 'Costo negativo', origin: 'supplier', rates: { supplierCost: -1, ta: 500 } });
+  comprobar('un costo negativo: 422 en rates.supplierCost',
+    negativo.status === 422 && negativo.json?.error?.details?.some(d => d.field === 'rates.supplierCost'), `HTTP ${negativo.status}`);
+  const texto = await paquete({ name: 'Ganancia en texto', origin: 'supplier', rates: { ta: 'mucha' } });
+  comprobar('una ganancia que no es un número: 422, no 500', texto.status === 422, `HTTP ${texto.status}`);
+  const booleano = await paquete({ name: 'Ganancia booleana', origin: 'supplier', rates: { ta: true } });
+  comprobar('un booleano como importe: 422 (no se convierte en 1)', booleano.status === 422, `HTTP ${booleano.status}`);
   const docAjeno = await paquete({ name: 'Documento ajeno', origin: 'supplier', documentId: docB.json.data.id });
   comprobar('con el documento de otra agencia: 400 y no se crea', docAjeno.status === 400, `HTTP ${docAjeno.status}`);
 
@@ -98,6 +110,28 @@ async function main() {
   comprobar('cambiar el origen de un paquete vendido: 409', aPropio.status === 409 && aPropio.json?.error?.code === 'PACKAGE_ORIGIN_LOCKED', `HTTP ${aPropio.status}`);
   const p2Propio = await pedir('PUT', `/config/packages/${p2.json.data.id}`, tokA, { name: 'Cartagena sin ventas', destination: 'Cartagena', origin: 'own' });
   comprobar('uno sin ventas sí cambia de origen', p2Propio.status === 200, `HTTP ${p2Propio.status} ${JSON.stringify(p2Propio.json?.error)}`);
+
+  // Convertir una cotización (spec 065): la línea cotizada no guarda el tipo del paquete, y el asistente lo necesita
+  // para abrir el formulario correcto. Uno por proveedor trae además el proveedor de su documento.
+  const cotizacion = await pedir('POST', '/quotes', tokA, {
+    clientId: cliente.json.data.id,
+    planData: [
+      // Con el proveedor de un paquete propio elegido antes en la línea: al convertir manda el del paquete.
+      { planName: 'Cartagena proveedor', packageId: p1.json.data.id, supplierCost: 1000, ta: 500, supplier: prov2.name },
+      { planName: 'Cartagena sin ventas', packageId: p2.json.data.id, supplierCost: 2000, ta: 300 },
+    ],
+  });
+  comprobar('cotizar los dos paquetes: 201', cotizacion.status === 201, `HTTP ${cotizacion.status} ${JSON.stringify(cotizacion.json?.error)}`);
+  const cotizacionId = cotizacion.json?.data?.id;
+  await pedir('POST', `/quotes/${cotizacionId}/send`, tokA);
+  await pedir('POST', `/quotes/${cotizacionId}/respond`, tokA, { accepted: true });
+  const borrador = await pedir('POST', `/quotes/${cotizacionId}/convert-to-sale`, tokA);
+  const planes = borrador.json?.data?.products?.plan || [];
+  const porPaquete = (id) => planes.find(p => Number(p.packageId) === id);
+  comprobar('al convertir, el paquete por proveedor llega como supplier y con su proveedor',
+    porPaquete(p1.json.data.id)?.packageType === 'supplier' && porPaquete(p1.json.data.id)?.supplier === prov1.name,
+    JSON.stringify(porPaquete(p1.json.data.id)));
+  comprobar('…y el propio, como own', porPaquete(p2.json.data.id)?.packageType === 'own', JSON.stringify(porPaquete(p2.json.data.id)));
 
   // ── 3. Voucher
   console.log('\n  Voucher');

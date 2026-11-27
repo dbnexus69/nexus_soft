@@ -48,7 +48,7 @@ Se documentan en `docs/architecture/interfaz.md` y valen para todo código nuevo
 2. **Asistente de venta (piloto):** `NewSaleWizard`, los tres pasos, `ProductFormsModal`, los 15 formularios con `FinancialSection` y `VoucherField`. La elección del tipo de servicio pasa de tarjetas con foto a una rejilla compacta de icono y nombre. **Revisión del usuario en pantalla antes de seguir.**
 3. **Detalle de venta y cobros:** `SaleDetailContent`, `detail/*`, `SalePaymentsModal`, crédito.
 4. **Listados y demás pantallas:** Ventas, Cotizaciones, Clientes, Vuelos, Comisionistas, Usuarios, Responsables, Agencias, Dashboard, Mi empresa, Login.
-5. **Configuración:** `Config.tsx`, `ConfigForms` y los formularios de catálogo.
+5. **Configuración:** `Config.tsx`, `ConfigForms` y los formularios de catálogo. Adelantado en la spec 065 (2026-11-27): el paquete «Por proveedor» (`SupplierPackageForm`) ya sigue estas reglas, y el botón de crear de cada catálogo dice qué crea («Crear paquete»). Falta el resto, incluido el paquete «Propio».
 6. **Iconos y restos:** fuera `react-icons`, favicon y título reales, y los rótulos que queden en Mayúscula Inicial.
 7. **Modo oscuro por tokens:** los colores pasan a tokens (fondo, superficie, texto, borde) y se retiran los `!important` que repintan clases de Tailwind.
 

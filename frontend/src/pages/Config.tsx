@@ -5,33 +5,12 @@ import { PageHeader } from '../components/ui/PageHeader';
 import { useState, useEffect, useRef, useCallback, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { SKELETON } from '../components/ui/Skeleton';
-import { 
-  Pencil, 
-  Trash2,
-  ListTree, 
-  Database, 
-  Boxes, 
-  CreditCard, 
-  Coins, 
-  IdCard, 
-  PlaneTakeoff, 
-  Building2, 
-  MapPin, 
-  Luggage, 
-  Grid, 
-  List,
-  Compass,
-  Eye,
-  TriangleAlert, FileText } from 'lucide-react';
-import { Card, CardBody } from '../components/ui/Card';
+import { Pencil, Trash2, PlaneTakeoff, Building2, Eye, TriangleAlert, FileText } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
-import { FormField, Input, Select } from '../components/ui/Form';
 import { TableRow, TableCell } from '../components/ui/Table';
 import { useData } from '../context/DataContext';
-import { usePermissions } from '../context/PermissionsContext';
 import { useAuth } from '../context/AuthContext';
-import { ConfigData } from '../types';
 import ConfigForms from '../components/config/ConfigForms';
 import { findDuplicatePaymentMethod } from '../components/config/PaymentMethodForm';
 
@@ -87,7 +66,7 @@ function ConfigCatalog({ section }: { section?: string }) {
   // wizard se quedaba con la de antes hasta el siguiente login. Es el mismo bug
   // que ya se corrigió para ventas (ver docs/designs/retirar-rama-sales-datacontext.md),
   // sin aplicar todavía a config.
-  const { data, addConfigItem: addContextItem, updateConfigItem: updateContextItem, deleteConfigItem: deleteContextItem, fetchConfig } = useData();
+  const { data, fetchConfig } = useData();
   const config = data.config;
   // El módulo sale de la URL (`/config/:section`): lo elige el submenú de Configuración del sidebar (spec 052).
   const currentSection: SectionId = (CATALOGS.find(catalog => catalog.seccion === section) ?? CATALOGS[0]).id;
@@ -608,7 +587,7 @@ function ConfigCatalog({ section }: { section?: string }) {
           <>
             <Button variant="outline" onClick={() => setIsModalOpen(false)} disabled={isSaving}>Cancelar</Button>
             <Button onClick={handleSubmit} disabled={isSaving || !!duplicatePaymentMethod}>
-              {isSaving ? 'Guardando...' : editingItem ? 'Guardar cambios' : 'Crear'}
+              {isSaving ? 'Guardando...' : editingItem ? 'Guardar cambios' : `Crear ${def.singular.toLowerCase()}`}
             </Button>
           </>
         }

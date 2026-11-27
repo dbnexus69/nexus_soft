@@ -17,6 +17,18 @@ const { idTipoDocumento, numeroDocumentoOpcional, tipoYNumeroJuntos } = require(
 const texto = (max = 255) => z.string().trim().max(max);
 const opcional = (max = 255) => texto(max).nullable().optional();
 const nombre = texto(160).min(1, 'El nombre es obligatorio');
+// Un importe del catálogo: un número o una cadena numérica decimal, no negativo. Vacío (`null`, `''`, o un `NaN` que el
+// navegador manda como `null`) es «no puesto». Sin `z.coerce`: convertía `true`, `false`, `[]` y `[123]` en números.
+const NUMERO_EN_TEXTO = /^-?\d+(\.\d+)?$/;
+const importe = z.preprocess(
+  (v) => {
+    if (typeof v !== 'string') return v;
+    const t = v.trim();
+    if (t === '') return null;
+    return NUMERO_EN_TEXTO.test(t) ? Number(t) : v;
+  },
+  z.number({ invalid_type_error: 'Debe ser un número' }).finite('Debe ser un número').min(0, 'No puede ser negativo').nullable(),
+).optional();
 /** Id de una relación: llega como número o como cadena según el formulario. */
 const idRel = z.union([z.coerce.number().int().positive(), z.literal('')]).nullable().optional();
 
@@ -104,7 +116,20 @@ const ESQUEMAS = {
     destination: texto(160).min(1, 'El destino es obligatorio'),
     origin: z.enum(['own', 'supplier'], { errorMap: () => ({ message: 'El origen es own o supplier' }) }).optional(),
     documentId: idRel,
+    // Los importes del catálogo (spec 065): la tarifa por persona de uno propio y el costo, la ganancia y el IVA de
+    // uno por proveedor. Antes entraban sin validar: un negativo se guardaba y un texto llegaba a Prisma (500).
+    rates: z.object({
+      adult: importe, child: importe, supplierCost: importe, ta: importe,
+      incluyeIva: z.boolean({ invalid_type_error: 'El IVA es sí o no' }).optional(),
+    }).passthrough().nullable().optional(),
   }).passthrough(),
 };
 
-module.exports = { ESQUEMAS, TIPOS_DE_MEDIO };
+// Documentos de proveedor (spec 065): el proveedor va por id, y el nombre del documento es opcional (sin él, el del
+// archivo). El cuerpo de la subida es multipart: `multer` lo deja en `req.body` como texto.
+const supplierId = z.coerce.number({ invalid_type_error: 'El proveedor no es válido' })
+  .int('El proveedor no es válido').positive('El proveedor no es válido');
+const supplierDocumentsQuerySchema = z.object({ supplierId }).passthrough();
+const supplierDocumentUploadSchema = z.object({ supplierId, name: texto(160).min(1).optional() });
+
+module.exports = { ESQUEMAS, TIPOS_DE_MEDIO, supplierDocumentsQuerySchema, supplierDocumentUploadSchema };

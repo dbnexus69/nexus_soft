@@ -11,8 +11,8 @@ const configController = require('../controllers/config.controller');
 const auth = require('../middleware/auth');
 const paginate = require('../middleware/paginate');
 const { authorize } = require('../middleware/authorize');
-const { validate, validateBySection } = require('../middleware/validate');
-const { ESQUEMAS } = require('../schemas/config.schema');
+const { validate, validateQuery, validateBySection } = require('../middleware/validate');
+const { ESQUEMAS, supplierDocumentsQuerySchema, supplierDocumentUploadSchema } = require('../schemas/config.schema');
 const { soloSuperadmin } = require('../middleware/soloSuperadmin');
 const upload = require('../middleware/upload');
 
@@ -27,8 +27,9 @@ router.get('/all', configController.getAll);
 
 // Documentos de proveedor (spec 060): rutas literales, antes de `/:section/:id` para que
 // "documents" no se interprete como un id de la sección "packages".
-router.get('/packages/documents', configController.listSupplierDocuments);
-router.post('/packages/documents', authorize('config', 'edit'), upload.single('file'), configController.uploadSupplierDocument);
+router.get('/packages/documents', validateQuery(supplierDocumentsQuerySchema), configController.listSupplierDocuments);
+router.post('/packages/documents', authorize('config', 'edit'), upload.single('file'), validate(supplierDocumentUploadSchema),
+  configController.uploadSupplierDocument);
 router.get('/packages/documents/:documentId/url', configController.getSupplierDocumentUrl);
 router.delete('/packages/documents/:documentId', authorize('config', 'edit'), configController.deleteSupplierDocument);
 

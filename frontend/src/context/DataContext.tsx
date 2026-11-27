@@ -1,9 +1,8 @@
 import { createContext, useContext, useEffect, useState, ReactNode, useCallback, useRef } from 'react';
-import { AppData, ConfigData, DashboardStats, User, Client, Sale, Flight, Responsable, CommissionAgent, RolePermissions, ADMIN_PERMISSIONS, DEFAULT_ASESOR_PERMISSIONS, DEFAULT_FREELANCER_PERMISSIONS, normalizeRolePermissions } from '../types';
+import { AppData, DashboardStats, User, Client, Flight, Responsable, CommissionAgent, RolePermissions, ADMIN_PERMISSIONS, DEFAULT_ASESOR_PERMISSIONS, DEFAULT_FREELANCER_PERMISSIONS, normalizeRolePermissions } from '../types';
 import * as api from '../api';
 import { fetchAllPages } from '../api/fetchAll';
 import { useAuth } from './AuthContext';
-import { getCurrentMonth } from '../utils/formatters';
 import {
   saveClientsCache,
   loadClientsCache,
@@ -20,17 +19,10 @@ import {
 import {
   saveConfigCache,
   loadConfigCache,
-  invalidateConfigCache,
 } from '../utils/configCache';
 
 // Limpiar caché de permisos de rol si quedó de versiones anteriores
 try { localStorage.removeItem('nexus_role_permissions_cache'); } catch {}
-
-type ConfigSection = 'cards' | 'paymentMethods' | 'documentTypes' | 'airlines' | 'suppliers' | 'airports' | 'baggage' | 'packages';
-
-// Las secciones del catálogo tienen formas distintas, pero todas se editan por `id`.
-type ItemConfig = { id: number } & Record<string, unknown>;
-const listaDe = (config: ConfigData, section: ConfigSection) => (config[section] ?? []) as unknown as ItemConfig[];
 
 interface DataContextType {
   data: AppData;
@@ -52,9 +44,6 @@ interface DataContextType {
   updateResponsable: (id: number, responsable: Record<string, unknown>) => Promise<void>;
   setResponsableStatus: (id: number, status: Responsable['status']) => Promise<void>;
   updateFlight: (id: string, flight: (Partial<Flight> & { sinEnvio?: boolean }) | FormData) => Promise<{ emailStatus?: string }>;
-  addConfigItem: (section: ConfigSection, item: Record<string, unknown>) => Promise<Record<string, unknown>>;
-  updateConfigItem: (section: ConfigSection, id: number, item: Record<string, unknown>) => Promise<void>;
-  deleteConfigItem: (section: ConfigSection, id: number) => Promise<void>;
 }
 
 const emptyData: AppData = {
@@ -107,7 +96,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
   });
   const [dashboardData, setDashboardData] = useState<DashboardStats | null>(() => loadDashboardCache());
   const [dashboardLoading, setDashboardLoading] = useState<boolean>(() => !loadDashboardCache());
-  const backgroundLoadingRef = useRef(false);
   // La última petición del dashboard. Antes una llamada con otra en curso se descartaba: si el rango cambiaba
   // mientras cargaba el anterior, la pantalla se quedaba con los datos del rango viejo. Ahora todas salen y
   // solo la más reciente pinta; una respuesta que llega tarde se ignora.
@@ -393,105 +381,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return api.updateCheckin(id, flightUpdate);
   };
 
-
-  const addConfigItem = async (section: ConfigSection, item: Record<string, unknown>): Promise<Record<string, unknown>> => {
-    const list = listaDe(data.config, section) || [];
-    const maxId = list.reduce((max: number, i) => {
-      const idNum = Number(i.id);
-      return !isNaN(idNum) && idNum > max ? idNum : max;
-    }, 0);
-    const tempId = maxId + 1;
-
-    const optimisticItem = { id: tempId, ...item };
-
-    setData(prev => {
-      const nextConfig = {
-        ...prev.config,
-        [section]: [...listaDe(prev.config, section), optimisticItem]
-      };
-      saveConfigCache(nextConfig);
-      return { ...prev, config: nextConfig };
-    });
-
-    try {
-      const created = await api.createConfigItem(section, item);
-      setData(prev => {
-        const nextConfig = {
-          ...prev.config,
-          [section]: listaDe(prev.config, section).map((i) => i.id === tempId ? created : i)
-        };
-        saveConfigCache(nextConfig);
-        return { ...prev, config: nextConfig };
-      });
-      return created;
-    } catch (err) {
-      setData(prev => {
-        const nextConfig = {
-          ...prev.config,
-          [section]: listaDe(prev.config, section).filter((i) => i.id !== tempId)
-        };
-        saveConfigCache(nextConfig);
-        return { ...prev, config: nextConfig };
-      });
-      throw err;
-    }
-  };
-
-  const updateConfigItem = async (section: ConfigSection, id: number, itemUpdate: Record<string, unknown>) => {
-    const originalItem = listaDe(data.config, section).find((i) => i.id === id);
-
-    setData(prev => {
-      const nextConfig = {
-        ...prev.config,
-        [section]: listaDe(prev.config, section).map((i) => i.id === id ? { ...i, ...itemUpdate } : i)
-      };
-      saveConfigCache(nextConfig);
-      return { ...prev, config: nextConfig };
-    });
-
-    try {
-      await api.updateConfigItem(section, id, itemUpdate);
-    } catch (err) {
-      setData(prev => {
-        const nextConfig = {
-          ...prev.config,
-          [section]: listaDe(prev.config, section).map((i) => i.id === id ? originalItem : i)
-        };
-        saveConfigCache(nextConfig);
-        return { ...prev, config: nextConfig };
-      });
-      throw err;
-    }
-  };
-
-  const deleteConfigItem = async (section: ConfigSection, id: number) => {
-    const originalList = listaDe(data.config, section);
-
-    setData(prev => {
-      const nextConfig = {
-        ...prev.config,
-        [section]: listaDe(prev.config, section).filter((i) => i.id !== id)
-      };
-      saveConfigCache(nextConfig);
-      return { ...prev, config: nextConfig };
-    });
-
-    try {
-      await api.deleteConfigItem(section, id);
-    } catch (err) {
-      setData(prev => {
-        const nextConfig = {
-          ...prev.config,
-          [section]: originalList
-        };
-        saveConfigCache(nextConfig);
-        return { ...prev, config: nextConfig };
-      });
-      throw err;
-    }
-  };
-
-
   return (
     <DataContext.Provider value={{
       data,
@@ -511,9 +400,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
       updateResponsable,
       setResponsableStatus,
       updateFlight,
-      addConfigItem,
-      updateConfigItem,
-      deleteConfigItem,
     }}>
       {children}
     </DataContext.Provider>

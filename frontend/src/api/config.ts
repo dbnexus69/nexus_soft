@@ -57,15 +57,15 @@ export interface SupplierDocument {
 }
 
 // Documentos de proveedor (spec 060): viven dentro del formulario de Paquetes, no en su propia sección.
-export async function listSupplierDocuments(supplierName: string) {
-  const res = await api.get<{ data: SupplierDocument[] }>('/config/packages/documents', { params: { supplierName } });
+export async function listSupplierDocuments(supplierId: number) {
+  const res = await api.get<{ data: SupplierDocument[] }>('/config/packages/documents', { params: { supplierId } });
   return res.data.data;
 }
 
-export async function uploadSupplierDocument(supplierName: string, file: File) {
+export async function uploadSupplierDocument(supplierId: number, file: File) {
   const body = new FormData();
   body.append('file', file);
-  body.append('supplierName', supplierName);
+  body.append('supplierId', String(supplierId));
   const res = await api.post<{ data: SupplierDocument }>('/config/packages/documents', body, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });

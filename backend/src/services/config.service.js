@@ -286,13 +286,14 @@ const SECTION_MAP = {
         // El bloque financiero se llena a mano siempre, sin importar el origen — pero "Por proveedor"
         // usa el de una venta real (costo, ganancia, IVA) en vez de la tarifa por persona (spec 060).
         paquete_tarifas: d.rates ? {
+          // `Number`: el controlador pasa el cuerpo sin la conversión del esquema, que ya comprobó que son números.
           create: [esPorProveedor ? {
-            costo_proveedor: d.rates.supplierCost || 0,
-            ta: d.rates.ta || 0,
+            costo_proveedor: Number(d.rates.supplierCost) || 0,
+            ta: Number(d.rates.ta) || 0,
             incluye_iva: d.rates.incluyeIva !== false,
           } : {
-            tarifa_adulto: d.rates.adult || 0,
-            tarifa_menor: d.rates.child || 0,
+            tarifa_adulto: Number(d.rates.adult) || 0,
+            tarifa_menor: Number(d.rates.child) || 0,
           }]
         } : undefined,
         paquete_asistencia_medica: (!esPorProveedor && d.medicalAssistance?.amountUsd) ? {
@@ -561,10 +562,21 @@ class ConfigService {
    * entre varios paquetes "Por proveedor". No viven como un catálogo propio de `SECTION_MAP` porque se
    * usan siempre dentro del formulario de Paquetes, nunca en su propia pantalla.
    */
-  /** `proveedorNombre`, no un id: el combobox de proveedor de este formulario (`ui/Form.tsx::Combobox`)
-   *  solo da nombres, igual que el resto de referencias a proveedor en este mismo catálogo. */
-  async documentosDeProveedor(proveedorNombre) {
-    const proveedorId = await idPorNombre('proveedores', proveedorNombre, 'supplierName');
+  /**
+   * El proveedor va por id (spec 065): una agencia puede tener dos proveedores con el mismo nombre, y por nombre se
+   * tomaba el primero que apareciera. Uno que no es de la agencia no se ve (RLS) y da 422.
+   */
+  async _proveedorDeLaAgencia(proveedorId) {
+    const proveedor = await prisma.proveedores.findFirst({ where: { id: Number(proveedorId) }, select: { id: true } });
+    if (!proveedor) {
+      throw new AppError('Datos inválidos: supplierId: El proveedor no existe', 422, 'VALIDATION_ERROR',
+        [{ field: 'supplierId', message: 'El proveedor no existe' }]);
+    }
+    return proveedor.id;
+  }
+
+  async documentosDeProveedor(supplierId) {
+    const proveedorId = await this._proveedorDeLaAgencia(supplierId);
     const docs = await prisma.documentos_proveedor.findMany({
       where: { proveedor_id: proveedorId, deleted_at: null },
       orderBy: { creado_at: 'desc' },
@@ -575,15 +587,15 @@ class ConfigService {
     }));
   }
 
-  async subirDocumentoProveedor({ proveedorNombre, nombre, file }, actorId) {
-    const proveedorId = await idPorNombre('proveedores', proveedorNombre, 'supplierName');
+  async subirDocumentoProveedor({ supplierId, nombre, file }, actorId) {
+    const proveedorId = await this._proveedorDeLaAgencia(supplierId);
 
     const nombreArchivo = nombreUnico(file);
     await almacenamiento.subir('adjuntos', nombreArchivo, file.buffer, file.mimetype);
     try {
       const doc = await prisma.documentos_proveedor.create({
         data: {
-          proveedor_id: Number(proveedorId),
+          proveedor_id: proveedorId,
           nombre: nombre || file.originalname,
           archivo: `/uploads/${nombreArchivo}`,
           nombre_original: file.originalname,

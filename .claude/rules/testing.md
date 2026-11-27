@@ -30,6 +30,7 @@ No ejecutar pruebas por rutina. Elige la comprobación más pequeña que cubra e
 - Cambios en límites de usuarios por empresa: `pnpm test:limite-usuarios`, con permiso.
 - Cambios en imágenes de cotizaciones: `pnpm test:cotizacion-imagenes`, con permiso.
 - Cambios en paquetes por proveedor o en el envío de sus vouchers al cliente (specs 060 a 063 y 065): `pnpm test:paquetes-proveedor`, con permiso.
+- Cambios en el panel de un usuario o en su formulario (`UserDetailPanel`, `UserForm`): `pnpm test:user-panel-edit` en `frontend/`, sin BD (jsdom: editar en el panel, guardar, error por campo, descartar cambios, cuenta protegida y, desde la tabla con `useUserPanel`, el mismo usuario, otro usuario, un guardado que termina tarde, campos y calendario bloqueados al guardar, una edición nueva que no hereda el guardado anterior ni su error, y la solicitud de cambio que no queda colgada).
 - Cambios en el formulario del paquete «Propio» del catálogo o en `required` de `FormField` (spec 066): `pnpm test:own-package-form` en `frontend/`, sin BD (jsdom: números sin `NaN`, quitar un tramo con el teclado, obligatorios y errores del servidor por campo).
 - Cambios en el informe de Estadísticas (spec 053): `pnpm test:previous-period` y `pnpm test:ranking` sin BD y `pnpm test:estadisticas-api` con permiso, en `backend/`; `pnpm test:period-report` en `frontend/`.
 - Cambios en los filtros del listado de cotizaciones: `pnpm test:quote-filters` sin BD y `pnpm test:quote-filters-api` con permiso.

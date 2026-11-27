@@ -91,6 +91,11 @@ interface DatePickerProps {
   popoverDirection?: "up" | "down";
   /** Tamaño de letra del campo; `text-xs` por defecto. Para alinearlo con los combos de al lado, `""`. */
   textClassName?: string;
+  /**
+   * Bloquea el campo y el calendario. Hace falta pasarlo aunque el campo esté en un `<fieldset disabled>`: la zona que
+   * abre el calendario vive en un portal a `document.body`, fuera del fieldset, y seguiría abriéndolo.
+   */
+  disabled?: boolean;
 }
 
 // Alto aproximado del calendario de un mes (cabecera + días + margen), para
@@ -108,6 +113,7 @@ export function DatePicker({
   className = "",
   popoverDirection,
   textClassName = "text-xs",
+  disabled = false,
 }: DatePickerProps) {
   const [displayValue, setDisplayValue] = useState("");
   // Sin `triggerError` (cliente, usuario, crédito, cotización, comisionistas) el campo avisa por su cuenta:
@@ -276,6 +282,7 @@ export function DatePicker({
         value={displayValue}
         onChange={handleTextChange}
         onBlur={handleBlur}
+        disabled={disabled}
         placeholder="DD/MM/AAAA"
         className={`w-full px-3 py-2 pr-10 border border-gray-border rounded-lg focus:outline-none focus:ring-2 focus:ring-[#00828a]/50 ${textClassName} bg-white text-gray-700`}
       />
@@ -294,7 +301,7 @@ export function DatePicker({
         la modal escapa del recorte; `posicionActiva` lo deja pintado en el
         mismo sitio exacto de siempre, con coordenadas de ventana.
       */}
-      {posicionActiva && createPortal(
+      {posicionActiva && !disabled && createPortal(
         <div
           style={{ position: "fixed", top: posicionActiva.top, left: posicionActiva.left, width: 32, height: 32 }}
           className="z-[300] cursor-pointer [&>div]:w-full [&>div]:h-full [&_input]:w-full [&_input]:h-full [&_input]:cursor-pointer [&_input]:opacity-0 [&_input]:absolute [&_input]:inset-0 [&_div.absolute]:right-0 [&_div.absolute]:left-auto"

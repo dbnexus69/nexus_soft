@@ -85,12 +85,12 @@ export function Layout() {
         onToggleCollapsed={toggleCollapsed}
       />
 
-      {/* Panel derecho: el espejo del sidebar. En escritorio empuja el contenido
-          (el `lg:pr-96` de abajo); en pantallas estrechas se superpone. */}
+      {/* Panel derecho: el espejo del sidebar, de 480 px. Desde 1280 px empuja el contenido (el `xl:pr-[30rem]`
+          de abajo); por debajo se superpone: a 1024 px, con el sidebar abierto, a la página le quedaban ~290 px. */}
       <aside
         ref={setRightPanelEl}
         aria-hidden={!rightPanelOpen}
-        className={`fixed inset-y-0 right-0 z-30 w-full overflow-y-auto border-l border-slate-200 bg-[#ffffff] transition-transform duration-300 ease-out motion-reduce:transition-none sm:w-96 dark:border-slate-800/60 dark:bg-[#0d0f17] ${
+        className={`fixed inset-y-0 right-0 z-30 w-full overflow-y-auto border-l border-slate-200 bg-[#ffffff] transition-transform duration-300 ease-out motion-reduce:transition-none sm:w-[30rem] dark:border-slate-800/60 dark:bg-[#0d0f17] ${
           rightPanelOpen ? 'translate-x-0' : 'invisible translate-x-full'
         }`}
       />
@@ -99,7 +99,7 @@ export function Layout() {
       <div
         className={`relative z-10 transition-[padding] duration-300 ease-out motion-reduce:transition-none ${
           isRail ? 'md:pl-[4.75rem]' : 'md:pl-64'
-        } ${rightPanelOpen ? 'lg:pr-96' : ''}`}
+        } ${rightPanelOpen ? 'xl:pr-[30rem]' : ''}`}
       >
         {user?.suplantacionId && (
           <div className="bg-red-600 text-white px-4 py-2 text-center text-sm font-medium flex justify-center items-center gap-4">

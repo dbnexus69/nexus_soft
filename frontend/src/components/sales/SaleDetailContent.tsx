@@ -18,7 +18,7 @@ import { formaDe } from "./detail/serviceShapes";
 interface SaleDetailContentProps {
   /** La venta de la lista (lo que ya se tiene); el detalle completo se pide por su id. */
   selectedSale: Sale;
-  /** `panel`: el panel derecho (384 px); los metadatos van en dos columnas en vez de tres. */
+  /** `panel`: el panel derecho (480 px); los metadatos van en dos columnas en vez de tres. */
   layout?: 'dialog' | 'panel';
 }
 

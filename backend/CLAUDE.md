@@ -46,8 +46,16 @@ Se carga al trabajar dentro de `backend/`; el `CLAUDE.md` raíz y `.claude/rules
   por correo (spec 043), el documento va adjunto aparte si la línea es un paquete `supplier`
   (`quotes.service.js::sendQuote`). El PDF de la cotización también lo muestra (ajuste 2026-11-28,
   `quotes/index.js::documentosDePaquetes` + `quotes/template.js`): si es una imagen se embebe en la
-  sección de Paquetes igual que una foto de cotización; si no (PDF, Word), solo su nombre — se busca
-  fresco por `packageId` en cada generación, la línea guardada no lo precarga. En Cotizaciones, un
+  sección de Paquetes igual que una foto de cotización, grande pero con un alto acotado (480pt, no el
+  máximo de la página) para que normalmente quede completo en la primera —`pdfmake` nunca corta una
+  imagen a la mitad entre páginas, pasaría entera a la siguiente si no cupiera—; si no (PDF, Word),
+  solo su nombre — se busca fresco por `packageId` en cada generación, la línea guardada no lo
+  precarga. La ficha de esa línea en el PDF muestra solo el nombre del plan: la cotización nunca pide
+  pasajeros ni tipo de paquete para una de `supplier`, así que mostrar "2 adultos" (el valor por
+  defecto de cualquier línea de plan) o "Tipo de paquete: Por proveedor" sería inventado — el
+  mecanismo que decide esto (`sections.js::SECCIONES`, `p.packageType === 'supplier' ? null :
+  packageBlock(...)`) ya existía de antes para la venta; la cotización solo le marca `packageType`
+  fresco al generar el PDF, por `packageId`, porque la línea guardada no lo trae. En Cotizaciones, un
   paquete `supplier` no pide llenar nada: se
   reemplaza el formulario por una ficha de solo lectura con los datos del catálogo (`PlanForm.tsx`,
   gateado por `cotizando && origin === 'supplier'`); en Ventas sigue el formulario completo a mano, con

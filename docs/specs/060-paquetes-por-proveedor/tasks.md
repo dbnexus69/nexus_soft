@@ -2,8 +2,8 @@
 
 Leyenda: `[x]` hecho · `[~]` hecho, con algo por confirmar · `[ ]` pendiente
 
-**Estado (2026-11-27).** Implementada y aplicada contra la base compartida. Probada en pantalla, con
-ajustes tras la primera prueba (T8).
+**Estado (2026-11-28).** Implementada y aplicada contra la base compartida. Probada en pantalla, con
+ajustes tras la primera prueba (T8) y tras el merge con `feat-bayrol` (T9).
 
 ## T1 · Schema y migración (backend) `[x]`
 
@@ -60,7 +60,41 @@ A pedido del usuario:
   un selector para cambiar de paquete. En Ventas sigue el formulario completo (decisión 12, sin cambios).
 - Verificación de que "Propio" comparte campos con el formulario real de venta: **se encontró que no
   comparten casi ninguno** (ver el spec para el detalle) — queda pendiente, es un tema aparte de esta
-  spec, a decidir con el usuario.
+  spec, a decidir con el usuario. **Resuelto en T9** (el bloque financiero, que era lo que no calzaba).
+
+## T9 · Tras el merge con `feat-bayrol`, y mejoras pedidas en pantalla `[x]`
+
+El merge de `feat-bayrol` (25 commits, specs 061-066 suyas) se resolvió a favor de esta spec en todo
+lo de paquetes — su propio último commit ya reconocía esta como la versión correcta. Verificación y
+ajustes posteriores, a pedido del usuario:
+
+- **Build roto por el merge, corregido**: `DataContext.tsx` perdió `addConfigItem`/`updateConfigItem`/
+  `deleteConfigItem` sin conflicto textual (esta rama no había tocado esa región); se restauraron.
+  `docs/specs/README.md` y `frontend/CLAUDE.md` tenían la spec 066 documentada como adoptada cuando en
+  realidad se descartó junto con la 065 — corregido.
+- **Paquete "Propio" sin tarifa por persona**: ahora usa el mismo bloque financiero (costo proveedor,
+  ganancia, IVA) que "Por proveedor" — resuelve el pendiente de T8. `PlanForm.tsx` autocompleta ese
+  precio al elegir el paquete, para cualquier origen.
+- **El voucher de la cotización muestra el documento**: embebido si es imagen (grande, acotado para
+  que quepa en la primera página), solo el nombre si no. La ficha del paquete en el PDF muestra solo
+  el nombre del plan (sin "2 adultos" ni "Tipo de paquete" inventados, campos que esa línea nunca
+  pidió). Los servicios adicionales enlazados (`linkedToPlanIndex`) se cuelgan del paquete en el PDF,
+  igual que en una venta, en vez de ir en su propia sección — ver detalle técnico en `backend/CLAUDE.md`.
+- **Limpieza al borrar un paquete**: su documento (archivo del bucket incluido) se borra con él si
+  ningún otro paquete lo sigue usando. Borrar un documento directo ya borra también el archivo.
+- **Se quitó `conTipoDelPaquete`**, colado sin conflicto en el merge (su spec 065, descartada): le
+  bajaba `packageType: 'supplier'` a la línea al convertir una cotización en venta, aflojando la
+  validación del asistente — la conversión vuelve a pedir el formulario completo a mano, como se
+  decidió en la decisión 12 de este spec.
+- **Fix aparte, no de esta spec pero descubierto al revisarla**: el modal "Ver detalles" del catálogo
+  de Paquetes usaba la fila de la lista en vez de pedir el item completo — nunca mostraba documento,
+  vuelo ni alojamiento, para ningún paquete. Corregido (`Config.tsx::abrirDetalleDePaquete`).
+- El documento, cuando es una imagen, ahora se ve como miniatura grande (no solo un botón para
+  abrirlo) tanto en Ventas como en este modal.
+
+`pnpm build`, `pnpm check:prisma` y `node --check` de los archivos tocados, en verde. Probado con
+datos sintéticos (sin servidor ni BD) para el PDF: documento imagen/no imagen, paquete "propio"
+vs. "por proveedor", servicios enlazados y sueltos. No se aplicó ninguna migración.
 
 ---
 
@@ -71,3 +105,4 @@ A pedido del usuario:
 | 2026-11-26 | — | Diseño vía `/brainstorming`, corregido tras ver la implementación más amplia de `feat-bayrol` (que sí tocaba Ventas): esta versión se acota a Configuración y Cotizaciones. `prod_planes.paqueteId` ya existente resultó alcanzar para la vista de solo lectura en Ventas, sin columna nueva. |
 | 2026-11-26/27 | T1-T7 | Implementada, migración aplicada con permiso contra la base compartida (ajustada para no chocar con `paquetes.origen`, que ya existía ahí de un intento anterior en `feat-bayrol`). `check:prisma` y `pnpm build` en verde. |
 | 2026-11-27 | T8 | A pedido del usuario, tras la primera prueba en pantalla: documento opcional, bloque financiero de "Por proveedor" igual al de una venta real (nueva migración), modal de detalle rediseñado sin los bloques de colores, y la cotización ya no pide llenar nada para un paquete "Por proveedor". Se verificó además si "Propio" comparte campos con el formulario real de venta: casi no los comparte — queda como pendiente aparte. |
+| 2026-11-28 | T9 | Tras el merge con `feat-bayrol`: fix del build, doc corregida, "Propio" con el mismo bloque financiero que "Por proveedor" (resuelve el pendiente de T8), voucher con el documento embebido y sin "2 adultos" inventados, servicios adicionales colgados del paquete en el PDF, limpieza del documento al borrar un paquete, se quitó `conTipoDelPaquete` (colado del merge, aflojaba Ventas), y fix aparte del modal de detalle del catálogo (pedía la fila de la lista, no el item completo). Sin migración. |

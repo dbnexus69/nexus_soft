@@ -1,7 +1,8 @@
 # Spec 060 — Paquetes armados desde un documento de proveedor
 
 **Estado: completada (2026-11-27): migración aplicada contra la base compartida; `pnpm check:prisma` y
-`pnpm build` correctos; confirmada en pantalla por el usuario, con ajustes tras probarla (T8).** · **Toca
+`pnpm build` correctos; confirmada en pantalla por el usuario, con ajustes tras probarla (T8) y tras el
+merge con `feat-bayrol` (T9, 2026-11-28).** · **Toca
 la base compartida:** sí (tabla `documentos_proveedor` + columna de origen en `paquetes`, ya aplicada) ·
 **Relacionadas:** 015 (paquete como servicio principal), 043 (envío de cotización por correo, por donde
 sale el documento)

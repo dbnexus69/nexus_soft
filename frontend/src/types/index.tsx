@@ -1100,10 +1100,8 @@ export interface TravelPackage {
     amountUsd: number;
     coverageDays: number;
   };
-  /** `supplier` trae costo/ganancia/IVA (como una venta real); `own` trae la tarifa por persona (spec 060). */
+  /** Mismo bloque financiero que una línea de venta real, para cualquier origen (spec 060, ajuste 2026-11-28). */
   rates: {
-    adult?: number;
-    child?: number;
     supplierCost?: number;
     ta?: number;
     incluyeIva?: boolean;

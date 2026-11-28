@@ -25,9 +25,11 @@ Se carga al trabajar dentro de `backend/`; el `CLAUDE.md` raíz y `.claude/rules
   incluido — esa información vive en `documentos_proveedor` (nueva tabla, RLS, reutilizable entre
   paquetes, ligada a un proveedor ya existente, borrado lógico bloqueado mientras algún paquete la use
   vía `ON DELETE RESTRICT` en `paquetes.documento_proveedor_id`). El documento es opcional. El bloque
-  financiero de un paquete `supplier` es el mismo de una línea de venta real (`paquete_tarifas.
-  costo_proveedor`/`ta`/`incluye_iva`), no la tarifa por persona que usa `own`
-  (`tarifa_adulto`/`tarifa_menor`). La lista de Paquetes se filtra por proveedor: `getSection` suma un
+  financiero es el mismo de una línea de venta real para cualquier origen (`paquete_tarifas.
+  costo_proveedor`/`ta`/`incluye_iva`; ajuste 2026-11-28) — antes `own` usaba una tarifa por persona
+  (`tarifa_adulto`/`tarifa_menor`, columnas que quedan sin usarse por las filas viejas), pero eso
+  chocaba al elegir el paquete desde Cotizaciones o Ventas: el formulario real espera costo/ganancia/IVA
+  de la línea, no un precio por adulto o menor. La lista de Paquetes se filtra por proveedor: `getSection` suma un
   `filtro.libre` (sin lista cerrada de valores, a diferencia de los demás filtros de catálogo) con
   `campo` apuntando a una relación (`documentos_proveedor.proveedor_id`, mismo split por punto que ya usa
   `buscarEn`); en el frontend, `CatalogDefinition.filtro.opciones` (`catalogs.tsx`) ahora también puede

@@ -174,7 +174,7 @@ const SECTION_MAP = {
     listSelect: {
       id: true, numero: true, nombre: true, destino: true, origen: true,
       paquete_hotel: { select: { noches: true } },
-      paquete_tarifas: { select: { tarifa_adulto: true, tarifa_menor: true } },
+      paquete_tarifas: { select: { costo_proveedor: true, ta: true } },
       documentos_proveedor: { select: { proveedor_id: true, proveedores: { select: { nombre: true } } } },
     },
     listTransform: (r) => ({
@@ -186,7 +186,7 @@ const SECTION_MAP = {
       supplierName: r.documentos_proveedor?.proveedores?.nombre,
       nights: r.paquete_hotel?.[0]?.noches || null,
       rates: r.paquete_tarifas?.[0]
-        ? { adult: r.paquete_tarifas[0].tarifa_adulto, child: r.paquete_tarifas[0].tarifa_menor }
+        ? { supplierCost: r.paquete_tarifas[0].costo_proveedor, ta: r.paquete_tarifas[0].ta }
         : undefined
     }),
     transform: (r) => ({
@@ -220,16 +220,14 @@ const SECTION_MAP = {
         baggagePlan: r.paquete_vuelo[0].plan_equipaje,
         transportType: r.paquete_vuelo[0].tipo_transporte
       } : undefined,
-      // "Por proveedor" usa el mismo bloque financiero que una línea de venta real (spec 060); "Propio"
-      // sigue con la tarifa por persona de siempre.
-      rates: r.paquete_tarifas?.[0] ? (r.origen === 'supplier' ? {
+      // "Propio" y "Por proveedor" usan el mismo bloque financiero que una línea de venta real (costo
+      // proveedor, ganancia, IVA) — para que elegir cualquiera de los dos en Cotizaciones o Ventas
+      // autocomplete el precio sin chocar con lo que espera el formulario (spec 060, ajuste 2026-11-28).
+      rates: r.paquete_tarifas?.[0] ? {
         supplierCost: r.paquete_tarifas[0].costo_proveedor || 0,
         ta: r.paquete_tarifas[0].ta || 0,
         incluyeIva: r.paquete_tarifas[0].incluye_iva,
-      } : {
-        adult: r.paquete_tarifas[0].tarifa_adulto,
-        child: r.paquete_tarifas[0].tarifa_menor,
-      }) : undefined,
+      } : undefined,
       medicalAssistance: r.paquete_asistencia_medica ? {
         amountUsd: r.paquete_asistencia_medica.cobertura_usd,
         coverageDays: r.paquete_asistencia_medica.dias_cobertura
@@ -279,16 +277,14 @@ const SECTION_MAP = {
             tipo_transporte: d.flight.transportType || 'Aereo'
           }]
         } : undefined,
-        // El bloque financiero se llena a mano siempre, sin importar el origen — pero "Por proveedor"
-        // usa el de una venta real (costo, ganancia, IVA) en vez de la tarifa por persona (spec 060).
+        // El bloque financiero se llena a mano siempre, con el mismo costo/ganancia/IVA de una línea de
+        // venta real, sin importar el origen (spec 060, ajuste 2026-11-28: "Propio" dejó la tarifa por
+        // persona para que autocompletar desde el catálogo no choque con lo que pide el formulario).
         paquete_tarifas: d.rates ? {
-          create: [esPorProveedor ? {
+          create: [{
             costo_proveedor: d.rates.supplierCost || 0,
             ta: d.rates.ta || 0,
             incluye_iva: d.rates.incluyeIva !== false,
-          } : {
-            tarifa_adulto: d.rates.adult || 0,
-            tarifa_menor: d.rates.child || 0,
           }]
         } : undefined,
         paquete_asistencia_medica: (!esPorProveedor && d.medicalAssistance?.amountUsd) ? {

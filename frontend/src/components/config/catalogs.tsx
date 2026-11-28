@@ -369,9 +369,9 @@ export const CATALOGS: CatalogDefinition[] = [
       // tarifas— así que la columna mostraba un guion en TODAS las filas. El
       // hotel está en el detalle del paquete, que es de donde se puede leer.
       {
-        clave: 'rates', rotulo: 'Tarifa adulto', derecha: true,
-        render: i => (i.rates?.adult
-          ? <span className="tabular-nums">{formatCurrency(i.rates.adult)}</span>
+        clave: 'rates', rotulo: 'Ganancia', derecha: true,
+        render: i => (i.rates?.ta
+          ? <span className="tabular-nums">{formatCurrency(i.rates.ta)}</span>
           : <Vacio />),
       },
     ],

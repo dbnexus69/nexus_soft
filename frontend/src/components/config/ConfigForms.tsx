@@ -736,67 +736,43 @@ export default function ConfigForms({ section, formData, setFormData, errors, se
             </div>
             )}
 
-            {formData.origin === 'supplier' ? (
-              // Spec 060: el mismo bloque financiero de una venta real, no la tarifa por persona de un
-              // paquete "Propio" — igual que `PlanForm.tsx`, sin inventar otro cálculo de IVA.
-              <div className="bg-emerald-50/20 p-4 rounded-xl border border-emerald-100">
-                <h4 className="text-xs font-bold text-emerald-700 uppercase tracking-widest mb-4 flex items-center gap-2">
-                  <Briefcase size={14} /> Finanzas
-                </h4>
-                <div className="grid grid-cols-1 gap-4">
-                  <FormField label="Costo Proveedor">
-                    <CurrencyInput
-                      value={formData.rates?.supplierCost || ''}
-                      onChange={val => setFormData({ ...formData, rates: { ...formData.rates, supplierCost: val === '' ? 0 : Number(val) } })}
-                    />
-                  </FormField>
-                  <FormField label="Ganancia">
-                    <CurrencyInput
-                      value={formData.rates?.ta || ''}
-                      onChange={val => setFormData({ ...formData, rates: { ...formData.rates, ta: val === '' ? 0 : Number(val) } })}
-                    />
-                  </FormField>
-                </div>
-                <div className="flex items-center gap-3 mt-4">
-                  <input
-                    type="checkbox"
-                    id="packageSupplierIva"
-                    checked={formData.rates?.incluyeIva !== false}
-                    onChange={e => setFormData({ ...formData, rates: { ...formData.rates, incluyeIva: e.target.checked } })}
-                    className="w-4 h-4 rounded border-gray-300 text-primary focus:ring-primary"
+            {/* Spec 060 (ajuste 2026-11-28): el mismo bloque financiero de una venta real para cualquier
+                origen — igual que `PlanForm.tsx` — para que elegir el paquete en Cotizaciones o Ventas
+                autocomplete costo/ganancia/IVA sin chocar con lo que pide el formulario. Antes "Propio"
+                tenía tarifa por persona (adulto/menor); se quitó por pedido del usuario. */}
+            <div className="bg-emerald-50/20 p-4 rounded-xl border border-emerald-100">
+              <h4 className="text-xs font-bold text-emerald-700 uppercase tracking-widest mb-4 flex items-center gap-2">
+                <Briefcase size={14} /> Finanzas
+              </h4>
+              <div className="grid grid-cols-1 gap-4">
+                <FormField label="Costo Proveedor">
+                  <CurrencyInput
+                    value={formData.rates?.supplierCost || ''}
+                    onChange={val => setFormData({ ...formData, rates: { ...formData.rates, supplierCost: val === '' ? 0 : Number(val) } })}
                   />
-                  <label htmlFor="packageSupplierIva" className="text-sm font-medium text-gray-700 dark:text-slate-300">
-                    Este servicio lleva IVA (19% sobre la ganancia)
-                    {formData.rates?.incluyeIva !== false && (formData.rates?.ta || 0) > 0 &&
-                      ` — $${calcularIva(Number(formData.rates.ta) || 0).toLocaleString('es-CO', { minimumFractionDigits: 0 })}`}
-                  </label>
-                </div>
+                </FormField>
+                <FormField label="Ganancia">
+                  <CurrencyInput
+                    value={formData.rates?.ta || ''}
+                    onChange={val => setFormData({ ...formData, rates: { ...formData.rates, ta: val === '' ? 0 : Number(val) } })}
+                  />
+                </FormField>
               </div>
-            ) : (
-              <div className="bg-emerald-50/20 p-4 rounded-xl border border-emerald-100">
-                <h4 className="text-xs font-bold text-emerald-700 uppercase tracking-widest mb-4 flex items-center gap-2">
-                  <Briefcase size={14} /> Tarifas Base del Catálogo
-                </h4>
-                <div className="grid grid-cols-1 gap-4">
-                  <FormField label="Tarifa Adulto">
-                    <Input
-                      type="number"
-                      value={formData.rates?.adult || ''}
-                      onChange={e => setFormData({ ...formData, rates: { ...formData.rates, adult: parseInt(e.target.value) } })}
-                      placeholder="Ej. 3500000"
-                    />
-                  </FormField>
-                  <FormField label="Tarifa Menor">
-                    <Input
-                      type="number"
-                      value={formData.rates?.child || ''}
-                      onChange={e => setFormData({ ...formData, rates: { ...formData.rates, child: parseInt(e.target.value) } })}
-                      placeholder="Ej. 2800000"
-                    />
-                  </FormField>
-                </div>
+              <div className="flex items-center gap-3 mt-4">
+                <input
+                  type="checkbox"
+                  id="packageSupplierIva"
+                  checked={formData.rates?.incluyeIva !== false}
+                  onChange={e => setFormData({ ...formData, rates: { ...formData.rates, incluyeIva: e.target.checked } })}
+                  className="w-4 h-4 rounded border-gray-300 text-primary focus:ring-primary"
+                />
+                <label htmlFor="packageSupplierIva" className="text-sm font-medium text-gray-700 dark:text-slate-300">
+                  Este servicio lleva IVA (19% sobre la ganancia)
+                  {formData.rates?.incluyeIva !== false && (formData.rates?.ta || 0) > 0 &&
+                    ` — $${calcularIva(Number(formData.rates.ta) || 0).toLocaleString('es-CO', { minimumFractionDigits: 0 })}`}
+                </label>
               </div>
-            )}
+            </div>
           </div>
         </div>
       );

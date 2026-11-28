@@ -153,6 +153,11 @@ export function PlanForm({
         flightNumber: (pkg.flight?.legs?.[0]?.flightNumber || "").replace(/[^a-zA-Z0-9- ]/g, "").toUpperCase().slice(0, 8),
         transportType: pkg.flight?.transportType || 'Aereo',
         observations: `Incluye: ${pkg.includedServices || 'N/A'}\nNo Incluye: ${pkg.notIncluded || 'N/A'}`,
+        // Mismo bloque financiero que uno "Por proveedor" (spec 060, ajuste 2026-11-28): el catálogo ya
+        // no guarda tarifa por persona, así que esto también se autocompleta aquí.
+        supplierCost: pkg.rates?.supplierCost || 0,
+        ta: pkg.rates?.ta || 0,
+        incluyeIva: pkg.rates?.incluyeIva !== false,
         adultsCount: 2,
         childrenCount: 0,
       });

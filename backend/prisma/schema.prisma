@@ -436,10 +436,14 @@ model paquete_proveedor {
 model paquete_tarifas {
   id             Int           @id @default(autoincrement())
   paquete_id     Int
+  /// Tarifa por persona de un paquete "Propio": en desuso desde el 2026-11-28 (ver `costo_proveedor`/`ta`
+  /// más abajo); se deja la columna por las filas ya escritas, sin migración todavía.
   tarifa_adulto  Float         @default(0)
   tarifa_menor   Float?
-  /// Spec 060: el bloque financiero de un paquete "Por proveedor" — igual que una línea de venta real
-  /// (costo del proveedor, ganancia y si lleva IVA), no la tarifa por persona que usa uno "Propio".
+  /// Spec 060 (ajuste 2026-11-28): el bloque financiero de CUALQUIER paquete del catálogo — igual que
+  /// una línea de venta real (costo del proveedor, ganancia y si lleva IVA) — para que elegirlo en
+  /// Cotizaciones o Ventas autocomplete el precio sin chocar con lo que pide el formulario. Antes solo
+  /// lo usaba "Por proveedor"; "Propio" usaba la tarifa por persona de arriba.
   costo_proveedor Float?
   ta             Float?
   incluye_iva    Boolean       @default(true)

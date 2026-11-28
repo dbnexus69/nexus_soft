@@ -726,8 +726,9 @@ function ConfigCatalog({ section }: { section?: string }) {
                   <p className="mt-1 text-sm text-slate-600 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">{viewingPackage.notIncluded || 'No especificado'}</p>
                 </section>
                 <dl className="divide-y divide-slate-200 dark:divide-slate-800">
-                  <FilaDetalle rotulo="Tarifa adulto" valor={formatCurrency(viewingPackage.rates?.adult || 0)} />
-                  <FilaDetalle rotulo="Tarifa menor" valor={formatCurrency(viewingPackage.rates?.child || 0)} />
+                  <FilaDetalle rotulo="Costo Proveedor" valor={formatCurrency(viewingPackage.rates?.supplierCost || 0)} />
+                  <FilaDetalle rotulo="Ganancia" valor={formatCurrency(viewingPackage.rates?.ta || 0)} />
+                  <FilaDetalle rotulo="IVA" valor={viewingPackage.rates?.incluyeIva !== false ? 'Incluido' : 'No incluido'} />
                   <FilaDetalle
                     rotulo="Asistencia medica"
                     valor={viewingPackage.medicalAssistance?.amountUsd

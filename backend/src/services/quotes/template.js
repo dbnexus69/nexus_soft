@@ -1,7 +1,7 @@
 const PdfPrinter = require('pdfmake');
 const vfsFuentes = require('pdfmake/build/vfs_fonts.js');
 const { META } = require('../../catalog/products');
-const { fecha, dinero, SECCIONES, titulo, sectionBlock, ticketBlock } = require('../voucher/sections');
+const { fecha, dinero, SECCIONES, titulo, sectionBlock, ticketBlock, bloquesDeHijos } = require('../voucher/sections');
 
 /**
  * El PDF de una cotización (spec 007): cotización + configuración de la agencia → definición de
@@ -15,7 +15,7 @@ const { fecha, dinero, SECCIONES, titulo, sectionBlock, ticketBlock } = require(
  * (un voucher de venta no la tiene). Subir `TEMPLATE_VERSION` invalida la caché.
  */
 // Etiquetas de alojamiento en lenguaje natural: entrada y salida.
-const TEMPLATE_VERSION = 11;
+const TEMPLATE_VERSION = 16;
 
 const vfs = (vfsFuentes.pdfMake && vfsFuentes.pdfMake.vfs) || vfsFuentes.vfs || vfsFuentes;
 const fuente = (archivo) => Buffer.from(vfs[archivo], 'base64');
@@ -67,14 +67,29 @@ function bloqueImagenes(rutas, porRuta) {
 }
 
 /**
+ * El documento de un paquete "Por proveedor" (spec 060, ajuste 2026-11-28): a diferencia de las fotos
+ * de cotización (varias, en cuadrícula pequeña), este es el único documento del servicio y trae toda
+ * su información — itinerario, precios, condiciones —, así que va grande, para que se lea sin
+ * problema. `fit` conserva la proporción, nunca la deforma. El alto se deja corto a propósito (no el
+ * máximo de la página): como "PAQUETES" va de primero y antes solo hay encabezado y cabecera de
+ * cliente, con este tamaño alcanza casi siempre a quedar completo en la primera página — pdfmake no
+ * parte una imagen a la mitad, así que si no cupiera pasaría entera a la siguiente, nunca cortada.
+ */
+function bloqueDocumentoPaquete(buffer) {
+  if (!buffer) return [];
+  return [{ image: buffer, fit: [540, 480], alignment: 'center', margin: [0, 4, 0, 10] }];
+}
+
+/**
  * La definición del documento.
  * @param cotizacion  como la devuelve `quotes.service.js` (`mapCotizacion`): { numero, name,
  *                    clientName, estado, fechaVencimiento, observations, creadoAt, lines:
  *                    [{categoria, descripcion, detalle, precio}], totals: { total } }
  * @param config      { nombre, nit, direccion, telefono, emailContacto, sitioWeb, colores, pie }
- * @param extra       { logo: Buffer|null, aeropuertos: { BOG: { city: 'Bogotá', country: 'Colombia' } }, imagenes: { ruta: Buffer }, hoy: Date }
+ * @param extra       { logo: Buffer|null, aeropuertos: { BOG: { city: 'Bogotá', country: 'Colombia' } }, imagenes: { ruta: Buffer },
+ *                      documentosPaquete: { imagenes: { packageId: Buffer }, nombres: { packageId: string }, porProveedorIds: Set<string> }, hoy: Date }
  */
-function definicion(cotizacion, config, { logo = null, aeropuertos = {}, imagenes = {}, hoy = new Date() } = {}) {
+function definicion(cotizacion, config, { logo = null, aeropuertos = {}, imagenes = {}, documentosPaquete = { imagenes: {}, nombres: {}, porProveedorIds: new Set() }, hoy = new Date() } = {}) {
   const c = {
     primario: config.colores?.primario || '#1e293b',
     acento: config.colores?.acento || '#2563eb',
@@ -89,22 +104,65 @@ function definicion(cotizacion, config, { logo = null, aeropuertos = {}, imagene
   // una venta. Los tiquetes van primero y aparte (itinerario con tramos), como allá.
   const grupos = porCategoria(cotizacion.lines);
   const cuerpo = [];
-  if (grupos.ticket?.length) {
+
+  // Un servicio adicional enlazado a un paquete (`linkedToPlanIndex`, la posición del paquete entre
+  // las líneas `plan` al momento de guardar) se cuelga de él en vez de ir en su propia sección —
+  // igual que ya se ve una venta real (`bloquesDeHijos`). El orden de lectura tiene que coincidir con
+  // el de guardado para que el índice siga apuntando al paquete correcto: `quotes.service.js::
+  // lineasDe` les da a las líneas un `creado_at` propio y estrictamente creciente, así que no empatan
+  // entre sí dentro del mismo guardado (ajuste 2026-11-28).
+  const planes = grupos.plan || [];
+  const hijosPorPlan = planes.map(() => ({}));
+  const esHijo = new Set();
+  for (const slug of Object.keys(META)) {
+    if (slug === 'plan') continue;
+    for (const item of grupos[slug] || []) {
+      const idx = item.linkedToPlanIndex;
+      if (!Number.isInteger(idx) || idx < 0 || idx >= planes.length) continue;
+      (hijosPorPlan[idx][slug] ??= []).push(item);
+      esHijo.add(item);
+    }
+  }
+
+  const ticketsSueltos = (grupos.ticket || []).filter(t => !esHijo.has(t));
+  if (ticketsSueltos.length) {
     cuerpo.push(titulo('ITINERARIO DE VUELO', c));
-    for (const t of grupos.ticket) {
+    for (const t of ticketsSueltos) {
       cuerpo.push(ticketBlock(t, aeropuertos, c), ...bloqueImagenes(t.images, imagenes));
     }
   }
   for (const section of SECCIONES) {
     const [clave, nombreSeccion] = section;
     const slug = Object.keys(META).find(s => META[s].responseKey === clave);
-    const itemsDeCategoria = grupos[slug] || [];
+    const itemsDeCategoria = (grupos[slug] || []).filter(item => !esHijo.has(item));
     if (!itemsDeCategoria.length) continue;
     cuerpo.push(titulo(nombreSeccion, c));
-    for (const x of itemsDeCategoria) {
+    for (const xOriginal of itemsDeCategoria) {
+      // Spec 060 (ajuste 2026-11-28): la línea cotizada nunca trae `packageType` (el formulario de
+      // cotizar no lo pide ni pide pasajeros para un paquete "Por proveedor"), así que acá se marca
+      // fresco, por `packageId`, para que el `ownBlock` de `planData` use la ficha simple (sin
+      // "2 adultos" de un valor por defecto que nunca se llenó) en vez de `packageBlock`.
+      const esPorProveedor = clave === 'planData' && xOriginal.packageId != null
+        && documentosPaquete.porProveedorIds?.has(String(xOriginal.packageId));
+      const x = esPorProveedor ? { ...xOriginal, packageType: 'supplier' } : xOriginal;
       const bloque = sectionBlock(section, x, c);
       if (bloque) cuerpo.push(bloque);
       cuerpo.push(...bloqueImagenes(x.images, imagenes));
+      // El documento del paquete "Por proveedor", si es una imagen, se embebe igual que una foto de
+      // cotización; si no, al menos su nombre.
+      if (clave === 'planData' && x.packageId != null) {
+        const idPaquete = String(x.packageId);
+        cuerpo.push(...bloqueDocumentoPaquete(documentosPaquete.imagenes[idPaquete]));
+        if (!documentosPaquete.imagenes[idPaquete] && documentosPaquete.nombres[idPaquete]) {
+          cuerpo.push({ text: `Documento del proveedor: ${documentosPaquete.nombres[idPaquete]}`, fontSize: 8, color: c.tenue, margin: [0, 0, 0, 6] });
+        }
+      }
+      // Los servicios adicionales enlazados a este paquete (tours, tiquetes…), colgados debajo —
+      // nunca en su propia sección, ya quedaron fuera de `itemsDeCategoria` más arriba.
+      if (clave === 'planData') {
+        const idxPlan = planes.indexOf(xOriginal);
+        if (idxPlan !== -1) cuerpo.push(...bloquesDeHijos({ ...x, includedProducts: hijosPorPlan[idxPlan] }, aeropuertos, c));
+      }
     }
   }
 

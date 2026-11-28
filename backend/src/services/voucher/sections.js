@@ -304,10 +304,11 @@ function lodgingBlock(h, c) {
 // él, spec 015), así que debe imprimirse antes que cualquier categoría suelta — nunca después.
 // El paquete no imprime el proveedor: es una decisión de compra de la agencia, no un dato para el cliente.
 const SECCIONES = [
-  // Los pares son los del paquete por proveedor; el de empresa tiene su propio bloque (spec 054).
+  // Los pares son los del paquete por proveedor (solo el nombre: spec 060, ajuste 2026-11-28 — lo
+  // demás, costo/ganancia/IVA, ya va en la tabla de precios, y el documento aparte); el de empresa
+  // tiene su propio bloque (spec 054).
   ['planData', 'PAQUETES', (p) => [
-    ['Plan', p.planName || p.packageName], ['Tipo de paquete', 'Por proveedor'],
-    ['Pasajeros', nombres(p.guests)], ['Observaciones', p.observations],
+    ['Plan', p.planName || p.packageName],
   ], (p, c) => (p.packageType === 'supplier' ? null : packageBlock(p, c))],
   // Sin pares: el alojamiento siempre se pinta con su bloque (spec 055).
   ['hotelData', 'ALOJAMIENTO', null, lodgingBlock],

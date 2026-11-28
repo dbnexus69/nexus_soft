@@ -201,6 +201,9 @@ const SECTION_MAP = {
         id: r.documentos_proveedor.id,
         name: r.documentos_proveedor.nombre,
         url: r.documentos_proveedor.archivo,
+        // Spec 060 (ajuste 2026-11-28): para que el formulario de venta sepa si puede mostrarlo como
+        // imagen (JPG/PNG) o solo como un botón para abrirlo (PDF, Word).
+        mimeType: r.documentos_proveedor.tipo_mime,
         supplierId: r.documentos_proveedor.proveedor_id,
         supplierName: r.documentos_proveedor.proveedores?.nombre,
       } : undefined,
@@ -505,6 +508,7 @@ class ConfigService {
     const config = SECTION_MAP[section];
     if (!config) throw new NotFoundError('Sección no encontrada');
 
+    let archivoHuerfano = null;
     await prisma.transaccion(async (tx) => {
       // Lo que ya se usa no se borra: varias claves ajenas son `ON DELETE SET NULL`, y la venta o la
       // liquidación perderían el dato sin aviso. Son los mismos `usos` que enseña el detalle; la
@@ -520,14 +524,26 @@ class ConfigService {
           'IN_USE',
         );
       }
-      if (section === 'packages') await this._borrarRelacionesDePaquete(tx, id);
+      if (section === 'packages') archivoHuerfano = await this._borrarRelacionesDePaquete(tx, id);
       await tx[config.model].delete({
         where: { [config.idField]: Number(id) }
       });
     });
+    // El archivo del documento se borra del storage aparte, ya confirmado el borrado en la base
+    // (ajuste 2026-11-28): si esto falla, el paquete ya quedó borrado, solo se avisa en el log.
+    if (archivoHuerfano) {
+      await almacenamiento.borrar('adjuntos', archivoHuerfano)
+        .catch(err => console.warn('[SUPPLIER_DOCUMENT_FILE_DELETE_FAILED]', err.message));
+    }
     return true;
   }
 
+  /**
+   * Las relaciones propias del paquete, y su documento de proveedor si al borrarlo queda sin ningún
+   * otro paquete que lo use (spec 060, ajuste 2026-11-28): el documento es reutilizable entre
+   * paquetes (decisión original), así que solo se borra —de la base y, después, del storage— cuando
+   * este era el último paquete que lo tenía. Devuelve el nombre del archivo a borrar, o `null`.
+   */
   async _borrarRelacionesDePaquete(tx, id) {
     const where = { paquete_id: Number(id) };
     await tx.paquete_hotel.deleteMany({ where });
@@ -535,6 +551,18 @@ class ConfigService {
     await tx.paquete_tarifas.deleteMany({ where });
     await tx.paquete_asistencia_medica.deleteMany({ where });
     await tx.paquete_proveedor.deleteMany({ where });
+
+    const paquete = await tx.paquetes.findUnique({ where: { id: Number(id) }, select: { documento_proveedor_id: true } });
+    if (!paquete?.documento_proveedor_id) return null;
+    const otrosUsos = await tx.paquetes.count({
+      where: { documento_proveedor_id: paquete.documento_proveedor_id, id: { not: Number(id) } },
+    });
+    if (otrosUsos > 0) return null;
+    const doc = await tx.documentos_proveedor.update({
+      where: { id: paquete.documento_proveedor_id },
+      data: { deleted_at: new Date() },
+    });
+    return doc.archivo.split('/').pop();
   }
 
   /**
@@ -581,9 +609,14 @@ class ConfigService {
     }
   }
 
-  /** Borrado lógico (como `paquetes`), bloqueado mientras algún paquete lo tenga asignado. */
+  /**
+   * Borrado lógico (como `paquetes`), bloqueado mientras algún paquete lo tenga asignado. El archivo
+   * del bucket `adjuntos` se borra aparte, al final (ajuste 2026-11-28): si eso falla, el documento
+   * queda igual borrado, solo se avisa en el log — no tiene sentido deshacer el borrado por eso.
+   */
   async borrarDocumentoProveedor(id) {
-    return prisma.transaccion(async (tx) => {
+    let archivo = null;
+    await prisma.transaccion(async (tx) => {
       const doc = await tx.documentos_proveedor.findFirst({ where: { id: Number(id), deleted_at: null } });
       if (!doc) throw new NotFoundError('Documento no encontrado');
 
@@ -595,7 +628,12 @@ class ConfigService {
         );
       }
       await tx.documentos_proveedor.update({ where: { id: doc.id }, data: { deleted_at: new Date() } });
+      archivo = doc.archivo;
     });
+    if (archivo) {
+      await almacenamiento.borrar('adjuntos', archivo.split('/').pop())
+        .catch(err => console.warn('[SUPPLIER_DOCUMENT_FILE_DELETE_FAILED]', err.message));
+    }
   }
 
   /**

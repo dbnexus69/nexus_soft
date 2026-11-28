@@ -23,14 +23,36 @@ async function imagenesDeLineas(lines) {
   return Object.fromEntries(pares.filter(([ruta, buffer]) => soloUtilizable(buffer, `quote_photo ${ruta}`)));
 }
 
+/**
+ * Las líneas de plan que son de un paquete "Por proveedor" y el documento de las que sí tienen uno,
+ * por id de paquete (spec 060, ajuste 2026-11-28): si es una imagen se embebe en el PDF igual que
+ * una foto de cotización; si no (PDF, Word), se omite aquí y queda solo el nombre para mostrarlo
+ * como texto. `porProveedorIds` deja que el PDF no le ponga "2 adultos" a un paquete que nunca pidió
+ * esos campos, tenga o no documento.
+ */
+async function documentosDePaquetes(lines) {
+  const planes = lines.filter(l => l.categoria === 'plan' && l.detalle).map(l => l.detalle);
+  const { porProveedorIds, documentos } = await quotesService.documentosDePaquetes(planes);
+  const imagenes = {};
+  const nombres = {};
+  await Promise.all([...documentos].map(async ([packageId, doc]) => {
+    nombres[packageId] = doc.nombre;
+    const buffer = await almacenamiento.leer('adjuntos', doc.archivo.split('/').pop());
+    const util = soloUtilizable(buffer, `package_document ${packageId}`);
+    if (util) imagenes[packageId] = util;
+  }));
+  return { imagenes, nombres, porProveedorIds: new Set([...porProveedorIds].map(String)) };
+}
+
 async function generarCon(cotizacion, { config, logo }) {
   const tiquetes = cotizacion.lines.filter(l => l.categoria === 'ticket' && l.detalle).map(l => l.detalle);
-  const [buffer, aeropuertos, imagenes] = await Promise.all([
+  const [buffer, aeropuertos, imagenes, documentosPaquete] = await Promise.all([
     logo ? almacenamiento.leer('logos', logo) : null,
     airportInfo(tiquetes),
     imagenesDeLineas(cotizacion.lines),
+    documentosDePaquetes(cotizacion.lines),
   ]);
-  return generar(cotizacion, config, { logo: soloUtilizable(buffer, 'logo'), aeropuertos, imagenes });
+  return generar(cotizacion, config, { logo: soloUtilizable(buffer, 'logo'), aeropuertos, imagenes, documentosPaquete });
 }
 
 /** El PDF guardado de la cotización (generándolo si hace falta): `{ nombre, huella, cotizacion, buffer? }`. */

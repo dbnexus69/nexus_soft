@@ -117,6 +117,20 @@ export function PlanForm({
     }
   };
 
+  // Spec 060 (ajuste 2026-11-28): en una venta real el paquete "Por proveedor" sigue a mano por
+  // completo (decisión del usuario) — esto solo muestra la imagen del documento como referencia
+  // mientras se llenan hotel, vuelo y los demás campos, nunca los reemplaza.
+  const documentoEsImagen = Boolean(esPorProveedor && catalogPackage?.document?.mimeType?.startsWith('image/'));
+  const [imagenDocumento, setImagenDocumento] = useState<string | null>(null);
+  useEffect(() => {
+    if (!documentoEsImagen || !catalogPackage?.document) { setImagenDocumento(null); return; }
+    let vivo = true;
+    api.getSupplierDocumentUrl(catalogPackage.document.id)
+      .then(({ url }) => { if (vivo) setImagenDocumento(url); })
+      .catch(() => { if (vivo) setImagenDocumento(null); });
+    return () => { vivo = false; };
+  }, [documentoEsImagen, catalogPackage?.document?.id]);
+
   const handleSelectPackage = async (packageName: string) => {
     const resumen = packages.find((p) => p.name === packageName);
     if (!resumen) return;
@@ -247,16 +261,30 @@ export function PlanForm({
       )}
 
       {esPorProveedor && catalogPackage?.document && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={cargandoDocumento}
-          onClick={verDocumentoDelPaquete}
-          className="flex items-center gap-2"
-        >
-          <FileText size={14} /> {cargandoDocumento ? 'Abriendo...' : `Ver documento del paquete (${catalogPackage.document.name})`}
-        </Button>
+        <div className="space-y-2">
+          {imagenDocumento && (
+            // Grande a propósito (spec 060, ajuste 2026-11-28): el documento trae toda la info del
+            // paquete (itinerario, precios, condiciones) — una miniatura chica no se puede leer.
+            <button
+              type="button"
+              onClick={verDocumentoDelPaquete}
+              className="block w-full rounded-xl border border-gray-200 dark:border-slate-700 overflow-hidden hover:opacity-90 transition-opacity"
+              title="Ver el documento completo"
+            >
+              <img src={imagenDocumento} alt={catalogPackage.document.name} className="w-full max-h-[80vh] object-contain bg-gray-50 dark:bg-slate-900" />
+            </button>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={cargandoDocumento}
+            onClick={verDocumentoDelPaquete}
+            className="flex items-center gap-2"
+          >
+            <FileText size={14} /> {cargandoDocumento ? 'Abriendo...' : `Ver documento del paquete (${catalogPackage.document.name})`}
+          </Button>
+        </div>
       )}
 
       <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">

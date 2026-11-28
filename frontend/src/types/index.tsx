@@ -1064,7 +1064,7 @@ export interface TravelPackage {
   /** Spec 060: `supplier` nace de un documento de proveedor y no llena el resto del detalle. */
   origin?: 'own' | 'supplier';
   documentId?: number;
-  document?: { id: number; name: string; url: string; supplierId: number; supplierName?: string };
+  document?: { id: number; name: string; url: string; mimeType?: string; supplierId: number; supplierName?: string };
   flight: {
     airline: string;
     supplier?: string;

@@ -58,6 +58,14 @@ function imagenesConocidas(images, guardadas) {
 
 function lineasDe(body, guardadas = new Set()) {
   const lineas = [];
+  // Orden estable y explícito (ajuste 2026-11-28): se reescriben todas en cada guardado
+  // (`createMany`), y el `creado_at` por defecto podría empatar entre ellas al quedar en el mismo
+  // lote. Un contador propio garantiza que, al leerlas de vuelta por `creado_at` (orden ascendente,
+  // igual que siempre), queden en el mismo orden en que se mandaron — lo necesita
+  // `services/quotes/template.js` para que `linkedToPlanIndex` (la posición del paquete al que un
+  // servicio adicional quedó enlazado en el formulario) siga apuntando al paquete correcto.
+  const base = Date.now();
+  let i = 0;
   for (const slug of SLUGS) {
     const clave = CATALOG[slug].responseKey;
     for (const item of body[clave] || []) {
@@ -73,6 +81,7 @@ function lineasDe(body, guardadas = new Set()) {
         ta,
         iva,
         incluye_iva,
+        creado_at: new Date(base + i++),
       });
     }
   }
@@ -152,34 +161,6 @@ async function resolverImagenesDeLineas(lines) {
   }
 }
 
-/**
- * Al convertir en venta, cada paquete del catálogo lleva el tipo de su paquete (spec 065): la línea cotizada no lo
- * guarda, y sin él el asistente abría el formulario «Propio» y pedía un hotel y un vuelo que el servidor descarta al
- * guardar una línea `supplier`. Uno por proveedor trae además el proveedor del paquete, que la venta exige. El
- * tipo lo vuelve a decidir `createSale` desde el paquete; esto solo arma el formulario igual.
- */
-async function conTipoDelPaquete(planes) {
-  const ids = [...new Set(planes.map(p => Number(p.packageId)).filter(n => Number.isInteger(n) && n > 0))];
-  if (!ids.length) return planes;
-  const paquetes = await prisma.paquetes.findMany({
-    where: { id: { in: ids } },
-    select: {
-      id: true, origen: true,
-      documentos_proveedor: { select: { proveedores: { select: { nombre: true } } } },
-      paquete_proveedor: { select: { proveedores: { select: { nombre: true } } } },
-    },
-  });
-  const porId = new Map(paquetes.map(p => [p.id, p]));
-  return planes.map(plan => {
-    const paquete = porId.get(Number(plan.packageId));
-    if (!paquete) return plan;
-    if (paquete.origen !== 'supplier') return { ...plan, packageType: 'own' };
-    const proveedor = paquete.documentos_proveedor?.proveedores?.nombre || paquete.paquete_proveedor?.[0]?.proveedores?.nombre;
-    // Solo el del paquete: al cotizar el formulario oculta el proveedor, así que el que traiga la línea viene de un
-    // paquete elegido antes en ella (el de un propio), no de una elección del asesor.
-    return { ...plan, packageType: 'supplier', supplier: proveedor || '' };
-  });
-}
 
 class QuotesService {
   async listQuotes({ pagination, search, status, expiresFrom, expiresTo, alcance = {} }) {
@@ -475,8 +456,29 @@ class QuotesService {
       if (!l.detalle) continue; // Líneas de antes de este cambio: sin detalle, no hay nada que precargar.
       (products[l.categoria] ??= []).push(splitLegacyItem(l.detalle));
     }
-    if (products.plan) products.plan = await conTipoDelPaquete(products.plan);
+    // Un paquete "Por proveedor" sigue a mano al convertir en venta (spec 060, decisión del usuario): no se
+    // le baja ningún tipo por adelantado, el formulario pide lo mismo que a un paquete "Propio".
     return { quoteId: cotizacion.id, clientId: cotizacion.cliente_id, client: cliente, products };
+  }
+
+  /**
+   * Cuáles líneas de plan de una cotización son de un paquete "Por proveedor" del catálogo (tenga o
+   * no documento, es opcional) y el documento de las que sí tienen — por id de paquete (spec 060,
+   * ajuste 2026-11-28). El PDF lo necesita para mostrar la imagen y para no decirle "2 adultos" a un
+   * paquete que nunca pidió esos campos; se busca fresco aquí porque la línea guardada solo trae
+   * `packageId`, nunca el origen ni el documento precargados.
+   */
+  async documentosDePaquetes(planes) {
+    const ids = [...new Set((planes || []).map(p => Number(p.packageId)).filter(n => Number.isInteger(n) && n > 0))];
+    if (!ids.length) return { porProveedorIds: new Set(), documentos: new Map() };
+    const paquetes = await prisma.paquetes.findMany({
+      where: { id: { in: ids }, origen: 'supplier' },
+      select: { id: true, documentos_proveedor: { select: { nombre: true, archivo: true } } },
+    });
+    return {
+      porProveedorIds: new Set(paquetes.map(p => p.id)),
+      documentos: new Map(paquetes.filter(p => p.documentos_proveedor).map(p => [p.id, p.documentos_proveedor])),
+    };
   }
 
   /** La línea, comprobando que de verdad sea de esta cotización (spec 021, mismo resguardo que un producto de venta). */

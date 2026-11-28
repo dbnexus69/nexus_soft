@@ -14,7 +14,7 @@ const { imagenSana } = require('./imagenSegura');
  * `TEMPLATE_VERSION` cuando cambie el diseño invalida la caché.
  */
 // Etiquetas de alojamiento en lenguaje natural: entrada y salida.
-const TEMPLATE_VERSION = 19;
+const TEMPLATE_VERSION = 20;
 
 /** El número visible de la venta con cuatro cifras (0005), el mismo que muestra la pantalla de ventas. */
 const saleNumber = (sale) => String(sale.numero ?? sale.id).padStart(4, '0');

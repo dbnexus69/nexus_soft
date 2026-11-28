@@ -1,6 +1,7 @@
 /**
  * Datos de demostración para la base local: tres agencias con usuarios, clientes, responsables, comisionistas,
- * ventas de las 16 categorías en todos los estados de cobro y cotizaciones. Sin datos reales.
+ * ventas de las 16 categorías en todos los estados de cobro, cotizaciones, una liquidación (con su medio de pago) y el
+ * catálogo de Paquetes (propios y uno "Por proveedor" con su documento PDF). Sin datos reales.
  *
  * Todo pasa por los mismos servicios que la API (`companiesService.create`, `createUser`, `createClient`,
  * `createResponsable`, `createAgent`, `createSale`, `registerPayment`, `updateReviewStatus`, `voidSale`,
@@ -24,6 +25,9 @@ const responsablesService = require('../src/services/responsables.service');
 const commissionsService = require('../src/services/commissions.service');
 const salesService = require('../src/services/sales.service');
 const quotesService = require('../src/services/quotes.service');
+const configService = require('../src/services/config.service');
+const PdfPrinter = require('pdfmake');
+const vfsFonts = require('pdfmake/build/vfs_fonts.js');
 const { createUserSchema } = require('../src/schemas/users.schema');
 const { createClientSchema } = require('../src/schemas/clients.schema');
 const { createResponsableSchema } = require('../src/schemas/responsables.schema');
@@ -153,6 +157,66 @@ function salesFor(doc, c) {
   ];
 }
 
+/**
+ * El catálogo de Paquetes (Configuración), con la forma que manda su formulario: tres "Propio" (hotel, vuelo o no,
+ * tarifas, asistencia médica) y uno "Por proveedor", cuyo detalle vive en un documento PDF del proveedor.
+ */
+const PACKAGES = [
+  {
+    name: 'Cartagena todo incluido', destination: 'Cartagena', nights: 4,
+    includedServices: 'Tiquete aéreo ida y regreso\nTraslados aeropuerto - hotel - aeropuerto\nAlojamiento todo incluido\nTarjeta de asistencia médica',
+    notIncluded: 'Impuestos hoteleros locales\nGastos personales\nTours no especificados',
+    accommodation: { hotel: 'Decameron Cartagena', supplier: 'Decameron', hotelType: 'resort', mealPlan: 'todo_incluido' },
+    flight: {
+      airline: 'Avianca', route: 'BOG - CTG - BOG', transportType: 'Aereo', flightMode: 'round_trip',
+      legs: [{ origin: 'BOG', destination: 'CTG', flightNumber: 'AV9540', seat: '' }],
+      returnLeg: { origin: 'CTG', destination: 'BOG', flightNumber: 'AV9541', seat: '' },
+    },
+    rates: { supplierCost: 2800000, ta: 450000, incluyeIva: true },
+    medicalAssistance: { amountUsd: 30000, coverageDays: 5 },
+  },
+  {
+    name: 'San Andrés en familia', destination: 'San Andrés', nights: 5,
+    includedServices: 'Tiquete aéreo ida y regreso\nAlojamiento con desayuno y cena\nVuelta a la isla',
+    notIncluded: 'Tarjeta de turismo de San Andrés\nAlmuerzos',
+    accommodation: { hotel: 'GHL Relax Hotel Sunrise', supplier: 'GHL Hoteles', hotelType: 'hotel', mealPlan: 'media_pension' },
+    flight: {
+      airline: 'LATAM', route: 'BOG - ADZ - BOG', transportType: 'Aereo', flightMode: 'round_trip',
+      legs: [{ origin: 'BOG', destination: 'ADZ', flightNumber: 'LA4120', seat: '' }],
+      returnLeg: { origin: 'ADZ', destination: 'BOG', flightNumber: 'LA4121', seat: '' },
+    },
+    rates: { supplierCost: 3400000, ta: 520000, incluyeIva: true },
+    medicalAssistance: { amountUsd: 20000, coverageDays: 6 },
+  },
+  {
+    name: 'Eje Cafetero en finca', destination: 'Eje Cafetero', nights: 3,
+    includedServices: 'Alojamiento en finca cafetera con desayuno\nRecorrido por el proceso del café\nEntrada al Parque del Café',
+    notIncluded: 'Transporte hasta la finca\nAlmuerzos y cenas',
+    accommodation: { hotel: 'Finca Hotel La Cabaña', supplier: 'Estelar', hotelType: 'fincas', mealPlan: 'solo_desayuno' },
+    rates: { supplierCost: 1200000, ta: 260000, incluyeIva: false },
+  },
+  {
+    name: 'Cancún con Decameron (por proveedor)', destination: 'Cancún', origin: 'supplier',
+    document: { supplier: 'Decameron', name: 'Ficha Cancún 7 noches' },
+    rates: { supplierCost: 5600000, ta: 900000, incluyeIva: true },
+  },
+];
+
+// El documento del paquete "Por proveedor": un PDF real (lo abre la pantalla y lo adjunta el correo de la cotización).
+const vfs = (vfsFonts.pdfMake && vfsFonts.pdfMake.vfs) || vfsFonts.vfs || vfsFonts;
+const font = (file) => Buffer.from(vfs[file], 'base64');
+const printer = new PdfPrinter({ Roboto: { normal: font('Roboto-Regular.ttf'), bold: font('Roboto-Medium.ttf'), italics: font('Roboto-Italic.ttf'), bolditalics: font('Roboto-MediumItalic.ttf') } });
+function demoPdf(title, lines) {
+  return new Promise((resolve, reject) => {
+    const pdf = printer.createPdfKitDocument({ defaultStyle: { font: 'Roboto' }, content: [{ text: title, bold: true, fontSize: 18, margin: [0, 0, 0, 12] }, ...lines.map(text => ({ text, margin: [0, 0, 0, 6] }))] });
+    const parts = [];
+    pdf.on('data', (p) => parts.push(p));
+    pdf.on('end', () => resolve(Buffer.concat(parts)));
+    pdf.on('error', reject);
+    pdf.end();
+  });
+}
+
 const QUOTES = [
   { key: 'q-borrador', name: 'Cartagena para 2 (borrador)', client: 3, status: 'borrador',
     products: { hotelData: [{ hotelName: 'Hotel Caribe', destination: 'Cartagena', supplierCost: 900000, ta: 150000 }] } },
@@ -179,7 +243,7 @@ async function seedAgency(admin, agency, cfg) {
   const scope = { permissionScope: 'all', viewScope: 'all', suplantando: false, user: { ...adminUser, role: 'admin', nombre: fullName(adminUser) } };
   const doc = (i) => cfg.base + i;
   const names = CLIENTS.map(([first, last]) => `${first} ${last}`);
-  const counts = { users: 0, clients: 0, responsables: 0, agents: 0, sales: 0, quotes: 0 };
+  const counts = { users: 0, clients: 0, responsables: 0, agents: 0, sales: 0, quotes: 0, packages: 0 };
 
   await conEmpresa(agency.id, async () => {
     // Un asesor y un freelancer: el plan base admite cuatro usuarios activos, con el admin.
@@ -271,9 +335,12 @@ async function seedAgency(admin, agency, cfg) {
       await admin.pagos_venta.updateMany({ where: { venta_id: sale.id }, data: { fecha_pago: date } });
     }
 
-    // Una liquidación para el comisionista del paquete pagado, si tiene comisión pendiente.
+    // Una liquidación para el comisionista del paquete pagado, si tiene comisión pendiente. Sale de un
+    // medio de la agencia (obligatorio desde que la liquidación registra de dónde se pagó).
+    const source = await prisma.tarjetas_agencia.findFirst({ where: { nombre: 'Cuenta de demostración' }, select: { id: true } })
+      ?? await prisma.tarjetas_agencia.create({ data: { nombre: 'Cuenta de demostración', tipo: 'bank_account', ultimos_cuatro: '4321' }, select: { id: true } });
     try {
-      await commissionsService.createSettlement({ agentId: agents[1].id, notes: 'Liquidación de demostración' });
+      await commissionsService.createSettlement({ agentId: agents[1].id, paymentSourceId: source.id, notes: 'Liquidación de demostración' });
     } catch (err) {
       console.log(`    (${cfg.name}: sin liquidación nueva: ${err.message})`);
     }
@@ -291,6 +358,24 @@ async function seedAgency(admin, agency, cfg) {
       if (q.status !== 'borrador' && quote.estado === 'borrador') await quotesService.sendQuote(quote.id, scope, { viaEmail: false });
       quote = await prisma.cotizaciones.findUnique({ where: { id: quote.id } });
       if (q.status === 'aceptada' && quote.estado === 'enviada') await quotesService.respondQuote(quote.id, { accepted: true }, scope);
+    }
+
+    // Catálogo de Paquetes, por el mismo `createItem` que la pantalla. Idempotente por nombre.
+    for (const { document, ...p } of PACKAGES) {
+      if (await prisma.paquetes.findFirst({ where: { nombre: p.name, deleted_at: null } })) continue;
+      let documentId;
+      if (document) {
+        const existing = await prisma.documentos_proveedor.findFirst({ where: { nombre: document.name, deleted_at: null }, select: { id: true } });
+        documentId = existing?.id ?? (await configService.subirDocumentoProveedor({
+          proveedorNombre: document.supplier, nombre: document.name,
+          file: await (async () => {
+            const buffer = await demoPdf(p.name, [`Destino: ${p.destination}`, '7 noches con alojamiento todo incluido', 'Vuelo ida y regreso desde Bogotá', 'Traslados y asistencia médica incluidos', 'Documento de demostración: sin datos reales.']);
+            return { buffer, originalname: 'ficha-cancun.pdf', mimetype: 'application/pdf', size: buffer.length };
+          })(),
+        }, adminUser.id)).id;
+      }
+      await configService.createItem('packages', { ...p, ...(documentId ? { documentId } : {}) }, adminUser.id);
+      counts.packages++;
     }
   });
   return counts;

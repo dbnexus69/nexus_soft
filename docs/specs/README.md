@@ -71,4 +71,4 @@ El estado de cada spec se copia literal de la primera línea de su `spec.md`; si
 | [063](063-un-solo-campo-de-vouchers/spec.md) | Un solo campo de vouchers | de `feat-bayrol`, no adoptada en esta rama (ídem 061) | Ventas |
 | [064](064-interfaz-sin-adornos/spec.md) | Interfaz sin adornos | fases 1 y 2 implementadas y confirmadas en pantalla; fases 3 a 7 pendientes | Interfaz |
 | [065](065-documento-de-proveedor-en-paquetes/spec.md) | El documento del proveedor vuelve al catálogo de Paquetes | de `feat-bayrol`, no adoptada en esta rama (es su continuación de la 060; esta rama mantuvo la suya propia) | Cotizaciones y voucher |
-| [066](066-formulario-de-paquete-propio/spec.md) | Formulario del paquete «Propio» | completada (2026-11-27): `test:own-package-form`, `test:config-sections` y build correctos; confirmada en pantalla por el usuario | Interfaz |
+| [066](066-formulario-de-paquete-propio/spec.md) | Formulario del paquete «Propio» | de `feat-bayrol`, no adoptada en esta rama (su `OwnPackageForm.tsx` se descartó junto con la 065; el paquete «Propio» sigue con el formulario de `ConfigForms.tsx` de la 060) | Interfaz |

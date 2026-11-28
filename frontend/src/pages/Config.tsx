@@ -35,7 +35,7 @@ import { ConfigData } from '../types';
 import ConfigForms from '../components/config/ConfigForms';
 import { findDuplicatePaymentMethod } from '../components/config/PaymentMethodForm';
 
-import { getConfigSection, updateConfigItem, createConfigItem as addConfigItem, deleteConfigItem, getSupplierDocumentUrl } from '../api/config';
+import { getConfigSection, getConfigItem, updateConfigItem, createConfigItem as addConfigItem, deleteConfigItem, getSupplierDocumentUrl } from '../api/config';
 import { formatCurrency, formatMealPlan } from '../utils/formatters';
 import { Pagination } from "../components/ui/Pagination";
 
@@ -98,7 +98,34 @@ function ConfigCatalog({ section }: { section?: string }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [deleteItemId, setDeleteItemId] = useState<number | null>(null);
   const [viewingPackage, setViewingPackage] = useState<any>(null);
+  const [cargandoDetallePaquete, setCargandoDetallePaquete] = useState(false);
+  // La fila de la lista no trae vuelo, alojamiento ni documento (`listTransform` del backend solo
+  // manda lo que se ve en la tabla) — sin esto, el modal de detalle los mostraba siempre vacíos.
+  const abrirDetalleDePaquete = async (item: any) => {
+    setViewingPackage(item);
+    setCargandoDetallePaquete(true);
+    try {
+      const detalle = await getConfigItem('packages', item.id);
+      setViewingPackage(detalle);
+    } catch {
+      setSectionError('No se pudo cargar el detalle del paquete');
+    } finally {
+      setCargandoDetallePaquete(false);
+    }
+  };
   const [abriendoDocumento, setAbriendoDocumento] = useState(false);
+  // Grande a propósito (igual que en Ventas): el documento trae toda la info del paquete, una
+  // miniatura chica no se puede leer.
+  const [imagenDocumentoPaquete, setImagenDocumentoPaquete] = useState<string | null>(null);
+  useEffect(() => {
+    const documento = viewingPackage?.document;
+    if (!documento?.mimeType?.startsWith('image/')) { setImagenDocumentoPaquete(null); return; }
+    let vivo = true;
+    getSupplierDocumentUrl(documento.id)
+      .then(({ url }) => { if (vivo) setImagenDocumentoPaquete(url); })
+      .catch(() => { if (vivo) setImagenDocumentoPaquete(null); });
+    return () => { vivo = false; };
+  }, [viewingPackage?.document?.id, viewingPackage?.document?.mimeType]);
   const abrirDocumentoDelPaquete = async (documentId: number) => {
     setAbriendoDocumento(true);
     try {
@@ -499,7 +526,7 @@ function ConfigCatalog({ section }: { section?: string }) {
                   {(def.detalle || def.conDetalle) && (
                     <button
                       type="button"
-                      onClick={() => (def.conDetalle ? setViewingPackage(item) : setViendoItem(item))}
+                      onClick={() => (def.conDetalle ? abrirDetalleDePaquete(item) : setViendoItem(item))}
                       title="Ver detalle"
                       aria-label={`Ver el detalle de ${item.name}`}
                       disabled={isOptimisticId(item)}
@@ -661,6 +688,9 @@ function ConfigCatalog({ section }: { section?: string }) {
       >
         {viewingPackage && (
           <div className="space-y-6 px-1 py-1">
+            {cargandoDetallePaquete && (
+              <p className="text-sm text-slate-500 dark:text-slate-400">Cargando detalle...</p>
+            )}
             <dl className="divide-y divide-slate-200 dark:divide-slate-800">
               <FilaDetalle rotulo="Destino" valor={viewingPackage.destination || '-'} />
               {viewingPackage.origin === 'supplier' ? (
@@ -673,6 +703,16 @@ function ConfigCatalog({ section }: { section?: string }) {
               <>
                 <section>
                   <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Documento</h3>
+                  {imagenDocumentoPaquete && (
+                    <button
+                      type="button"
+                      onClick={() => abrirDocumentoDelPaquete(viewingPackage.document.id)}
+                      className="mt-1.5 block w-full rounded-xl border border-gray-200 dark:border-slate-700 overflow-hidden hover:opacity-90 transition-opacity"
+                      title="Ver el documento completo"
+                    >
+                      <img src={imagenDocumentoPaquete} alt={viewingPackage.document.name} className="w-full max-h-[60vh] object-contain bg-gray-50 dark:bg-slate-900" />
+                    </button>
+                  )}
                   {viewingPackage.document ? (
                     <button
                       type="button"

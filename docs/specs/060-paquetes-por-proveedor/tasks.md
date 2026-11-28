@@ -2,15 +2,30 @@
 
 Leyenda: `[x]` hecho · `[~]` hecho, con algo por confirmar · `[ ]` pendiente
 
-**Estado (2026-11-28).** Implementada y aplicada contra la base compartida. Probada en pantalla, con
+**Estado (2026-11-28).** Implementada y aplicada en la base local (T10 corrige las migraciones para una base nueva). Probada en pantalla, con
 ajustes tras la primera prueba (T8) y tras el merge con `feat-bayrol` (T9).
 
 ## T1 · Schema y migración (backend) `[x]`
 
 `documentos_proveedor` (RLS, FKs simple y compuesta, grants, número visible); `paquetes.origen`/
-`documento_proveedor_id` con su `CHECK` y FK `ON DELETE RESTRICT`. La base compartida ya tenía
-`paquetes.origen` de un intento anterior en `feat-bayrol` (ver nota en la migración); la migración no lo
-repite, solo agrega lo que faltaba.
+`documento_proveedor_id` con su `CHECK` y FK `ON DELETE RESTRICT`. La migración da por existente
+`paquetes.origen`, que en la base local de Darío venía de una migración de `feat-bayrol` que el merge retiró;
+desde T10 la crea `20261126110000_origen_del_paquete` (ver `NOTA.md` junto a la migración).
+
+## T10 · Migraciones que arman una base nueva `[x]`
+
+Tras el merge (2026-11-28), una base nueva no se podía armar: `20261126120000_paquetes_por_proveedor` le pone
+un `CHECK` a `paquetes.origen` sin crearla, y la migración de `feat-bayrol` que la creaba
+(`20261125120000_paquetes_por_proveedor`) se retiró en el merge. `prisma migrate deploy` se detenía con
+«column "origen" does not exist» (reproducido en una base vacía). La «base compartida» que mencionaba la
+nota de la migración ya no existe: desde la spec 038 cada uno usa su base local en Docker y producción va
+aparte.
+
+`20261126110000_origen_del_paquete`, ordenada antes, crea la columna y su `CHECK` solo si no existen
+(idempotente: en una base que ya la tiene no hace nada). Comprobado: una base vacía aplica las 51
+migraciones y queda igual que `schema.prisma` en paquetes, documentos y tarifas (`migrate diff`, solo el
+ruido conocido de `empresa_id` y de las claves ajenas `RESTRICT`); la base local de `feat-bayrol`, que
+tenía otras migraciones de paquetes, se rehízo desde cero con `local:preparar`. Producción no se tocó.
 
 ## T2 · Documentos de proveedor: subir, listar, borrar (backend) `[x]`
 
@@ -103,6 +118,7 @@ vs. "por proveedor", servicios enlazados y sueltos. No se aplicó ninguna migrac
 | Fecha | Tarea | Qué pasó |
 |---|---|---|
 | 2026-11-26 | — | Diseño vía `/brainstorming`, corregido tras ver la implementación más amplia de `feat-bayrol` (que sí tocaba Ventas): esta versión se acota a Configuración y Cotizaciones. `prod_planes.paqueteId` ya existente resultó alcanzar para la vista de solo lectura en Ventas, sin columna nueva. |
-| 2026-11-26/27 | T1-T7 | Implementada, migración aplicada con permiso contra la base compartida (ajustada para no chocar con `paquetes.origen`, que ya existía ahí de un intento anterior en `feat-bayrol`). `check:prisma` y `pnpm build` en verde. |
+| 2026-11-26/27 | T1-T7 | Implementada, migración aplicada con permiso en la base local de Darío (esta fila decía «la base compartida»; ver T10) (ajustada para no chocar con `paquetes.origen`, que ya existía ahí de un intento anterior en `feat-bayrol`). `check:prisma` y `pnpm build` en verde. |
 | 2026-11-27 | T8 | A pedido del usuario, tras la primera prueba en pantalla: documento opcional, bloque financiero de "Por proveedor" igual al de una venta real (nueva migración), modal de detalle rediseñado sin los bloques de colores, y la cotización ya no pide llenar nada para un paquete "Por proveedor". Se verificó además si "Propio" comparte campos con el formulario real de venta: casi no los comparte — queda como pendiente aparte. |
 | 2026-11-28 | T9 | Tras el merge con `feat-bayrol`: fix del build, doc corregida, "Propio" con el mismo bloque financiero que "Por proveedor" (resuelve el pendiente de T8), voucher con el documento embebido y sin "2 adultos" inventados, servicios adicionales colgados del paquete en el PDF, limpieza del documento al borrar un paquete, se quitó `conTipoDelPaquete` (colado del merge, aflojaba Ventas), y fix aparte del modal de detalle del catálogo (pedía la fila de la lista, no el item completo). Sin migración. |
+| 2026-11-28 | T10 | `20261126110000_origen_del_paquete`: una base nueva no se podía armar porque nada creaba `paquetes.origen`. Probado en una base vacía y en la base local rehecha. |

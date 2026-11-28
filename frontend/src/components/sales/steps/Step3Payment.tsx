@@ -1,16 +1,17 @@
 import { useState, useEffect, useCallback } from "react";
-import { CreditCard, Coins, Plus, Trash2, Info, AlertTriangle, CheckCircle } from "lucide-react";
+import { Plus, Trash2, Info, AlertTriangle, CheckCircle } from "lucide-react";
 import { FormField, Input, Select, Textarea, Combobox, CurrencyInput } from "../../ui/Form";
 import { AsyncCombobox } from "../../ui/AsyncCombobox";
 import * as api from "../../../api";
 import { Button } from "../../ui/Button";
+import { SectionHeading } from "../../ui/SectionHeading";
 import { DatePicker } from "../forms/TicketForm";
 import { todayStr, todayInBogota, formatDate } from "../../../utils/formatters";
-import type { WizardFormData, FijarCampo } from "../wizardData";
+import type { WizardFormData, SetField } from "../wizardData";
 import type { AppData } from "../../../types";
 import { usePermissions } from "../../../context/PermissionsContext";
 
-interface Props { form: WizardFormData; set: FijarCampo; data: AppData; errors: Record<string, string> }
+interface Props { form: WizardFormData; set: SetField; data: AppData; errors: Record<string, string> }
 
 export function Step3Payment({ form, set, data, errors }: Props) {
   // Sin ver responsables no se ofrece el campo: la búsqueda daría 403 y el servidor tampoco deja
@@ -159,39 +160,31 @@ export function Step3Payment({ form, set, data, errors }: Props) {
   };
 
   return (
-    <div className="animate-fade-in space-y-6">
-      <div className="flex items-center gap-2 mb-4">
-        <div className="p-2 bg-primary/10 rounded-lg">
-          <CreditCard size={20} className="text-primary" />
-        </div>
-        <div>
-          <h3 className="font-bold text-primary text-base">
-            Observaciones y Pagos
-          </h3>
-          <p className="text-xs text-gray-500">
-            Comentarios de la venta y distribución de formas de pago.
-          </p>
-        </div>
-      </div>
-
+    <div className="space-y-6">
+      <SectionHeading className="!mb-0" description="Comentarios de la venta y distribución de formas de pago.">
+        Observaciones y pagos
+      </SectionHeading>
 
       {/* PANEL DE PAGOS MÚLTIPLES */}
-      <div className="bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
-        <div className="flex justify-between items-center pb-2 border-b border-slate-200 dark:border-slate-800">
-          <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wide">
-            Distribución de Pagos del Cliente
-          </h4>
-          <span className="text-xs text-slate-500 font-bold bg-white dark:bg-slate-800 px-2.5 py-1 rounded-full border border-slate-200 dark:border-slate-700 shadow-sm">
-            {paymentsList.length} Pago(s) Registrado(s)
-          </span>
-        </div>
+      <div className="bg-white border border-gray-border rounded-xl p-5 space-y-4">
+        <SectionHeading
+          as="h4"
+          className="!mb-0"
+          actions={
+            <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              {paymentsList.length === 1 ? "1 pago registrado" : `${paymentsList.length} pagos registrados`}
+            </span>
+          }
+        >
+          Distribución de pagos del cliente
+        </SectionHeading>
 
         {/* Tabla de Pagos Agregados */}
         {paymentsList.length > 0 ? (
-          <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-sm">
+          <div className="bg-white rounded-lg border border-gray-border overflow-x-auto">
             <table className="w-full min-w-[28rem] text-left text-xs border-collapse">
               <thead>
-                <tr className="bg-slate-50/50 text-slate-500 font-bold border-b border-slate-200">
+                <tr className="text-slate-500 dark:text-slate-400 font-semibold border-b border-gray-border">
                   <th className="px-4 py-3 text-left">Forma de cobro</th>
                   <th className="px-4 py-3 text-left">Referencia</th>
                   {isBackdated && <th className="px-4 py-3 text-left">Fecha</th>}
@@ -201,7 +194,7 @@ export function Step3Payment({ form, set, data, errors }: Props) {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {paymentsList.map((p: any, idx: number) => (
-                  <tr key={idx} className="hover:bg-slate-50/40 transition-colors">
+                  <tr key={idx}>
                     <td className="px-4 py-3 font-semibold text-slate-700">
                       {p.methodName}
                     </td>
@@ -211,17 +204,18 @@ export function Step3Payment({ form, set, data, errors }: Props) {
                     {isBackdated && (
                       <td className="px-4 py-3 text-xs text-slate-600">{formatDate(p.date || form.saleDate)}</td>
                     )}
-                    <td className="px-4 py-3 text-emerald-600 font-bold">
+                    <td className="px-4 py-3 text-emerald-700 dark:text-emerald-400 font-semibold tabular-nums">
                       ${p.amount.toLocaleString("es-CO")}
                     </td>
                     <td className="px-4 py-3 text-right">
                       <button
                         type="button"
                         onClick={() => handleRemovePayment(idx)}
-                        className="text-slate-500 hover:text-red-500 p-1.5 rounded-lg hover:bg-red-50 transition-colors"
+                        className="text-slate-500 hover:text-red-600 p-1.5 rounded-lg hover:bg-red-50 transition-colors"
                         title="Eliminar pago"
+                        aria-label="Eliminar pago"
                       >
-                        <Trash2 size={15} />
+                        <Trash2 size={15} aria-hidden="true" />
                       </button>
                     </td>
                   </tr>
@@ -230,8 +224,8 @@ export function Step3Payment({ form, set, data, errors }: Props) {
             </table>
           </div>
         ) : (
-          <div className="bg-white p-6 rounded-xl border border-dashed border-slate-300 flex flex-col items-center justify-center text-center">
-            <AlertTriangle className="text-amber-500 mb-2" size={24} />
+          <div className="p-6 rounded-lg border border-dashed border-gray-border flex flex-col items-center justify-center text-center">
+            <AlertTriangle className="text-amber-600 mb-2" size={20} aria-hidden="true" />
             <p className="text-xs font-medium text-slate-600">No hay pagos registrados aún</p>
             <p className="text-xs text-slate-500 mt-0.5">La venta se registrará bajo el estado inicial de "Crédito"</p>
           </div>
@@ -239,10 +233,8 @@ export function Step3Payment({ form, set, data, errors }: Props) {
 
         {/* Sección para agregar pagos (se muestra solo si hay saldo restante) */}
         {remaining > 0.01 ? (
-          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-4">
-            <h5 className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-              <Plus size={16} className="text-primary" /> Registrar Nuevo Abono
-            </h5>
+          <div className="rounded-lg border border-gray-border p-4 space-y-4">
+            <h5 className="text-sm font-semibold text-[var(--color-text-main)]">Registrar nuevo abono</h5>
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
               <FormField label="Forma de cobro" error={localErrors.method}>
@@ -273,7 +265,7 @@ export function Step3Payment({ form, set, data, errors }: Props) {
                 />
               </FormField>
 
-              <FormField label={<span>Ref. / Comprobante <span className="font-normal text-xs text-slate-500">(Opcional)</span></span>}>
+              <FormField label={<span>Ref. / comprobante <span className="font-normal text-xs text-slate-500">(Opcional)</span></span>}>
                 <Input
                   value={payReference}
                   onChange={(e) => setPayReference(e.target.value)}
@@ -302,37 +294,37 @@ export function Step3Payment({ form, set, data, errors }: Props) {
             </div>
           </div>
         ) : (
-          <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-4 rounded-xl flex items-center gap-3">
-            <CheckCircle className="text-emerald-500 shrink-0" size={20} />
+          <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-200 p-4 rounded-lg flex items-center gap-3">
+            <CheckCircle className="text-emerald-600 shrink-0" size={20} aria-hidden="true" />
             <div>
-              <p className="text-xs font-bold">¡Pago Completado!</p>
-              <p className="text-xs opacity-90">El valor total de la venta ha sido completamente cubierto por los pagos registrados.</p>
+              <p className="text-sm font-semibold">Pago completo</p>
+              <p className="text-xs">El valor total de la venta ha sido completamente cubierto por los pagos registrados.</p>
             </div>
           </div>
         )}
 
         {/* Resumen de Estado de Cobro */}
-        <div className="grid grid-cols-3 gap-3 pt-2 text-center">
-          <div className="bg-white dark:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
-            <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Venta</p>
-            <p className="text-sm font-black text-slate-800 dark:text-white">${totalSale.toLocaleString("es-CO")}</p>
+        <dl className="grid grid-cols-3 gap-3 border-t border-gray-border pt-4">
+          <div>
+            <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">Total venta</dt>
+            <dd className="text-sm font-bold tabular-nums text-[var(--color-text-main)]">${totalSale.toLocaleString("es-CO")}</dd>
           </div>
-          <div className="bg-white dark:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
-            <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Abonado</p>
-            <p className="text-sm font-black text-emerald-600 dark:text-emerald-400">${totalPaid.toLocaleString("es-CO")}</p>
+          <div>
+            <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">Total abonado</dt>
+            <dd className="text-sm font-bold tabular-nums text-emerald-700 dark:text-emerald-400">${totalPaid.toLocaleString("es-CO")}</dd>
           </div>
-          <div className="bg-white dark:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
-            <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Saldo Restante</p>
-            <p className={`text-sm font-black ${remaining > 0.01 ? "text-amber-500" : "text-emerald-600 dark:text-emerald-400"}`}>
+          <div>
+            <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">Saldo restante</dt>
+            <dd className={`text-sm font-bold tabular-nums ${remaining > 0.01 ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"}`}>
               ${remaining.toLocaleString("es-CO")}
-            </p>
+            </dd>
           </div>
-        </div>
+        </dl>
       </div>
 
       {/* CONFIGURACIÓN DEL ESTADO Y CRÉDITO */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <FormField label="Estado de la Venta *" error={errors.status}>
+        <FormField label="Estado de la venta *" error={errors.status}>
           <Combobox
             value={form.status}
             onChange={(val) => {
@@ -346,7 +338,7 @@ export function Step3Payment({ form, set, data, errors }: Props) {
         </FormField>
 
         {(form.status === "credito" || form.status === "abonado") && (
-          <FormField label="Fecha Límite del Crédito *" error={errors.creditDueDate}>
+          <FormField label="Fecha límite del crédito *" error={errors.creditDueDate}>
             <DatePicker
               value={form.creditDueDate}
               onChange={(val) => set("creditDueDate", val)}
@@ -376,29 +368,18 @@ export function Step3Payment({ form, set, data, errors }: Props) {
       </div>
 
       {/* Sección Comisionista */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-blue-50/70 border border-blue-200 dark:bg-blue-950/40 dark:border-blue-800/50 p-4 rounded-xl shadow-sm transition-all">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 bg-white border border-gray-border p-4 rounded-xl">
         {form.commissionAgentId ? (
-          <div className="col-span-2 flex items-center gap-2 mb-1">
-            <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
-              <Coins size={16} />
-            </div>
-            <p className="text-sm font-bold text-primary dark:text-blue-300">Comisionista: {form.commissionAgentName}</p>
-          </div>
+          <SectionHeading as="h4" className="md:col-span-2">Comisionista: {form.commissionAgentName}</SectionHeading>
         ) : (
-          <div className="col-span-2 flex items-center gap-2.5 py-1">
-            <div className="w-7 h-7 rounded-lg bg-blue-500/10 dark:bg-blue-400/20 flex items-center justify-center text-blue-600 dark:text-blue-400">
-              <Coins size={16} />
-            </div>
-            <div>
-              <p className="text-xs font-bold text-blue-900 dark:text-blue-200">Venta Directa</p>
-              <p className="text-xs text-blue-700/80 dark:text-blue-300/80 font-medium">Sin comisionista externo asignado a esta operación</p>
-            </div>
-          </div>
+          <SectionHeading as="h4" className="md:col-span-2 !mb-0" description="Sin comisionista externo asignado a esta operación.">
+            Venta directa
+          </SectionHeading>
         )}
 
         {form.commissionAgentId && (
           <>
-            <FormField label="% Comisión Bruta (sobre la ganancia)">
+            <FormField label="% comisión bruta (sobre la ganancia)">
               <Input
                 type="number"
                 className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
@@ -425,7 +406,7 @@ export function Step3Payment({ form, set, data, errors }: Props) {
                 placeholder="Ej. 10"
               />
             </FormField>
-            <FormField label="% Retención para Oficina">
+            <FormField label="% retención para oficina">
               <Input
                 type="number"
                 className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
@@ -447,11 +428,11 @@ export function Step3Payment({ form, set, data, errors }: Props) {
                 placeholder="Ej. 10.5"
               />
             </FormField>
-            <FormField label="Neto a Pagar al Comisionista">
+            <FormField label="Neto a pagar al comisionista">
               <CurrencyInput
                 value={form.commissionAgentNetPayment}
                 readOnly
-                className="bg-gray-100 font-bold text-emerald-600"
+                className="bg-gray-100 font-bold text-emerald-700"
                 placeholder="0"
               />
             </FormField>
@@ -461,48 +442,36 @@ export function Step3Payment({ form, set, data, errors }: Props) {
 
       {/* Summary card */}
       {Number(form.total) > 0 && (
-        <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm mt-2">
-          <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">
-            Resumen Financiero
-          </p>
+        <div className="bg-white border border-gray-border rounded-xl p-4">
+          <SectionHeading as="h4">Resumen financiero</SectionHeading>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
             <div>
-              <p className="text-xs font-bold text-gray-500 uppercase">
-                Total
-              </p>
-              <p className="font-black text-gray-800">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Total</p>
+              <p className="font-bold tabular-nums text-[var(--color-text-main)]">
                 ${Number(form.total).toLocaleString("es-CO")}
               </p>
             </div>
             <div>
-              <p className="text-xs font-bold text-gray-500 uppercase">
-                Proveedores
-              </p>
-              <p className="font-black text-rose-600">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Proveedores</p>
+              <p className="font-bold tabular-nums text-rose-600 dark:text-rose-400">
                 ${(Number(form.supplierCost) || 0).toLocaleString("es-CO")}
               </p>
             </div>
             <div>
-              <p className="text-xs font-bold text-gray-500 uppercase">
-                IVA
-              </p>
-              <p className="font-black text-amber-600">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">IVA</p>
+              <p className="font-bold tabular-nums text-amber-700 dark:text-amber-400">
                 ${(Number(form.iva) || 0).toLocaleString("es-CO")}
               </p>
             </div>
             <div>
-              <p className="text-xs font-bold text-gray-500 uppercase">
-                Comisionista
-              </p>
-              <p className="font-black text-amber-600">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Comisionista</p>
+              <p className="font-bold tabular-nums text-amber-700 dark:text-amber-400">
                 ${(Number(form.commissionAgentNetPayment) || 0).toLocaleString("es-CO")}
               </p>
             </div>
             <div>
-              <p className="text-xs font-bold text-gray-500 uppercase">
-                Ganancia Oficina
-              </p>
-              <p className="font-black text-emerald-600">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Ganancia oficina</p>
+              <p className="font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
                 $
                 {(
                   // TA neta menos comisión, nunca TA+IVA: el IVA no es
@@ -518,7 +487,7 @@ export function Step3Payment({ form, set, data, errors }: Props) {
 
       {/* Observaciones */}
       <div className="pt-2">
-        <FormField label="Observaciones / Comentarios">
+        <FormField label="Observaciones / comentarios">
           <Textarea
             value={form.observations}
             onChange={(e) => set("observations", e.target.value)}

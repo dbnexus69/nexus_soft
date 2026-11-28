@@ -4,7 +4,9 @@ import * as api from '../../api';
 import type { Empresa } from '../../api';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { SKELETON } from '../ui/Skeleton';
+import { Button } from '../ui/Button';
 import { CompanyMark, CompanyStatus } from './companyBrand';
+import { useCompanyForm, CompanyFields } from './CompanyEditForm';
 
 interface Props {
   /** La fila de la lista: se pinta al instante mientras llega la ficha completa. */
@@ -14,7 +16,15 @@ interface Props {
   /** Es la agencia del propio superadministrador: no se puede suspender ni entrar como ella. */
   isOwn: boolean;
   onClose: () => void;
-  onEdit: (full: Empresa) => void;
+  /** Se guardó la ficha o se subió el logo: la lista y la ficha se releen. */
+  onChanged: () => void;
+  /** Avisa si hay cambios sin guardar: la lista no abre otra agencia sin preguntar. */
+  onDirtyChange?: (dirty: boolean) => void;
+  /** Se pulsó otra agencia con cambios sin guardar: el panel pregunta y responde con `onSwitchResolved`. */
+  switchRequested?: boolean;
+  onSwitchResolved?: (proceed: boolean) => void;
+  /** Un guardado de una edición que ya se dejó falló: no hay formulario donde pintarlo. */
+  onBackgroundSaveError?: (message: string) => void;
   onImpersonate: (company: Empresa) => void;
   onSuspend: (company: Empresa) => void;
   onReactivate: (company: Empresa) => void;
@@ -24,8 +34,15 @@ interface Props {
  * La ficha de una agencia en el panel derecho. Pide `GET /companies/:id`, que trae
  * el uso (usuarios, clientes y ventas): el listado no lo trae, y por eso antes el
  * bloque de uso y el aviso de límite nunca se veían.
+ *
+ * «Editar» convierte la ficha en el formulario en el mismo panel (2026-11-27; antes, `EditCompanyModal`), con la
+ * barra de guardar fija abajo. Salir con cambios sin guardar (Cancelar, Escape, cerrar o pulsar otra agencia)
+ * pregunta antes, igual que el panel de un usuario.
  */
-export function CompanyPanel({ company, refreshKey, isOwn, onClose, onEdit, onImpersonate, onSuspend, onReactivate }: Props) {
+export function CompanyPanel({
+  company, refreshKey, isOwn, onClose, onChanged, onDirtyChange, switchRequested = false, onSwitchResolved,
+  onBackgroundSaveError, onImpersonate, onSuspend, onReactivate,
+}: Props) {
   const [full, setFull] = useState<Empresa | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -52,11 +69,74 @@ export function CompanyPanel({ company, refreshKey, isOwn, onClose, onEdit, onIm
   const limit = shown.limiteUsuarios;
   const usedPct = usage && limit ? Math.min(Math.round((usage.usuariosActivos / limit) * 100), 100) : 0;
 
+  // Editar necesita la ficha completa (el uso, para avisar de un límite por debajo de los activos).
+  const [editing, setEditing] = useState(false);
+  const editable = full && full.id === company.id ? full : null;
+  const isEditing = editing && editable != null;
+  const form = useCompanyForm({
+    company: editable ?? company,
+    resetKey: isEditing,
+    onStaleError: message => onBackgroundSaveError?.(`No se guardaron los cambios de ${company.nombre}. ${message}`),
+    onServerChange: onChanged,
+  });
+  // Salir con cambios sin guardar pregunta antes: `cancel` vuelve a la ficha, `close` cierra el panel y `switch` abre
+  // otra agencia (lo pide la lista). Mientras guarda no cuenta como pendiente: los campos están bloqueados, lo escrito
+  // va en ese guardado y una edición que ya se dejó no toca la siguiente (`useCompanyForm`). Mientras sube el logo sí
+  // cuenta: la subida solo guarda el logo, no lo escrito.
+  const [pendingExit, setPendingExit] = useState<null | 'cancel' | 'close' | 'switch'>(null);
+  const hasUnsavedChanges = isEditing && form.isDirty && !form.saving;
+  useEffect(() => { onDirtyChange?.(hasUnsavedChanges); }, [hasUnsavedChanges]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (switchRequested) setPendingExit('switch'); }, [switchRequested]);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setPendingExit(null);
+    if (!isEditing) return;
+    const frame = requestAnimationFrame(() => bodyRef.current?.querySelector<HTMLElement>('input:not([type=file])')?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [isEditing]);
+
+  const finishEditing = () => {
+    setEditing(false);
+    requestAnimationFrame(() => headingRef.current?.focus());
+  };
+  // Una solicitud de abrir otra agencia se responde siempre: si se sigue editando o se descarta por otra salida, queda
+  // rechazada; si no, la lista la guardaba y la siguiente vez no volvía a preguntar.
+  const dropSwitchRequest = () => { if (switchRequested) onSwitchResolved?.(false); };
+  const requestExit = (kind: 'cancel' | 'close') => {
+    if (hasUnsavedChanges) { setPendingExit(kind); return; }
+    setPendingExit(null);
+    if (kind === 'close') onClose(); else finishEditing();
+  };
+  const keepEditing = () => {
+    dropSwitchRequest();
+    setPendingExit(null);
+  };
+  const discard = () => {
+    const kind = pendingExit;
+    setPendingExit(null);
+    if (kind === 'switch') { onSwitchResolved?.(true); return; }
+    dropSwitchRequest();
+    if (kind === 'close') onClose(); else finishEditing();
+  };
+  const save = async () => {
+    if (!(await form.submit())) return;
+    setEditing(false);
+    onChanged();
+    requestAnimationFrame(() => headingRef.current?.focus());
+  };
+
   return (
-    <div className="relative" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+    <div
+      className="relative flex min-h-full flex-col"
+      onKeyDown={e => {
+        if (e.key !== 'Escape') return;
+        e.stopPropagation();
+        if (pendingExit) keepEditing(); else if (isEditing) requestExit('cancel'); else onClose();
+      }}
+    >
       <button
         type="button"
-        onClick={onClose}
+        onClick={() => (isEditing ? requestExit('close') : onClose())}
         aria-label="Cerrar la ficha de la agencia"
         className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-highlight dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
       >
@@ -78,7 +158,12 @@ export function CompanyPanel({ company, refreshKey, isOwn, onClose, onEdit, onIm
         </div>
       </header>
 
-      <div className="space-y-5 p-4">
+      {isEditing && editable ? (
+        <div ref={bodyRef} className="flex-1 p-4">
+          <CompanyFields form={form} company={editable} />
+        </div>
+      ) : (
+      <div className="flex-1 space-y-5 p-4">
         {/* En la agencia propia no: el servidor lo rechaza («Esa ya es tu empresa»). */}
         {active && !isOwn && (
           <button
@@ -150,7 +235,7 @@ export function CompanyPanel({ company, refreshKey, isOwn, onClose, onEdit, onIm
             type="button"
             disabled={!usage}
             aria-describedby={!usage && error ? 'company-edit-hint' : undefined}
-            onClick={() => full && onEdit(full)}
+            onClick={() => setEditing(true)}
             className="flex h-9 items-center gap-1.5 rounded-lg border border-gray-border px-3 text-sm font-semibold text-gray-700 hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-highlight disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             <Pencil size={14} aria-hidden="true" /> Editar
@@ -178,6 +263,29 @@ export function CompanyPanel({ company, refreshKey, isOwn, onClose, onEdit, onIm
           <p id="company-edit-hint" className="text-xs text-gray-500 dark:text-slate-400">Para editarla, vuelve a cargar su ficha con «Reintentar».</p>
         )}
       </div>
+      )}
+
+      {isEditing && (
+        // La barra queda fija abajo: el botón de guardar se ve sin bajar, aunque el formulario sea largo.
+        <div className="sticky bottom-0 z-10 border-t border-slate-200 bg-[#ffffff] px-4 py-3 dark:border-slate-800 dark:bg-[#0d0f17]">
+          {pendingExit ? (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                {pendingExit === 'switch' ? `Hay cambios sin guardar en ${company.nombre}.` : 'Hay cambios sin guardar.'}
+              </p>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" onClick={keepEditing}>Seguir editando</Button>
+                <Button variant="danger" size="sm" onClick={discard}>Descartar cambios</Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => requestExit('cancel')} disabled={form.busy}>Cancelar</Button>
+              <Button onClick={save} disabled={form.busy}>{form.saving ? 'Guardando…' : 'Guardar cambios'}</Button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

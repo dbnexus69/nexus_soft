@@ -3,7 +3,7 @@ import { Link2, UserPlus } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Input, FormField } from '../ui/Form';
-import { SelectorDeColores } from '../empresa/SelectorDeColores';
+import { BrandColorPicker } from '../empresa/BrandColorPicker';
 import * as api from '../../api';
 import { AYUDA_CONTRASENA, mensajeContrasena } from '../../utils/contrasena';
 import { CompanyMark, DEFAULT_COLORS, toSlug } from './companyBrand';
@@ -87,7 +87,7 @@ export function CreateCompanyModal({ onClose, onCreated }: { onClose: () => void
           </FormField>
         </div>
 
-        <SelectorDeColores colores={colors} onChange={(key, value) => setColors(c => ({ ...c, [key]: value }))} />
+        <BrandColorPicker colors={colors} onChange={(key, value) => setColors(c => ({ ...c, [key]: value }))} preview={{ name: name || 'Nueva agencia' }} />
 
         <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-700 dark:bg-slate-800/40">
           <h3 className="flex items-center gap-1.5 text-sm font-semibold text-primary dark:text-white">

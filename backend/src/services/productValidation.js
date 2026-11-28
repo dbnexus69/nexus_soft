@@ -37,8 +37,11 @@ async function precargarCatalogos(body) {
     if (it.docNumber) documentos.add(normalizarDocumento(it.docNumber));
   }
   const codigosBuscados = [...codigosIata].map(c => String(c).trim().toUpperCase());
+  // Los paquetes del catálogo que usa la venta (spec 060): de ellos sale el tipo de la línea.
+  const packageIds = [...new Set((Array.isArray(body.planData) ? body.planData : [])
+    .map(p => Number(p?.packageId)).filter(id => Number.isInteger(id) && id > 0))];
 
-  const [proveedores, aerolineas, aeropuertos, personas, tarjetas, politicasEquipaje, tiposDocumento] = await Promise.all([
+  const [proveedores, aerolineas, aeropuertos, personas, tarjetas, politicasEquipaje, tiposDocumento, paquetes] = await Promise.all([
     prisma.proveedores.findMany({ select: { id: true, nombre: true } }),
     prisma.aerolineas.findMany({ select: { id: true, nombre: true } }),
     prisma.aeropuertos.findMany({
@@ -56,6 +59,9 @@ async function precargarCatalogos(body) {
       select: { id: true, tipo_tarifa: true, aerolineas: { select: { nombre: true } } },
     }),
     prisma.tipos_documento.findMany({ select: { id: true, nombre: true, abreviatura: true } }),
+    packageIds.length
+      ? prisma.paquetes.findMany({ where: { id: { in: packageIds } }, select: { id: true, origen: true } })
+      : [],
   ]);
 
   return {
@@ -68,6 +74,7 @@ async function precargarCatalogos(body) {
     idsPoliticasEquipaje: new Set(politicasEquipaje.map(p => p.id)),
     aeropuertos: new Map(aeropuertos.map(a => [a.codigo_iata, a.id])),
     personas: new Map(personas.map(p => [p.documento, p.id])),
+    paquetes: new Map(paquetes.map(p => [p.id, p])),
     tiposDocumento: new Map(tiposDocumento.flatMap(t => [
       [t.abreviatura.toUpperCase(), t], [t.nombre.trim().toLowerCase(), t],
     ])),

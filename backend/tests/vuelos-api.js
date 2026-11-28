@@ -11,7 +11,8 @@
  * Mismo montaje que `aislamiento-api.js` (`montaje.js`): servidor propio, agencias `prueba-vue-*`
  * y todo desmontado al final. Los clientes no llevan correo, así que el check-in no envía nada.
  */
-const { admin, BASE, comprobar, pedir, entrar, una, levantarServidor, montarAgencia, ejecutar } = require('./montaje');
+const { admin, comprobar, pedir, entrar, una, levantarServidor, montarAgencia, ejecutar } = require('./montaje');
+const { storage } = require('../src/utils/almacenamiento');
 
 const PREFIJO = 'prueba-vue-';
 
@@ -128,8 +129,13 @@ async function main() {
   const doc1 = await conDocumento('primero.png');
   const doc2 = await conDocumento('segundo.png');
   comprobar('subir y reemplazar el documento del check-in: 200 y 200', doc1.status === 200 && doc2.status === 200 && doc1.url !== doc2.url, `HTTP ${doc1.status} ${doc2.status}`);
-  comprobar('el documento reemplazado ya no se abre: 404', (await pedir('GET', doc1.url, tokA, undefined, { base: BASE })).status === 404);
-  comprobar('el nuevo sí se abre: 200', (await pedir('GET', doc2.url, tokA, undefined, { base: BASE })).status === 200);
+  // Sin `/uploads` (spec 061) se mira el bucket directamente, en la carpeta de prueba de la agencia.
+  const enBucket = async (url) => {
+    const { data } = await storage().from('adjuntos').exists(`prueba/${A.id}/${url.split('/').pop()}`);
+    return data === true;
+  };
+  comprobar('el documento reemplazado ya no está en el bucket', !(await enBucket(doc1.url)));
+  comprobar('el nuevo sí está', await enBucket(doc2.url));
   await pedir('PUT', `/flights/${tramoRt.id}/checkin`, tokA, { checkin: 'pendiente' });
   for (const malo of ['cancelado', 'critico']) {
     comprobar(`no se escribe "${malo}" por el PUT: 400`, (await pedir('PUT', `/flights/${tramoRt.id}/checkin`, tokA, { checkin: malo })).status === 400);

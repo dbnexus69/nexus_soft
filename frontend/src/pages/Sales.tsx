@@ -29,7 +29,6 @@ import NewSaleWizard from "../components/sales/NewSaleWizard";
 import SaleDetailModal from "../components/sales/SaleDetailModal";
 import SalePaymentsModal from "../components/sales/SalePaymentsModal";
 import SalesTable from "../components/sales/SalesTable";
-import StatCard from "../components/ui/StatCard";
 import CreditDashboard from "../components/sales/CreditDashboard";
 import { getLinkIcon } from '../components/layout/navigation';
 
@@ -90,10 +89,29 @@ export default function Sales() {
   const [voidConfirm, setVoidConfirm] = useState<Sale | null>(null);
   const [voidReason, setVoidReason] = useState("");
   const [isVoiding, setIsVoiding] = useState(false);
-  const [showConfetti, setShowConfetti] = useState(false);
   const [voucherSale, setVoucherSale] = useState<Sale | null>(null);
   const [isPdfGenerating, setIsPdfGenerating] = useState(false);
   const [isSendingVoucher, setIsSendingVoucher] = useState(false);
+  // Los vouchers de la reserva van aparte del PDF de la venta solo si se marca su casilla, desmarcada por defecto
+  // (specs 062 y 063). Solo PDF e imágenes; un Word queda interno.
+  const [sendableVouchers, setSendableVouchers] = useState(0);
+  const [includeReservationVouchers, setIncludeReservationVouchers] = useState(false);
+  type SignedFile = { name: string; fileName: string; url: string };
+  const [extraLinks, setExtraLinks] = useState<SignedFile[] | null>(null);
+
+  useEffect(() => {
+    setIncludeReservationVouchers(false);
+    setExtraLinks(null);
+    setSendableVouchers(0);
+    if (!voucherSale) return;
+    let alive = true;
+    // Sin la lista, el diálogo sigue como antes: voucher solo.
+    api.listProductVouchers(voucherSale.id)
+      .then(list => { if (alive) setSendableVouchers(list.filter(v => SENDABLE_TYPES.includes(v.mimeType)).length); })
+      .catch(err => console.warn('[PRODUCT_VOUCHERS_LOAD_FAILED]', err?.message));
+    return () => { alive = false; };
+  }, [voucherSale]);
+  const voucherExtras = { includeReservationVouchers };
 
   // Búsqueda, estado, fechas, orden y alcance por rol los resuelve el servidor.
   // La tabla pinta la página que recibe, sin volver a filtrarla.
@@ -176,11 +194,14 @@ export default function Sales() {
     if (!voucherSale) return;
     setIsPdfGenerating(true);
     try {
-      const { url } = await api.getVoucherUrl(voucherSale.id);
+      const { url, reservationVouchers = [] } = await api.getVoucherUrl(voucherSale.id, voucherExtras);
       // Navegar a la URL y no `window.open`: tras el `await` ya no cuenta como clic del usuario y el bloqueador
       // de ventanas emergentes lo frenaba en silencio. La URL responde como adjunto, así que la página no se va.
       window.location.assign(url);
-      setVoucherSale(null);
+      // Los demás archivos se bajan uno a uno desde el diálogo: abrir varias descargas a la vez también lo
+      // frenaría el navegador.
+      if (reservationVouchers.length) setExtraLinks(reservationVouchers);
+      else setVoucherSale(null);
     } catch (err: any) {
       setSuccessMessage(err?.response?.data?.error?.message || 'No se pudo generar el voucher');
       setShowSuccess(true);
@@ -194,7 +215,7 @@ export default function Sales() {
     if (!voucherSale) return;
     setIsSendingVoucher(true);
     try {
-      const { enviadoA } = await api.sendVoucher(voucherSale.id);
+      const { enviadoA } = await api.sendVoucher(voucherSale.id, voucherExtras);
       setSuccessMessage(`Voucher enviado a ${enviadoA}`);
       setVoucherSale(null);
     } catch (err: any) {
@@ -229,26 +250,6 @@ export default function Sales() {
 
   return (
     <div className="space-y-6 relative">
-      {showConfetti && (
-        <div className="fixed inset-0 pointer-events-none z-[200] flex justify-center">
-          {[...Array(20)].map((_, i) => (
-            <div
-              key={i}
-              className="animate-confetti absolute top-0 text-2xl"
-              style={{
-                left: `${Math.random() * 100}%`,
-                animationDelay: `${Math.random() * 2}s`,
-                color: ["#FFD700", "#FF4500", "#00BFFF", "#32CD32", "#FF69B4"][
-                  Math.floor(Math.random() * 5)
-                ],
-              }}
-            >
-              ★
-            </div>
-          ))}
-        </div>
-      )}
-
       {showSuccess && (
         <div className="fixed top-20 right-6 z-[200] bg-green-50 border border-green-200 text-green-700 px-6 py-4 rounded-xl shadow-xl flex items-center gap-3 animate-slide-in-right">
           <div className="bg-green-500 text-white rounded-full p-1">
@@ -404,8 +405,6 @@ export default function Sales() {
             setFromQuoteId(undefined);
             setSuccessMessage(msg);
             setShowSuccess(true);
-            setShowConfetti(true);
-            setTimeout(() => setShowConfetti(false), 3000);
             setTimeout(() => setShowSuccess(false), 3000);
           }}
         />
@@ -489,6 +488,28 @@ export default function Sales() {
           <p className="text-gray-600 text-sm text-center">
             ¿Qué deseas hacer con el voucher de la venta <strong>#{voucherSale && formatSaleId(voucherSale.numero ?? voucherSale.id)}</strong>?
           </p>
+          {!extraLinks && sendableVouchers > 0 && (
+            <VoucherExtraOption
+              checked={includeReservationVouchers}
+              onChange={setIncludeReservationVouchers}
+              disabled={isSendingVoucher || isPdfGenerating}
+              title={sendableVouchers === 1 ? 'Adjuntar el voucher de la reserva' : `Adjuntar los ${sendableVouchers} vouchers de la reserva`}
+              hint="Los que se adjuntaron a los servicios de esta venta (PDF e imágenes), como archivos aparte."
+            />
+          )}
+          {extraLinks && (
+            <div className="space-y-2 rounded-xl border border-gray-200 p-3 text-sm dark:border-slate-700">
+              <p className="font-medium text-gray-800 dark:text-slate-100">El voucher se está descargando. Los vouchers de la reserva:</p>
+              <ul className="space-y-1">
+                {extraLinks.map(d => (
+                  <li key={d.url}>
+                    <a href={d.url} className="text-primary underline underline-offset-2 hover:opacity-80 dark:text-accent">{d.name}</a>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-xs text-gray-500 dark:text-slate-400">Los enlaces vencen en 5 minutos.</p>
+            </div>
+          )}
           <div className="flex flex-col gap-3 mt-4">
             <Button
               className="w-full bg-primary hover:bg-primary/90 text-white flex justify-center items-center gap-2"
@@ -519,7 +540,7 @@ export default function Sales() {
               onClick={() => { setVoucherSale(null); }}
               disabled={isSendingVoucher || isPdfGenerating}
             >
-              Cancelar
+              {extraLinks ? 'Cerrar' : 'Cancelar'}
             </Button>
           </div>
         </div>
@@ -527,5 +548,29 @@ export default function Sales() {
 
       {/* COMPONENTE OCULTO PARA GENERAR PDF - usa la venta completa cargada del API */}
     </div>
+  );
+}
+
+// Los tipos que se pueden enviar al cliente, los mismos del servidor (`services/voucher/index.js::SENDABLE_MIME_TYPES`).
+const SENDABLE_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
+
+/** La casilla del diálogo del voucher para adjuntar los vouchers de la reserva aparte del PDF (specs 062 y 063). */
+function VoucherExtraOption({ checked, onChange, disabled, title, hint }: {
+  checked: boolean; onChange: (v: boolean) => void; disabled: boolean; title: string; hint: string;
+}) {
+  return (
+    <label className="flex items-start gap-3 rounded-xl border border-gray-200 p-3 text-sm dark:border-slate-700">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={e => onChange(e.target.checked)}
+        disabled={disabled}
+        className="mt-0.5 h-4 w-4 accent-primary"
+      />
+      <span>
+        <span className="block font-medium text-gray-800 dark:text-slate-100">{title}</span>
+        <span className="block text-xs text-gray-500 dark:text-slate-400">{hint}</span>
+      </span>
+    </label>
   );
 }

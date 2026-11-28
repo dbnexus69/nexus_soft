@@ -22,7 +22,9 @@ const conResponsables = (req) => ({ ...alcanceDe(req), responsablesView: getEffe
 // (ver `createSale`, el asesor de una venta sin asesor explícito).
 exports.voucherUrl = async (req, res, next) => {
   try {
-    success(res, await voucher.urlDeDescarga(parseInt(req.params.id), alcanceDe(req)));
+    success(res, await voucher.getDownloadUrl(parseInt(req.params.id), alcanceDe(req), {
+      includeReservationVouchers: req.query.includeReservationVouchers === 'true',
+    }));
   } catch (err) { next(err); }
 };
 
@@ -185,7 +187,10 @@ exports.listPayments = async (req, res, next) => {
 exports.sendVoucher = async (req, res, next) => {
   try {
     const saleId = parseInt(req.params.id);
-    success(res, await voucher.enviarVoucher(saleId, alcanceDe(req)));
+    success(res, await voucher.sendVoucher(saleId, alcanceDe(req), {
+      includeReservationVouchers: req.validatedBody?.includeReservationVouchers === true,
+      reservationVoucherLineIds: req.validatedBody?.reservationVoucherLineIds,
+    }));
   } catch (err) {
     next(err);
   }

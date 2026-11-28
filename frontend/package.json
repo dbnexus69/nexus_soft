@@ -12,6 +12,11 @@
     "test:quotes-hook": "node tests/quotes-hook.cjs",
     "test:sidebar": "node tests/sidebar.cjs",
     "test:config-sections": "node tests/config-sections.cjs",
+    "test:user-panel-edit": "node tests/user-panel-edit.cjs",
+    "test:company-panel-edit": "node tests/company-panel-edit.cjs",
+    "test:brand-color-picker": "node tests/brand-color-picker.cjs",
+    "test:company-profile-tabs": "node tests/company-profile-tabs.cjs",
+    "test:date-pickers-disabled": "node tests/date-pickers-disabled.cjs",
     "test:period-report": "node tests/period-report.cjs",
     "preview": "vite preview"
   },

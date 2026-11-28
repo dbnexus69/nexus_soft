@@ -1,5 +1,5 @@
 import api from './client';
-import type { Sale, PaymentRecord, LineCorrection, CorrectionResult, CorrectionEntry } from '../types';
+import type { Sale, PaymentRecord, LineCorrection, CorrectionResult, CorrectionEntry, ProductVoucher } from '../types';
 import type { Pagina, Recurso } from './tipos';
 import type { ClienteEnCartera, Credito } from '../components/sales/credit/ClientCreditRow';
 import type { TotalesCartera } from '../components/sales/credit/aging';
@@ -88,27 +88,68 @@ export async function getSalePayments(saleId: number) {
 }
 
 // Los productos se crean con la venta, en `createSale`; no hay alta ni baja de
-// productos sueltos. El voucher de cada uno es un archivo y se sube aparte, tras
-// crear la venta, a la línea (`detalleId`) que devuelve `createSale`.
-export async function uploadProductVoucher(saleId: number, detalleId: string, file: Blob, nombre: string) {
-  const cuerpo = new FormData();
-  cuerpo.append('file', file, nombre);
-  const res = await api.put(`/sales/${saleId}/products/${detalleId}/voucher`, cuerpo, {
+// productos sueltos. Los vouchers del proveedor de cada uno son archivos (spec 061,
+// hasta 5 por línea, internos): se suben aparte, a la línea (`detalleId`) que
+// devuelve `createSale`, y el detalle de la venta agrega, baja y quita después.
+export async function uploadProductVoucher(saleId: number, detalleId: string, file: Blob, fileName: string) {
+  const body = new FormData();
+  body.append('file', file, fileName);
+  const res = await api.post<Recurso<ProductVoucher>>(`/sales/${saleId}/products/${detalleId}/vouchers`, body, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
-  return res.data.data as { detalleId: string; voucher_url: string };
-}
-
-/** URL firmada (5 min) del voucher en PDF; lo genera y lo guarda el servidor (spec 011). */
-export async function getVoucherUrl(saleId: number) {
-  const res = await api.get<Recurso<{ url: string; expiraEn: number }>>(`/sales/${saleId}/voucher`);
   return res.data.data;
 }
 
-export async function sendVoucher(saleId: number) {
-  const res = await api.post<Recurso<{ enviadoA: string; enviadoAt: string }>>(`/sales/${saleId}/send-voucher`);
+export async function listProductVouchers(saleId: number) {
+  const res = await api.get<Recurso<ProductVoucher[]>>(`/sales/${saleId}/product-vouchers`);
   return res.data.data;
 }
+
+/** URL firmada (5 min) que el navegador baja con el nombre original del archivo. */
+export async function getProductVoucherUrl(saleId: number, voucherId: number) {
+  const res = await api.get<Recurso<{ url: string; expiraEn: number }>>(`/sales/${saleId}/product-vouchers/${voucherId}/download`);
+  return res.data.data;
+}
+
+export async function deleteProductVoucher(saleId: number, detalleId: string, voucherId: number) {
+  await api.delete(`/sales/${saleId}/products/${detalleId}/vouchers/${voucherId}`);
+}
+
+/** Lo que va aparte del PDF de la venta: los vouchers de la reserva de cada línea (spec 062). */
+export interface VoucherExtras {
+  includeReservationVouchers?: boolean;
+  /** Spec 062: solo los vouchers de la reserva de estas líneas (el envío al crear la venta); sin él, todos. */
+  reservationVoucherLineIds?: string[];
+}
+
+type SignedFile = { name: string; fileName: string; url: string };
+
+/**
+ * URL firmada (5 min) del voucher en PDF; lo genera y lo guarda el servidor (spec 011). Con la casilla, también las
+ * de los vouchers de la reserva que se pueden enviar.
+ */
+export async function getVoucherUrl(saleId: number, extras: VoucherExtras = {}) {
+  const params = {
+    ...(extras.includeReservationVouchers ? { includeReservationVouchers: 'true' } : {}),
+  };
+  const res = await api.get<Recurso<{ url: string; expiraEn: number; reservationVouchers?: SignedFile[] }>>(
+    `/sales/${saleId}/voucher`, { params },
+  );
+  return res.data.data;
+}
+
+/** Solo lo marcado se adjunta: sin la casilla, el correo lleva el voucher solo (spec 062). */
+export async function sendVoucher(saleId: number, extras: VoucherExtras = {}) {
+  const body = {
+    ...(extras.includeReservationVouchers ? { includeReservationVouchers: true } : {}),
+    ...(extras.reservationVoucherLineIds ? { reservationVoucherLineIds: extras.reservationVoucherLineIds } : {}),
+  };
+  const res = await api.post<Recurso<{ enviadoA: string; enviadoAt: string }>>(
+    `/sales/${saleId}/send-voucher`, Object.keys(body).length ? body : undefined,
+  );
+  return res.data.data;
+}
+
 
 export async function updateReviewStatus(id: number, isReviewed: boolean) {
   const res = await api.patch(`/sales/${id}/review-status`, { isReviewed });

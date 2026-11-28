@@ -97,10 +97,8 @@ if (env.nodeEnv === 'development') {
   app.use(morgan('dev'));
 }
 
-// Archivos estáticos
-// Vouchers de proveedor y documentos de check-in: una ruta que comprueba que el fichero sea de tu agencia.
-// Los logos ya no salen de aquí: viven en el bucket privado `logos` y se entregan con URL firmada (spec 011).
-app.use('/uploads', require('./routes/uploads.routes'));
+// Ya no hay `/uploads` (spec 061): vivía fuera de `/api` y ninguna pantalla podía alcanzarlo. Los vouchers del
+// proveedor y los documentos de proveedor se bajan con URL firmada bajo `/api/v1`; los de check-in, por ahora, no.
 
 // Rutas
 // La API se sirve en /api/v1 y en /api.

@@ -2,15 +2,30 @@
 
 Documento vivo: describe las reglas transversales de la interfaz que siguen vigentes. Las reglas de cada pantalla están en el documento de su área. Cada regla cita la spec de donde sale. Separación definida en la [spec 049](../specs/049-documentos-vivos/spec.md).
 
-Fuentes: specs [006](../specs/006-calendario-y-modales/spec.md), [008](../specs/008-accesibilidad-ui/spec.md), [010](../specs/010-calidad-y-rendimiento/spec.md), [035](../specs/035-sesion-en-el-navegador/spec.md), [050](../specs/050-tablas-compartidas/spec.md) y [052](../specs/052-sidebar-de-navegacion/spec.md), [053](../specs/053-informe-del-periodo/spec.md) y [058](../specs/058-notificaciones/spec.md). Para diseñar o revisar pantallas se usa la skill `ui-ux-pro-max` (ver `CLAUDE.md`).
+Fuentes: specs [006](../specs/006-calendario-y-modales/spec.md), [008](../specs/008-accesibilidad-ui/spec.md), [010](../specs/010-calidad-y-rendimiento/spec.md), [035](../specs/035-sesion-en-el-navegador/spec.md), [050](../specs/050-tablas-compartidas/spec.md) y [052](../specs/052-sidebar-de-navegacion/spec.md), [053](../specs/053-informe-del-periodo/spec.md), [058](../specs/058-notificaciones/spec.md) y [064](../specs/064-interfaz-sin-adornos/spec.md). Para diseñar o revisar pantallas se usa la skill `ui-ux-pro-max` (ver `CLAUDE.md`).
 
 ## Estilo
 
 - La interfaz tiene siempre los mismos colores en todas las agencias; solo cambian el nombre y el logo. Los colores de la agencia van al voucher (001).
-- Las modales usan tarjetas planas con una franja de color, sin degradados ni iconos gigantes de fondo (006).
+- Las modales usan tarjetas planas con una franja de color, sin degradados ni iconos gigantes de fondo (006). La franja es `primary` en claro y `slate-800` en oscuro, donde `primary` es un gris claro que no sostiene texto blanco (064).
 - El pie de una modal agrupa los botones por lo que hacen y, si no caben, pasan a una segunda línea en lugar de salirse (006).
 - El modo oscuro se resuelve de forma global en `index.css`. En superficies claras, el texto gris secundario es como mínimo `-500`, y el tamaño mínimo de texto es 12 px (`text-xs`) (010 T9).
 - Las tablas tienen ancho mínimo y desplazamiento horizontal en móvil (010 T11).
+
+### Sin adornos (064)
+
+La interfaz no debe parecer generada: se conservan la paleta y las tipografías (Outfit en títulos, Plus Jakarta Sans en el cuerpo) y se quitan los adornos por defecto. Estas reglas valen para todo código nuevo o tocado; la spec 064 retira los casos existentes por fases.
+
+1. **Títulos de sección:** en minúscula normal del español («Información del paquete»), 14 px, semibold, en el color del texto, con `SectionHeading` (`components/ui/SectionHeading.tsx`). Sin icono, salvo que identifique algo (el tipo de servicio). Nunca `uppercase tracking-*`.
+2. **Contraste:** `text-accent` y `text-accent-dark` no se usan para texto de menos de 18 px, porque no llegan a 4,5:1. El acento queda para bordes, fondos e iconos de adorno. El texto secundario usa `slate-500` (claro) y `slate-400` (oscuro).
+3. **Superficies:** un panel es blanco (superficie del tema) con borde de 1 px `gray-border`, sin fondos tintados de adorno. Como mucho dos niveles de caja: una caja dentro de otra, nunca tres.
+4. **Radios:** controles (campo, botón, chip) `rounded-lg`; paneles, tarjetas y modales `rounded-xl`; `rounded-full` solo para insignias, avatares e interruptores. Nada de `rounded-2xl` ni mayores.
+5. **Sombras:** solo en lo que flota (modal, menú, desplegable, aviso). Dentro de la página, borde y no sombra; `Card` no lleva sombra.
+6. **Sin degradados** en botones, cabeceras, paneles ni texto.
+7. **Un botón principal:** `Button` `primary` es plano (`primary`, `primary-dark` al pasar el puntero; `slate-700` en oscuro), sin escala ni sombra de color. `create` tiene el mismo aspecto y conserva su tamaño.
+8. **Movimiento:** solo como respuesta a una acción (abrir, cerrar, desplegar, confirmar), de 200 ms como mucho, con salida suave y sin rebote. Nada entra con fundido por sí solo, nada crece al pasar el puntero y no hay confeti. `prefers-reduced-motion` lo apaga (`index.css`).
+9. **Textos:** rótulos, botones y títulos en minúscula normal del español («Número de documento», «Subir vouchers»), no en Mayúscula Inicial.
+10. **Iconos:** solo `lucide-react`.
 
 ## Accesibilidad e interacción
 
@@ -19,13 +34,15 @@ Fuentes: specs [006](../specs/006-calendario-y-modales/spec.md), [008](../specs/
 
 ## Componentes compartidos
 
+- `FormField` marca un campo obligatorio con `required`: un asterisco tras la etiqueta, oculto al lector de pantalla, y `aria-required` en el control conectado (o «(obligatorio)» para el lector si el hijo es un envoltorio). Solo se marca lo obligatorio, nunca lo opcional (066).
+- `SegmentedControl` elige una opción entre pocas como un grupo de radios: borde `gray-border` y la elegida en `highlight-soft`, sin tinte por opción. Lo usan el tipo de paquete de la venta, el origen del paquete y Aéreo/Terrestre del catálogo (066).
 - Los calendarios de fecha (`DatePicker`, `DateTimePicker`) se dibujan en un portal, para que el scroll de una modal no los recorte, y abren hacia el lado con más espacio. Una dirección forzada (`popoverDirection`) se respeta (006, 042 T9).
 - `DateTimePicker` tiene campos separados de día y hora (048; ver [fechas](fechas.md)).
 
 - `DataTable` comparte cabeceras, ordenación accesible, carga, vacío y paginación. Cada módulo conserva sus filas, columnas, acciones, permisos y consultas; el componente no filtra, ordena ni recorta datos, y cuenta las filas que recibe para decidir entre carga y vacío (050).
 - `ListToolbar` coloca el título pequeño sobre el buscador a la izquierda, la creación a la derecha y los filtros debajo; en móvil se apilan. La búsqueda mide 40 px de alto, con texto e icono de 16 px. Búsqueda y filtros usan fondo transparente y línea inferior fina persistente con contraste de al menos 3:1; con foco, la línea pasa a 2 px del color de énfasis, también en modo oscuro (050).
 - `CreateButton` unifica las acciones «Nuevo/Nueva»: 224 × 44 px, limitado al espacio disponible, texto blanco e icono común. Se usa en Ventas, Cotizaciones, Clientes, Comisionistas, Usuarios, Deudores y Configuración, dentro de `ListToolbar` y respetando los permisos del módulo (050).
-- `RightPanel` (`components/layout/RightPanel.tsx`) es el panel lateral derecho de la aplicación, el espejo del sidebar: a toda la altura y, en escritorio (desde `lg`), empuja el contenido, cabecera incluida, en vez de taparlo; más estrecho, se superpone. `Layout` lo pinta y reserva su ancho (`lg:pr-96`); una pantalla solo pone `<RightPanel open label="…">` y su contenido se monta con un portal, así que conserva el estado y el teclado de la pantalla. Quien lo abre gestiona Escape y el foco al cerrar. Lo usa el detalle del día del calendario de vuelos.
+- `RightPanel` (`components/layout/RightPanel.tsx`) es el panel lateral derecho de la aplicación, el espejo del sidebar: mide 480 px y va a toda la altura; desde `xl` (1280 px) empuja el contenido, cabecera incluida, en vez de taparlo, y más estrecho se superpone (a 1024 px, con el sidebar abierto, a la página le quedaban unos 290 px; 2026-11-27). `Layout` lo pinta y reserva su ancho (`xl:pr-[30rem]`); una pantalla solo pone `<RightPanel open label="…">` y su contenido se monta con un portal, así que conserva el estado y el teclado de la pantalla. Quien lo abre gestiona Escape y el foco al cerrar. Lo usa el detalle del día del calendario de vuelos.
 
 ## Navegación
 
@@ -40,5 +57,5 @@ Fuentes: specs [006](../specs/006-calendario-y-modales/spec.md), [008](../specs/
 - Configuración es un submenú desplegable con sus módulos, que salen de `CATALOGS`; cada módulo tiene su URL (`/config/<sección>`) y la página ya no tiene pestañas. En el riel, el submenú es un panel flotante (052). El menú de perfil y el cajón se cierran con Escape y devuelven el foco (052).
 
 
-- Cada pantalla se carga al entrar en ella (`React.lazy` con `Suspense`), y las imágenes del asistente y del login van en WebP (010 T3).
+- Cada pantalla se carga al entrar en ella (`React.lazy` con `Suspense`), y la imagen del login va en WebP (010 T3). El asistente de venta ya no usa fotos: elige el servicio en una rejilla de icono y nombre (064).
 - Las imágenes que se pintan cumplen la CSP: del propio sitio, `data:`, DiceBear o Supabase (035).

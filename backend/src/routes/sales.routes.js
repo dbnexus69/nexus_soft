@@ -4,7 +4,7 @@ const router = Router();
 
 // Un id no numérico es un 400, no el 500 que salía de `parseInt` -> NaN -> Prisma.
 // `paymentId` y `detalleId` quedan fuera a propósito: son uuid.
-paramsNumericos(router, 'id', 'saleId', 'clientId');
+paramsNumericos(router, 'id', 'saleId', 'clientId', 'voucherId');
 // Los productos y los pagos tienen id uuid. Con nombres distintos de `id`, que
 // es lo que hace que las dos comprobaciones puedan convivir en un router.
 paramsUuid(router, 'detalleId', 'paymentId', 'lineId');
@@ -17,7 +17,8 @@ const upload = require('../middleware/upload');
 const { validate, validateQuery } = require('../middleware/validate');
 const {
   createSaleSchema, updateSaleSchema, registerPaymentSchema,
-  voidSaleSchema, reviewStatusSchema, listSalesQuerySchema, creditQuerySchema, correctLineSchema
+  voidSaleSchema, reviewStatusSchema, listSalesQuerySchema, creditQuerySchema, correctLineSchema,
+  sendVoucherSchema, voucherQuerySchema,
 } = require('../schemas/sales.schema');
 
 router.use(auth);
@@ -48,18 +49,24 @@ router.get('/:id/corrections', authorize('sales', 'view'), salesController.listC
 // Lectura de productos: la colección completa (la usa el voucher) y una categoría suelta.
 router.get('/:id/products', authorize('sales', 'view'), salesController.getProducts);
 router.get('/:id/products/:category', authorize('sales', 'view'), salesController.getProductsByCategory);
-// El voucher lo genera y lo guarda el servidor (spec 011): la descarga es una URL firmada y el envío no lleva cuerpo.
-router.get('/:id/voucher', authorize('sales', 'view'), salesController.voucherUrl);
-router.post('/:id/send-voucher', authorize('sales', 'view'), salesController.sendVoucher);
+// El voucher lo genera y lo guarda el servidor (spec 011): la descarga es una URL firmada. Los vouchers de la
+// reserva van aparte y solo si se piden (`includeReservationVouchers`, spec 062).
+router.get('/:id/voucher', authorize('sales', 'view'), validateQuery(voucherQuerySchema), salesController.voucherUrl);
+router.post('/:id/send-voucher', authorize('sales', 'view'), validate(sendVoucherSchema), salesController.sendVoucher);
+// Los vouchers del proveedor de cada línea (spec 061), internos: se listan y se bajan con URL firmada.
+router.get('/:id/product-vouchers', authorize('sales', 'view'), productsController.listVouchers);
+router.get('/:id/product-vouchers/:voucherId/download', authorize('sales', 'view'), productsController.voucherDownloadUrl);
 
 // Los productos se crean con la venta (POST /sales) y no se agregan ni se borran
 // sueltos: los POST, PUT, PATCH y DELETE de producto no los usaba ninguna
 // pantalla y se retiraron (T8, spec 002). Se corrigen con PUT /:id/products/:lineId (spec 045).
 //
-// El voucher de un producto es un archivo y no viaja en el JSON de la venta: el
-// navegador lo sube tras el 201, a la línea (`detalleId`) que devuelve POST
-// /sales. Pide `create`, no `edit`: completa el alta, y hay agencias donde el
+// Los vouchers de un producto son archivos y no viajan en el JSON de la venta: el
+// asistente los sube tras el 201, a la línea (`detalleId`) que devuelve POST
+// /sales, y el detalle de la venta agrega o quita después (spec 061, hasta 5 por
+// línea). Piden `create`, no `edit`: completan el alta, y hay agencias donde el
 // freelancer puede crear ventas pero no editarlas.
-router.put('/:saleId/products/:detalleId/voucher', authorize('sales', 'create'), upload.single('file'), productsController.uploadVoucher);
+router.post('/:saleId/products/:detalleId/vouchers', authorize('sales', 'create'), upload.single('file'), productsController.addVoucher);
+router.delete('/:saleId/products/:detalleId/vouchers/:voucherId', authorize('sales', 'create'), productsController.removeVoucher);
 
 module.exports = router;

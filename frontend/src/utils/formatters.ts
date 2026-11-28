@@ -89,24 +89,6 @@ export function getDaysUntil(dateStr: string): number {
   return Math.ceil(diff / (1000 * 60 * 60 * 24));
 }
 
-export function getCurrentMonth(): { start: string; end: string } {
-  const today = new Date();
-  const start = new Date(today.getFullYear(), today.getMonth(), 1);
-  const end = new Date(today.getFullYear(), today.getMonth() + 1, 0);
-  
-  const formatLocal = (d: Date) => {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}/${m}/${day}`;
-  };
-
-  return {
-    start: formatLocal(start),
-    end: formatLocal(end)
-  };
-}
-
 export function capitalizeName(str: string): string {
   if (!str) return "";
   // Mayúscula tras espacio, guion y apóstrofe: "García-Márquez", "O'Brien".

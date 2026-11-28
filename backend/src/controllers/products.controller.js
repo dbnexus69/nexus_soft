@@ -1,6 +1,7 @@
 const prisma = require('../config/db');
-const { success } = require('../utils/apiResponse');
-const { BadRequestError, ForbiddenError, NotFoundError } = require('../errors/AppError');
+const { success, noContent } = require('../utils/apiResponse');
+const { BadRequestError, ConflictError, ForbiddenError, NotFoundError } = require('../errors/AppError');
+const { ventaVisible } = require('../services/ventasAlcance');
 const { getEffectivePermissions } = require('../middleware/authorize');
 const { masEstrecho } = require('../utils/alcancePermisos');
 const almacenamiento = require('../utils/almacenamiento');
@@ -14,9 +15,10 @@ const { nombreUnico } = require('../middleware/upload');
  * cada transform de categoría y dejaban caminos a medias (el PUT de un tiquete
  * ignoraba sus tramos). Se retiraron en la spec 002 (T8).
  *
- * Lo que queda es el voucher de un producto: un archivo, que no viaja dentro del
- * JSON de la venta. El navegador lo sube justo después del 201, a la línea que
- * `POST /sales` le devuelve.
+ * Lo que queda son los vouchers del proveedor de cada producto (spec 061): archivos
+ * que no viajan dentro del JSON de la venta. El asistente los sube justo después del
+ * 201, a la línea que `POST /sales` le devuelve, y el detalle de la venta agrega,
+ * descarga y quita después.
  */
 
 /** Borra un adjunto del bucket (`/uploads/<fichero>`) sin fallar si ya no está. */
@@ -48,21 +50,33 @@ async function getSale(saleId, req) {
   return venta;
 }
 
+// Spec 061: hasta 5 vouchers del proveedor por línea, internos (no se envían al cliente).
+const MAX_VOUCHERS_PER_LINE = 5;
+const DOWNLOAD_SECONDS = 300;
+
+const voucherToApi = (v) => ({
+  id: v.id,
+  detalleId: v.detalle_venta_id,
+  fileName: v.nombre_original,
+  mimeType: v.tipo_mime,
+  size: v.tamano_bytes,
+  createdAt: v.creado_at,
+});
+
+/** El alcance de ver ventas de quien pide, como lo arma `sales.controller.js` para `ventaVisible`. */
+const readScope = (req) => ({ permissionScope: req.permissionScope, viewScope: req.viewScope, user: req.user });
+
 /**
- * PUT /sales/:saleId/products/:detalleId/voucher — sube o reemplaza el voucher
- * de un producto. PUT porque reemplaza: repetirlo deja el mismo estado, igual
- * que el logo de una agencia.
+ * POST /sales/:saleId/products/:detalleId/vouchers — agrega un voucher del proveedor a la línea (spec 061).
  *
- * - El producto tiene que ser de la venta de la URL (T9). Antes se buscaba solo
- *   por su id: con el id de una venta propia se podía escribir en la línea de
- *   cualquier otra de la agencia. Un producto de otra venta responde 404, igual
- *   que uno que no existe.
- * - El fichero se sube al bucket `adjuntos` solo después de comprobar la venta;
- *   si algo falla tras subirlo, se borra para no dejar huérfanos (spec 031).
- * - El voucher anterior se borra al reemplazarlo, para que la carpeta no acabe
- *   siendo un archivo de todos los que tuvo.
+ * - El producto tiene que ser de la venta de la URL (T9): uno de otra venta responde 404, igual que uno que no
+ *   existe. La venta, con la regla de `getSale`: la propia siempre, la de otro solo con editar ventas en 'all'.
+ * - Hasta 5 por línea. Se cuenta antes de subir (para no subir en vano) y otra vez al insertar, con la línea
+ *   bloqueada, para que dos subidas a la vez no pasen de 5.
+ * - El fichero se sube al bucket `adjuntos` solo después de comprobar la venta; si algo falla tras subirlo, se
+ *   borra para no dejar huérfanos (spec 031).
  */
-exports.uploadVoucher = async (req, res, next) => {
+exports.addVoucher = async (req, res, next) => {
   let subido = null;
   try {
     if (!req.file) throw new BadRequestError('Falta el archivo del voucher (campo "file")');
@@ -70,19 +84,78 @@ exports.uploadVoucher = async (req, res, next) => {
     const venta = await getSale(req.params.saleId, req);
     const linea = venta && await prisma.detalle_venta.findFirst({
       where: { id: req.params.detalleId, venta_id: venta.id },
-      select: { id: true, voucher_url: true },
+      select: { id: true },
     });
     if (!linea) throw new NotFoundError('Producto no encontrado en esta venta');
+    const limite = () => new ConflictError(`Esta línea ya tiene ${MAX_VOUCHERS_PER_LINE} vouchers: quita uno para agregar otro`, 'VOUCHER_LIMIT');
+    if (await prisma.vouchers_linea.count({ where: { detalle_venta_id: linea.id } }) >= MAX_VOUCHERS_PER_LINE) throw limite();
 
     const nombre = nombreUnico(req.file);
     await almacenamiento.subir('adjuntos', nombre, req.file.buffer, req.file.mimetype);
-    const voucher_url = subido = `/uploads/${nombre}`;
-    await prisma.detalle_venta.update({ where: { id: linea.id }, data: { voucher_url } });
-    if (linea.voucher_url && linea.voucher_url !== voucher_url) await borrarFichero(linea.voucher_url);
+    subido = `/uploads/${nombre}`;
+    const creado = await prisma.transaccion(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM detalle_venta WHERE id = ${linea.id} FOR UPDATE`;
+      if (await tx.vouchers_linea.count({ where: { detalle_venta_id: linea.id } }) >= MAX_VOUCHERS_PER_LINE) throw limite();
+      return tx.vouchers_linea.create({
+        data: {
+          detalle_venta_id: linea.id,
+          archivo: subido,
+          nombre_original: req.file.originalname,
+          tipo_mime: req.file.mimetype,
+          tamano_bytes: req.file.size,
+          // Suplantando, el id de quien actúa es de otra agencia y la columna es una clave ajena compuesta.
+          creado_por_id: req.suplantacion ? null : req.user.id,
+        },
+      });
+    });
 
-    success(res, { detalleId: linea.id, voucher_url });
+    success(res, voucherToApi(creado), null, 201);
   } catch (err) {
     await borrarFichero(subido);
     next(err);
   }
+};
+
+/** DELETE /sales/:saleId/products/:detalleId/vouchers/:voucherId — quita un voucher y su archivo. Misma regla que subir. */
+exports.removeVoucher = async (req, res, next) => {
+  try {
+    const venta = await getSale(req.params.saleId, req);
+    const voucher = venta && await prisma.vouchers_linea.findFirst({
+      where: { id: Number(req.params.voucherId), detalle_venta_id: req.params.detalleId, detalle_venta: { venta_id: venta.id } },
+      select: { id: true, archivo: true },
+    });
+    if (!voucher) throw new NotFoundError('Voucher no encontrado en esta línea');
+    await prisma.vouchers_linea.delete({ where: { id: voucher.id } });
+    await borrarFichero(voucher.archivo);
+    noContent(res);
+  } catch (err) { next(err); }
+};
+
+/** GET /sales/:id/product-vouchers — los vouchers de todas las líneas de la venta, con el alcance de ver ventas. */
+exports.listVouchers = async (req, res, next) => {
+  try {
+    const venta = await ventaVisible(req.params.id, readScope(req));
+    const vouchers = await prisma.vouchers_linea.findMany({
+      where: { detalle_venta: { venta_id: venta.id } },
+      orderBy: [{ creado_at: 'asc' }, { id: 'asc' }],
+    });
+    success(res, vouchers.map(voucherToApi));
+  } catch (err) { next(err); }
+};
+
+/**
+ * GET /sales/:id/product-vouchers/:voucherId/download — URL firmada de 5 minutos, que el navegador baja con el
+ * nombre original. Reemplaza a `GET /uploads/:fichero`, que ninguna pantalla podía alcanzar (spec 061).
+ */
+exports.voucherDownloadUrl = async (req, res, next) => {
+  try {
+    const venta = await ventaVisible(req.params.id, readScope(req));
+    const voucher = await prisma.vouchers_linea.findFirst({
+      where: { id: Number(req.params.voucherId), detalle_venta: { venta_id: venta.id } },
+      select: { archivo: true, nombre_original: true },
+    });
+    if (!voucher) throw new NotFoundError('Voucher no encontrado en esta venta');
+    const url = await almacenamiento.firmar('adjuntos', voucher.archivo.split('/').pop(), DOWNLOAD_SECONDS, { descarga: voucher.nombre_original });
+    success(res, { url, expiraEn: DOWNLOAD_SECONDS });
+  } catch (err) { next(err); }
 };

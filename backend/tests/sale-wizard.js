@@ -69,11 +69,11 @@ for (const [category, key, item, updates] of [
 
 // Las exclusiones expresas de la spec 047 siguen rechazando el pasado.
 for (const [category, key, item, message] of [
-  ['migration', 'migrations', { passportExpiry: oldDay }, 'Vencimiento de Documento no puede ser pasado'],
-  ['visa', 'visas', { passportExpiration: oldDay }, 'Vencimiento de Documento no puede ser pasado'],
-  ['visa', 'visas', { estimatedTravelDate: oldDay }, 'Fecha Estimada de Viaje no puede ser pasada'],
-  ['passport', 'passports', { estimatedTravelDate: oldDay }, 'Fecha Estimada de Viaje no puede ser pasada'],
-  ['pet', 'petServices', { travelDate: oldDay }, 'Fecha de Viaje no puede ser pasada'],
+  ['migration', 'migrations', { passportExpiry: oldDay }, 'Vencimiento de documento no puede ser pasado'],
+  ['visa', 'visas', { passportExpiration: oldDay }, 'Vencimiento de documento no puede ser pasado'],
+  ['visa', 'visas', { estimatedTravelDate: oldDay }, 'Fecha estimada de viaje no puede ser pasada'],
+  ['passport', 'passports', { estimatedTravelDate: oldDay }, 'Fecha estimada de viaje no puede ser pasada'],
+  ['pet', 'petServices', { travelDate: oldDay }, 'Fecha de viaje no puede ser pasada'],
 ]) {
   assert(check({ saleDate: '2000-01-01', selectedProducts: [category], [key]: [item] }).messages.some(text => text.includes(message)), `${category}: se conserva el mínimo excluido`);
 }
@@ -89,14 +89,23 @@ for (const transportType of ['Aereo', 'Terrestre']) {
     assert(check(planForm({ transportType, [field]: '  ' })).messages.some(text => text.includes('no puede ser solo espacios')), `plan ${transportType}: ${field} con solo espacios se rechaza`);
   }
 }
-assert(check(planForm({ ticketNumber: '123' })).messages.some(text => text.includes('Número de Tiquete (mínimo 13')), 'plan: un tiquete escrito conserva su formato');
-assert(check(planForm({ flightNumber: 'av-12' })).messages.some(text => text.includes('Número de Vuelo (debe ser alfanumérico')), 'plan: un vuelo escrito conserva su formato');
+assert(check(planForm({ ticketNumber: '123' })).messages.some(text => text.includes('Número de tiquete (mínimo 13')), 'plan: un tiquete escrito conserva su formato');
+assert(check(planForm({ flightNumber: 'av-12' })).messages.some(text => text.includes('Número de vuelo (debe ser alfanumérico')), 'plan: un vuelo escrito conserva su formato');
 assert(check(planForm({ confirmationNumber: 'AB12' })).messages.some(text => text.includes('Confirmación (debe tener exactamente 6')), 'plan: una confirmación escrita conserva su formato');
 for (const confirmationNumber of ['AB-123', 'ab1234']) {
   assert(check(planForm({ confirmationNumber })).messages.some(text => text.includes('Confirmación (debe ser alfanumérico')), `plan: la confirmación ${confirmationNumber} se rechaza`);
 }
 assert(check(planForm({ reservationNumber: 'A'.repeat(21) })).messages.some(text => text.includes('Código de reserva (máx 20')), 'plan: un código de reserva de 21 caracteres se rechaza');
 assert.deepEqual(check(planForm({ reservationNumber: 'A'.repeat(20) })).errors, {}, 'plan: un código de reserva de 20 caracteres vale');
+
+// Spec 060: un paquete por proveedor avanza sin voucher de la reserva, sin hotel y sin vuelo.
+const supplierPlan = {
+  saleDate: '2000-01-01', selectedProducts: ['plan'],
+  plans: [{ packageType: 'supplier', planName: 'Tarifario', supplier: 'Proveedor', supplierCost: 10, ta: 1, supplierPaymentMethod: '1', guests: [{ name: 'Ana Perez', docType: 'CC', docNumber: '12345678' }] }],
+};
+const supplierCheck = check(supplierPlan);
+assert.deepEqual(supplierCheck.errors, {}, `plan por proveedor: avanza sin voucher, hotel ni vuelo (${supplierCheck.messages.join('; ')})`);
+assert(check({ ...supplierPlan, plans: [{ ...supplierPlan.plans[0], supplier: '' }] }).messages.some(text => text.includes('Proveedor (requerido)')), 'plan por proveedor: el proveedor sigue siendo obligatorio');
 
 const creditErrors = validateStep(3, { saleDate: '2000-01-01', total: 10, status: 'credito', creditDueDate: oldDay }, data, () => {}, true);
 assert(creditErrors.creditDueDate, 'El vencimiento del crédito conserva el mínimo');

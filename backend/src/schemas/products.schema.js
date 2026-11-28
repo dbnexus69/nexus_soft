@@ -174,7 +174,8 @@ const EXTRAS = {
   // El transform traduce "pequeño" con eñe al `pequeno` del enum.
   pet: { size: valorEnum('TamanoMascota', ['pequeño']), weight: cantidad },
   insurance: { travelers: cantidad, supplierCost: costoObligatorio },
-  plan: { supplierCost: costoObligatorio },
+  // `packageType` (spec 060): con un paquete del catálogo lo decide el servidor (su origen); sin él, el asistente.
+  plan: { supplierCost: costoObligatorio, packageType: z.enum(['own', 'supplier'], { errorMap: () => ({ message: 'el tipo de paquete es own o supplier' }) }).optional() },
   simcard: { dataAmount: cantidad, days: cantidad },
   car: { days: cantidad },
   finca: { nights: cantidad, guestCount: cantidad },

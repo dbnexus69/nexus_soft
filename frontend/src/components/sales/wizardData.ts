@@ -18,19 +18,7 @@ import {
   PetServiceData,
   GuestInfo,
 } from "../../types";
-
-import imgTiqueteria from "../../assets/tiqueteria.webp";
-import imgHoteleria from "../../assets/hoteleria.webp";
-import imgSeguros from "../../assets/seguros.webp";
-import imgPlanes from "../../assets/planes.webp";
 import type { Client } from "../../types";
-
-export const PRODUCT_IMAGES: Record<string, string> = {
-  ticket: imgTiqueteria,
-  hotel: imgHoteleria,
-  insurance: imgSeguros,
-  plan: imgPlanes,
-};
 
 export interface PaymentData {
   amount: number;
@@ -524,7 +512,19 @@ export const INITIAL_FORM: WizardFormData = {
 };
 
 /** Lo que reciben los pasos del asistente para cambiar un campo del formulario. */
-export type FijarCampo = <K extends keyof WizardFormData>(clave: K, valor: WizardFormData[K]) => void;
+/**
+ * El valor de un campo del formulario, o una función que lo calcula sobre el valor vigente. La función es para
+ * los cambios que llegan después de una espera (cargar el detalle de un paquete, leer un archivo): con un valor
+ * armado desde el render en curso pisaban lo que el usuario editó mientras tanto.
+ */
+export type FieldValue<K extends keyof WizardFormData> = WizardFormData[K] | ((current: WizardFormData[K]) => WizardFormData[K]);
+
+export type SetField = <K extends keyof WizardFormData>(key: K, value: FieldValue<K>) => void;
+
+/** El valor que queda en el campo: el dado, o el que calcula la función sobre el vigente. */
+export function resolveField<K extends keyof WizardFormData>(value: FieldValue<K>, current: WizardFormData[K]): WizardFormData[K] {
+  return typeof value === "function" ? (value as (c: WizardFormData[K]) => WizardFormData[K])(current) : value;
+}
 
 /** El cliente de la venta tal como lo ven los formularios de producto (puede faltar mientras se elige). */
 export type ClienteDelFormulario = Partial<Client> | null | undefined;

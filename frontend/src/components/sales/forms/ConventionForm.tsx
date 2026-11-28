@@ -5,6 +5,7 @@ import { ClientInfoSection, VoucherField, FinancialSection, ImagesField } from "
 import { DateTimePicker } from "./TicketForm";
 import type { ConfigData } from "../../../types";
 import type { ClienteDelFormulario } from "../wizardData";
+import { SectionHeading } from "../../ui/SectionHeading";
 
 interface ConventionFormProps {
   convention: ConventionData;
@@ -35,19 +36,17 @@ export function ConventionForm({ convention, client, suppliers, paymentMethods, 
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-6">
       {client && <ClientInfoSection client={client} />}
 
-      <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
-        <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
-          <Building2 size={14} /> Centro de Convenciones
-        </h4>
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
+        <SectionHeading as="h4">Centro de convenciones</SectionHeading>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <FormField label="Nombre del Lugar">
+          <FormField label="Nombre del lugar">
             <div className="relative pb-5">
               <Input value={convention.placeName || ""} maxLength={40} onChange={(e) => onChange({ placeName: e.target.value })} placeholder="Ej. Plaza Mayor" />
               {convention.placeName !== undefined && convention.placeName.length > 0 && (convention.placeName.length < 3 || convention.placeName.length > 40) && (
-                <p className="text-amber-500 text-xs mt-1 absolute bottom-0 left-0"><TriangleAlert size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Min 3, Max 40 caracteres</p>
+                <p className="text-amber-500 text-xs mt-1 absolute bottom-0 left-0"><TriangleAlert size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Min 3, max 40 caracteres</p>
               )}
             </div>
           </FormField>
@@ -55,7 +54,7 @@ export function ConventionForm({ convention, client, suppliers, paymentMethods, 
             <div className="relative pb-5">
               <Input value={convention.city || ""} maxLength={40} onChange={(e) => onChange({ city: e.target.value })} placeholder="Ej. Medellín" />
               {convention.city !== undefined && convention.city.length > 0 && (convention.city.length < 3 || convention.city.length > 40) && (
-                <p className="text-amber-500 text-xs mt-1 absolute bottom-0 left-0"><TriangleAlert size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Min 3, Max 40 caracteres</p>
+                <p className="text-amber-500 text-xs mt-1 absolute bottom-0 left-0"><TriangleAlert size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Min 3, max 40 caracteres</p>
               )}
             </div>
           </FormField>
@@ -64,7 +63,7 @@ export function ConventionForm({ convention, client, suppliers, paymentMethods, 
               <div className="relative pb-5">
                 <Input value={convention.address || ""} maxLength={40} onChange={(e) => onChange({ address: e.target.value })} placeholder="Ej. Calle 41 #55-80" />
                 {convention.address !== undefined && convention.address.length > 0 && (convention.address.length < 5 || convention.address.length > 40) && (
-                  <p className="text-amber-500 text-xs mt-1 absolute bottom-0 left-0"><TriangleAlert size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Min 5, Max 40 caracteres</p>
+                  <p className="text-amber-500 text-xs mt-1 absolute bottom-0 left-0"><TriangleAlert size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Min 5, max 40 caracteres</p>
                 )}
               </div>
             </FormField>
@@ -80,11 +79,11 @@ export function ConventionForm({ convention, client, suppliers, paymentMethods, 
             />
           </FormField>
           {!cotizando && (
-            <FormField label="Nombre de Contacto">
+            <FormField label="Nombre de contacto">
               <Input value={convention.contactName} onChange={(e) => onChange({ contactName: e.target.value })} placeholder="Persona de contacto" />
             </FormField>
           )}
-          <FormField label="Fecha Inicio">
+          <FormField label="Fecha inicio">
             <DateTimePicker
               date={convention.startDate || ""}
               time={convention.startTime || ""}
@@ -94,7 +93,7 @@ export function ConventionForm({ convention, client, suppliers, paymentMethods, 
               fieldName="Inicio del evento"
             />
           </FormField>
-          <FormField label="Fecha Fin">
+          <FormField label="Fecha fin">
             <DateTimePicker
               date={convention.endDate || ""}
               time={convention.endTime || ""}
@@ -104,7 +103,7 @@ export function ConventionForm({ convention, client, suppliers, paymentMethods, 
               fieldName="Fin del evento"
             />
           </FormField>
-          <FormField label="Asistencia Estimada">
+          <FormField label="Asistencia estimada">
             <Input 
               type="text" 
               value={convention.estimatedAttendance} 
@@ -115,7 +114,7 @@ export function ConventionForm({ convention, client, suppliers, paymentMethods, 
               }} 
             />
           </FormField>
-          <FormField label="Espacio Requerido">
+          <FormField label="Espacio requerido">
             <div className="relative pb-5">
               <Input 
                 value={convention.requiredSpace || ""} 
@@ -124,11 +123,11 @@ export function ConventionForm({ convention, client, suppliers, paymentMethods, 
                 placeholder="Ej. Sala A, Auditorio Principal..." 
               />
               {convention.requiredSpace !== undefined && convention.requiredSpace.length > 0 && (convention.requiredSpace.length < 3 || convention.requiredSpace.length > 40) && (
-                <p className="text-amber-500 text-xs mt-1 absolute bottom-0 left-0"><TriangleAlert size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Min 3, Max 40 caracteres</p>
+                <p className="text-amber-500 text-xs mt-1 absolute bottom-0 left-0"><TriangleAlert size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Min 3, max 40 caracteres</p>
               )}
             </div>
           </FormField>
-          <FormField label="Tipo de Evento">
+          <FormField label="Tipo de evento">
             <div className="relative pb-5">
               <Input 
                 value={convention.eventType || ""} 
@@ -137,12 +136,12 @@ export function ConventionForm({ convention, client, suppliers, paymentMethods, 
                 placeholder="Ej. Congreso, Feria, Seminario..." 
               />
               {convention.eventType !== undefined && convention.eventType.length > 0 && (convention.eventType.length < 3 || convention.eventType.length > 40) && (
-                <p className="text-amber-500 text-xs mt-1 absolute bottom-0 left-0"><TriangleAlert size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Min 3, Max 40 caracteres</p>
+                <p className="text-amber-500 text-xs mt-1 absolute bottom-0 left-0"><TriangleAlert size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Min 3, max 40 caracteres</p>
               )}
             </div>
           </FormField>
           {!cotizando && (
-            <FormField label="Correo Electrónico">
+            <FormField label="Correo electrónico">
               <Input
                 type="email"
                 value={convention.email}
@@ -158,10 +157,10 @@ export function ConventionForm({ convention, client, suppliers, paymentMethods, 
             </FormField>
           )}
           <div className="md:col-span-2 space-y-3">
-            <label className="text-sm font-medium text-gray-700">Equipos A/V Requeridos</label>
+            <label className="text-sm font-medium text-gray-700">Equipos A/V requeridos</label>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {["Proyector", "Micrófono", "Streaming", "Sonido", "Iluminación", "Pantalla LED"].map((item) => (
-                <label key={item} className="flex items-center gap-2 p-2 bg-white rounded border border-gray-100 cursor-pointer hover:border-primary/30 transition-colors">
+                <label key={item} className="flex items-center gap-2 p-2 rounded-lg border border-gray-border cursor-pointer hover:border-slate-400 transition-colors">
                   <input
                     type="checkbox"
                     checked={convention.avEquipment.includes(item)}

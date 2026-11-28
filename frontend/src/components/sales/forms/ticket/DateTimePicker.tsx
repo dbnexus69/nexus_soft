@@ -18,6 +18,12 @@ export interface DateTimePickerProps {
   fieldName: string;
   className?: string;
   popoverDirection?: "up" | "down";
+  /**
+   * Bloquea el campo, el calendario y la hora. Hace falta pasarlo aunque el campo esté en un `<fieldset disabled>`
+   * (un tramo con check-in al corregir una venta, spec 045): el calendario vive en un portal a `document.body`, fuera
+   * del fieldset, y seguía abriéndose y cambiando la fecha.
+   */
+  disabled?: boolean;
 }
 
 export function DateTimePicker({
@@ -29,6 +35,7 @@ export function DateTimePicker({
   fieldName,
   className = "",
   popoverDirection = "up",
+  disabled = false,
 }: DateTimePickerProps) {
   const [displayValue, setDisplayValue] = useState("");
   const [showTimePopover, setShowTimePopover] = useState(false);
@@ -204,6 +211,7 @@ export function DateTimePicker({
         value={displayValue}
         onChange={handleTextChange}
         onBlur={handleBlur}
+        disabled={disabled}
         placeholder="DD/MM/AAAA HH:MM"
         className="w-full px-3 py-2 pr-10 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/50 text-xs bg-white text-gray-700"
       />
@@ -214,7 +222,7 @@ export function DateTimePicker({
 
       {/* El calendario de la librería vive en un portal a `document.body`, no aquí dentro — ver el
           comentario de arriba y el de `DatePicker` en `TicketForm.tsx`, mismo arreglo. */}
-      {posicionActiva && createPortal(
+      {posicionActiva && !disabled && createPortal(
         <div
           style={{ position: "fixed", top: posicionActiva.top, left: posicionActiva.left, width: 32, height: 32 }}
           className="z-[300] cursor-pointer [&>div]:w-full [&>div]:h-full [&_input]:w-full [&_input]:h-full [&_input]:cursor-pointer [&_input]:opacity-0 [&_input]:absolute [&_input]:inset-0 [&_div.absolute]:right-0 [&_div.absolute]:left-auto"
@@ -253,13 +261,13 @@ export function DateTimePicker({
         document.body
       )}
 
-      {showTimePopover && (
-        <div className={`absolute right-0 bg-white border border-gray-200 rounded-xl shadow-xl p-3 z-50 w-52 text-xs text-gray-700 animate-fade-in ${
+      {showTimePopover && !disabled && (
+        <div className={`absolute right-0 bg-white border border-gray-200 rounded-xl shadow-lg p-3 z-50 w-52 text-xs text-gray-700 ${
           direccionAuto === "down" ? "top-full mt-2" : "bottom-full mb-2"
         }`}>
           <div className="font-bold text-gray-800 border-b border-gray-100 pb-2 mb-3 flex items-center justify-between">
-            <span>Ajustar Hora</span>
-            <span className="text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded font-mono">12 horas</span>
+            <span>Ajustar hora</span>
+            <span className="text-xs font-normal text-slate-500">12 horas</span>
           </div>
 
           <div className="flex items-center justify-between gap-1 mb-3">
@@ -290,7 +298,7 @@ export function DateTimePicker({
                   type="button"
                   onClick={() => setTempPeriod(p)}
                   className={`px-1.5 py-1 text-xs font-bold rounded ${
-                    tempPeriod === p ? "bg-white text-primary shadow-sm" : "text-gray-500"
+                    tempPeriod === p ? "bg-white text-gray-900 ring-1 ring-gray-300" : "text-gray-500"
                   }`}
                 >
                   {p}
@@ -303,9 +311,9 @@ export function DateTimePicker({
             <button
               type="button"
               onClick={applyTime}
-              className="px-3 py-1 bg-primary text-white rounded-lg text-xs font-bold hover:bg-primary/90 transition-colors w-full"
+              className="px-3 py-1 bg-primary text-white rounded-lg text-xs font-semibold hover:bg-primary-dark dark:bg-slate-700 dark:hover:bg-slate-600 transition-colors w-full"
             >
-              Aplicar Hora
+              Aplicar hora
             </button>
           </div>
         </div>

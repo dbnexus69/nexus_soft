@@ -6,6 +6,7 @@ import { DatePicker } from "./TicketForm";
 import { todayStr as todayStrHelper } from "../../../utils/formatters";
 import type { ConfigData } from "../../../types";
 import type { ClienteDelFormulario } from "../wizardData";
+import { SectionHeading } from "../../ui/SectionHeading";
 
 interface PassportFormProps {
   passport: PassportData;
@@ -24,26 +25,24 @@ interface PassportFormProps {
 export function PassportForm({ passport, client, suppliers, paymentMethods, onChange, triggerError, cotizando = false, quoteId, lineId }: PassportFormProps) {
   const todayStr = todayStrHelper();
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-6">
       {client && <ClientInfoSection client={client} />}
 
-      <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
-        <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
-          <LuBookOpen size={14} /> Trámite de Pasaporte
-        </h4>
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
+        <SectionHeading as="h4">Trámite de pasaporte</SectionHeading>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {!cotizando && (
-            <FormField label="Nombre Completo">
+            <FormField label="Nombre completo">
               <Input value={passport.fullName} onChange={(e) => onChange({ fullName: e.target.value })} placeholder="Como aparece en el ID" />
             </FormField>
           )}
           {!cotizando && (
-            <FormField label="Número de Identificación">
+            <FormField label="Número de identificación">
               <Input value={passport.idNumber} onChange={(e) => onChange({ idNumber: e.target.value })} placeholder="Número de documento" />
             </FormField>
           )}
           {!cotizando && (
-            <FormField label="Fecha de Nacimiento">
+            <FormField label="Fecha de nacimiento">
               <DatePicker
                 value={passport.birthDate}
                 onChange={(val) => onChange({ birthDate: val })}
@@ -53,7 +52,7 @@ export function PassportForm({ passport, client, suppliers, paymentMethods, onCh
               />
             </FormField>
           )}
-          <FormField label="Ciudad de Residencia">
+          <FormField label="Ciudad de residencia">
             <Input 
               value={passport.residenceCity} 
               onChange={(e) => {
@@ -64,19 +63,19 @@ export function PassportForm({ passport, client, suppliers, paymentMethods, onCh
               maxLength={85}
             />
           </FormField>
-          <FormField label="Tipo de Trámite">
+          <FormField label="Tipo de trámite">
             <Combobox
               value={passport.processType}
               onChange={(val) => onChange({ processType: val })}
               options={[
-                { value: "primera vez", label: "Primera Vez" },
+                { value: "primera vez", label: "Primera vez" },
                 { value: "renovación", label: "Renovación" },
-                { value: "pérdida", label: "Por Pérdida" },
-                { value: "deterioro", label: "Por Deterioro" },
+                { value: "pérdida", label: "Por pérdida" },
+                { value: "deterioro", label: "Por deterioro" },
               ]}
             />
           </FormField>
-          <FormField label="Fecha Estimada de Viaje">
+          <FormField label="Fecha estimada de viaje">
             <DatePicker
               value={passport.estimatedTravelDate}
               onChange={(val) => onChange({ estimatedTravelDate: val })}
@@ -86,7 +85,7 @@ export function PassportForm({ passport, client, suppliers, paymentMethods, onCh
             />
           </FormField>
           {!cotizando && (
-            <FormField label="Teléfono de Contacto" className="md:col-span-2">
+            <FormField label="Teléfono de contacto" className="md:col-span-2">
               <Input
                 value={passport.phone}
                 onChange={(e) => {

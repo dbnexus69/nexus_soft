@@ -5,6 +5,7 @@ import { ClientInfoSection, VoucherField, FinancialSection, ImagesField } from "
 import { DateTimePicker } from "./TicketForm";
 import type { ConfigData } from "../../../types";
 import type { ClienteDelFormulario } from "../wizardData";
+import { SectionHeading } from "../../ui/SectionHeading";
 
 interface RestaurantFormProps {
   restaurant: RestaurantData;
@@ -35,20 +36,18 @@ export function RestaurantForm({ restaurant, client, suppliers, paymentMethods, 
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-6">
       {client && <ClientInfoSection client={client} />}
 
-      <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
-        <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
-          <LuUtensils size={14} /> Reserva de Restaurante
-        </h4>
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
+        <SectionHeading as="h4">Reserva de restaurante</SectionHeading>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {!cotizando && (
-            <FormField label="Nombre de la Reserva *">
+            <FormField label="Nombre de la reserva *">
               <Input value={restaurant.reservationName} onChange={(e) => onChange({ reservationName: e.target.value })} placeholder="A nombre de..." />
             </FormField>
           )}
-          <FormField label="Fecha y Hora *">
+          <FormField label="Fecha y hora *">
             <DateTimePicker
               date={restaurant.date ?? restaurant.dateTime ?? ""}
               time={restaurant.time || ""}
@@ -58,7 +57,7 @@ export function RestaurantForm({ restaurant, client, suppliers, paymentMethods, 
               fieldName="Reserva de restaurante"
             />
           </FormField>
-          <FormField label="Nº de Personas *">
+          <FormField label="Nº de personas *">
             <Input 
               type="text" 
               value={restaurant.peopleCount} 
@@ -69,7 +68,7 @@ export function RestaurantForm({ restaurant, client, suppliers, paymentMethods, 
               }} 
             />
           </FormField>
-          <FormField label="Preferencia de Mesa">
+          <FormField label="Preferencia de mesa">
             <Input 
               value={restaurant.tablePreference} 
               onChange={(e) => {
@@ -80,7 +79,7 @@ export function RestaurantForm({ restaurant, client, suppliers, paymentMethods, 
               maxLength={30}
             />
           </FormField>
-          <FormField label="Tipo de Menú">
+          <FormField label="Tipo de menú">
             <Input 
               value={restaurant.menuType} 
               onChange={(e) => {
@@ -91,14 +90,14 @@ export function RestaurantForm({ restaurant, client, suppliers, paymentMethods, 
               maxLength={30}
             />
           </FormField>
-          <FormField label="Ocasión Especial">
+          <FormField label="Ocasión especial">
             <Combobox
               value={restaurant.specialOccasion}
               onChange={(val) => onChange({ specialOccasion: val })}
               options={[
                 { value: "cumpleaños", label: "Cumpleaños" },
                 { value: "aniversario", label: "Aniversario" },
-                { value: "cena negocio", label: "Cena de Negocios" },
+                { value: "cena negocio", label: "Cena de negocios" },
                 { value: "otro", label: "Otro" },
               ]}
             />
@@ -109,10 +108,10 @@ export function RestaurantForm({ restaurant, client, suppliers, paymentMethods, 
             </FormField>
           )}
           <div className="md:col-span-2 space-y-3">
-            <label className="text-sm font-medium text-gray-700">Restricciones Alimentarias</label>
+            <label className="text-sm font-medium text-gray-700">Restricciones alimentarias</label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {["Vegano", "Sin Gluten", "Halal", "Lactosa", "Nueces", "Mariscos"].map((res) => (
-                <label key={res} className="flex items-center gap-2 p-2 bg-white rounded border border-gray-100 cursor-pointer hover:border-primary/30 transition-colors">
+                <label key={res} className="flex items-center gap-2 p-2 rounded-lg border border-gray-border cursor-pointer hover:border-slate-400 transition-colors">
                   <input
                     type="checkbox"
                     checked={restaurant.dietaryRestrictions.includes(res)}

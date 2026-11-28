@@ -35,8 +35,11 @@ const stubs = {
     updateConfigItem: async () => ({}),
     deleteConfigItem: async (section, id) => { deletes.push([section, id]); },
   },
+  // El selector de documento del paquete por proveedor (spec 065) importa `api/index.ts`, que arrastra `client.ts`
+  // con `import.meta`: sin simularlo, la carga falla antes de la prueba.
+  [src('api/index.ts')]: { listSupplierDocuments: async () => [], uploadSupplierDocument: async () => ({}) },
   [src('context/DataContext.tsx')]: {
-    useData: () => ({ data: { config: {} }, addConfigItem() {}, updateConfigItem() {}, deleteConfigItem() {}, fetchConfig: async () => {} }),
+    useData: () => ({ data: { config: {} }, fetchConfig: async () => {} }),
   },
   [src('context/AuthContext.tsx')]: { useAuth: () => ({ user: { role: 'admin' } }) },
   [src('context/PermissionsContext.tsx')]: { usePermissions: () => ({ canView: () => true, canCreate: () => true, canEdit: () => true, canDelete: () => true }) },

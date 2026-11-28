@@ -14,6 +14,8 @@ import type { ProfileForm } from './profileForm';
  */
 /** El acento de la marca para los títulos; en oscuro, aclarado para que contraste. */
 const ACCENT_TEXT = 'font-semibold text-[color:var(--voucher-accent)] dark:text-[color:color-mix(in_srgb,var(--voucher-accent)_55%,white)]';
+/** El realce de la marca, con el que el PDF pinta el estado de la venta (`voucher/template.js`); en oscuro, aclarado igual. */
+const HIGHLIGHT_TEXT = 'font-bold text-[color:var(--voucher-highlight)] dark:text-[color:color-mix(in_srgb,var(--voucher-highlight)_55%,white)]';
 
 export function VoucherPreview({ profile, form }: { profile: PerfilEmpresa; form: ProfileForm }) {
   const name = form.nombreComercial || profile.nombre;
@@ -28,7 +30,7 @@ export function VoucherPreview({ profile, form }: { profile: PerfilEmpresa; form
   return (
     // Una figura, no `role="img"`: así el lector de pantalla también lee lo que hay dentro.
     <figure aria-label="Vista rápida del voucher (aproximación)" className="overflow-hidden rounded-lg border border-gray-border bg-[#ffffff] text-[11px] leading-snug text-slate-700 shadow-sm dark:border-slate-700 dark:bg-[#0b0d17] dark:text-slate-300"
-      style={{ ['--voucher-accent' as string]: form.colores.acento }}>
+      style={{ ['--voucher-accent' as string]: form.colores.acento, ['--voucher-highlight' as string]: form.colores.realce }}>
       {headerImage ? (
         <img src={headerImage} alt="" className="block w-full object-cover" />
       ) : (
@@ -45,7 +47,12 @@ export function VoucherPreview({ profile, form }: { profile: PerfilEmpresa; form
 
       <div className="space-y-2 px-3 py-3">
         <div className="flex justify-between">
-          <span className="font-bold text-slate-900 dark:text-white">Voucher 0001</span>
+          {/* Como el PDF: el número de la venta en el acento y su estado en el realce. Sin el estado, el realce no se
+              veía en ninguna parte de la vista previa y cambiarlo no tenía efecto visible. */}
+          <span>
+            <span className={ACCENT_TEXT}>#0001</span>{' '}
+            <span className={`text-[10px] ${HIGHLIGHT_TEXT}`}>PAGADO</span>
+          </span>
           <span className="text-slate-500 dark:text-slate-400">Cliente de ejemplo</span>
         </div>
         {['Itinerario', 'Alojamiento'].map(section => (

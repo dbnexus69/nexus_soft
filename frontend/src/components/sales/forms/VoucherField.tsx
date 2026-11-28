@@ -1,4 +1,4 @@
-import { LuFileText, LuSend, LuUser, LuUpload, LuX, LuFileCheck, LuDollarSign, LuBuilding, LuCreditCard, LuImage } from "react-icons/lu";
+import { LuSend, LuUser, LuUpload, LuX, LuFileCheck, LuDollarSign, LuBuilding, LuCreditCard, LuImage } from "react-icons/lu";
 import { Input, Combobox , CurrencyInput, Select} from "../../ui/Form";
 import { FormField } from "../../ui/Form";
 import { useId, useRef, useState } from "react";
@@ -6,157 +6,94 @@ import * as api from "../../../api";
 import type { Client, ConfigData, Quote } from "../../../types";
 import { calcularIva } from "../../../utils/iva";
 import { paymentSourceOptions } from "../../../utils/paymentSources";
+import { MAX_PRODUCT_VOUCHERS } from "../../../types";
+import { addVoucherFiles, type PendingVoucher } from "./voucherFiles";
+import { SectionHeading } from "../../ui/SectionHeading";
 
 interface VoucherFieldProps {
-  voucher?: { name: string; base64: string };
-  vouchers?: Array<{ name: string; base64: string }>;
+  voucher?: PendingVoucher;
+  vouchers?: PendingVoucher[];
   multiple?: boolean;
   sendVoucher?: boolean;
-  onChange: (updates: { 
-    voucher?: { name: string; base64: string } | undefined; 
-    vouchers?: Array<{ name: string; base64: string }> | undefined;
-    sendVoucher?: boolean 
+  onChange: (updates: {
+    voucher?: PendingVoucher | undefined;
+    vouchers?: PendingVoucher[] | undefined;
+    sendVoucher?: boolean
   }) => void;
+  /** Dónde avisar de un archivo que no cabe; sin él, el aviso sale en el propio campo. */
+  onError?: (message: string) => void;
 }
 
-export function VoucherField({ voucher, vouchers, multiple, sendVoucher, onChange }: VoucherFieldProps) {
+/**
+ * El campo de vouchers del proveedor de un servicio del asistente (specs 061 y 063): el voucher con la tarifa que
+ * entrega el proveedor. Con `multiple`, hasta 5 archivos (Paquete, Tours y Cruceros); sin él, uno. Las reglas son las
+ * del servidor (5 MB por archivo, `addVoucherFiles`). Se suben al crear la venta y, con el interruptor, se envían al
+ * cliente con el voucher de la venta (spec 062; un Word nunca sale).
+ */
+export function VoucherField({ voucher, vouchers, multiple, sendVoucher, onChange, onError }: VoucherFieldProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const files = multiple ? (vouchers || []) : (voucher ? [voucher] : []);
+  const full = files.length >= (multiple ? MAX_PRODUCT_VOUCHERS : 1);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length > 0) {
-      if (multiple) {
-        const newVouchers: Array<{ name: string; base64: string }> = vouchers ? [...vouchers] : [];
-        let filesProcessed = 0;
-        files.forEach(file => {
-          const reader = new FileReader();
-          reader.onload = () => {
-            if (typeof reader.result === 'string') {
-              newVouchers.push({ name: file.name, base64: reader.result });
-            }
-            filesProcessed++;
-            if (filesProcessed === files.length) {
-              onChange({ vouchers: newVouchers });
-              if (fileInputRef.current) fileInputRef.current.value = "";
-            }
-          };
-          reader.readAsDataURL(file);
-        });
-      } else {
-        const file = files[0];
-        const reader = new FileReader();
-        reader.onload = () => {
-          if (typeof reader.result === 'string') {
-            onChange({ voucher: { name: file.name, base64: reader.result } });
-          }
-        };
-        reader.readAsDataURL(file);
-      }
-    }
-  };
-
-  const removeFile = (index?: number) => {
-    if (multiple && vouchers && index !== undefined) {
-      const newVouchers = vouchers.filter((_, i) => i !== index);
-      onChange({ vouchers: newVouchers });
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    setFieldError(null);
+    const report = onError || setFieldError;
+    if (multiple) {
+      const next = await addVoucherFiles(vouchers || [], e.target.files, report);
+      onChange({ vouchers: next.length > 0 ? next : undefined });
     } else {
-      onChange({ voucher: undefined });
+      const [first] = await addVoucherFiles([], e.target.files, report);
+      if (first) onChange({ voucher: first });
     }
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
+  const removeFile = (index: number) => {
+    setFieldError(null);
+    if (multiple) {
+      const next = (vouchers || []).filter((_, i) => i !== index);
+      onChange({ vouchers: next.length > 0 ? next : undefined });
+    } else {
+      onChange({ voucher: undefined });
+    }
+  };
+
   return (
-    <div className="mt-6 p-5 bg-accent/5 rounded-2xl border border-accent/10 space-y-4">
-      <h4 className="text-xs font-bold text-accent uppercase tracking-widest flex items-center gap-2">
-        <LuFileText size={14} /> Gestión de Voucher
-      </h4>
-      
+    <div className="mt-6 p-4 bg-white rounded-xl border border-gray-border space-y-4">
+      <SectionHeading as="h4" className="!mb-0">{multiple ? "Vouchers" : "Voucher"}</SectionHeading>
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <FormField label={multiple ? "Documentos del Voucher" : "Documento del Voucher"}>
-          <div className="relative">
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={handleFileChange}
-              className="hidden"
-              accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
-              multiple={multiple}
-            />
-            
-            {(!multiple && !voucher) || (multiple && (!vouchers || vouchers.length === 0)) ? (
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="w-full flex items-center justify-center gap-3 px-4 py-3 border-2 border-dashed border-accent/30 rounded-xl bg-white hover:bg-accent/5 hover:border-accent transition-all group"
-              >
-                <div className="p-2 bg-accent/10 rounded-lg group-hover:scale-110 transition-transform">
-                  <LuUpload className="text-accent" size={18} />
-                </div>
-                <div className="text-left">
-                  <p className="text-sm font-bold text-gray-700">{multiple ? "Subir Vouchers" : "Subir Voucher"}</p>
-                  <p className="text-xs text-gray-500">PDF, Imágenes o DOC (Máx. 10MB)</p>
-                </div>
-              </button>
-            ) : null}
-
-            {/* List of Vouchers (Multiple) */}
-            {multiple && vouchers && vouchers.length > 0 && (
-              <div className="space-y-2 mt-2">
-                {vouchers.map((v, idx) => (
-                  <div key={idx} className="flex items-center justify-between p-3 bg-white border border-accent/20 rounded-xl animate-fade-in">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 bg-emerald-100 rounded-lg">
-                        <LuFileCheck className="text-emerald-600" size={18} />
-                      </div>
-                      <div className="max-w-[150px] md:max-w-[200px]">
-                        <p className="text-sm font-bold text-gray-700 truncate">{v.name}</p>
-                        <p className="text-xs text-emerald-600 font-medium">Archivo listo</p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => removeFile(idx)}
-                      className="p-2 hover:bg-red-50 text-gray-500 hover:text-red-500 rounded-lg transition-colors"
-                    >
-                      <LuX size={18} />
-                    </button>
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-full mt-2 py-2 text-xs font-bold text-accent border border-accent/20 rounded-lg hover:bg-accent/10 transition-colors"
-                >
-                  + Añadir otro documento
-                </button>
+        <div>
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handleFileChange}
+            className="hidden"
+            accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+            multiple={multiple}
+          />
+          {!full && (
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="w-full flex items-center justify-center gap-3 px-4 py-3 border border-dashed border-slate-300 dark:border-slate-600 rounded-lg hover:bg-gray-50 hover:border-slate-400 dark:hover:bg-slate-800 transition-colors"
+            >
+              <LuUpload className="shrink-0 text-slate-500 dark:text-slate-400" size={18} aria-hidden="true" />
+              <div className="text-left">
+                <p className="text-sm font-semibold text-gray-700 dark:text-slate-100">
+                  {multiple ? (files.length ? "Añadir otro voucher" : "Subir vouchers") : "Subir voucher"}
+                </p>
+                <p className="text-xs text-gray-500 dark:text-slate-400">
+                  {multiple ? `Hasta ${MAX_PRODUCT_VOUCHERS} archivos · ` : ""}PDF, imagen o Word · 5 MB
+                </p>
               </div>
-            )}
+            </button>
+          )}
+          {fieldError && <p role="alert" className="mt-2 text-xs text-red-600">{fieldError}</p>}
+        </div>
 
-            {/* Single Voucher */}
-            {!multiple && voucher && (
-              <div className="flex items-center justify-between p-3 bg-white border border-accent/20 rounded-xl animate-fade-in mt-2">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 bg-emerald-100 rounded-lg">
-                    <LuFileCheck className="text-emerald-600" size={18} />
-                  </div>
-                  <div className="max-w-[150px] md:max-w-[200px]">
-                    <p className="text-sm font-bold text-gray-700 truncate">{voucher.name}</p>
-                    <p className="text-xs text-emerald-600 font-medium">Archivo listo para enviar</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => removeFile()}
-                  className="p-2 hover:bg-red-50 text-gray-500 hover:text-red-500 rounded-lg transition-colors"
-                >
-                  <LuX size={18} />
-                </button>
-              </div>
-            )}
-          </div>
-        </FormField>
-        
-        <div className="flex items-center gap-3 pt-6">
+        <div className="flex items-center gap-3 md:pt-1">
           <label className="flex items-center gap-3 cursor-pointer group">
             <div className="relative">
               <input
@@ -165,22 +102,46 @@ export function VoucherField({ voucher, vouchers, multiple, sendVoucher, onChang
                 checked={sendVoucher || false}
                 onChange={(e) => onChange({ sendVoucher: e.target.checked })}
               />
-              <div className={`w-12 h-6 rounded-full transition-colors duration-300 ${sendVoucher ? 'bg-accent' : 'bg-gray-200'}`} />
-              <div className={`absolute left-1 top-1 w-4 h-4 bg-white rounded-full transition-transform duration-300 ${sendVoucher ? 'translate-x-6' : 'translate-x-0'}`} />
+              <div className={`w-11 h-6 rounded-full transition-colors duration-150 ${sendVoucher ? 'bg-highlight' : 'bg-gray-300 dark:bg-slate-600'}`} />
+              <div className={`absolute left-1 top-1 w-4 h-4 bg-white rounded-full transition-transform duration-150 ${sendVoucher ? 'translate-x-5' : 'translate-x-0'}`} />
             </div>
             <div className="flex flex-col">
-              <span className={`text-sm font-bold transition-colors ${sendVoucher ? 'text-accent' : 'text-gray-500'}`}>
-                Enviar {multiple ? "Vouchers" : "Voucher"} al Cliente
+              <span className="text-sm font-semibold text-gray-700 dark:text-slate-200">
+                Enviar {multiple ? "vouchers" : "voucher"} al cliente
               </span>
-              <span className="text-xs text-gray-500">Se enviará automáticamente al finalizar</span>
+              <span className="text-xs text-gray-500">Se envía por correo al crear la venta (PDF e imágenes)</span>
             </div>
           </label>
         </div>
       </div>
 
-      {sendVoucher && ((!multiple && voucher) || (multiple && vouchers && vouchers.length > 0)) && (
-        <div className="mt-3 text-xs text-emerald-600 bg-emerald-50 p-2 rounded-lg flex items-center gap-2">
-          <LuSend size={12} /> Confirmado: {multiple ? `${vouchers?.length} documentos listos para enviar.` : `El archivo ${voucher?.name} se enviará al cliente.`}
+      {files.length > 0 && (
+        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2" aria-label="Vouchers adjuntos">
+          {files.map((v, idx) => (
+            <li key={v.name} className="flex items-center justify-between p-3 border border-gray-border rounded-lg">
+              <div className="flex items-center gap-3 min-w-0">
+                <LuFileCheck className="shrink-0 text-emerald-600 dark:text-emerald-400" size={18} aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-gray-700 truncate dark:text-slate-100" title={v.name}>{v.name}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Se sube al crear la venta</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => removeFile(idx)}
+                aria-label={`Quitar ${v.name}`}
+                className="p-2 hover:bg-red-50 dark:hover:bg-red-950/40 text-gray-500 hover:text-red-600 rounded-lg transition-colors"
+              >
+                <LuX size={18} aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {sendVoucher && files.length > 0 && (
+        <div className="text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+          <LuSend size={12} aria-hidden="true" /> {files.length === 1 ? "El voucher se enviará al cliente." : `Los ${files.length} vouchers se enviarán al cliente.`}
         </div>
       )}
     </div>
@@ -193,28 +154,26 @@ interface ClientInfoSectionProps {
 
 export function ClientInfoSection({ client }: ClientInfoSectionProps) {
   return (
-    <div className="mb-6 p-5 bg-primary/5 rounded-2xl border border-primary/10 space-y-4">
-      <h4 className="text-xs font-bold text-primary uppercase tracking-widest flex items-center gap-2">
-        <LuUser size={14} /> Información del Titular (Venta Principal)
-      </h4>
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div>
-          <p className="text-xs text-gray-500 font-bold uppercase">Nombre</p>
-          <p className="text-xs font-bold text-gray-700">{client.name}</p>
+    <div className="mb-6 p-4 bg-white rounded-xl border border-gray-border">
+      <SectionHeading as="h4">Información del titular (venta principal)</SectionHeading>
+      <dl className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="min-w-0">
+          <dt className="text-xs text-slate-500 dark:text-slate-400">Nombre</dt>
+          <dd className="text-sm font-medium text-gray-700">{client.name}</dd>
         </div>
-        <div>
-          <p className="text-xs text-gray-500 font-bold uppercase">Documento</p>
-          <p className="text-xs font-bold text-gray-700">{client.docType} {client.docNumber}</p>
+        <div className="min-w-0">
+          <dt className="text-xs text-slate-500 dark:text-slate-400">Documento</dt>
+          <dd className="text-sm font-medium text-gray-700">{client.docType} {client.docNumber}</dd>
         </div>
-        <div>
-          <p className="text-xs text-gray-500 font-bold uppercase">Email</p>
-          <p className="text-xs font-bold text-gray-700 truncate">{client.email}</p>
+        <div className="min-w-0">
+          <dt className="text-xs text-slate-500 dark:text-slate-400">Correo</dt>
+          <dd className="text-sm font-medium text-gray-700 truncate">{client.email}</dd>
         </div>
-        <div>
-          <p className="text-xs text-gray-500 font-bold uppercase">Teléfono</p>
-          <p className="text-xs font-bold text-gray-700">{client.phone}</p>
+        <div className="min-w-0">
+          <dt className="text-xs text-slate-500 dark:text-slate-400">Teléfono</dt>
+          <dd className="text-sm font-medium text-gray-700">{client.phone}</dd>
         </div>
-      </div>
+      </dl>
     </div>
   );
 }
@@ -251,15 +210,8 @@ export function FinancialSection({ supplierName, supplierCost, ta, incluyeIva = 
   const totalCost = (Number(supplierCost) || 0) + (Number(ta) || 0);
 
   return (
-    <div className="mt-6 p-5 bg-emerald-50/50 dark:bg-emerald-500/10 rounded-2xl border border-emerald-100 dark:border-emerald-500/20 space-y-4">
-      <div className="flex items-center justify-between">
-        <h4 className="text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-widest flex items-center gap-2">
-          <LuDollarSign size={14} /> Detalles Financieros del Servicio
-        </h4>
-        <span className="text-xs font-bold bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 px-2 py-1 rounded-full border border-emerald-200 dark:border-emerald-500/30">
-          Validación Activa
-        </span>
-      </div>
+    <div className="mt-6 p-4 bg-white rounded-xl border border-gray-border space-y-4">
+      <SectionHeading as="h4" className="!mb-0">Detalles financieros del servicio</SectionHeading>
       
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {!cotizando && (
@@ -277,13 +229,13 @@ export function FinancialSection({ supplierName, supplierCost, ta, incluyeIva = 
           </div>
         </FormField>
         )}
-        <FormField label="Costo Proveedor">
+        <FormField label="Costo proveedor">
           <div className="relative group">
             <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm font-medium">$</span>
             <CurrencyInput 
               value={supplierCost || ""} 
               onChange={(val) => handleNumericChange('supplierCost', val)} 
-              className={`pl-7 transition-all ${!supplierCost ? 'border-amber-200 dark:border-amber-500/30 bg-amber-50/30 dark:bg-amber-500/10' : 'border-emerald-200 dark:border-emerald-500/30 focus:border-emerald-500 dark:focus:border-emerald-400 dark:bg-slate-900/50'}`}
+              className={`pl-7 ${!supplierCost ? 'border-amber-400 dark:border-amber-500/60' : ''}`}
               placeholder="0.00" 
             />
           </div>
@@ -294,7 +246,7 @@ export function FinancialSection({ supplierName, supplierCost, ta, incluyeIva = 
             <CurrencyInput 
               value={ta || ""} 
               onChange={(val) => handleNumericChange('ta', val)} 
-              className={`pl-7 transition-all ${!ta ? 'border-amber-200 dark:border-amber-500/30 bg-amber-50/30 dark:bg-amber-500/10' : 'border-emerald-200 dark:border-emerald-500/30 focus:border-emerald-500 dark:focus:border-emerald-400 dark:bg-slate-900/50'}`}
+              className={`pl-7 ${!ta ? 'border-amber-400 dark:border-amber-500/60' : ''}`}
               placeholder="0.00" 
             />
           </div>
@@ -308,7 +260,7 @@ export function FinancialSection({ supplierName, supplierCost, ta, incluyeIva = 
               onChange={(val) => onChange({ supplierPaymentMethod: val })}
               options={paymentSourceOptions(paymentMethods, supplierPaymentMethod)}
               placeholder="Seleccionar medio de pago..."
-              inputClassName={`pl-8 ${isPaymentMethodRequired && !supplierPaymentMethod ? 'border-amber-200 dark:border-amber-500/30 bg-amber-50/30 dark:bg-amber-500/10' : 'border-emerald-200 dark:border-emerald-500/30 dark:bg-slate-900/50'}`}
+              inputClassName={`pl-8 ${isPaymentMethodRequired && !supplierPaymentMethod ? 'border-amber-400 dark:border-amber-500/60' : ''}`}
               preventNumbers={false}
               direction="up"
             />
@@ -330,17 +282,14 @@ export function FinancialSection({ supplierName, supplierCost, ta, incluyeIva = 
         </label>
       </div>
 
-      <div className="flex items-center justify-between p-3 bg-white/80 dark:bg-slate-800/80 rounded-xl border border-emerald-100 dark:border-emerald-500/20 shadow-sm animate-fade-in">
+      <div className="flex items-center justify-between border-t border-gray-border pt-3">
         <div className="flex flex-col">
-          <span className="text-xs font-black text-emerald-800 dark:text-emerald-400 uppercase tracking-tighter">Costo Total para la Agencia</span>
-          <span className="text-xs text-gray-500 dark:text-slate-400 font-medium">(Costo Proveedor + Ganancia)</span>
+          <span className="text-sm font-semibold text-[var(--color-text-main)]">Costo total para la agencia</span>
+          <span className="text-xs text-slate-500 dark:text-slate-400">Costo proveedor + ganancia</span>
         </div>
-        <div className="flex flex-col items-end">
-          <span className="text-lg font-black text-emerald-900 dark:text-emerald-300 leading-none">
-            ${totalCost.toLocaleString('es-CO', { minimumFractionDigits: 0 })}
-          </span>
-          {totalCost > 0 && <span className="text-xs text-emerald-600 font-bold uppercase">Valor Liquidado</span>}
-        </div>
+        <span className="text-lg font-bold tabular-nums text-[var(--color-text-main)]">
+          ${totalCost.toLocaleString('es-CO', { minimumFractionDigits: 0 })}
+        </span>
       </div>
     </div>
   );
@@ -416,10 +365,8 @@ export function ImagesField({ images = [], quoteId, lineId, onChange, onError }:
   };
 
   return (
-    <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700 space-y-3">
-      <h4 className="text-xs font-bold text-primary uppercase tracking-widest flex items-center gap-2">
-        <LuImage size={14} /> Imágenes del Servicio
-      </h4>
+    <div className="bg-white p-4 rounded-xl border border-gray-border space-y-3">
+      <SectionHeading as="h4" className="!mb-0">Imágenes del servicio</SectionHeading>
       {!puedeSubir ? (
         <p className="text-xs text-gray-500 italic">Guardá la cotización primero para poder agregar fotos.</p>
       ) : (
@@ -457,7 +404,7 @@ export function ImagesField({ images = [], quoteId, lineId, onChange, onError }:
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={subiendo}
-                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 border-2 border-dashed border-gray-300 dark:border-slate-600 rounded-xl text-sm text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 border border-dashed border-gray-300 dark:border-slate-600 rounded-lg text-sm text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
               >
                 <LuUpload size={16} />
                 {subiendo ? "Subiendo..." : "Agregar imagen"}

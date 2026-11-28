@@ -9,6 +9,11 @@ const { TEMPLATE_VERSION, generar, soloUtilizable, saleNumber, voucherFileName }
 const { ticketsOf } = require('./sections');
 const VENTA_DE_EJEMPLO = require('./ventaDeEjemplo');
 
+// Spec 062: al cliente solo salen PDF, JPG y PNG; un Word queda interno.
+const SENDABLE_MIME_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
+/** El nombre del objeto en el bucket `adjuntos`, a partir de lo que guarda la fila (`/uploads/<fichero>`). */
+const storedFileName = (archivo) => String(archivo).split('/').pop();
+
 /**
  * Generar, guardar y entregar el voucher de una venta (spec 011).
  *
@@ -19,6 +24,10 @@ const VENTA_DE_EJEMPLO = require('./ventaDeEjemplo');
  */
 
 const DESCARGA_SEGUNDOS = 300;
+// Tope de un correo de voucher con archivos aparte (specs 060 y 062). Resend limita el correo a 40 MB con los
+// adjuntos ya codificados en Base64, que ocupan 4/3 de su tamaño; se deja 1 MB para el cuerpo y las cabeceras.
+const MAX_EMAIL_ENCODED_BYTES = 39 * 1024 * 1024;
+const base64Size = (bytes) => Math.ceil(bytes / 3) * 4;
 
 async function empresaYConfig(borrador = {}) {
   const e = await prisma.empresas.findFirst({ where: { id: empresaActual(), deleted_at: null } });
@@ -112,26 +121,70 @@ async function obtenerVoucher(ventaId, alcance) {
   return { nombre, huella, venta, buffer };
 }
 
-async function urlDeDescarga(ventaId, alcance) {
+/**
+ * Los vouchers de la reserva de la venta (spec 061) que se pueden enviar al cliente: PDF e imágenes (spec 062).
+ * `[{ name, fileName, path, size }]`.
+ */
+async function reservationVouchersOf(ventaId, lineIds) {
+  const rows = await prisma.vouchers_linea.findMany({
+    // `lineIds` (el envío al crear la venta): solo esas líneas; siempre dentro de la venta.
+    where: { detalle_venta: { venta_id: ventaId }, ...(lineIds ? { detalle_venta_id: { in: lineIds } } : {}) },
+    orderBy: [{ creado_at: 'asc' }, { id: 'asc' }],
+    select: { id: true, archivo: true, nombre_original: true, tipo_mime: true, tamano_bytes: true },
+  });
+  return rows.filter(v => SENDABLE_MIME_TYPES.has(v.tipo_mime))
+    .map(v => ({ name: v.nombre_original, fileName: v.nombre_original, path: v.archivo, size: v.tamano_bytes }));
+}
+
+/**
+ * La URL firmada del voucher. Con `includeReservationVouchers`, también las de los vouchers de la reserva que se
+ * pueden enviar: van aparte, nunca dentro del PDF (spec 062).
+ */
+async function getDownloadUrl(ventaId, alcance, { includeReservationVouchers = false } = {}) {
   const { nombre, venta } = await obtenerVoucher(ventaId, alcance);
   const url = await almacenamiento.firmar('vouchers', nombre, DESCARGA_SEGUNDOS, {
     descarga: voucherFileName(venta),
   });
-  return { url, expiraEn: DESCARGA_SEGUNDOS };
+  if (!includeReservationVouchers) return { url, expiraEn: DESCARGA_SEGUNDOS };
+
+  const extras = await reservationVouchersOf(venta.id);
+  const reservationVouchers = await Promise.all(extras.map(async (f) => ({
+    name: f.name,
+    fileName: f.fileName,
+    url: await almacenamiento.firmar('adjuntos', storedFileName(f.path), DESCARGA_SEGUNDOS, { descarga: f.fileName }),
+  })));
+  return { url, expiraEn: DESCARGA_SEGUNDOS, reservationVouchers };
 }
 
-async function enviarVoucher(ventaId, alcance) {
+async function sendVoucher(ventaId, alcance, { includeReservationVouchers = false, reservationVoucherLineIds } = {}) {
   const { nombre, huella, venta, buffer } = await obtenerVoucher(ventaId, alcance);
   if (venta.status === 'anulado') throw new BadRequestError('Una venta anulada no se envía al cliente');
   if (!venta.clientEmail) throw new BadRequestError('El cliente no tiene correo registrado: regístralo para enviarle el voucher');
 
   const pdf = buffer || await almacenamiento.leer('vouchers', nombre);
+  // Spec 062: los vouchers de la reserva si quien envía los eligió, y solo lo enviable (PDF, JPG, PNG). El tope se mide en Base64,
+  // como lo cuenta Resend. Antes de leer nada se descarta lo que ya se sabe que no cabe (los archivos que guardan
+  // su tamaño); luego se lee de a uno y se para al pasarse, para no retener en memoria más de lo que cabe en un
+  // correo (los vouchers de antes de la spec 061 no guardan su tamaño).
+  const extras = includeReservationVouchers ? await reservationVouchersOf(venta.id, reservationVoucherLineIds) : [];
+  const tooBig = () => new BadRequestError('El voucher con los archivos elegidos supera el tamaño máximo de un correo: envíalo con menos archivos y comparte el resto por otro medio');
+  let budget = MAX_EMAIL_ENCODED_BYTES - base64Size(pdf.length);
+  if (budget - extras.reduce((sum, f) => sum + (f.size ? base64Size(f.size) : 0), 0) < 0) throw tooBig();
+  const extraAttachments = [];
+  for (const f of extras) {
+    const content = await almacenamiento.leer('adjuntos', storedFileName(f.path));
+    if (!content) throw new AppError(`No se encontró el archivo «${f.name}»: el correo no se envió`, 500, 'ATTACHMENT_MISSING');
+    budget -= base64Size(content.length);
+    if (budget < 0) throw tooBig();
+    extraAttachments.push({ filename: f.fileName, content });
+  }
+
   const { nombre: agencia } = await emailService.marcaDeCorreo();
   const res = await emailService.sendEmail({
     to: venta.clientEmail,
     subject: `${agencia} · Voucher de tu reserva #${saleNumber(venta)}`,
     html: voucherEmailHtml({ agency: agencia, clientName: venta.clientName }),
-    attachments: [{ filename: voucherFileName(venta), content: pdf }],
+    attachments: [{ filename: voucherFileName(venta), content: pdf }, ...extraAttachments],
   });
   if (!res.success) throw new AppError('No se pudo enviar el correo al cliente: vuelve a intentarlo', 502, 'EMAIL_SEND_FAILED');
 
@@ -141,6 +194,7 @@ async function enviarVoucher(ventaId, alcance) {
     data: {
       venta_id: venta.id, huella, ruta: nombre, enviado_a: venta.clientEmail,
       enviado_por_id: alcance.suplantando ? null : (alcance.user?.id ?? null),
+      incluyo_vouchers_reserva: extraAttachments.length > 0,
     },
   });
   return { enviadoA: fila.enviado_a, enviadoAt: fila.enviado_at };
@@ -153,4 +207,7 @@ async function vistaPrevia(borrador) {
 
 // `empresaYConfig` se reexporta para `services/quotes/index.js` (spec 007): la marca de la agencia
 // se lee una sola vez, no se duplica la lectura del perfil para el PDF de la cotización.
-module.exports = { obtenerVoucher, urlDeDescarga, enviarVoucher, vistaPrevia, empresaYConfig, airportInfo };
+module.exports = {
+  obtenerVoucher, getDownloadUrl, sendVoucher,
+  vistaPrevia, empresaYConfig, airportInfo,
+};

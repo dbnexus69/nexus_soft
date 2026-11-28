@@ -184,7 +184,7 @@ export default function Login() {
 
       {/* PANEL IZQUIERDO: Formularios */}
       <div className="flex-1 flex items-center justify-center p-6 md:p-12 lg:p-16 z-20">
-        <div className="w-full max-w-md space-y-8 animate-fade-in-up">
+        <div className="w-full max-w-md space-y-8">
           {/* Logo Premium */}
           <div className="flex justify-center mb-4">
             <img 
@@ -513,7 +513,7 @@ export default function Login() {
       <div className="hidden md:flex flex-1 relative overflow-hidden">
         {/* Fondo con Imagen de Viajes de Lujo */}
         <div 
-          className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat animate-slow-zoom"
+          className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat"
           style={{ 
             backgroundImage: 'url("/luxury_travel_bg.webp")',
           }}
@@ -524,7 +524,7 @@ export default function Login() {
         {/* Contenido Visual */}
         <div className="relative z-20 flex h-full flex-col items-center justify-center p-16 w-full text-white text-center">
           <div className="space-y-6 max-w-lg">
-            <h1 className="text-4xl lg:text-5xl font-black tracking-tight leading-tight font-heading text-transparent bg-clip-text bg-gradient-to-r from-white via-slate-100 to-amber-200">
+            <h1 className="text-4xl lg:text-5xl font-bold tracking-tight leading-tight font-heading text-white">
               Tu agencia de viajes, en un solo lugar.
             </h1>
             <p className="text-slate-300 text-base leading-relaxed font-body">

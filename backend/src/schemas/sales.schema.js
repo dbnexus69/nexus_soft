@@ -192,7 +192,22 @@ const creditQuerySchema = z.object({
   clientId: z.coerce.number({ invalid_type_error: 'Debe ser un número' }).int('Debe ser un número entero').positive('Debe ser mayor que cero').optional(),
 }).passthrough();
 
+// Spec 062: incluir los vouchers de la reserva de cada línea en el envío o la descarga del voucher. Solo `true` los
+// incluye: sin cuerpo o sin el campo es el voucher solo, como antes, porque un correo a un cliente no se deshace.
+const sendVoucherSchema = z.object({
+  includeReservationVouchers: z.boolean({ invalid_type_error: 'includeReservationVouchers es true o false' }).optional(),
+  // El envío al crear la venta (interruptor «Enviar Vouchers al Cliente»): solo los vouchers de esas líneas.
+  reservationVoucherLineIds: z.array(z.string().uuid('línea inválida')).min(1, 'indica al menos una línea').max(200, 'demasiadas líneas').optional(),
+}).strict('solo se admiten includeReservationVouchers y reservationVoucherLineIds').optional();
+
+const queryFlag = (name) => z.enum(['true', 'false'], { errorMap: () => ({ message: `${name} es true o false` }) }).optional();
+const voucherQuerySchema = z.object({
+  includeReservationVouchers: queryFlag('includeReservationVouchers'),
+}).passthrough();
+
 module.exports = {
+  sendVoucherSchema,
+  voucherQuerySchema,
   correctLineSchema,
   listSalesQuerySchema,
   creditQuerySchema,

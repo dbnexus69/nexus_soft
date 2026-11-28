@@ -263,7 +263,7 @@ export const SALE_PRODUCTS: SaleProductDef[] = [
   { id: "hotel", label: "Hotelería", icon: "LuBed", group: "main" },
   {
     id: "insurance",
-    label: "Seguros de Viaje",
+    label: "Seguros de viaje",
     icon: "LuShieldCheck",
     group: "main",
   },
@@ -277,20 +277,20 @@ export const SALE_PRODUCTS: SaleProductDef[] = [
   },
   {
     id: "migration",
-    label: "Documentación Migratoria",
+    label: "Documentación migratoria",
     icon: "LuFileText",
     group: "other",
   },
-  { id: "simcard", label: "SIM Card", icon: "LuSmartphone", group: "other" },
+  { id: "simcard", label: "SIM card", icon: "LuSmartphone", group: "other" },
   {
     id: "car",
-    label: "Renta de Vehículos",
+    label: "Renta de vehículos",
     icon: "LuCar",
     group: "other",
   },
   {
     id: "finca",
-    label: "Renta de Fincas",
+    label: "Renta de fincas",
     icon: "LuWarehouse",
     group: "other",
   },
@@ -298,7 +298,7 @@ export const SALE_PRODUCTS: SaleProductDef[] = [
   { id: "cruise", label: "Cruceros", icon: "LuShip", group: "other" },
   {
     id: "convention",
-    label: "Centros de Convención",
+    label: "Centros de convención",
     icon: "LuUsers",
     group: "other",
   },
@@ -312,7 +312,7 @@ export const SALE_PRODUCTS: SaleProductDef[] = [
   { id: "passport", label: "Pasaporte", icon: "LuBookOpen", group: "other" },
   {
     id: "pet",
-    label: "Servicio de Mascotas",
+    label: "Servicio de mascotas",
     icon: "LuDog",
     group: "other",
   },
@@ -367,6 +367,22 @@ export interface HotelData {
   lineId?: string;
 }
 
+export type PackageOrigin = 'own' | 'supplier';
+
+/** Un voucher del proveedor de una línea de venta (spec 061): hasta 5 por línea, internos. */
+export interface ProductVoucher {
+  id: number;
+  detalleId: string;
+  fileName: string;
+  mimeType: string;
+  /** Nulo en los vouchers de antes de la spec 061. */
+  size: number | null;
+  createdAt: string;
+}
+
+/** Spec 061: el máximo de vouchers del proveedor por línea de venta (el servidor responde 409 al pasarlo). */
+export const MAX_PRODUCT_VOUCHERS = 5;
+
 export interface PlanData {
   planName: string;
   hotelName: string;
@@ -409,7 +425,7 @@ export interface PlanData {
   supplier: string;
   airline: string;
   guests: GuestInfo[];
-  packageType?: 'own' | 'supplier';
+  packageType?: PackageOrigin;
   voucher?: { name: string; base64: string };
   vouchers?: Array<{ name: string; base64: string }>;
   sendVoucher?: boolean;
@@ -1053,8 +1069,7 @@ export interface TravelPackage {
     airline: string;
     supplier?: string;
     route: string;
-    cabinBaggage?: string;
-    checkedBaggage?: string;
+    /** Solo el nombre del plan («Avianca - Classic»); cabina y bodega se leen del catálogo de Equipaje (spec 066). */
     baggagePlan?: string;
     flightMode?: 'one_way' | 'round_trip';
     transportType?: string;

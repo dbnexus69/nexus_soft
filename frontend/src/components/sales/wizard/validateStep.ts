@@ -47,7 +47,7 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
           
           if (!parsed.success) {
             const errorMessage = parsed.error.issues[0].message;
-            notify(`El servicio de Tiquetería #${i + 1} tiene campos inválidos: ${errorMessage}`);
+            notify(`El servicio de tiquetería #${i + 1} tiene campos inválidos: ${errorMessage}`);
             errs.tiqueteriaValidation = "invalid";
             break;
           }
@@ -81,7 +81,7 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
           })();
 
           if (!isStrictlyValid) {
-            notify(`El servicio de Hotelería #${i + 1} tiene campos requeridos vacíos o inválidos (El nombre de hotel debe tener entre 2 y 50 letras, la reserva máximo 20 caracteres y sin caracteres especiales, las fechas deben cumplir las condiciones de la venta y los montos son obligatorios). Por favor, edítalo.`);
+            notify(`El servicio de hotelería #${i + 1} tiene campos requeridos vacíos o inválidos (el nombre de hotel debe tener entre 2 y 50 letras, la reserva máximo 20 caracteres y sin caracteres especiales, las fechas deben cumplir las condiciones de la venta y los montos son obligatorios). Por favor, edítalo.`);
             errs.hoteleriaValidation = "invalid";
             break;
           }
@@ -113,7 +113,7 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
           })();
 
           if (!isStrictlyValid) {
-            notify(`El servicio de Seguro de Viaje #${i + 1} tiene campos requeridos vacíos o inválidos. El tipo de seguro debe tener entre 3 y 40 caracteres, el teléfono entre 7 y 15 dígitos y los costos financieros obligatorios.`);
+            notify(`El servicio de seguro de viaje #${i + 1} tiene campos requeridos vacíos o inválidos. El tipo de seguro debe tener entre 3 y 40 caracteres, el teléfono entre 7 y 15 dígitos y los costos financieros obligatorios.`);
             errs.segurosValidation = "invalid";
             break;
           }
@@ -136,25 +136,22 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       }
     };
 
-    revisar("plan", form.plans, "Debes configurar al menos un paquete", "Plan inválido", "El servicio de Paquetes", "planesValidation", (plan, errors) => {
+    revisar("plan", form.plans, "Debes configurar al menos un paquete", "Plan inválido", "El servicio de paquetes", "planesValidation", (plan, errors) => {
       // Campo común a ambos tipos
-      if (!plan.planName || plan.planName.trim().length > 50) errors.push("Nombre del Plan (máx 50 chars)");
+      if (!plan.planName || plan.planName.trim().length > 50) errors.push("Nombre del plan (máx 50 chars)");
 
       if (plan.packageType === 'supplier') {
         // ── PAQUETE POR PROVEEDOR: solo campos mínimos ──────────────
         if (!plan.supplier || plan.supplier.trim().length === 0) errors.push("Proveedor (requerido)");
+        // Los vouchers del proveedor son opcionales (spec 063): se pueden adjuntar después desde el detalle.
 
-        if (!plan.vouchers || plan.vouchers.length === 0) {
-          if (!plan.voucher) errors.push("Debe adjuntar el voucher del proveedor");
-        }
-
-        if (plan.supplierCost === undefined || plan.supplierCost <= 0) errors.push("Costo Proveedor (> $0)");
+        if (plan.supplierCost === undefined || plan.supplierCost <= 0) errors.push("Costo proveedor (> $0)");
         if (plan.ta === undefined || plan.ta < 0) errors.push("Ganancia (>= $0)");
         if (!plan.supplierPaymentMethod) errors.push("Pagado al proveedor con (requerido)");
 
       } else {
         // ── PAQUETE POR EMPRESA: validación completa ────────────────
-        if (!plan.hotelName || plan.hotelName.trim().length < 2 || plan.hotelName.trim().length > 50) errors.push("Nombre del Hotel (2-50 chars)");
+        if (!plan.hotelName || plan.hotelName.trim().length < 2 || plan.hotelName.trim().length > 50) errors.push("Nombre del hotel (2-50 chars)");
         // Código de reserva del hotel, número de vuelo (placa), número de tiquete (puesto) y confirmación son
         // opcionales: se pueden registrar antes de tenerlos. Si se escriben, conservan su formato.
         if (plan.reservationNumber && plan.reservationNumber.trim().length > 20) errors.push("Código de reserva (máx 20 caracteres)");
@@ -163,21 +160,21 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
         // Vacío es «no puesto», pero solo espacios no: se guardaría tal cual (el servidor solo anula lo vacío).
         const isWhitespaceOnly = (value?: string) => !!value && !value.trim();
         if (isWhitespaceOnly(plan.flightNumber)) {
-          errors.push(plan.transportType === 'Terrestre' ? "Placa / Vehículo (no puede ser solo espacios)" : "Número de Vuelo (no puede ser solo espacios)");
+          errors.push(plan.transportType === 'Terrestre' ? "Placa / vehículo (no puede ser solo espacios)" : "Número de vuelo (no puede ser solo espacios)");
         } else if (plan.flightNumber && plan.transportType !== 'Terrestre') {
           if (plan.flightNumber.length > 8) {
-            errors.push("Número de Vuelo (máx 8 caracteres)");
+            errors.push("Número de vuelo (máx 8 caracteres)");
           } else if (!/^[A-Z0-9]+$/.test(plan.flightNumber)) {
-            errors.push("Número de Vuelo (debe ser alfanumérico en mayúsculas sin espacios ni caracteres especiales)");
+            errors.push("Número de vuelo (debe ser alfanumérico en mayúsculas sin espacios ni caracteres especiales)");
           }
         }
         if (isWhitespaceOnly(plan.ticketNumber)) {
-          errors.push(plan.transportType === 'Terrestre' ? "Puesto / Asiento (no puede ser solo espacios)" : "Número de Tiquete (no puede ser solo espacios)");
+          errors.push(plan.transportType === 'Terrestre' ? "Puesto / asiento (no puede ser solo espacios)" : "Número de tiquete (no puede ser solo espacios)");
         } else if (plan.ticketNumber && plan.transportType !== 'Terrestre') {
           if (plan.ticketNumber.length < 13 || plan.ticketNumber.length > 14) {
-            errors.push("Número de Tiquete (mínimo 13 y máximo 14 dígitos)");
+            errors.push("Número de tiquete (mínimo 13 y máximo 14 dígitos)");
           } else if (!/^\d+$/.test(plan.ticketNumber)) {
-            errors.push("Número de Tiquete (debe ser estrictamente numérico)");
+            errors.push("Número de tiquete (debe ser estrictamente numérico)");
           }
         }
         if (plan.confirmationNumber?.trim()) {
@@ -189,36 +186,36 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
         }
         if (!plan.supplier || plan.supplier.trim().length === 0) errors.push("Proveedor (requerido)");
 
-        if (!plan.flightDepartureDate) errors.push("Fecha Ida (requerido)");
-        if (!plan.flightReturnDate) errors.push("Fecha Vuelta (requerido)");
-        if (!plan.startDate) errors.push("Ingreso Hotel (requerido)");
-        if (!plan.endDate) errors.push("Salida Hotel (requerido)");
-        if (!plan.flightDepartureArrivalDate) errors.push("Llegada Ida (requerido)");
-        if (!plan.flightReturnArrivalDate) errors.push("Llegada Vuelta (requerido)");
+        if (!plan.flightDepartureDate) errors.push("Fecha ida (requerido)");
+        if (!plan.flightReturnDate) errors.push("Fecha vuelta (requerido)");
+        if (!plan.startDate) errors.push("Ingreso hotel (requerido)");
+        if (!plan.endDate) errors.push("Salida hotel (requerido)");
+        if (!plan.flightDepartureArrivalDate) errors.push("Llegada ida (requerido)");
+        if (!plan.flightReturnArrivalDate) errors.push("Llegada vuelta (requerido)");
 
         const now = new Date();
         now.setHours(0, 0, 0, 0);
-        if (!allowPastDates && plan.flightDepartureDate && at(plan.flightDepartureDate, plan.flightDepartureTime) < now) errors.push("Fecha Ida no puede ser anterior a la fecha actual");
-        if (!allowPastDates && plan.flightReturnDate && at(plan.flightReturnDate, plan.flightReturnTime) < now) errors.push("Fecha Vuelta no puede ser anterior a la fecha actual");
-        if (!allowPastDates && plan.startDate && at(plan.startDate, plan.startTime) < now) errors.push("Ingreso Hotel no puede ser anterior a la fecha actual");
-        if (!allowPastDates && plan.endDate && at(plan.endDate, plan.endTime) < now) errors.push("Salida Hotel no puede ser anterior a la fecha actual");
-        if (!allowPastDates && plan.flightDepartureArrivalDate && at(plan.flightDepartureArrivalDate, plan.flightDepartureArrivalTime) < now) errors.push("Llegada Ida no puede ser anterior a la fecha actual");
-        if (!allowPastDates && plan.flightReturnArrivalDate && at(plan.flightReturnArrivalDate, plan.flightReturnArrivalTime) < now) errors.push("Llegada Vuelta no puede ser anterior a la fecha actual");
+        if (!allowPastDates && plan.flightDepartureDate && at(plan.flightDepartureDate, plan.flightDepartureTime) < now) errors.push("Fecha ida no puede ser anterior a la fecha actual");
+        if (!allowPastDates && plan.flightReturnDate && at(plan.flightReturnDate, plan.flightReturnTime) < now) errors.push("Fecha vuelta no puede ser anterior a la fecha actual");
+        if (!allowPastDates && plan.startDate && at(plan.startDate, plan.startTime) < now) errors.push("Ingreso hotel no puede ser anterior a la fecha actual");
+        if (!allowPastDates && plan.endDate && at(plan.endDate, plan.endTime) < now) errors.push("Salida hotel no puede ser anterior a la fecha actual");
+        if (!allowPastDates && plan.flightDepartureArrivalDate && at(plan.flightDepartureArrivalDate, plan.flightDepartureArrivalTime) < now) errors.push("Llegada ida no puede ser anterior a la fecha actual");
+        if (!allowPastDates && plan.flightReturnArrivalDate && at(plan.flightReturnArrivalDate, plan.flightReturnArrivalTime) < now) errors.push("Llegada vuelta no puede ser anterior a la fecha actual");
 
         if (plan.flightDepartureDate && plan.flightDepartureArrivalDate && at(plan.flightDepartureArrivalDate, plan.flightDepartureArrivalTime) < at(plan.flightDepartureDate, plan.flightDepartureTime)) {
-          errors.push("Llegada Ida debe ser posterior a la Fecha Ida");
+          errors.push("Llegada ida debe ser posterior a la fecha ida");
         }
         if (plan.flightReturnDate && plan.flightReturnArrivalDate && at(plan.flightReturnArrivalDate, plan.flightReturnArrivalTime) < at(plan.flightReturnDate, plan.flightReturnTime)) {
-          errors.push("Llegada Vuelta debe ser posterior a la Fecha Vuelta");
+          errors.push("Llegada vuelta debe ser posterior a la fecha vuelta");
         }
         if (plan.flightDepartureDate && plan.flightReturnDate && at(plan.flightReturnDate, plan.flightReturnTime) < at(plan.flightDepartureDate, plan.flightDepartureTime)) {
-          errors.push("Fecha Vuelta debe ser posterior a la Fecha Ida");
+          errors.push("Fecha vuelta debe ser posterior a la fecha ida");
         }
         if (plan.startDate && plan.endDate && at(plan.endDate, plan.endTime) < at(plan.startDate, plan.startTime)) {
-          errors.push("Salida Hotel debe ser posterior al Ingreso Hotel");
+          errors.push("Salida hotel debe ser posterior al ingreso hotel");
         }
 
-        if (plan.supplierCost === undefined || plan.supplierCost <= 0) errors.push("Costo Proveedor (> $0)");
+        if (plan.supplierCost === undefined || plan.supplierCost <= 0) errors.push("Costo proveedor (> $0)");
         if (plan.ta === undefined || plan.ta < 0) errors.push("Ganancia (>= $0)");
         if (!plan.supplierPaymentMethod) errors.push("Pagado al proveedor con (requerido)");
       }
@@ -227,17 +224,17 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       if (plan.guests && plan.guests.length > 0) {
         plan.guests.forEach((g, gIdx) => {
           if (!g.name || g.name.trim().length < 3 || g.name.trim().length > 70) {
-            errors.push(`Integrante #${gIdx + 1}: Nombre Completo (3-70 caracteres)`);
+            errors.push(`Integrante #${gIdx + 1}: Nombre completo (3-70 caracteres)`);
           } else if (/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/.test(g.name)) {
-            errors.push(`Integrante #${gIdx + 1}: Nombre Completo solo permite letras y espacios`);
+            errors.push(`Integrante #${gIdx + 1}: Nombre completo solo permite letras y espacios`);
           }
           if (!g.docType || g.docType.trim().length === 0) {
-            errors.push(`Integrante #${gIdx + 1}: Tipo de Documento es requerido`);
+            errors.push(`Integrante #${gIdx + 1}: Tipo de documento es requerido`);
           }
           if (!g.docNumber || g.docNumber.trim().length < 5 || g.docNumber.trim().length > 20) {
-            errors.push(`Integrante #${gIdx + 1}: Número de Documento (5-20 caracteres)`);
+            errors.push(`Integrante #${gIdx + 1}: Número de documento (5-20 caracteres)`);
           } else if (/[^a-zA-Z0-9]/.test(g.docNumber)) {
-            errors.push(`Integrante #${gIdx + 1}: Número de Documento debe ser alfanumérico`);
+            errors.push(`Integrante #${gIdx + 1}: Número de documento debe ser alfanumérico`);
           }
         });
       } else {
@@ -245,27 +242,27 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       }
     });
 
-    revisar("checkin", form.checkIns, "Debes configurar al menos un Check-in", "Check-in inválido", "El servicio de Check-in", "checkinValidation", (check, errors) => {
+    revisar("checkin", form.checkIns, "Debes configurar al menos un check-in", "Check-in inválido", "El servicio de check-in", "checkinValidation", (check, errors) => {
       if (!check.passengerName || check.passengerName.trim().length === 0) errors.push("Nombre del pasajero (requerido)");
-      if (!check.docType || check.docType.trim().length === 0) errors.push("Tipo de Doc (requerido)");
-      if (!check.docNumber || check.docNumber.trim().length === 0) errors.push("Nº de Doc (requerido)");
-      if (!check.flightOrReservation || check.flightOrReservation.trim().length < 3 || check.flightOrReservation.trim().length > 8) errors.push("Vuelo o Reserva (3-8 chars)");
+      if (!check.docType || check.docType.trim().length === 0) errors.push("Tipo de doc (requerido)");
+      if (!check.docNumber || check.docNumber.trim().length === 0) errors.push("Nº de doc (requerido)");
+      if (!check.flightOrReservation || check.flightOrReservation.trim().length < 3 || check.flightOrReservation.trim().length > 8) errors.push("Vuelo o reserva (3-8 chars)");
       if (!check.travelDate) errors.push("Fecha de viaje (requerido)");
-      if (check.seat && check.seat.trim().length > 10) errors.push("Silla Preferida (máx 10 chars)");
+      if (check.seat && check.seat.trim().length > 10) errors.push("Silla preferida (máx 10 chars)");
 
       const now = new Date();
       now.setHours(0, 0, 0, 0);
       if (!allowPastDates && check.travelDate && at(check.travelDate, check.travelTime) < now) errors.push("Fecha de viaje debe ser futura");
     });
 
-    revisar("migration", form.migrations, "Debes configurar al menos una Documentación Migratoria", "Documento inválido", "El servicio de Documentación Migratoria", "migrationValidation", (mig, errors) => {
+    revisar("migration", form.migrations, "Debes configurar al menos una documentación migratoria", "Documento inválido", "El servicio de documentación migratoria", "migrationValidation", (mig, errors) => {
       if (!mig.passengerName || mig.passengerName.trim().length === 0) errors.push("Nombre del pasajero (requerido)");
-      if (!mig.birthDate) errors.push("Fecha de Nacimiento (requerida)");
+      if (!mig.birthDate) errors.push("Fecha de nacimiento (requerida)");
       if (!mig.nationality || mig.nationality.trim().length === 0 || mig.nationality.length > 30) errors.push("Nacionalidad (1-30 chars)");
-      if (!mig.docType) errors.push("Tipo de Documento (requerido)");
-      if (!mig.docNumber || mig.docNumber.trim().length < 5 || mig.docNumber.length > 20) errors.push("Número de Documento (5-20 chars)");
-      if (mig.docType === "Pasaporte" && !mig.passportExpiry) errors.push("Vencimiento de Documento (requerido)");
-      if (!mig.destinationCountry || mig.destinationCountry.trim().length === 0) errors.push("País de Destino (requerido)");
+      if (!mig.docType) errors.push("Tipo de documento (requerido)");
+      if (!mig.docNumber || mig.docNumber.trim().length < 5 || mig.docNumber.length > 20) errors.push("Número de documento (5-20 chars)");
+      if (mig.docType === "Pasaporte" && !mig.passportExpiry) errors.push("Vencimiento de documento (requerido)");
+      if (!mig.destinationCountry || mig.destinationCountry.trim().length === 0) errors.push("País de destino (requerido)");
       if (!mig.requestedDocType || mig.requestedDocType.trim().length === 0) errors.push("Trámite (requerido)");
       
       if (mig.email) {
@@ -277,15 +274,15 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       const now = new Date();
       now.setHours(0, 0, 0, 0);
       
-      if (mig.birthDate && new Date(mig.birthDate) > now) errors.push("Fecha de Nacimiento no puede ser futura");
-      if (mig.passportExpiry && new Date(mig.passportExpiry) < now) errors.push("Vencimiento de Documento no puede ser pasado");
+      if (mig.birthDate && new Date(mig.birthDate) > now) errors.push("Fecha de nacimiento no puede ser futura");
+      if (mig.passportExpiry && new Date(mig.passportExpiry) < now) errors.push("Vencimiento de documento no puede ser pasado");
     });
 
-    revisar("simcard", form.simCards, "Debes configurar al menos una SIM Card", "SIM Card inválida", "El servicio de SIM Card", "simCardValidation", (sim, errors) => {
-      if (!sim.passengerName || sim.passengerName.trim().length === 0) errors.push("Nombre del Titular (requerido)");
-      if (!sim.destinationCountry || sim.destinationCountry.trim().length === 0) errors.push("País de Destino (requerido)");
-      if (!sim.arrivalDate) errors.push("Fecha de Llegada (requerida)");
-      if (!sim.tripDuration || isNaN(Number(sim.tripDuration)) || Number(sim.tripDuration) <= 0) errors.push("Duración del Viaje (mayor a 0)");
+    revisar("simcard", form.simCards, "Debes configurar al menos una SIM card", "SIM card inválida", "El servicio de SIM card", "simCardValidation", (sim, errors) => {
+      if (!sim.passengerName || sim.passengerName.trim().length === 0) errors.push("Nombre del titular (requerido)");
+      if (!sim.destinationCountry || sim.destinationCountry.trim().length === 0) errors.push("País de destino (requerido)");
+      if (!sim.arrivalDate) errors.push("Fecha de llegada (requerida)");
+      if (!sim.tripDuration || isNaN(Number(sim.tripDuration)) || Number(sim.tripDuration) <= 0) errors.push("Duración del viaje (mayor a 0)");
       
       if (sim.email) {
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -296,25 +293,25 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       const now = new Date();
       now.setHours(0, 0, 0, 0);
       
-      if (!allowPastDates && sim.arrivalDate && at(sim.arrivalDate, sim.arrivalTime) < now) errors.push("Fecha de Llegada no puede ser pasada");
+      if (!allowPastDates && sim.arrivalDate && at(sim.arrivalDate, sim.arrivalTime) < now) errors.push("Fecha de llegada no puede ser pasada");
     });
 
-    revisar("car", form.carRentals, "Debes configurar al menos una Renta de Vehículo", "Renta de Vehículo inválida", "El servicio de Renta de Vehículo", "carRentalValidation", (car, errors) => {
-      if (!car.mainDriver || car.mainDriver.trim().length === 0) errors.push("Conductor Principal (requerido)");
+    revisar("car", form.carRentals, "Debes configurar al menos una renta de vehículo", "Renta de vehículo inválida", "El servicio de renta de vehículo", "carRentalValidation", (car, errors) => {
+      if (!car.mainDriver || car.mainDriver.trim().length === 0) errors.push("Conductor principal (requerido)");
       if (!car.pickupDate) errors.push("Recogida (requerida)");
       if (!car.returnDate) errors.push("Devolución (requerida)");
       
       const cleanLicense = car.licenseNumber ? car.licenseNumber.replace(/[\-\s]/g, "") : "";
       if (cleanLicense.length < 5 || cleanLicense.length > 18) {
-        errors.push("Número de Licencia (5-18 caracteres)");
+        errors.push("Número de licencia (5-18 caracteres)");
       }
       
       if (car.additionalDrivers === undefined || car.additionalDrivers < 0 || car.additionalDrivers > 10) {
-        errors.push("Conductores Adicionales (0-10)");
+        errors.push("Conductores adicionales (0-10)");
       }
 
       if (!car.guaranteeCreditCard || car.guaranteeCreditCard.trim().length !== 4) {
-        errors.push("Tarjeta de Garantía (exactamente 4 dígitos)");
+        errors.push("Tarjeta de garantía (exactamente 4 dígitos)");
       }
 
       const now = new Date();
@@ -322,19 +319,19 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       
       if (!allowPastDates && car.pickupDate && at(car.pickupDate, car.pickupTime) < now) errors.push("Recogida no puede ser pasada");
       if (!allowPastDates && car.returnDate && at(car.returnDate, car.returnTime) < now) errors.push("Devolución no puede ser pasada");
-      if (car.pickupDate && car.returnDate && at(car.returnDate, car.returnTime) < at(car.pickupDate, car.pickupTime)) errors.push("Devolución debe ser posterior a la Recogida");
+      if (car.pickupDate && car.returnDate && at(car.returnDate, car.returnTime) < at(car.pickupDate, car.pickupTime)) errors.push("Devolución debe ser posterior a la recogida");
     });
 
-    revisar("finca", form.fincas, "Debes configurar al menos una Renta de Finca", "Renta de Finca inválida", "El servicio de Renta de Finca", "fincaValidation", (finca, errors) => {
-      if (!finca.fincaName || finca.fincaName.trim().length < 3 || finca.fincaName.trim().length > 30) errors.push("Nombre de la Finca (3-30 caracteres)");
-      if (!finca.fincaCity || finca.fincaCity.trim().length < 3 || finca.fincaCity.trim().length > 50) errors.push("Ciudad o Pueblo (3-50 caracteres)");
-      if (!finca.fincaAddress || finca.fincaAddress.trim().length < 5 || finca.fincaAddress.trim().length > 30) errors.push("Dirección de la Finca (5-30 caracteres)");
+    revisar("finca", form.fincas, "Debes configurar al menos una renta de finca", "Renta de finca inválida", "El servicio de renta de finca", "fincaValidation", (finca, errors) => {
+      if (!finca.fincaName || finca.fincaName.trim().length < 3 || finca.fincaName.trim().length > 30) errors.push("Nombre de la finca (3-30 caracteres)");
+      if (!finca.fincaCity || finca.fincaCity.trim().length < 3 || finca.fincaCity.trim().length > 50) errors.push("Ciudad o pueblo (3-50 caracteres)");
+      if (!finca.fincaAddress || finca.fincaAddress.trim().length < 5 || finca.fincaAddress.trim().length > 30) errors.push("Dirección de la finca (5-30 caracteres)");
       if (!finca.responsibleName || finca.responsibleName.trim().length === 0) errors.push("Responsable (requerido)");
       if (!finca.checkInDate) errors.push("Entrada (requerida)");
       if (!finca.checkOutDate) errors.push("Salida (requerida)");
       
-      if (finca.adultsCount === undefined || isNaN(Number(finca.adultsCount)) || Number(finca.adultsCount) < 0 || Number(finca.adultsCount) > 999) errors.push("Número de Adultos (0-999)");
-      if (finca.childrenCount === undefined || isNaN(Number(finca.childrenCount)) || Number(finca.childrenCount) < 0 || Number(finca.childrenCount) > 999) errors.push("Número de Niños (0-999)");
+      if (finca.adultsCount === undefined || isNaN(Number(finca.adultsCount)) || Number(finca.adultsCount) < 0 || Number(finca.adultsCount) > 999) errors.push("Número de adultos (0-999)");
+      if (finca.childrenCount === undefined || isNaN(Number(finca.childrenCount)) || Number(finca.childrenCount) < 0 || Number(finca.childrenCount) > 999) errors.push("Número de niños (0-999)");
 
       const now = new Date();
       now.setHours(0, 0, 0, 0);
@@ -345,30 +342,30 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       if (!finca.supplierPaymentMethod) errors.push("Pagado al proveedor con (requerido)");
     });
 
-    revisar("tour", form.tours, "Debes configurar al menos un Tour", "Tour inválido", "El servicio de Tour", "tourValidation", (tour, errors) => {
-      if (!tour.passengerName || tour.passengerName.trim().length === 0) errors.push("Nombre del Pasajero (requerido)");
-      if (!tour.selectedTour || tour.selectedTour.trim().length === 0) errors.push("Nombre del Tour (requerido)");
+    revisar("tour", form.tours, "Debes configurar al menos un tour", "Tour inválido", "El servicio de tour", "tourValidation", (tour, errors) => {
+      if (!tour.passengerName || tour.passengerName.trim().length === 0) errors.push("Nombre del pasajero (requerido)");
+      if (!tour.selectedTour || tour.selectedTour.trim().length === 0) errors.push("Nombre del tour (requerido)");
       if (!tour.preferredDate) errors.push("Fecha y hora del tour (requerida)");
-      if (!tour.pickupPoint || tour.pickupPoint.trim().length === 0 || tour.pickupPoint.length > 30) errors.push("Punto de Recogida (1-30 caracteres)");
+      if (!tour.pickupPoint || tour.pickupPoint.trim().length === 0 || tour.pickupPoint.length > 30) errors.push("Punto de recogida (1-30 caracteres)");
       
-      if (tour.adultsCount === undefined || isNaN(Number(tour.adultsCount)) || Number(tour.adultsCount) < 0 || Number(tour.adultsCount) > 999) errors.push("Número de Adultos (0-999)");
-      if (tour.childrenCount === undefined || isNaN(Number(tour.childrenCount)) || Number(tour.childrenCount) < 0 || Number(tour.childrenCount) > 999) errors.push("Número de Niños (0-999)");
+      if (tour.adultsCount === undefined || isNaN(Number(tour.adultsCount)) || Number(tour.adultsCount) < 0 || Number(tour.adultsCount) > 999) errors.push("Número de adultos (0-999)");
+      if (tour.childrenCount === undefined || isNaN(Number(tour.childrenCount)) || Number(tour.childrenCount) < 0 || Number(tour.childrenCount) > 999) errors.push("Número de niños (0-999)");
 
       if (!tour.supplierPaymentMethod) errors.push("Pagado al proveedor con (requerido)");
     });
 
-    revisar("convention", form.conventions, "Debes configurar al menos un Centro de Convención", "Convención inválida", "El servicio de Centro de Convenciones", "conventionValidation", (conv, errors) => {
-      if (!conv.placeName || conv.placeName.trim().length < 3 || conv.placeName.trim().length > 40) errors.push("Nombre del Lugar (3-40 caracteres)");
+    revisar("convention", form.conventions, "Debes configurar al menos un centro de convención", "Convención inválida", "El servicio de centro de convenciones", "conventionValidation", (conv, errors) => {
+      if (!conv.placeName || conv.placeName.trim().length < 3 || conv.placeName.trim().length > 40) errors.push("Nombre del lugar (3-40 caracteres)");
       if (!conv.city || conv.city.trim().length < 3 || conv.city.trim().length > 40) errors.push("Ciudad (3-40 caracteres)");
       if (!conv.address || conv.address.trim().length < 5 || conv.address.trim().length > 40) errors.push("Dirección (5-40 caracteres)");
-      if (!conv.requiredSpace || conv.requiredSpace.trim().length < 3 || conv.requiredSpace.trim().length > 40) errors.push("Espacio Requerido (3-40 caracteres)");
-      if (!conv.eventType || conv.eventType.trim().length < 3 || conv.eventType.trim().length > 40) errors.push("Tipo de Evento (3-40 caracteres)");
+      if (!conv.requiredSpace || conv.requiredSpace.trim().length < 3 || conv.requiredSpace.trim().length > 40) errors.push("Espacio requerido (3-40 caracteres)");
+      if (!conv.eventType || conv.eventType.trim().length < 3 || conv.eventType.trim().length > 40) errors.push("Tipo de evento (3-40 caracteres)");
       if (!conv.organization || conv.organization.trim().length === 0) errors.push("Organización (requerido)");
-      if (!conv.contactName || conv.contactName.trim().length === 0) errors.push("Nombre de Contacto (requerido)");
-      if (!conv.startDate) errors.push("Fecha Inicio (requerida)");
-      if (!conv.endDate) errors.push("Fecha Fin (requerida)");
+      if (!conv.contactName || conv.contactName.trim().length === 0) errors.push("Nombre de contacto (requerido)");
+      if (!conv.startDate) errors.push("Fecha inicio (requerida)");
+      if (!conv.endDate) errors.push("Fecha fin (requerida)");
       
-      if (conv.estimatedAttendance === undefined || isNaN(Number(conv.estimatedAttendance)) || Number(conv.estimatedAttendance) < 0 || Number(conv.estimatedAttendance) > 999) errors.push("Asistencia Estimada (0-999)");
+      if (conv.estimatedAttendance === undefined || isNaN(Number(conv.estimatedAttendance)) || Number(conv.estimatedAttendance) < 0 || Number(conv.estimatedAttendance) > 999) errors.push("Asistencia estimada (0-999)");
 
       if (conv.email) {
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -379,47 +376,47 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       const now = new Date();
       now.setHours(0, 0, 0, 0);
       
-      if (!allowPastDates && conv.startDate && at(conv.startDate, conv.startTime) < now) errors.push("Fecha Inicio no puede ser pasada");
-      if (!allowPastDates && conv.endDate && at(conv.endDate, conv.endTime) < now) errors.push("Fecha Fin no puede ser pasada");
-      if (conv.startDate && conv.endDate && at(conv.endDate, conv.endTime) < at(conv.startDate, conv.startTime)) errors.push("Fecha Fin debe ser posterior a la de Inicio");
+      if (!allowPastDates && conv.startDate && at(conv.startDate, conv.startTime) < now) errors.push("Fecha inicio no puede ser pasada");
+      if (!allowPastDates && conv.endDate && at(conv.endDate, conv.endTime) < now) errors.push("Fecha fin no puede ser pasada");
+      if (conv.startDate && conv.endDate && at(conv.endDate, conv.endTime) < at(conv.startDate, conv.startTime)) errors.push("Fecha fin debe ser posterior a la de inicio");
       if (!conv.supplierPaymentMethod) errors.push("Pagado al proveedor con (requerido)");
     });
 
-    revisar("restaurant", form.restaurants, "Debes configurar al menos un Restaurante", "Restaurante inválido", "El servicio de Restaurante", "restaurantValidation", (rest, errors) => {
-      if (!rest.reservationName || rest.reservationName.trim().length === 0) errors.push("Nombre de Reserva (requerido)");
+    revisar("restaurant", form.restaurants, "Debes configurar al menos un restaurante", "Restaurante inválido", "El servicio de restaurante", "restaurantValidation", (rest, errors) => {
+      if (!rest.reservationName || rest.reservationName.trim().length === 0) errors.push("Nombre de reserva (requerido)");
       // Spec 048: `date` + `time`; `dateTime` es el formato anterior (un borrador viejo).
-      if (!(rest.date ?? rest.dateTime)) errors.push("Fecha y Hora (requerida)");
+      if (!(rest.date ?? rest.dateTime)) errors.push("Fecha y hora (requerida)");
       if (!rest.phone || rest.phone.trim().length === 0) errors.push("Celular (requerido)");
       
-      if (rest.peopleCount === undefined || isNaN(Number(rest.peopleCount)) || Number(rest.peopleCount) < 1 || Number(rest.peopleCount) > 999) errors.push("Nº de Personas (1-999)");
+      if (rest.peopleCount === undefined || isNaN(Number(rest.peopleCount)) || Number(rest.peopleCount) < 1 || Number(rest.peopleCount) > 999) errors.push("Nº de personas (1-999)");
 
       if (rest.tablePreference && (rest.tablePreference.trim().length < 3 || rest.tablePreference.length > 30)) {
-        errors.push("Preferencia de Mesa (3-30 caracteres)");
+        errors.push("Preferencia de mesa (3-30 caracteres)");
       }
       if (rest.menuType && (rest.menuType.trim().length < 3 || rest.menuType.length > 30)) {
-        errors.push("Tipo de Menú (3-30 caracteres)");
+        errors.push("Tipo de menú (3-30 caracteres)");
       }
 
       const now = new Date();
       now.setHours(0, 0, 0, 0);
       
-      if (!allowPastDates && (rest.date ?? rest.dateTime) && at(rest.date ?? rest.dateTime, rest.time) < now) errors.push("Fecha y Hora no puede ser pasada");
+      if (!allowPastDates && (rest.date ?? rest.dateTime) && at(rest.date ?? rest.dateTime, rest.time) < now) errors.push("Fecha y hora no puede ser pasada");
 
       if (rest.ta === undefined || rest.ta <= 0) {
         errors.push("Ganancia obligatoria (> $0)");
       }
     });
 
-    revisar("visa", form.visas, "Debes configurar al menos una Visa", "Visa inválida", "El servicio de Visa", "visaValidation", (visa, errors) => {
-      if (!visa.fullName || visa.fullName.trim().length === 0) errors.push("Nombre Completo (requerido)");
+    revisar("visa", form.visas, "Debes configurar al menos una visa", "Visa inválida", "El servicio de visa", "visaValidation", (visa, errors) => {
+      if (!visa.fullName || visa.fullName.trim().length === 0) errors.push("Nombre completo (requerido)");
       
       if (!visa.birthDate) {
-        errors.push("Fecha de Nacimiento (requerida)");
+        errors.push("Fecha de nacimiento (requerida)");
       } else {
         const now = new Date();
         now.setHours(0, 0, 0, 0);
         if (new Date(visa.birthDate) > now) {
-          errors.push("Fecha de Nacimiento no puede ser futura");
+          errors.push("Fecha de nacimiento no puede ser futura");
         }
       }
 
@@ -429,21 +426,21 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
         errors.push("Nacionalidad solo permite letras");
       }
 
-      if (!visa.docType) errors.push("Tipo de Documento (requerido)");
+      if (!visa.docType) errors.push("Tipo de documento (requerido)");
 
       if (!visa.docNumber || visa.docNumber.trim().length < 5 || visa.docNumber.length > 20) {
-        errors.push("Número de Documento (5-20 chars)");
+        errors.push("Número de documento (5-20 chars)");
       } else if (/[^a-zA-Z0-9]/.test(visa.docNumber)) {
-        errors.push("Número de Documento debe ser alfanumérico");
+        errors.push("Número de documento debe ser alfanumérico");
       }
 
       if (visa.docType === "Pasaporte" && !visa.passportExpiration) {
-        errors.push("Vencimiento de Documento (requerido)");
+        errors.push("Vencimiento de documento (requerido)");
       } else if (visa.passportExpiration) {
         const now = new Date();
         now.setHours(0, 0, 0, 0);
         if (new Date(visa.passportExpiration) < now) {
-          errors.push("Vencimiento de Documento no puede ser pasado");
+          errors.push("Vencimiento de documento no puede ser pasado");
         }
       }
 
@@ -463,33 +460,33 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
         const now = new Date();
         now.setHours(0, 0, 0, 0);
         if (new Date(visa.estimatedTravelDate) < now) {
-          errors.push("Fecha Estimada de Viaje no puede ser pasada");
+          errors.push("Fecha estimada de viaje no puede ser pasada");
         }
       }
     });
 
-    revisar("passport", form.passports, "Debes configurar al menos un Pasaporte", "Pasaporte inválido", "El trámite de Pasaporte", "passportValidation", (passport, errors) => {
-      if (!passport.fullName || passport.fullName.trim().length === 0) errors.push("Nombre Completo (requerido)");
-      if (!passport.idNumber || passport.idNumber.trim().length === 0) errors.push("Número de Identificación (requerido)");
+    revisar("passport", form.passports, "Debes configurar al menos un pasaporte", "Pasaporte inválido", "El trámite de pasaporte", "passportValidation", (passport, errors) => {
+      if (!passport.fullName || passport.fullName.trim().length === 0) errors.push("Nombre completo (requerido)");
+      if (!passport.idNumber || passport.idNumber.trim().length === 0) errors.push("Número de identificación (requerido)");
       
       if (!passport.birthDate) {
-        errors.push("Fecha de Nacimiento (requerida)");
+        errors.push("Fecha de nacimiento (requerida)");
       } else {
         const now = new Date();
         now.setHours(0, 0, 0, 0);
         if (new Date(passport.birthDate) > now) {
-          errors.push("Fecha de Nacimiento no puede ser futura");
+          errors.push("Fecha de nacimiento no puede ser futura");
         }
       }
 
       if (!passport.residenceCity || passport.residenceCity.trim().length === 0) {
-        errors.push("Ciudad de Residencia (requerida)");
+        errors.push("Ciudad de residencia (requerida)");
       } else {
         if (passport.residenceCity.length > 85) {
-          errors.push("Ciudad de Residencia (máximo 85 caracteres)");
+          errors.push("Ciudad de residencia (máximo 85 caracteres)");
         }
         if (/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/.test(passport.residenceCity)) {
-          errors.push("Ciudad de Residencia no debe tener números ni caracteres especiales");
+          errors.push("Ciudad de residencia no debe tener números ni caracteres especiales");
         }
       }
 
@@ -497,33 +494,33 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
         const now = new Date();
         now.setHours(0, 0, 0, 0);
         if (new Date(passport.estimatedTravelDate) < now) {
-          errors.push("Fecha Estimada de Viaje no puede ser pasada");
+          errors.push("Fecha estimada de viaje no puede ser pasada");
         }
       }
 
       if (!passport.phone || passport.phone.trim().length === 0) {
-        errors.push("Teléfono de Contacto (requerido)");
+        errors.push("Teléfono de contacto (requerido)");
       } else {
         if (passport.phone.length > 15) {
-          errors.push("Teléfono de Contacto (máximo 15 caracteres)");
+          errors.push("Teléfono de contacto (máximo 15 caracteres)");
         }
         if (/[a-zA-Z]/.test(passport.phone)) {
-          errors.push("Teléfono de Contacto no puede contener letras");
+          errors.push("Teléfono de contacto no puede contener letras");
         }
       }
     });
 
-    revisar("pet", form.petServices, "Debes configurar al menos un Transporte de Mascotas", "Transporte de Mascotas inválido", "El Transporte de Mascota", "petValidation", (pet, errors) => {
+    revisar("pet", form.petServices, "Debes configurar al menos un transporte de mascotas", "Transporte de mascotas inválido", "El transporte de mascota", "petValidation", (pet, errors) => {
       if (!pet.ownerName || pet.ownerName.trim().length === 0) {
-        errors.push("Nombre del Dueño (requerido)");
+        errors.push("Nombre del dueño (requerido)");
       } else if (/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/.test(pet.ownerName)) {
-        errors.push("Nombre del Dueño solo permite letras");
+        errors.push("Nombre del dueño solo permite letras");
       }
 
       if (!pet.petName || pet.petName.trim().length === 0) {
-        errors.push("Nombre de la Mascota (requerido)");
+        errors.push("Nombre de la mascota (requerido)");
       } else if (/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/.test(pet.petName)) {
-        errors.push("Nombre de la Mascota solo permite letras");
+        errors.push("Nombre de la mascota solo permite letras");
       }
 
       if (!pet.breed || pet.breed.trim().length === 0) {
@@ -536,23 +533,23 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
         errors.push("Peso debe ser entre 0 y 999.9 kg");
       }
       if (pet.transportCompany && (pet.transportCompany.length < 3 || pet.transportCompany.length > 40)) {
-        errors.push("Nombre de Empresa (3-40 caracteres)");
+        errors.push("Nombre de empresa (3-40 caracteres)");
       }
 
       if (!pet.travelDate) {
-        errors.push("Fecha de Viaje (requerida)");
+        errors.push("Fecha de viaje (requerida)");
       } else {
         const now = new Date();
         now.setHours(0, 0, 0, 0);
         if (new Date(pet.travelDate) < now) {
-          errors.push("Fecha de Viaje no puede ser pasada");
+          errors.push("Fecha de viaje no puede ser pasada");
         }
       }
 
       if (!pet.destinationCountry || pet.destinationCountry.trim().length < 3 || pet.destinationCountry.trim().length > 30) {
-        errors.push("País Destino (3-30 caracteres)");
+        errors.push("País destino (3-30 caracteres)");
       } else if (/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/.test(pet.destinationCountry)) {
-        errors.push("País Destino solo permite letras");
+        errors.push("País destino solo permite letras");
       }
 
       if (!pet.phone || pet.phone.trim().length === 0) {

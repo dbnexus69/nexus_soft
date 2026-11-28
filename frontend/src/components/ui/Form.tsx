@@ -17,10 +17,13 @@ interface FormFieldProps {
  * era cada campo ni que tenía un error, y pulsar la etiqueta no llevaba al campo. Solo se hace con los
  * controles que pasan el `id` y los `aria-*` al elemento nativo (`Input`, `CurrencyInput`, `Select`,
  * `Textarea`, `Combobox` y los nativos); los envoltorios quedan como estaban.
+ *
+ * `required` (spec 066) pinta un asterisco tras la etiqueta, oculto al lector de pantalla, y pasa `aria-required`
+ * al control conectado. Con un envoltorio, que no recibe `aria-required`, el lector oye «(obligatorio)».
  */
 const CONECTABLES: unknown[] = ['input', 'select', 'textarea'];
 
-export function FormField({ label, children, error, className = "" }: FormFieldProps) {
+export function FormField({ label, children, error, className = "", required = false }: FormFieldProps) {
   const hasMb = className.split(' ').some(c => c.startsWith('mb-'));
   const id = useId();
   const idError = `${id}-error`;
@@ -28,10 +31,15 @@ export function FormField({ label, children, error, className = "" }: FormFieldP
   const idCampo = (hijo?.props as { id?: string } | undefined)?.id || id;
   return (
     <div className={`${hasMb ? '' : 'mb-4'} ${className}`}>
-      <label htmlFor={hijo ? idCampo : undefined} className={`block text-sm font-medium mb-1 ${error ? 'text-red-500' : 'text-gray-700'}`}>{label}</label>
+      <label htmlFor={hijo ? idCampo : undefined} className={`block text-sm font-medium mb-1 ${error ? 'text-red-500' : 'text-gray-700'}`}>
+        {label}
+        {required && <span className="ml-0.5 text-red-600 dark:text-red-400" aria-hidden="true">*</span>}
+        {required && !hijo && <span className="sr-only"> (obligatorio)</span>}
+      </label>
       {hijo
         ? cloneElement(hijo as React.ReactElement<Record<string, unknown>>, {
             id: idCampo,
+            'aria-required': required || undefined,
             'aria-invalid': error ? true : undefined,
             'aria-describedby': error ? idError : undefined,
           })
@@ -156,9 +164,10 @@ interface ComboboxProps {
   id?: string;
   'aria-invalid'?: boolean;
   'aria-describedby'?: string;
+  'aria-required'?: boolean;
 }
 
-export function Combobox({ value, onChange, options, placeholder, error, className = '', inputClassName = '', preventNumbers, direction = 'down', id, 'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedby }: ComboboxProps) {
+export function Combobox({ value, onChange, options, placeholder, error, className = '', inputClassName = '', preventNumbers, direction = 'down', id, 'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedby, 'aria-required': ariaRequired }: ComboboxProps) {
   const [isOpen, setIsOpen] = useState(false);
   const idLista = `${useId()}-lista`;
   const [searchTerm, setSearchTerm] = useState(value);
@@ -207,6 +216,7 @@ export function Combobox({ value, onChange, options, placeholder, error, classNa
           aria-autocomplete="list"
           aria-invalid={ariaInvalid}
           aria-describedby={ariaDescribedby}
+          aria-required={ariaRequired}
           className={`w-full px-3 py-2 pr-10 border rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-all ${
             error ? 'border-red-500' : 'border-gray-border'
           } ${inputClassName}`}
@@ -233,7 +243,7 @@ export function Combobox({ value, onChange, options, placeholder, error, classNa
       </div>
 
       {isOpen && (
-        <div id={idLista} role="listbox" className={`absolute z-[100] w-full bg-white border border-gray-200 rounded-xl shadow-xl max-h-60 overflow-y-auto animate-fade-in custom-scrollbar ${direction === 'up' ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
+        <div id={idLista} role="listbox" className={`absolute z-[100] w-full bg-white border border-gray-200 rounded-xl shadow-lg max-h-60 overflow-y-auto custom-scrollbar ${direction === 'up' ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
           {filteredOptions.length > 0 ? (
             filteredOptions.map((opt) => (
               <button

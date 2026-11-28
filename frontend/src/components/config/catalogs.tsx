@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { PackageOrigin } from '../../types';
 import { ExternalLink } from 'lucide-react';
 import { formatCurrency } from '../../utils/formatters';
 import { PAYMENT_SOURCE_TYPES, paymentSourceTypeLabel } from '../../utils/paymentSources';
@@ -172,6 +173,21 @@ const COL_NOMBRE: ColumnaCatalogo = {
   ),
 };
 
+/** Spec 060: los dos orígenes de un paquete, con los valores de `paquetes.origen`. */
+export const PACKAGE_ORIGINS: { value: PackageOrigin; label: string }[] = [
+  { value: 'own', label: 'Propio' },
+  { value: 'supplier', label: 'Por proveedor' },
+];
+
+/** Por proveedor se marca; propio es lo de siempre y va en texto discreto. */
+const OrigenPaquete = ({ valor }: { valor?: string | null }) => (valor === 'supplier' ? (
+  <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary dark:bg-accent/15 dark:text-accent">
+    Por proveedor
+  </span>
+) : (
+  <span className="text-xs text-slate-600 dark:text-slate-300">Propio</span>
+));
+
 // ── Los ocho catálogos ──────────────────────────────────────────────────────
 
 export const CATALOGS: CatalogDefinition[] = [
@@ -342,6 +358,7 @@ export const CATALOGS: CatalogDefinition[] = [
       COL_ID,
       COL_NOMBRE,
       { clave: 'destination', rotulo: 'Destino', orden: 'destination', render: i => texto(i.destination) },
+      { clave: 'origin', rotulo: 'Origen', render: i => <OrigenPaquete valor={i.origin} /> },
       { clave: 'supplierName', rotulo: 'Proveedor', render: i => (i.supplierName ? texto(i.supplierName) : <Vacio />) },
       {
         clave: 'nights', rotulo: 'Noches', derecha: true,

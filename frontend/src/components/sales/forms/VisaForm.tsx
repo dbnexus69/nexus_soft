@@ -7,6 +7,7 @@ import { DatePicker } from "./TicketForm";
 import { todayStr as todayStrHelper } from "../../../utils/formatters";
 import type { ConfigData } from "../../../types";
 import type { ClienteDelFormulario } from "../wizardData";
+import { SectionHeading } from "../../ui/SectionHeading";
 
 interface VisaFormProps {
   visa: VisaData;
@@ -25,21 +26,19 @@ interface VisaFormProps {
 export function VisaForm({ visa, client, suppliers, paymentMethods, onChange, triggerError, cotizando = false, quoteId, lineId }: VisaFormProps) {
   const todayStr = todayStrHelper();
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-6">
       {client && <ClientInfoSection client={client} />}
 
-      <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
-        <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
-          <LuGlobe size={14} /> Solicitud de Visa
-        </h4>
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
+        <SectionHeading as="h4">Solicitud de visa</SectionHeading>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {!cotizando && (
-            <FormField label="Nombre Completo">
+            <FormField label="Nombre completo">
               <Input value={visa.fullName} onChange={(e) => onChange({ fullName: e.target.value })} placeholder="Como aparece en el pasaporte" />
             </FormField>
           )}
           {!cotizando && (
-            <FormField label="Fecha de Nacimiento">
+            <FormField label="Fecha de nacimiento">
               <DatePicker
                 value={visa.birthDate}
                 onChange={(val) => onChange({ birthDate: val })}
@@ -66,22 +65,22 @@ export function VisaForm({ visa, client, suppliers, paymentMethods, onChange, tr
             </FormField>
           )}
           {!cotizando && (
-            <FormField label="Tipo de Documento">
+            <FormField label="Tipo de documento">
               <Combobox
                 value={visa.docType || "CC"}
                 onChange={(val) => onChange({ docType: val, docNumber: "" })}
                 options={[
-                  { value: "CC", label: "Cédula de Ciudadanía" },
-                  { value: "TI", label: "Tarjeta de Identidad" },
-                  { value: "CE", label: "Cédula de Extranjería" },
+                  { value: "CC", label: "Cédula de ciudadanía" },
+                  { value: "TI", label: "Tarjeta de identidad" },
+                  { value: "CE", label: "Cédula de extranjería" },
                   { value: "Pasaporte", label: "Pasaporte" },
-                  { value: "Otro", label: "Otro Documento" },
+                  { value: "Otro", label: "Otro documento" },
                 ]}
               />
             </FormField>
           )}
           {!cotizando && (
-            <FormField label="Número de Documento">
+            <FormField label="Número de documento">
               <div className="relative pb-5">
                 <Input
                   value={visa.docNumber}
@@ -104,7 +103,7 @@ export function VisaForm({ visa, client, suppliers, paymentMethods, onChange, tr
             </FormField>
           )}
           {!cotizando && (
-            <FormField label="Vencimiento de Documento">
+            <FormField label="Vencimiento de documento">
               <DatePicker
                 value={visa.passportExpiration}
                 onChange={(val) => onChange({ passportExpiration: val })}
@@ -128,7 +127,7 @@ export function VisaForm({ visa, client, suppliers, paymentMethods, onChange, tr
               maxLength={30}
             />
           </FormField>
-          <FormField label="Tipo de Visa">
+          <FormField label="Tipo de visa">
             <Combobox
               value={visa.visaType}
               onChange={(val) => onChange({ visaType: val })}
@@ -141,7 +140,7 @@ export function VisaForm({ visa, client, suppliers, paymentMethods, onChange, tr
               ]}
             />
           </FormField>
-          <FormField label="Fecha Estimada Viaje">
+          <FormField label="Fecha estimada viaje">
             <DatePicker
               value={visa.estimatedTravelDate}
               onChange={(val) => onChange({ estimatedTravelDate: val })}
@@ -151,7 +150,7 @@ export function VisaForm({ visa, client, suppliers, paymentMethods, onChange, tr
             />
           </FormField>
           {!cotizando && (
-            <FormField label="Correo de Contacto" className="md:col-span-2">
+            <FormField label="Correo de contacto" className="md:col-span-2">
               <Input
                 type="email"
                 value={visa.email}

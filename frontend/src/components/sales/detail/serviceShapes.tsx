@@ -400,6 +400,10 @@ export const FORMAS: Record<string, Forma> = {
       // columna de fechas se oculta, y un segundo paquete no tiene cabecera.
       return (
         <Bloque>
+          {/* Spec 060: hotel y transporte de un paquete por proveedor van en el voucher del proveedor (spec 063). */}
+          {p.packageType === "supplier" ? (
+            <p className="text-xs text-slate-600 dark:text-slate-400">Paquete por proveedor: el detalle está en sus vouchers.</p>
+          ) : null}
           {hasStay || hasTransport ? (
             <ol className="relative before:absolute before:left-[10.5px] before:top-3 before:bottom-3 before:w-px before:bg-highlight/30">
               {hasTransport ? (

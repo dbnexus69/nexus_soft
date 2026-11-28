@@ -10,14 +10,22 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     // El foco se ve con un anillo sólido de 2 px separado del botón, y solo al llegar con el teclado
     // (`focus-visible`). Antes era un halo de 4 px al 15 % de opacidad —o gris claro al 50 %— que casi no
     // se distinguía del fondo: la guía pide al menos 2 px con contraste 3:1.
-    const baseStyles = `inline-flex items-center justify-center font-semibold transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary dark:focus-visible:ring-highlight dark:focus-visible:ring-offset-slate-900 disabled:opacity-50 disabled:cursor-not-allowed font-body ${variant === 'create' ? 'rounded-xl motion-reduce:transition-none' : 'rounded-2xl hover:scale-[1.01] active:scale-[0.99]'}`;
-    
+    // Plano, sin degradado, sombra de color ni escala al pasar el puntero (spec 064, reglas 4, 6 y 7): un
+    // botón cambia de color al pasar por encima y nada más. `create` tiene el mismo aspecto que `primary`
+    // y solo conserva su tamaño fijo.
+    const baseStyles = 'inline-flex items-center justify-center rounded-lg font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary dark:focus-visible:ring-highlight dark:focus-visible:ring-offset-slate-900 disabled:opacity-50 disabled:cursor-not-allowed font-body';
+
+    // En oscuro `primary` es un gris azulado claro (#8D99AE) y el blanco encima no llega a 3:1: el botón
+    // pasa a slate-700, como ya hacía `create`.
+    const primary = 'bg-primary hover:bg-primary-dark text-white dark:bg-slate-700 dark:hover:bg-slate-600';
     const variants = {
-      primary: 'bg-gradient-to-r from-primary to-accent hover:from-primary-dark hover:to-accent-dark text-white shadow-md hover:shadow-lg shadow-primary/10 hover:shadow-primary/20',
+      primary,
       secondary: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700/80',
-      danger: 'bg-rose-500 hover:bg-rose-600 text-white shadow-md hover:shadow-lg shadow-rose-500/10',
-      success: 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-md hover:shadow-lg shadow-emerald-500/10',
-      create: 'bg-primary text-white shadow-sm hover:bg-primary-dark dark:bg-slate-700 dark:hover:bg-slate-600',
+      // El blanco necesita 4,5:1 con texto de 14 px: rose-600 da 4,7:1, pero emerald
+      // necesita -700 (5,5:1); emerald-600 se queda en 3,8:1.
+      danger: 'bg-rose-600 hover:bg-rose-700 text-white',
+      success: 'bg-emerald-700 hover:bg-emerald-800 text-white',
+      create: primary,
       // El botón de contorno iba con el fondo al 40 %, que sobre una tarjeta
       // blanca es un blanco lechoso: ni transparente ni sólido. Un botón de
       // contorno no tiene fondo propio —esa es su definición— y así se apoya

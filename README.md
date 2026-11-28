@@ -97,8 +97,7 @@ Solo los toca el backend, con estas variables en `backend/.env`:
 - `SUPABASE_SERVICE_ROLE_KEY` — la clave `service_role`. Salta las políticas de Storage, así que nunca sale del backend; el
   aislamiento entre agencias lo pone `src/utils/almacenamiento.js`, que antepone siempre la carpeta de la empresa del token.
 
-El voucher del proveedor y los documentos de check-in van al bucket privado `adjuntos` (spec 031): la fila guarda
-`/uploads/<fichero>` y `GET /uploads/:fichero` responde con una URL firmada de 5 minutos si la venta o el vuelo se pueden ver.
+Los vouchers del proveedor (hasta 5 por línea, spec 061), los documentos de proveedor (spec 060) y los documentos de check-in van al bucket privado `adjuntos` (spec 031): la fila guarda `/uploads/<fichero>` y la API da una URL firmada de 5 minutos a quien puede ver la venta o el catálogo. `GET /uploads/:fichero` se retiró en la spec 061.
 El servidor no escribe nada en disco.
 
 En local, `pnpm storage:buckets` ejecuta `scripts/setupBuckets.js` (versionado): crea los buckets ausentes y ajusta privacidad, tamaño y tipos desde `BUCKETS`, sin borrar objetos. Comprueba antes que BD y Storage apunten a localhost. `pnpm local:preparar` incluye este paso. En producción, los buckets se configuran por separado con autorización expresa. El navegador nunca recibe la ruta de un objeto: recibe una URL

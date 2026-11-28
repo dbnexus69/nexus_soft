@@ -76,6 +76,8 @@ const AEROLINEAS = { 10: 'Avianca', 11: 'LATAM' };
 const PLANES = { 20: { tipo_tarifa: 'Basic', aerolinea: 'Avianca' }, 21: { tipo_tarifa: 'Plus', aerolinea: 'LATAM' } };
 const PROVEEDORES = { 30: 'Mayorista Uno', 31: 'Operador Dos' };
 const TIPOS_DOC = { CC: { id: 1, abreviatura: 'CC' }, PA: { id: 2, abreviatura: 'PA' } };
+// Spec 060: un paquete del catálogo por proveedor, con su documento.
+const PAQUETES = { 9: { origen: 'supplier' } };
 const porNombre = (mapa, nombre) => {
   if (!nombre) return null;
   const hallado = Object.entries(mapa).find(([, v]) => v.toLowerCase() === String(nombre).toLowerCase());
@@ -91,6 +93,7 @@ const ctx = {
   },
   proveedorId: (n) => porNombre(PROVEEDORES, n),
   tarjetaDe: (x) => (x.supplierPaymentMethod ? Number(x.supplierPaymentMethod) : null),
+  packageOf: (id) => PAQUETES[Number(id)],
 };
 
 // La línea tal como la traería Prisma con el include de la corrección, armada desde las filas.
@@ -236,6 +239,26 @@ for (const [slug, form] of Object.entries(EJEMPLOS)) {
   if (error) comprobar(`${slug}: ida y vuelta sin lanzar`, false, error.message);
 }
 
+// Spec 060: el tipo de la línea de paquete sale del paquete del catálogo, no del navegador.
+{
+  const porProveedor = { ...dinero, supplier: 'Mayorista Uno', planName: 'Tarifario', packageId: '9', packageType: 'own', adultsCount: 2, childrenCount: 0, guests: [] };
+  const { own } = lineRows(CATEGORY_BY_SLUG.plan, porProveedor, ctx, ids);
+  comprobar('plan del catálogo por proveedor: la línea es supplier aunque el navegador diga own', own.tipo_paquete === 'supplier');
+  const manual = lineRows(CATEGORY_BY_SLUG.plan, { ...porProveedor, packageId: '', packageType: 'supplier' }, ctx, ids).own;
+  comprobar('plan por proveedor sin catálogo: vale el tipo del asistente', manual.tipo_paquete === 'supplier');
+  const propio = lineRows(CATEGORY_BY_SLUG.plan, EJEMPLOS.plan, ctx, ids).own;
+  comprobar('plan propio sin paquete conocido: own', propio.tipo_paquete === 'own');
+  const conVuelos = lineRows(CATEGORY_BY_SLUG.plan, { ...EJEMPLOS.plan, packageId: '9' }, ctx, ids).own;
+  comprobar('plan por proveedor: descarta hotel, transporte y sus fechas aunque lleguen',
+    conVuelos.tipo_paquete === 'supplier' && conVuelos.nombre_hotel === null && conVuelos.fecha_salida_vuelo === null
+      && conVuelos.fecha_regreso_vuelo === null && conVuelos.nro_vuelo === null && conVuelos.aerolineaId === null && conVuelos.fecha_viaje_inicio === null);
+  comprobar('plan propio: conserva sus vuelos', propio.fecha_salida_vuelo instanceof Date && propio.nombre_hotel === 'Hotel Sol');
+  const { rows1, rows2 } = idaYVuelta('plan', porProveedor);
+  comprobar('plan por proveedor: ida y vuelta da las mismas filas', isDeepStrictEqual(rows1, rows2));
+  const formulario = lineToForm('plan', loadedFromRows('plan', rows1));
+  comprobar('plan por proveedor: el formulario conserva el tipo', formulario.packageType === 'supplier');
+}
+
 // Tiquetes: cómo se reparten los tramos entre ida, escalas y regreso.
 {
   const error = fallaEn(() => {
@@ -301,7 +324,7 @@ for (const [slug, form] of Object.entries(EJEMPLOS)) {
 // ── T4: reglas puras de la corrección
 {
   const error = fallaEn(() => {
-    const { LOCKED_CHECKIN, lockState, lockViolations, moneyViolations, formDiff } = require('../src/services/saleCorrection/rules');
+    const { LOCKED_CHECKIN, lockState, lockViolations, planRowViolations, moneyViolations, formDiff } = require('../src/services/saleCorrection/rules');
     comprobar('LOCKED_CHECKIN es realizado y cancelado', LOCKED_CHECKIN.join() === 'realizado,cancelado');
     const clon = (o) => JSON.parse(JSON.stringify(o));
     const campos = (v) => v.map(x => x.field).join();
@@ -372,6 +395,15 @@ for (const [slug, form] of Object.entries(EJEMPLOS)) {
       comprobar('plan: cambiar la fecha de regreso no es violación', lockViolations('plan', before, vuelta, lock).length === 0);
       const huespedes = clon(before); huespedes.guests.push(huesped('Eva Paz', '5555555'));
       comprobar('plan: agregar un huésped es violación', lockViolations('plan', before, huespedes, lock).length === 1);
+      // Conserva las fechas pero cambia a un paquete por proveedor: el formulario pasa, la fila guardada las borraría.
+      const aProveedor = clon(before); aProveedor.packageId = '9';
+      comprobar('plan: cambiar a un paquete por proveedor pasa el formulario', lockViolations('plan', before, aProveedor, lock).length === 0);
+      const filaProveedor = lineRows(CATEGORY_BY_SLUG.plan, aProveedor, ctx, ids).own;
+      comprobar('plan: pero la fila guardada borraría la ida bloqueada', planRowViolations(loaded.prod_planes, filaProveedor, lock).length === 1);
+      const filaIgual = lineRows(CATEGORY_BY_SLUG.plan, clon(before), ctx, ids).own;
+      comprobar('plan: sin cambios la fila no altera la ida', planRowViolations(loaded.prod_planes, filaIgual, lock).length === 0);
+      const filaVuelta = lineRows(CATEGORY_BY_SLUG.plan, vuelta, ctx, ids).own;
+      comprobar('plan: cambiar el regreso no altera la ida en la fila', planRowViolations(loaded.prod_planes, filaVuelta, lock).length === 0);
     }
 
     // Un servicio sin check-in no tiene nada bloqueado.

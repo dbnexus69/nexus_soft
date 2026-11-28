@@ -1,16 +1,17 @@
 import { useCallback, useState, useId } from "react";
-import { Users, TriangleAlert, CircleHelp } from "lucide-react";
+import { TriangleAlert, CircleHelp } from "lucide-react";
 import { FormField, Input, Combobox, Select } from "../../ui/Form";
 import { AsyncCombobox } from "../../ui/AsyncCombobox";
-import { WizardFormData, FijarCampo, conClienteComoPrimerViajero } from "../wizardData";
+import { WizardFormData, SetField, conClienteComoPrimerViajero } from "../wizardData";
 import type { AppData } from "../../../types";
 import { DatePicker } from "../forms/TicketForm";
 import { Button } from "../../ui/Button";
-import { getAvatarGradient, todayInBogota, formatDate } from "../../../utils/formatters";
+import { SectionHeading } from "../../ui/SectionHeading";
+import { todayInBogota, formatDate } from "../../../utils/formatters";
 import * as api from "../../../api";
 import { usePermissions } from "../../../context/PermissionsContext";
 
-interface Props { form: WizardFormData; set: FijarCampo; data: AppData; errors: Record<string, string> }
+interface Props { form: WizardFormData; set: SetField; data: AppData; errors: Record<string, string> }
 
 export function Step1Client({ form, set, data, errors }: Props) {
   // El cliente elegido se guarda aquí: ya no se puede buscar en data.clients,
@@ -58,20 +59,10 @@ export function Step1Client({ form, set, data, errors }: Props) {
   }, []);
 
   return (
-    <div className="animate-fade-in space-y-1">
-        <div className="flex items-center gap-2 mb-4">
-          <div className="p-2 bg-primary/10 rounded-lg">
-            <Users size={20} className="text-primary" />
-          </div>
-          <div>
-            <h3 className="font-bold text-primary text-base">
-              Cliente y Comisionista
-            </h3>
-            <p className="text-xs text-gray-500">
-              Selecciona el cliente y los datos del comisionista si aplica.
-            </p>
-          </div>
-        </div>
+    <div className="space-y-1">
+        <SectionHeading description="Selecciona el cliente y los datos del comisionista si aplica.">
+          Cliente y comisionista
+        </SectionHeading>
 
         {draftHasBackdate && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-900/20 dark:text-amber-200">
@@ -135,7 +126,7 @@ export function Step1Client({ form, set, data, errors }: Props) {
             )}
           </FormField>
 
-          <FormField label="Comisionista / Referido" error={errors.commissionAgent}>
+          <FormField label="Comisionista / referido" error={errors.commissionAgent}>
             <AsyncCombobox
               value={form.commissionAgentName || ""}
               onChange={(val, opt) => {
@@ -156,7 +147,7 @@ export function Step1Client({ form, set, data, errors }: Props) {
                 }
               }}
               fetchOptions={buscarComisionistas}
-              placeholder="Venta Directa (Sin Comisionista)"
+              placeholder="Venta directa (sin comisionista)"
               emptyText="Ningún comisionista coincide"
               error={errors.commissionAgent}
             />
@@ -166,7 +157,7 @@ export function Step1Client({ form, set, data, errors }: Props) {
             <FormField
               label={
                 <span className="flex items-center gap-1.5">
-                  Fecha de la Venta
+                  Fecha de la venta
                   <span className="group relative inline-flex">
                     <button
                       type="button"
@@ -193,7 +184,7 @@ export function Step1Client({ form, set, data, errors }: Props) {
                 onChange={changeSaleDate}
                 max={today}
                 triggerError={setDateError}
-                fieldName="Fecha de la Venta"
+                fieldName="Fecha de la venta"
                 popoverDirection="up"
                 textClassName=""
               />
@@ -208,11 +199,10 @@ export function Step1Client({ form, set, data, errors }: Props) {
           const client = (clienteElegido ?? form.clientData);
           if (!client || client.name !== form.clientId) return null;
           if (!client) return null;
-          const gradient = getAvatarGradient(client.name);
           const initials = client.name.split(" ").filter(Boolean).map((n: string) => n[0]).slice(0, 2).join("").toUpperCase();
           return (
-            <div className="mt-4 bg-white border border-gray-200 rounded-xl p-4 flex items-center gap-4 shadow-sm">
-              <div className={`w-12 h-12 rounded-full bg-gradient-to-tr ${gradient} flex items-center justify-center font-bold text-sm shadow-sm flex-shrink-0`}>
+            <div className="mt-4 bg-white border border-gray-border rounded-xl p-4 flex items-center gap-4">
+              <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-100 flex items-center justify-center font-semibold text-sm flex-shrink-0" aria-hidden="true">
                 {initials}
               </div>
               <div className="flex-1 min-w-0">

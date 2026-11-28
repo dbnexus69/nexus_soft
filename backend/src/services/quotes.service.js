@@ -152,6 +152,35 @@ async function resolverImagenesDeLineas(lines) {
   }
 }
 
+/**
+ * Al convertir en venta, cada paquete del catálogo lleva el tipo de su paquete (spec 065): la línea cotizada no lo
+ * guarda, y sin él el asistente abría el formulario «Propio» y pedía un hotel y un vuelo que el servidor descarta al
+ * guardar una línea `supplier`. Uno por proveedor trae además el proveedor del paquete, que la venta exige. El
+ * tipo lo vuelve a decidir `createSale` desde el paquete; esto solo arma el formulario igual.
+ */
+async function conTipoDelPaquete(planes) {
+  const ids = [...new Set(planes.map(p => Number(p.packageId)).filter(n => Number.isInteger(n) && n > 0))];
+  if (!ids.length) return planes;
+  const paquetes = await prisma.paquetes.findMany({
+    where: { id: { in: ids } },
+    select: {
+      id: true, origen: true,
+      documentos_proveedor: { select: { proveedores: { select: { nombre: true } } } },
+      paquete_proveedor: { select: { proveedores: { select: { nombre: true } } } },
+    },
+  });
+  const porId = new Map(paquetes.map(p => [p.id, p]));
+  return planes.map(plan => {
+    const paquete = porId.get(Number(plan.packageId));
+    if (!paquete) return plan;
+    if (paquete.origen !== 'supplier') return { ...plan, packageType: 'own' };
+    const proveedor = paquete.documentos_proveedor?.proveedores?.nombre || paquete.paquete_proveedor?.[0]?.proveedores?.nombre;
+    // Solo el del paquete: al cotizar el formulario oculta el proveedor, así que el que traiga la línea viene de un
+    // paquete elegido antes en ella (el de un propio), no de una elección del asesor.
+    return { ...plan, packageType: 'supplier', supplier: proveedor || '' };
+  });
+}
+
 class QuotesService {
   async listQuotes({ pagination, search, status, expiresFrom, expiresTo, alcance = {} }) {
     const { page, perPage, skip } = pagination;
@@ -446,6 +475,7 @@ class QuotesService {
       if (!l.detalle) continue; // Líneas de antes de este cambio: sin detalle, no hay nada que precargar.
       (products[l.categoria] ??= []).push(splitLegacyItem(l.detalle));
     }
+    if (products.plan) products.plan = await conTipoDelPaquete(products.plan);
     return { quoteId: cotizacion.id, clientId: cotizacion.cliente_id, client: cliente, products };
   }
 

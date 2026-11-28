@@ -1,13 +1,13 @@
-import { useRef } from "react";
-import { LuShip, LuFileText, LuUpload, LuFileCheck, LuX, LuSend, LuMapPin } from "react-icons/lu";
+import { LuShip, LuMapPin } from "react-icons/lu";
 import { Users, Trash2, PlusCircle } from "lucide-react";
 import { FormField, Input, Combobox, Textarea } from "../../ui/Form";
 import { Button } from "../../ui/Button";
 import { CruiseData, GuestInfo } from "../../../types";
-import { ClientInfoSection, FinancialSection, ImagesField } from "./VoucherField";
+import { ClientInfoSection, FinancialSection, ImagesField, VoucherField } from "./VoucherField";
 import { DatePicker } from "./TicketForm";
 import type { AppData } from "../../../types";
 import type { ClienteDelFormulario } from "../wizardData";
+import { SectionHeading } from "../../ui/SectionHeading";
 
 interface CruiseFormProps {
   cruise: CruiseData;
@@ -24,7 +24,7 @@ interface CruiseFormProps {
 
 const CATEGORIAS_CAMAROTE = [
   { value: "Interior", label: "Interior" },
-  { value: "Exterior", label: "Exterior / Vista al mar" },
+  { value: "Exterior", label: "Exterior / vista al mar" },
   { value: "Balcón", label: "Balcón" },
   { value: "Suite", label: "Suite" },
 ];
@@ -36,7 +36,6 @@ const PLANES_COMIDA = [
 ];
 
 export function CruiseForm({ cruise, mainClient, data, onChange, triggerError, cotizando = false, quoteId, lineId }: CruiseFormProps) {
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const itinerary = cruise.itinerary || [];
 
   const addStop = () => {
@@ -67,55 +66,26 @@ export function CruiseForm({ cruise, mainClient, data, onChange, triggerError, c
     onChange({ guests: nextGuests });
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (files && files.length > 0) {
-      const currentVouchers = cruise.vouchers || [];
-      const newVouchers: Array<{ name: string; base64: string }> = [...currentVouchers];
-      let filesProcessed = 0;
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        const reader = new FileReader();
-        reader.onload = () => {
-          if (typeof reader.result === "string" && !newVouchers.some((v) => v.name === file.name)) {
-            newVouchers.push({ name: file.name, base64: reader.result });
-          }
-          filesProcessed++;
-          if (filesProcessed === files.length) onChange({ vouchers: newVouchers });
-        };
-        reader.readAsDataURL(file);
-      }
-    }
-  };
-
-  const removeVoucherFile = (vIdx: number) => {
-    const nextVouchers = (cruise.vouchers || []).filter((_, i) => i !== vIdx);
-    onChange({ vouchers: nextVouchers.length > 0 ? nextVouchers : undefined });
-    if (fileInputRef.current) fileInputRef.current.value = "";
-  };
-
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-6">
       {mainClient && <ClientInfoSection client={mainClient} />}
 
-      <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
-        <h4 className="text-xs font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2">
-          <LuShip size={14} /> Crucero
-        </h4>
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
+        <SectionHeading as="h4">Crucero</SectionHeading>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <FormField label="Naviera">
             <Input value={cruise.cruiseLine} onChange={(e) => onChange({ cruiseLine: e.target.value })} placeholder="Royal Caribbean, Costa..." maxLength={80} />
           </FormField>
-          <FormField label="Nombre del Barco">
+          <FormField label="Nombre del barco">
             <Input value={cruise.shipName} onChange={(e) => onChange({ shipName: e.target.value })} placeholder="Symphony of the Seas" maxLength={80} />
           </FormField>
-          <FormField label="N° de Reserva (opcional)">
+          <FormField label="N° de reserva (opcional)">
             <Input value={cruise.reservationNumber || ""} onChange={(e) => onChange({ reservationNumber: e.target.value })} placeholder="Pendiente" maxLength={40} />
           </FormField>
-          <FormField label="Categoría de Camarote">
+          <FormField label="Categoría de camarote">
             <Combobox value={cruise.cabinCategory} onChange={(val) => onChange({ cabinCategory: val })} options={CATEGORIAS_CAMAROTE} />
           </FormField>
-          <FormField label="N° de Camarote (opcional)">
+          <FormField label="N° de camarote (opcional)">
             <Input value={cruise.cabinNumber || ""} onChange={(e) => onChange({ cabinNumber: e.target.value })} placeholder="Vacío = garantizado, sin asignar" maxLength={20} />
           </FormField>
           <FormField label="Noches">
@@ -128,10 +98,10 @@ export function CruiseForm({ cruise, mainClient, data, onChange, triggerError, c
               }}
             />
           </FormField>
-          <FormField label="Plan de Comidas y Bebidas">
+          <FormField label="Plan de comidas y bebidas">
             <Combobox value={cruise.diningPlan || ""} onChange={(val) => onChange({ diningPlan: val })} options={PLANES_COMIDA} />
           </FormField>
-          <FormField label="Número de Adultos">
+          <FormField label="Número de adultos">
             <Input
               type="text"
               value={cruise.adultsCount}
@@ -141,7 +111,7 @@ export function CruiseForm({ cruise, mainClient, data, onChange, triggerError, c
               }}
             />
           </FormField>
-          <FormField label="Número de Niños">
+          <FormField label="Número de niños">
             <Input
               type="text"
               value={cruise.childrenCount}
@@ -174,11 +144,9 @@ export function CruiseForm({ cruise, mainClient, data, onChange, triggerError, c
         </div>
       </div>
 
-      <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
+      <div className="bg-white p-4 rounded-xl border border-gray-border">
         <div className="flex items-center justify-between mb-4">
-          <h4 className="text-xs font-bold text-primary uppercase tracking-widest flex items-center gap-2">
-            <LuMapPin size={14} /> Itinerario
-          </h4>
+          <SectionHeading as="h4" className="!mb-0">Itinerario</SectionHeading>
           <Button type="button" variant="outline" size="sm" onClick={addStop}>
             <PlusCircle size={14} className="mr-1" /> Agregar parada
           </Button>
@@ -206,11 +174,9 @@ export function CruiseForm({ cruise, mainClient, data, onChange, triggerError, c
       </div>
 
       {!cotizando && (
-        <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-xl border border-gray-100 dark:border-slate-700">
+        <div className="bg-white p-4 rounded-xl border border-gray-border">
           <div className="flex items-center justify-between mb-4">
-            <h4 className="text-xs font-bold text-primary uppercase tracking-widest flex items-center gap-2">
-              <Users size={14} /> Pasajeros del Camarote
-            </h4>
+            <SectionHeading as="h4" className="!mb-0">Pasajeros del camarote</SectionHeading>
             <Button type="button" variant="outline" size="sm" onClick={addGuest}>
               <PlusCircle size={14} className="mr-1" /> Agregar
             </Button>
@@ -251,82 +217,13 @@ export function CruiseForm({ cruise, mainClient, data, onChange, triggerError, c
       />
 
       {!cotizando && (
-        <div className="mt-6 p-5 bg-accent/5 rounded-2xl border border-accent/10 space-y-4">
-          <div className="flex items-center justify-between">
-            <h4 className="text-xs font-bold text-accent uppercase tracking-widest flex items-center gap-2">
-              <LuFileText size={14} /> Gestión de Vouchers (Múltiples Archivos)
-            </h4>
-            <span className="text-xs font-bold bg-accent/10 text-accent px-2 py-1 rounded-full border border-accent/20">
-              Archivos Permitidos
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <FormField label="Documentos de Vouchers">
-              <div className="relative">
-                <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" multiple />
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-full flex items-center justify-center gap-3 px-4 py-3 border-2 border-dashed border-accent/30 rounded-xl bg-white hover:bg-accent/5 hover:border-accent transition-all group"
-                >
-                  <div className="p-2 bg-accent/10 rounded-lg group-hover:scale-110 transition-transform">
-                    <LuUpload className="text-accent" size={18} />
-                  </div>
-                  <div className="text-left">
-                    <p className="text-sm font-bold text-gray-700">Subir Vouchers</p>
-                    <p className="text-xs text-gray-500">PDF, Imágenes o DOC (Múltiples permitidos)</p>
-                  </div>
-                </button>
-              </div>
-            </FormField>
-
-            <div className="flex items-center gap-3 pt-6">
-              <label className="flex items-center gap-3 cursor-pointer group">
-                <div className="relative">
-                  <input type="checkbox" className="sr-only" checked={cruise.sendVoucher || false} onChange={(e) => onChange({ sendVoucher: e.target.checked })} />
-                  <div className={`w-12 h-6 rounded-full transition-colors duration-300 ${cruise.sendVoucher ? "bg-accent" : "bg-gray-200"}`} />
-                  <div className={`absolute left-1 top-1 w-4 h-4 bg-white rounded-full transition-transform duration-300 ${cruise.sendVoucher ? "translate-x-6" : "translate-x-0"}`} />
-                </div>
-                <div className="flex flex-col">
-                  <span className={`text-sm font-bold transition-colors ${cruise.sendVoucher ? "text-accent" : "text-gray-500"}`}>Enviar Vouchers al Cliente</span>
-                  <span className="text-xs text-gray-500">Se enviarán automáticamente al finalizar</span>
-                </div>
-              </label>
-            </div>
-          </div>
-
-          {cruise.vouchers && cruise.vouchers.length > 0 && (
-            <div className="mt-3 space-y-2">
-              <p className="text-xs font-bold text-gray-500 uppercase">Archivos Adjuntos ({cruise.vouchers.length})</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {cruise.vouchers.map((v, vIdx) => (
-                  <div key={vIdx} className="flex items-center justify-between p-3 bg-white border border-accent/20 rounded-xl animate-fade-in">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="p-2 bg-emerald-100 rounded-lg shrink-0">
-                        <LuFileCheck className="text-emerald-600" size={18} />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-gray-700 truncate" title={v.name}>{v.name}</p>
-                        <p className="text-xs text-emerald-600 font-medium">Archivo listo para enviar</p>
-                      </div>
-                    </div>
-                    <button type="button" onClick={() => removeVoucherFile(vIdx)} className="p-2 hover:bg-red-50 text-gray-500 hover:text-red-500 rounded-lg transition-colors shrink-0">
-                      <LuX size={18} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {cruise.sendVoucher && cruise.vouchers && cruise.vouchers.length > 0 && (
-            <div className="mt-3 text-xs text-emerald-600 bg-emerald-50 p-2.5 rounded-lg flex items-center gap-2">
-              <LuSend size={12} className="shrink-0" />
-              <span>Confirmado: Se enviarán <strong>{cruise.vouchers.length} archivo(s)</strong> de soporte al cliente.</span>
-            </div>
-          )}
-        </div>
+        <VoucherField
+          multiple
+          vouchers={cruise.vouchers}
+          sendVoucher={cruise.sendVoucher}
+          onChange={onChange}
+          onError={triggerError}
+        />
       )}
 
       {cotizando && (

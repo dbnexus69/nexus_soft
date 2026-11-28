@@ -10,12 +10,12 @@ import { useToast } from "../context/ToastContext";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Modal";
 import { Card } from "../components/ui/Card";
-import StatCard from "../components/ui/StatCard";
 import PermissionsGrid from "../components/users/PermissionsGrid";
 import { ConfirmDialog } from "../components/ui/ConfirmDialog";
-import UserDetailModal from "../components/users/UserDetailModal";
+import UserDetailPanel from "../components/users/UserDetailPanel";
 import { UserTable } from "../components/users/UserTable";
 import { UserModal } from "../components/users/UserModal";
+import { useUserPanel } from "../components/users/useUserPanel";
 import { User, RolePermissions } from "../types";
 import { getLinkIcon } from '../components/layout/navigation';
 
@@ -51,8 +51,10 @@ export default function Users() {
 
   // Modal states
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
-  const [editingUser, setEditingUser] = useState<User | null>(null);
+  // El panel de detalle tiene su propio usuario: no tapa la página, así que editar o crear otro no debe cambiarlo.
+  // Editar un usuario es un modo de su panel (2026-11-27): la modal solo registra usuarios nuevos.
+  const userPanel = useUserPanel(canEdit('users'));
+  const detailUserId = userPanel.userId;
 
   // Permissions state
   const [editingRole, setEditingRole] = useState("asesor");
@@ -63,6 +65,8 @@ export default function Users() {
   React.useEffect(() => {
     fetchUsers();
   }, [fetchUsers]);
+
+  const detailUser = useMemo(() => users.find(u => u.id === detailUserId) ?? null, [users, detailUserId]);
 
   const filteredUsers = useMemo(() => {
     let filtered = [...users];
@@ -86,33 +90,23 @@ export default function Users() {
     return filtered;
   }, [users, filterRole, searchTerm, sortConfig]);
 
-  const handleOpenModal = (user?: User) => {
+  const handleOpenModal = () => {
     // Defensa de más: el botón que llega aquí ya está oculto para quien no
     // tiene el permiso, pero esta función queda igual de correcta si algo
     // más la llama alguna vez.
-    if (user ? !canEdit('users') : !canCreate('users')) return;
-    if (user) {
-      setEditingUser(user);
-    } else {
-      setEditingUser(null);
-    }
+    if (!canCreate('users')) return;
     setIsModalOpen(true);
   };
 
-  const handleSaveUser = async (userUpdates: Partial<User>) => {
-    try {
-      if (editingUser) {
-        await updateUser(editingUser.id, userUpdates);
-        success("Usuario actualizado exitosamente");
-      } else {
-        await addUser(userUpdates);
-        success("Usuario creado exitosamente");
-      }
-      setIsModalOpen(false);
-    } catch (err: any) {
-      // Sin aviso general: el modal pinta cada error del servidor junto a su campo (spec 003).
-      throw err;
-    }
+  // Sin aviso general si falla: el formulario pinta cada error del servidor junto a su campo (spec 003).
+  const handleCreateUser = async (newUser: Partial<User>) => {
+    await addUser(newUser);
+    success("Usuario creado");
+  };
+  const handleUpdateDetailUser = async (updates: Partial<User>) => {
+    if (detailUserId == null) return;
+    await updateUser(detailUserId, updates);
+    success("Usuario actualizado");
   };
 
   // La confirmación es un diálogo de la aplicación, no `window.confirm`: en el
@@ -230,8 +224,8 @@ export default function Users() {
               sortBy={sortConfig.key}
               sortOrder={sortConfig.direction}
               onSort={handleSort}
-              onViewDetail={(u) => { setEditingUser(u); setIsDetailModalOpen(true); }}
-              onEdit={(u) => handleOpenModal(u)}
+              onViewDetail={(u) => userPanel.open(u)}
+              onEdit={(u) => userPanel.open(u, true)}
               onDelete={handleDeleteUser}
               canEdit={canEdit('users')}
               canDelete={canDelete('users')}
@@ -339,19 +333,24 @@ export default function Users() {
       <UserModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        editingUser={editingUser}
         documentTypes={data.config.documentTypes || []}
         existingUsers={users}
-        onSave={handleSaveUser}
+        onSave={handleCreateUser}
       />
 
-      {editingUser && (
-        <UserDetailModal
-          isOpen={isDetailModalOpen}
-          onClose={() => setIsDetailModalOpen(false)}
-          user={editingUser}
-        />
-      )}
+      {/* Se lee de la lista: refleja una edición y se cierra si el usuario se borra o se cambia de pestaña.
+          `key`: otro usuario es otro panel, sin nada del anterior. */}
+      <UserDetailPanel
+        key={detailUser?.id ?? "none"}
+        isOpen={activeTab === "users" && detailUser != null}
+        onClose={userPanel.close}
+        user={detailUser}
+        onSave={canEdit('users') ? handleUpdateDetailUser : undefined}
+        onBackgroundSaveError={toastError}
+        {...userPanel.panelProps}
+        documentTypes={data.config.documentTypes || []}
+        existingUsers={users}
+      />
 
     </div>
   );

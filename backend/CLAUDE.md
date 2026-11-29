@@ -26,7 +26,7 @@ Se carga al trabajar dentro de `backend/`; el `CLAUDE.md` raíz y `.claude/rules
   paquetes, ligada a un proveedor ya existente, borrado lógico bloqueado mientras algún paquete la use
   vía `ON DELETE RESTRICT` en `paquetes.documento_proveedor_id`). El documento es opcional. Al borrar
   un paquete (ajuste 2026-11-28), su documento se borra con él —de la base y del bucket `adjuntos`—
-  solo si ningún otro paquete lo sigue usando (`config.service.js::_borrarRelacionesDePaquete`); si
+  solo si ningún otro paquete lo sigue usando (`config.service.js::_releasePackageDocument`; editar el paquete no lo toca); si
   otro paquete lo tiene, se queda, porque es reutilizable. Borrar un documento directo
   (`borrarDocumentoProveedor`) también borra ya el archivo del bucket, no solo la fila. El bloque
   financiero es el mismo de una línea de venta real para cualquier origen (`paquete_tarifas.

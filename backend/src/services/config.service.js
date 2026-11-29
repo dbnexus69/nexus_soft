@@ -250,7 +250,9 @@ const SECTION_MAP = {
         destino: d.destination || 'N/A',
         // "Por proveedor" no llena el resto de secciones: su información vive en el documento (spec 060).
         origen: esPorProveedor ? 'supplier' : 'own',
-        documento_proveedor_id: esPorProveedor ? Number(d.documentId) : null,
+        // Sin documento (`undefined`, `null` o `''`) queda en `null`: antes `Number(undefined)` daba `NaN`
+        // y un paquete «Por proveedor» sin documento todavía no se podía guardar.
+        documento_proveedor_id: esPorProveedor && d.documentId ? Number(d.documentId) : null,
         servicios_incluidos: esPorProveedor ? '' : (d.includedServices || ''),
         no_incluido: esPorProveedor ? '' : (d.notIncluded || ''),
         // Solo al crear: `createItem` manda `actorId` (el id de quien actúa, o
@@ -484,9 +486,10 @@ class ConfigService {
 
     const updated = await prisma.transaccion(async (tx) => {
       // En paquetes se limpian las relaciones viejas antes de escribir las nuevas; si la escritura
-      // falla, la transacción deja el paquete como estaba.
+      // falla, la transacción deja el paquete como estaba. El documento del proveedor no se toca:
+      // editar no es borrar, y el paquete lo sigue usando.
       if (config.reverseTransform && section === 'packages') {
-        await this._borrarRelacionesDePaquete(tx, id);
+        await this._deletePackageRelations(tx, id);
       }
       return tx[config.model].update({
         where: { [config.idField]: Number(id) },
@@ -524,7 +527,10 @@ class ConfigService {
           'IN_USE',
         );
       }
-      if (section === 'packages') archivoHuerfano = await this._borrarRelacionesDePaquete(tx, id);
+      if (section === 'packages') {
+        await this._deletePackageRelations(tx, id);
+        archivoHuerfano = await this._releasePackageDocument(tx, id);
+      }
       await tx[config.model].delete({
         where: { [config.idField]: Number(id) }
       });
@@ -538,20 +544,24 @@ class ConfigService {
     return true;
   }
 
-  /**
-   * Las relaciones propias del paquete, y su documento de proveedor si al borrarlo queda sin ningún
-   * otro paquete que lo use (spec 060, ajuste 2026-11-28): el documento es reutilizable entre
-   * paquetes (decisión original), así que solo se borra —de la base y, después, del storage— cuando
-   * este era el último paquete que lo tenía. Devuelve el nombre del archivo a borrar, o `null`.
-   */
-  async _borrarRelacionesDePaquete(tx, id) {
+  /** Las relaciones propias del paquete (hotel, vuelo, tarifas, asistencia, proveedor). Al editar y al borrar. */
+  async _deletePackageRelations(tx, id) {
     const where = { paquete_id: Number(id) };
     await tx.paquete_hotel.deleteMany({ where });
     await tx.paquete_vuelo.deleteMany({ where });
     await tx.paquete_tarifas.deleteMany({ where });
     await tx.paquete_asistencia_medica.deleteMany({ where });
     await tx.paquete_proveedor.deleteMany({ where });
+  }
 
+  /**
+   * Solo al borrar el paquete: su documento de proveedor, si ningún otro paquete lo usa (spec 060,
+   * ajuste 2026-11-28). El documento es reutilizable entre paquetes (decisión original), así que solo
+   * se borra —de la base y, después, del storage— cuando este era el último paquete que lo tenía.
+   * Devuelve el nombre del archivo a borrar, o `null`. Nunca al editar: antes la edición compartía esta
+   * limpieza y daba de baja el documento que el paquete seguía usando.
+   */
+  async _releasePackageDocument(tx, id) {
     const paquete = await tx.paquetes.findUnique({ where: { id: Number(id) }, select: { documento_proveedor_id: true } });
     if (!paquete?.documento_proveedor_id) return null;
     const otrosUsos = await tx.paquetes.count({

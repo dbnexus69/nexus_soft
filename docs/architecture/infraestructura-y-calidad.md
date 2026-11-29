@@ -43,7 +43,7 @@ Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [010](..
 
 ## Comprobaciones
 
-- No hay runner de pruebas: cada suite es un script de Node en `backend/tests/` con su `pnpm test:<nombre>`; qué cubre cada una está en `.claude/rules/testing.md`. En `frontend/`, la comprobación es `pnpm build` (`tsc && vite build`).
+- No hay runner de pruebas: cada suite es un script de Node en `backend/tests/` o `frontend/tests/` (jsdom) con su `pnpm test:<nombre>`; qué cubre cada una está en el `README.md` de esas carpetas y cuál corre según el cambio, en `.claude/rules/testing.md`. En `frontend/` también se comprueba con `pnpm build` (`tsc && vite build`).
 - La CI (`.github/workflows/ci.yml`) corre en cada push y pull request: `pnpm build` del frontend y, en el backend, `prisma generate`, `check:prisma`, `test:validaciones`, `test:voucher-plantilla` y `test:reglas-espejo`. Las suites con base no corren en la CI (010 T2, 022, 038).
 - `check:prisma` revisa los nombres de campo de las consultas y falla si un `$queryRawUnsafe` o `$executeRawUnsafe` interpola un `${…}` que no esté en la lista de fragmentos permitidos (036 A).
 - `test:reglas-espejo` compara las reglas de personas del backend y del frontend (003 T6). Ningún test compara las dos copias de `SCOPED_ACTIONS` (045).

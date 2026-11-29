@@ -54,7 +54,12 @@ De dónde sale: 003; el NIT por su base, 003 T8, que dejó de comprobar el módu
 
 De dónde sale: 046, que reemplaza el correo y teléfono obligatorios en el formulario de clientes de la 003.
 
-- Al editar, un campo opcional enviado vacío (`''`) borra el dato; uno que no viene no se toca (046).
+- Al editar, un campo opcional enviado vacío (`''`) borra el dato; uno que no viene no se toca (046). Al crear, un opcional vacío es «no puesto».
+- El correo de un usuario es único entre las cuentas vivas de todas las agencias (índice parcial `usuarios_email_key`): un repetido da 400 `DUPLICATE_EMAIL` en el campo `email`, comprobado antes de escribir nada (con `app_identidad_por_correo`, la función del login), al crear y al cambiarlo. El documento repetido y el rol inválido de un usuario también llegan con su campo (2026-11-28).
+- En los responsables (deudores), documento, teléfono y correo son opcionales; al editar, vaciar teléfono o correo los borra, y el documento vacío no se toca porque la persona es compartida (2026-11-28).
+- La dirección de un cliente o un deudor vive en `personas.direccion`: opcional, recortada, hasta 200 caracteres y sin saltos de línea; al editar, vacía la borra, y al reutilizar una persona solo se rellena si estaba vacía (2026-11-29).
+- En las respuestas, `docType` es la abreviatura («CC») en todos los módulos; el nombre lo pinta la pantalla desde el catálogo. El tipo viaja como `docTypeId` para usuarios, comisionistas y responsables; clientes aún aceptan `docType`.
+- Activar o desactivar un cliente (`PATCH /clients/:id/toggle-status`) recibe el estado pedido (`{ status }`); sin cuerpo invierte el guardado, por compatibilidad.
 - El administrador inicial de una agencia nueva (`POST /companies`) no pide documento (046).
 
 ## Destinos de preferencia del cliente
@@ -64,6 +69,7 @@ De dónde sale: 046, que reemplaza el correo y teléfono obligatorios en el form
 - Las sugerencias son los destinos de toda la agencia, aunque el asesor solo vea sus clientes: solo se ve el nombre del destino, nunca el cliente (017).
 - El filtro de la lista busca por defecto en el destino reciente; con «Incluir destinos anteriores», en los 5. Es parcial y sin mayúsculas, pero las tildes cuentan: «Bogota» no encuentra «Bogotá» (017).
 - El detalle muestra el reciente con una insignia «+N» que despliega todos, del más nuevo al más viejo (017).
+- Solo los escribe `clients.service.js::escribirDestinos`, con la regla de `utils/destinos.js::normalizarDestinos`. `PUT /clients/:id` con `destinations` reemplaza la lista y sin él la deja; `GET /clients?destination=` (con `&destinationAll=true` para los 5) usa el mismo `where` para filas y conteo, y `GET /clients/destinations?search=` sugiere hasta 10 (017).
 
 ## Preguntas abiertas
 

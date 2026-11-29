@@ -23,6 +23,16 @@ Flujo habitual: ruta → middleware (`auth`, `authorize`, `validate`) → contro
 
 El frontend apunta a `/api/v1`, el único prefijo del router desde la spec 036 (`GET /api/health`, el health check de Render, se declara aparte).
 
+## Frontend
+- `src/App.tsx` anida un provider de Context por dominio (Auth → Users → Clients → Sales → Commissions → Data). `PermissionsProvider` va dentro de `ProtectedRoute` y toma los permisos de `GET /auth/me/permissions` (`DataContext.fetchMisPermisos`), los mismos que aplica el servidor; los `rolePermissions` del panel de roles se cargan solo con `permissions.view`, y usuarios, responsables y comisionistas se cargan al inicio solo para quien puede verlos (027).
+- Guardas de ruta: `ProtectedRoute`; `PermisoRoute modulo=…` (por `canView`, o `canEdit` con `editar`, que usa `/config` porque todos los roles tienen `config.view` para leer catálogos) en `/users`, `/config`, `/responsables` y `/commissions`; y `SuperadminRoute` en `/companies`. La barra lateral filtra igual, nunca por `isAdmin` (025).
+- `api/client.ts` es la única instancia de axios (`VITE_API_URL`, por defecto `/api/v1` en el mismo sitio: rewrite de Vercel en producción, proxy de Vite en local). El token es una cookie `httpOnly` (035); `utils/sesionLocal.ts` guarda solo quién inició sesión, para las claves de caché y para saber que un 401 cerró la sesión. `src/api/*.ts` son envoltorios finos por recurso, y `api/fetchAll.ts` es el único que recorre una colección entera (el servidor limita `perPage` a 100 y trunca en silencio).
+- `src/utils/*Cache.ts` son cachés en `localStorage` con TTL y clave por empresa y usuario, que se invalidan al mutar y al cerrar sesión.
+- Los catálogos de gestión interna (aerolíneas, proveedores, formas de cobro, medios de pago de la agencia…) viven solo en `DataContext` (`data.config`); `data.config.cards` son los medios de pago de la agencia, con opciones y etiquetas de `utils/paymentSources.ts`. Configuración y el asistente leen la misma copia.
+- Permisos en el navegador: `scopeOf` (`PermissionsContext.tsx`) es la única lectura y acota una acción por `view` igual que `authorize`; `canView`/`canCreate`/`canEdit`/`canDelete` son envoltorios de una línea (033).
+- El nombre y el logo de la agencia vienen del tenant (`GET /branding`); los colores de marca solo van al voucher.
+- `components/` se organiza por dominio; `sales/` se divide en `forms/ steps/ wizard/ detail/ credit/`. Comisionistas: `pages/CommissionAgents.tsx` solo coordina pestañas, búsqueda, diálogos y avisos; cada parte vive en `components/commissions/` y las reglas en `commissionRules.ts`.
+
 ## Aislamiento multiempresa
 El JWT autenticado identifica `empresaId`. El contexto de empresa se establece con `conEmpresa(...)` en `config/tenant.js`, usando AsyncLocalStorage. El cliente extendido de Prisma configura `app.empresa_id` para que las políticas RLS de PostgreSQL apliquen el aislamiento. No dupliques el aislamiento con filtros `where empresa_id` ni asignaciones manuales en `create`.
 

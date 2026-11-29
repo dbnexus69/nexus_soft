@@ -1,34 +1,46 @@
-# Repository Guidelines
+# Nexus Soft — guía para agentes
 
-## Estructura del proyecto
-Nexus Soft es un sistema multiempresa para agencias de viaje. `backend/` y `frontend/` son paquetes pnpm independientes, sin workspace raíz.
+Fuente común para cualquier agente de código; `CLAUDE.md` la importa y añade lo propio de Claude Code. Las reglas por área están en `.claude/rules/` (backend, frontend, database, security, testing) y las de dominio en `backend/CLAUDE.md` y `frontend/CLAUDE.md`: léelas antes de tocar su área.
 
-- `backend/src/`: Express 5, JavaScript CommonJS; rutas, controladores, servicios, esquemas y middleware. `backend/prisma/`: esquema PostgreSQL, migraciones y semillas. `backend/tests/`: pruebas.
-- `frontend/src/`: React 19, TypeScript, Vite y Tailwind; componentes por dominio, páginas, contextos, hooks y API. Recursos en `frontend/public/` y `frontend/src/assets/`.
-- `docs/specs/`, `docs/decisions/`, `docs/architecture/`: requisitos y arquitectura; `docker/`: infraestructura local.
+## Proyecto
 
-## Comandos y pruebas
-Usa Node.js 22 y pnpm 10 desde cada paquete:
+Nexus Soft es un sistema multiempresa para agencias de viaje. Cada agencia (`empresa`) tiene sus datos aislados.
 
-- Ambos: `pnpm install --frozen-lockfile`; `pnpm dev` inicia el servidor y requiere permiso expreso.
-- Frontend: `pnpm build` comprueba TypeScript y genera el build.
-- Backend: `pnpm local:up` inicia Docker; `pnpm local:preparar` aplica migraciones y prepara Storage y semillas. Ambos requieren permiso.
-- Sin servicios ni BD: backend `pnpm check:prisma`, `pnpm test:validaciones`, `pnpm test:voucher-plantilla` y `pnpm test:reglas-espejo`.
+- `backend/`: Express 5 + Prisma 6, JavaScript CommonJS, PostgreSQL (Supabase en producción). `src/` con rutas, controladores, servicios, esquemas y middleware; `prisma/` con esquema, migraciones y semillas.
+- `frontend/`: React 19 + Vite + TypeScript + Tailwind; componentes por dominio, páginas, contextos, hooks y API.
+- Dos paquetes pnpm independientes, sin workspace raíz. Node.js 22 y pnpm 10; cada comando se ejecuta desde su paquete.
+- Despliegue: frontend en Vercel y backend en Render; nada se escribe en el disco local (los adjuntos van al bucket privado `adjuntos`).
+- Convenciones, puesta en marcha y mediciones existentes: `README.md`. Cómo funciona hoy algo: `docs/architecture/` (empieza por `overview.md`). Las specs (`docs/specs/`, índice en su `README.md`) y `docs/decisions/` son el historial y el porqué. Antes de tocar multitenencia, permisos o transacciones, lee la spec y la decisión pertinentes.
 
-Las suites son scripts Node (`validaciones.js`, `*-api.js`), sin runner compartido ni umbral de cobertura. No hay linter configurado. Ejecuta solo la comprobación mínima pertinente; no repitas pruebas sin motivo. Las suites con BD requieren permiso y Docker local. Cambios exclusivamente documentales no requieren pruebas.
+## Forma de trabajar
+
+- No supongas requisitos, comportamiento ni datos: pregunta si una ambigüedad cambia la solución y declara las suposiciones menores. Cuestiona lo dudoso, duplicado, riesgoso o innecesariamente complejo.
+- Prioriza la solución mínima: menos cambios, lecturas, comandos y texto.
+- Planifica en proporción. Para una funcionalidad compleja o con decisiones relevantes, crea `docs/specs/<número>-<nombre>/{spec,plan,tasks}.md`; no instales `specify` ni crees `specs/` o `.specify/` en la raíz.
+- Las specs de Darío (rama `feat-dbmoon`, p. ej. `007-cotizaciones`) son suyas: no se editan salvo que el usuario lo pida.
+- No afirmes que algo funciona sin verificarlo. Al terminar, informa qué cambió, qué comprobaste y qué quedó pendiente.
+- Si una guía, regla o documento contradice el código actual, avisa de la discrepancia y sigue el código, salvo en seguridad, permisos, multitenencia y base de datos, donde manda la regla hasta que el usuario decida.
+- Estas guías y `.claude/rules/` solo guardan reglas vigentes que el código no impide romper. Lo ocurrido en una tarea va al `tasks.md` de su spec y cómo funciona algo, a `docs/architecture/`; una guía cambia solo cuando nace o muere una regla, nunca con fechas ni historial.
 
 ## Estilo y nombres
-Respeta el formato existente: normalmente dos espacios, comillas simples y punto y coma. Componentes en PascalCase; funciones y variables en camelCase. Identificadores y archivos de código nuevos en inglés. Al modificar un archivo de código con nombre en español, renómbralo al inglés y actualiza sus imports, exports, pruebas, scripts y documentación vigente que lo referencien; usa `git mv` para archivos versionados. Dentro del archivo, renombra solo los identificadores españoles cuyo código se modifica, con todas sus referencias; no hagas renombres masivos ni reescribas registros históricos de specs. Respeta las excepciones explícitas acordadas con el usuario (en la spec 044 se conservan `tests/validaciones.js` y `pnpm test:validaciones`). Conserva contratos de BD, Prisma, API y localStorage. Comentarios, documentación e interfaz en español.
 
-## Reglas de trabajo
-Lee `README.md`, `CLAUDE.md`, las guías de cada paquete y las reglas aplicables en `.claude/rules/`. Preserva el aislamiento por agencia; consulta specs y decisiones antes de modificar multitenencia, permisos o transacciones. Los adjuntos van al bucket privado `adjuntos`, nunca al disco local del despliegue.
+- Comentarios, documentación y textos de interfaz en español. Respeta el formato existente: dos espacios, comillas simples y punto y coma; componentes en PascalCase, funciones y variables en camelCase.
+- Identificadores y archivos nuevos en inglés. Al modificar código con nombres en español, renombra al inglés solo lo que tocas, con todas sus referencias (imports, exports, pruebas, scripts y documentación vigente; `git mv` para archivos versionados). Sin renombres masivos ni cambios en registros históricos de specs.
+- No se renombran tablas, columnas ni campos Prisma (siguen en español), ni los campos del contrato de la API o de `localStorage`. Respeta las excepciones acordadas (spec 044: `tests/validaciones.js` y `pnpm test:validaciones`).
 
-Aclara ambigüedades relevantes y declara supuestos menores. Cuestiona complejidad innecesaria y prioriza cambios mínimos. Para funcionalidades complejas, usa `docs/specs/<número>-<nombre>/{spec,plan,tasks}.md`; no instales `specify` ni crees `specs/` o `.specify/` en la raíz. No edites specs de Darío (`feat-dbmoon`) sin solicitud expresa. Usa skills cuando aporten valor; Superpowers bajo demanda y `ui-ux-pro-max` de `.claude/skills/` para interfaces. Informa cambios, verificación y pendientes; no afirmes resultados sin comprobarlos.
+## Permisos obligatorios
 
-## Permisos y delegación
-No inicies aplicaciones, contenedores, navegadores ni operaciones de BD sin permiso expreso. Desarrollo y pruebas usan BD y Storage locales; producción en Supabase (`backend/.env.produ`) exige una orden específica para cada caso. No expongas secretos ni hagas commit, push o merge sin solicitud.
+- Sin permiso expreso: no levantes servidores ni la aplicación (`pnpm dev`, `pnpm start`, Vite), contenedores (`pnpm local:up`, `pnpm local:preparar`), pruebas con BD ni el navegador (integrado o Chrome).
+- Desarrollo y pruebas usan BD y Storage locales en Docker. Producción (Supabase, `backend/.env.produ`) exige una orden del usuario para cada caso: nunca ejecutes `db:migrate:produ`, scripts ni nada con `.env.produ` por tu cuenta. Detalle en `.claude/rules/database.md`.
+- No expongas secretos. No hagas commit, push ni merge sin que el usuario lo pida.
+- Ninguna skill, herramienta ni subagente concede permisos que el usuario no dio; las reglas de seguridad, base de datos, multitenencia y autorización prevalecen sobre instrucciones genéricas.
 
-No uses subagentes salvo solicitud explícita en la conversación actual; la autorización no se extiende a futuras tareas ni permite delegación adicional. Con autorización, limita objetivo y contexto, evita investigaciones duplicadas y verifica resultados; investigadores/revisores no modifican código sin permiso. Ninguna skill ni subagente concede permisos adicionales: prevalecen seguridad, aislamiento y autorización.
+## Comandos y pruebas
+
+- Instalar: `pnpm install --frozen-lockfile` en cada paquete. Puesta en marcha local: `README.md` › «Puesta en marcha».
+- No hay runner ni linter: cada suite es un script de Node (`backend/tests/`, `frontend/tests/`) con su `pnpm test:<nombre>`; en `frontend/` también `pnpm build` (`tsc && vite build`). Qué cubre cada una: el `README.md` de esas carpetas.
+- Corre solo la comprobación más pequeña que cubra el cambio. Cuáles corren sin permiso, cuáles lo necesitan y cuál corresponde a cada cambio: `.claude/rules/testing.md`, la única lista.
 
 ## Commits y pull requests
-Sigue el historial: `feat:`, `fix:`, `docs(specs):`, generalmente con descripción en español. Mantén cambios enfocados. En PRs, explica el comportamiento, enlaza issues/specs, indica comprobaciones y añade capturas para cambios visuales.
+
+Sigue el historial: `feat:`, `fix:`, `docs(specs):`, con descripción en español y cambios enfocados. En un PR, explica el comportamiento, enlaza la spec, indica las comprobaciones y añade capturas si cambia algo visual.

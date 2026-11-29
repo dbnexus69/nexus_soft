@@ -26,7 +26,7 @@ function comprobarQueEsSuyo(responsable, alcance = {}) {
 const CAMPOS_DE_RESPUESTA = {
   firstName: ['firstName', 'name'], lastName: ['lastName', 'name'],
   docTypeId: ['docTypeId', 'docType'], docType: ['docTypeId', 'docType'], docNumber: ['docNumber'],
-  phone: ['phone'], email: ['email'], status: ['status'],
+  phone: ['phone'], email: ['email'], address: ['address'], status: ['status'],
 };
 
 /** No se desactiva a quien debe: suma lo pendiente de sus ventas a crédito vigentes. */
@@ -118,6 +118,7 @@ class ResponsablesService {
             p.documento as "docNumber",
             p.telefono as "phone",
             p.email,
+            p.direccion as "address",
             p.birth_date as "birthDate",
             r.status,
             r.creado_por_id as "createdBy",
@@ -151,6 +152,7 @@ class ResponsablesService {
       docNumber: r.docNumber,
       phone: r.phone,
       email: r.email,
+      address: r.address,
       birthDate: storedDay(r.birthDate),
       status: r.status,
       ...momentFields('creadoAt', r.creadoAt),
@@ -210,6 +212,7 @@ class ResponsablesService {
       docNumber: responsable.personas.documento,
       phone: responsable.personas.telefono,
       email: responsable.personas.email,
+      address: responsable.personas.direccion,
       birthDate: storedDay(responsable.personas.birth_date),
       status: responsable.status,
       ...momentFields('creadoAt', responsable.creado_at),
@@ -223,7 +226,7 @@ class ResponsablesService {
    * Crear responsable
    */
   async createResponsable(data, userId = null) {
-    const { firstName, lastName, docNumber, phone, email } = data;
+    const { firstName, lastName, docNumber, phone, email, address } = data;
 
     const tipo = await validarDocumento(data);
     const docTypeId = tipo ? tipo.id : null;
@@ -233,12 +236,14 @@ class ResponsablesService {
         ? await tx.responsables.findFirst({ where: { personas: { documento: docNumber } } })
         : null;
       if (previo && !previo.deleted_at) {
-        throw new BadRequestError('Ya existe un responsable con este documento');
+        // Con su campo y con la palabra de la pantalla: el formulario lo pinta junto al número.
+        throw new BadRequestError('Ya existe un deudor con este documento', 'DUPLICATE_DOCUMENT',
+          [{ field: 'docNumber', message: 'Ya existe un deudor con este documento' }]);
       }
 
       // Si el documento ya es de otra persona de la agencia, se conservan sus datos (spec 024).
       let { persona, aviso } = await reutilizarPersona(tx, docNumber, {
-        nombres: firstName, apellidos: lastName, tipo_documento_id: docTypeId, telefono: phone, email,
+        nombres: firstName, apellidos: lastName, tipo_documento_id: docTypeId, telefono: phone, email, direccion: address,
       });
       if (!persona) {
         persona = await tx.personas.create({
@@ -248,7 +253,8 @@ class ResponsablesService {
             tipo_documento_id: docTypeId || null,
             documento: docNumber || null,
             telefono: phone,
-            email: email
+            email: email,
+            direccion: address || null,
           }
         });
       }
@@ -270,7 +276,7 @@ class ResponsablesService {
    * Actualizar responsable
    */
   async updateResponsable(id, data, alcance = {}) {
-    const { firstName, lastName, docNumber, phone, email, status } = data;
+    const { firstName, lastName, docNumber, phone, email, address, status } = data;
 
     const tipo = await validarDocumento(data);
     const docTypeId = tipo ? tipo.id : null;
@@ -303,7 +309,9 @@ class ResponsablesService {
           ...(tipo ? { tipo_documento_id: docTypeId } : {}),
           documento: docNumber,
           telefono: phone,
-          email: email
+          email: email,
+          // `undefined` no toca la dirección; `null` (vacía al editar) la borra.
+          direccion: address,
         }
       });
       await tx.responsables.update({

@@ -1,7 +1,7 @@
 const { z } = require('zod');
 const {
   nombre, numeroDocumentoOpcional, tipoDocumentoPorTexto, idTipoDocumento, telefono, email, nacimiento, tipoYNumeroJuntos,
-  clearableEmail, clearablePhone,
+  clearableEmail, clearablePhone, direccion, clearableDireccion,
 } = require('./personaCampos');
 
 // El contrato del tipo de documento es `docTypeId` (el id de `tipos_documento`); `docType` sigue
@@ -15,6 +15,8 @@ const campos = {
   docNumber: numeroDocumentoOpcional,
   phone: telefono,
   email,
+  // La dirección, para cobrarle (2026-11-29): la misma regla que la de un cliente (`personaCampos.js`).
+  address: direccion,
   birth_date: nacimiento,
 };
 
@@ -30,6 +32,7 @@ const updateResponsableSchema = z.object({
   ...campos,
   email: clearableEmail,
   phone: clearablePhone,
+  address: clearableDireccion,
   status: z.enum(['active', 'inactive']).optional()
 }).superRefine(tipoYNumeroJuntos);
 

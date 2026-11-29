@@ -85,7 +85,20 @@ const avatar = z.string().trim().max(300, 'El avatar es demasiado largo')
     'El avatar tiene que ser uno del selector')
   .nullable().optional();
 
+/**
+ * La dirección de una persona (2026-11-29; `personas.direccion`): opcional y texto libre, recortada, de hasta
+ * 200 caracteres, sin saltos de línea ni caracteres de control. La piden clientes y deudores. Al crear, vacía es
+ * «no puesta»; al editar, vacía llega como `null` y se borra (spec 046).
+ */
+const MAX_DIRECCION = 200;
+const textoDeDireccion = z.string({ invalid_type_error: 'La dirección tiene que ser texto' })
+  .trim()
+  .max(MAX_DIRECCION, `Máximo ${MAX_DIRECCION} caracteres`)
+  .refine((v) => !/[\u0000-\u001f\u007f]/.test(v), 'La dirección no puede llevar saltos de línea ni caracteres especiales');
+const direccion = z.preprocess(vacioAUndefined, textoDeDireccion.optional());
+const clearableDireccion = z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? null : v), textoDeDireccion.nullable().optional());
+
 module.exports = {
   validar, vacioAUndefined, nombre, numeroDocumento, numeroDocumentoOpcional, tipoDocumentoPorTexto, idTipoDocumento, email, telefono,
-  nacimiento, tipoYNumeroJuntos, avatar, clearableEmail, clearablePhone, clearableBirthDate,
+  nacimiento, tipoYNumeroJuntos, avatar, clearableEmail, clearablePhone, clearableBirthDate, direccion, clearableDireccion,
 };

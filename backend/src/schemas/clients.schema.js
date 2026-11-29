@@ -6,6 +6,7 @@ const {
 } = require('../utils/datosPersona');
 const {
   idTipoDocumento, tipoDocumentoPorTexto, avatar, numeroDocumento, nacimiento, clearableEmail, clearablePhone, clearableBirthDate,
+  direccion, clearableDireccion,
 } = require('./personaCampos');
 const { normalizarDestinos, MAX_LARGO } = require('../utils/destinos');
 
@@ -18,16 +19,6 @@ const validar = (mensaje) => (valor, ctx) => {
 
 // El formulario manda '' o null para "no puesto".
 const vacioAUndefined = (v) => (v === '' || v === null ? undefined : v);
-
-// La dirección (2026-11-29): opcional y texto libre, recortada y de hasta 200 caracteres, sin saltos de línea ni
-// caracteres de control. Al crear, vacía es «no puesta»; al editar, vacía llega como `null` y se borra (spec 046).
-const MAX_DIRECCION = 200;
-const textoDeDireccion = z.string({ invalid_type_error: 'La dirección tiene que ser texto' })
-  .trim()
-  .max(MAX_DIRECCION, `Máximo ${MAX_DIRECCION} caracteres`)
-  .refine((v) => !/[\u0000-\u001f\u007f]/.test(v), 'La dirección no puede llevar saltos de línea ni caracteres especiales');
-const direccion = z.preprocess(vacioAUndefined, textoDeDireccion.optional());
-const clearableDireccion = z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? null : v), textoDeDireccion.nullable().optional());
 
 const nombre = z
   .string({ required_error: 'Obligatorio', invalid_type_error: 'Obligatorio' })

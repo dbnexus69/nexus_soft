@@ -25,6 +25,25 @@ const CAMPOS_DE_RESPUESTA = {
 const esSuperadmin = (solicitante) => solicitante?.role === 'superadmin';
 
 /** El rol `superadmin` solo lo reparte otro superadministrador: existe como fila en la agencia donde vive el suyo. */
+/**
+ * El correo de una cuenta es único entre las vivas de TODAS las agencias: es el inicio de sesión
+ * (`usuarios_email_key`, parcial). El formulario solo puede revisar los de su agencia, y la RLS tampoco
+ * deja ver los de otra; la función del login (`app_identidad_por_correo`, SECURITY DEFINER) sí. Se
+ * comprueba antes de tocar nada: el choque en la base llega como un P2002 sin el campo (el índice es
+ * parcial, Prisma no lo nombra), y al crear ya se habría guardado la persona sin usuario.
+ */
+async function comprobarCorreoLibre(email, idPropio = null) {
+  if (!email) return;
+  const filas = await prisma.$queryRaw`SELECT usuario_id FROM app_identidad_por_correo(${email})`;
+  if (filas.some((f) => f.usuario_id !== idPropio)) {
+    const message = 'Este correo ya lo usa otra cuenta';
+    throw new BadRequestError(message, 'DUPLICATE_EMAIL', [{ field: 'email', message }]);
+  }
+}
+
+/** Un rol que no existe: con su campo, para que el formulario lo pinte junto al selector. */
+const rolNoValido = () => new BadRequestError('Rol no válido', 'INVALID_ROLE', [{ field: 'role', message: 'Rol no válido' }]);
+
 function comprobarRolAsignable(rol, solicitante) {
   if (rol === 'superadmin' && !esSuperadmin(solicitante)) {
     throw new ForbiddenError('Solo un superadministrador puede asignar ese rol');
@@ -270,6 +289,10 @@ class UsersService {
 
   async createUser(data, solicitante) {
     comprobarRolAsignable(data.role, solicitante);
+    // Antes de tocar la persona: un choque después la dejaba guardada sin usuario.
+    await comprobarCorreoLibre(data.email);
+    const roles = await prisma.roles.findFirst({ where: { nombre: data.role } });
+    if (!roles) throw rolNoValido();
     // Un alta inactiva no ocupa cupo. Esta primera comprobación corta antes de tocar la persona
     // (que `reutilizarPersona` puede actualizar); la que vale es la de la transacción del final.
     const activa = (data.status || 'active') === 'active';
@@ -286,7 +309,8 @@ class UsersService {
         include: { personas: true }
       });
       if (existingUser && !existingUser.personas.deleted_at) {
-        throw new BadRequestError('Este número de documento ya está registrado como usuario activo');
+        throw new BadRequestError('Este número de documento ya está registrado como usuario activo', 'DUPLICATE_DOCUMENT',
+          [{ field: 'docNumber', message: 'Este número de documento ya está registrado como usuario activo' }]);
       }
         // Si la persona quedó como usuario dado de baja, se REVIVE esa fila en
         // vez de crear otra. `usuarios.persona_id` es `@unique`, así que crear
@@ -320,11 +344,6 @@ class UsersService {
           status: data.status || 'active'
         }
       });
-    }
-
-    const roles = await prisma.roles.findFirst({ where: { nombre: data.role } });
-    if (!roles) {
-      throw new BadRequestError('Rol no válido');
     }
 
     const usuario = await prisma.transaccion(async (tx) => {
@@ -382,6 +401,7 @@ class UsersService {
       throw new NotFoundError('Usuario no encontrado');
     }
     comprobarEdicion(usuario, data, solicitante);
+    if (data.email && data.email !== usuario.email.toLowerCase()) await comprobarCorreoLibre(data.email, id);
     // Quitarle el rol o desactivar al último superadministrador activo deja la aplicación sin quien
     // gestione agencias y permisos, igual que darlo de baja (`removeUser`).
     const stopsBeingSuperadmin = usuario.roles.nombre === 'superadmin' && usuario.status === 'active'
@@ -416,7 +436,7 @@ class UsersService {
     if (data.password_hash) updateData.password_hash = data.password_hash;
     if (data.role) {
       const roles = await prisma.roles.findFirst({ where: { nombre: data.role } });
-      if (!roles) throw new BadRequestError('Rol no válido');
+      if (!roles) throw rolNoValido();
       updateData.rol_id = roles.id;
     }
     if (data.status) updateData.status = data.status;
@@ -437,7 +457,8 @@ class UsersService {
       if (data.docNumber) {
         const existingDoc = await tx.personas.findFirst({ where: { documento: data.docNumber } });
         if (existingDoc && existingDoc.id !== usuario.persona_id) {
-          throw new BadRequestError('Este número de documento ya está asignado a otra persona en el sistema');
+          throw new BadRequestError('Este número de documento ya está asignado a otra persona en el sistema', 'DUPLICATE_DOCUMENT',
+            [{ field: 'docNumber', message: 'Este número de documento ya está asignado a otra persona en el sistema' }]);
         }
       }
       if (Object.keys(personaUpdate).length > 0) {

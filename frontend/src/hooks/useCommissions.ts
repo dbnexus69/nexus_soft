@@ -71,9 +71,11 @@ export function useCommissions() {
     return created;
   };
 
+  /** Devuelve la respuesta mínima del servidor (el id y lo enviado, ya guardado) para combinarla con la fila. */
   const handleUpdateAgent = async (id: number, agentUpdate: Record<string, unknown>) => {
-    await api.updateCommissionAgent(id, agentUpdate);
+    const reply = await api.updateCommissionAgent(id, agentUpdate);
     await fetchCommissionAgents(lastAgentParams.current);
+    return reply;
   };
 
   const handleDeleteAgent = async (id: number) => {

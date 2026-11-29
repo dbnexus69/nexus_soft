@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowLeft, Check, ChevronRight, Copy, Pencil, X } from 'lucide-react';
+import { Button } from '../ui/Button';
 import { Pagination } from '../ui/Pagination';
 import { SKELETON } from '../ui/Skeleton';
 import { RightPanel } from '../layout/RightPanel';
@@ -10,14 +11,27 @@ import { useData } from '../../context/DataContext';
 import { usePermissions } from '../../context/PermissionsContext';
 import type { CommissionAgent, CommissionSettlement, Sale } from '../../types';
 import { MinimumProgress } from './AgentCard';
+import { AgentFields, useAgentForm } from './AgentForm';
 import { apiMessage, canWithdraw, paymentMinimum } from './commissionRules';
 
 interface AgentDetailPanelProps {
   isOpen: boolean;
   onClose: () => void;
   agent: CommissionAgent | null;
-  /** Abre el formulario de edición. Sin él no hay botón «Editar»: quien no puede editar no lo ve. */
-  onEdit?: (agent: CommissionAgent) => void;
+  /** Guarda la edición del comisionista. Sin él no hay botón «Editar»: quien no puede editar no lo ve. */
+  onSave?: (changes: Record<string, unknown>) => Promise<void>;
+  /** Si el panel muestra el formulario en vez de la ficha. Lo lleva la página (`useDetailPanel`): «Editar» de la tarjeta abre aquí. */
+  editing?: boolean;
+  onEditingChange?: (editing: boolean) => void;
+  /** Avisa si hay cambios sin guardar: `useDetailPanel` no cambia de comisionista sin preguntar. */
+  onDirtyChange?: (dirty: boolean) => void;
+  /** Se pidió abrir a otro comisionista con cambios sin guardar: el panel pregunta y responde con `onSwitchResolved`. */
+  switchRequested?: boolean;
+  onSwitchResolved?: (proceed: boolean) => void;
+  /** Un guardado de una edición que ya se dejó falló: no hay formulario donde pintarlo. */
+  onBackgroundSaveError?: (message: string) => void;
+  /** Los comisionistas cargados, para avisar de un documento repetido antes de enviar. */
+  knownAgents?: CommissionAgent[];
   /**
    * Abre la liquidación (la `SettleModal` de la página). Solo se ofrece cuando ya llegó a su mínimo; sin él no hay
    * «Liquidar»: liquidar es `commissions.create`.
@@ -162,8 +176,15 @@ function ListError({ message, onRetry }: { message: string; onRetry: () => void 
  *   que registró quien mira, y el panel lo dice; sin ver ventas no hay lista.
  * - Los pagos salen de `GET /commissions/settlements?agentId=`.
  * - Escape vuelve de la venta a la ficha, y de la ficha cierra; el foco vuelve a quien abrió.
+ * - «Editar» convierte la ficha en el formulario en el mismo panel (2026-11-29, como un usuario o un deudor), con la
+ *   barra de guardar fija abajo. Salir con cambios sin guardar (Cancelar, Escape, cerrar o abrir a otro comisionista)
+ *   pregunta antes de descartarlos. Registrar uno nuevo sigue en `AgentFormModal`, con los mismos campos (`AgentForm`).
  */
-export default function AgentDetailPanel({ isOpen, onClose, agent, onEdit, onSettle, refreshKey = 0 }: AgentDetailPanelProps) {
+export default function AgentDetailPanel({
+  isOpen, onClose, agent, onSettle, refreshKey = 0,
+  onSave, editing = false, onEditingChange, onDirtyChange, switchRequested = false, onSwitchResolved, onBackgroundSaveError,
+  knownAgents = [],
+}: AgentDetailPanelProps) {
   const { data } = useData();
   const { scopeOf } = usePermissions();
   const salesScope = scopeOf('sales', 'view');
@@ -184,6 +205,27 @@ export default function AgentDetailPanel({ isOpen, onClose, agent, onEdit, onSet
 
   const [openSale, setOpenSale] = useState<Sale | null>(null);
   const [copied, setCopied] = useState(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
+
+  // Editar es un modo del mismo panel, no un diálogo encima. El formulario se rehace al entrar.
+  const isEditing = editing && Boolean(onSave);
+  const form = useAgentForm({
+    agent, documentTypes: data.config.documentTypes || [], knownAgents, onSave: onSave ?? (async () => {}), resetKey: isEditing,
+    onStaleError: (message) => onBackgroundSaveError?.(`No se guardaron los cambios de ${agent?.name ?? 'el comisionista'}. ${message}`),
+  });
+  // Salir con cambios sin guardar pregunta antes: `cancel` vuelve a la ficha, `close` cierra el panel y `switch` abre a
+  // otro comisionista (lo pide `useDetailPanel`).
+  const [pendingExit, setPendingExit] = useState<null | 'cancel' | 'close' | 'switch'>(null);
+  // Mientras guarda no cuenta como cambio pendiente (los campos están bloqueados): el guardado sigue su curso.
+  const hasUnsavedChanges = isEditing && form.isDirty && !form.isSaving;
+  useEffect(() => { onDirtyChange?.(hasUnsavedChanges); }, [hasUnsavedChanges]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (switchRequested) setPendingExit('switch'); }, [switchRequested]);
+  useEffect(() => {
+    setPendingExit(null);
+    if (!isEditing) return;
+    const frame = requestAnimationFrame(() => bodyRef.current?.querySelector<HTMLElement>('input, select')?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [isEditing]);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const headingRef = useRef<HTMLHeadingElement>(null);
   // Quién abrió el panel y qué venta se abrió, para devolverles el foco.
@@ -207,6 +249,34 @@ export default function AgentDetailPanel({ isOpen, onClose, agent, onEdit, onSet
   const close = () => {
     onClose();
     requestAnimationFrame(() => opener.current?.focus());
+  };
+  const startEditing = () => onEditingChange?.(true);
+  const finishEditing = () => {
+    onEditingChange?.(false);
+    requestAnimationFrame(() => headingRef.current?.focus());
+  };
+  // Una solicitud de abrir a otro comisionista se responde siempre: si se sigue editando o se sale por otra vía, queda
+  // rechazada. Si no, `useDetailPanel` la guardaba y la siguiente vez no volvía a preguntar.
+  const dropSwitchRequest = () => { if (switchRequested) onSwitchResolved?.(false); };
+  const requestExit = (kind: 'cancel' | 'close') => {
+    if (hasUnsavedChanges) { setPendingExit(kind); return; }
+    setPendingExit(null);
+    if (kind === 'close') { onEditingChange?.(false); close(); } else finishEditing();
+  };
+  const keepEditing = () => {
+    dropSwitchRequest();
+    setPendingExit(null);
+  };
+  const discard = () => {
+    const kind = pendingExit;
+    setPendingExit(null);
+    if (kind === 'switch') { onSwitchResolved?.(true); return; }
+    dropSwitchRequest();
+    if (kind === 'close') { onEditingChange?.(false); close(); }
+    else finishEditing();
+  };
+  const save = async () => {
+    if (await form.submit()) finishEditing();
   };
   const showSale = (sale: Sale, trigger: HTMLElement) => { saleTrigger.current = trigger; setOpenSale(sale); };
   const backToAgent = () => {
@@ -235,7 +305,7 @@ export default function AgentDetailPanel({ isOpen, onClose, agent, onEdit, onSet
   const docTypeLabel = documentTypeName(data.config.documentTypes, agent.docTypeId, agent.docType);
 
   return (
-    <RightPanel open={isOpen} label={openSale ? `Venta de ${agent.name}` : `Detalle de ${agent.name}`}>
+    <RightPanel open={isOpen} label={openSale ? `Venta de ${agent.name}` : isEditing ? `Editar a ${agent.name}` : `Detalle de ${agent.name}`}>
       <div
         className="relative flex min-h-full flex-col"
         onKeyDown={e => {
@@ -243,7 +313,7 @@ export default function AgentDetailPanel({ isOpen, onClose, agent, onEdit, onSet
           // suben por el árbol de React hasta aquí: su Escape no debe cerrar la venta ni el panel.
           if (e.key !== 'Escape' || !e.currentTarget.contains(e.target as Node)) return;
           e.stopPropagation();
-          if (openSale) backToAgent(); else close();
+          if (openSale) backToAgent(); else if (pendingExit) keepEditing(); else requestExit(isEditing ? 'cancel' : 'close');
         }}
       >
         <header className="sticky top-0 z-10 border-b border-slate-200/60 bg-[#ffffff] px-4 py-3 dark:border-slate-800/85 dark:bg-[#0d0f17]">
@@ -266,7 +336,7 @@ export default function AgentDetailPanel({ isOpen, onClose, agent, onEdit, onSet
             </div>
             <button
               type="button"
-              onClick={close}
+              onClick={() => requestExit('close')}
               aria-label="Cerrar el detalle"
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-highlight dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
             >
@@ -280,7 +350,7 @@ export default function AgentDetailPanel({ isOpen, onClose, agent, onEdit, onSet
           // comisión, el cliente ni el estado (spec 045), que es todo lo que la ficha muestra de una venta.
           <SaleDetailContent key={openSale.id} selectedSale={openSale} layout="panel" />
         ) : (
-          <div className="flex-1 space-y-6 p-4">
+          <div ref={bodyRef} className="flex-1 space-y-6 p-4">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-200">
                 {agent.type || 'Comisionista'}
@@ -290,6 +360,13 @@ export default function AgentDetailPanel({ isOpen, onClose, agent, onEdit, onSet
                 {active ? 'Activo' : 'Inactivo'}
               </span>
             </div>
+
+            {isEditing ? (
+              // Mientras guarda, los campos se bloquean: lo escrito ahí no iría en el guardado.
+              <fieldset disabled={form.isSaving} className="min-w-0">
+                <AgentFields form={form} documentTypes={data.config.documentTypes || []} />
+              </fieldset>
+            ) : (<>
 
             <div>
               <p className="font-heading text-2xl font-semibold tabular-nums text-primary dark:text-white">{formatCurrency(Number(agent.accumulated || 0))}</p>
@@ -353,17 +430,17 @@ export default function AgentDetailPanel({ isOpen, onClose, agent, onEdit, onSet
               ) : (
                 <p className="text-sm text-slate-600 dark:text-slate-300">
                   No tiene una cuenta registrada.
-                  {onEdit && (
-                    <> <button type="button" onClick={() => onEdit(agent)} className="font-semibold text-highlight underline underline-offset-2 hover:opacity-80">Agregar cuenta</button></>
+                  {onSave && (
+                    <> <button type="button" onClick={startEditing} className="font-semibold text-highlight underline underline-offset-2 hover:opacity-80">Agregar cuenta</button></>
                   )}
                 </p>
               )}
             </section>
 
-            {onEdit && (
+            {onSave && (
               <button
                 type="button"
-                onClick={() => onEdit(agent)}
+                onClick={startEditing}
                 className="flex h-9 items-center gap-1.5 rounded-lg border border-gray-border px-3 text-sm font-semibold text-gray-700 hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-highlight dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 <Pencil size={14} aria-hidden="true" /> Editar
@@ -433,6 +510,29 @@ export default function AgentDetailPanel({ isOpen, onClose, agent, onEdit, onSet
                 />
               )}
             </section>
+            </>)}
+          </div>
+        )}
+
+        {isEditing && !openSale && (
+          // La barra queda fija abajo: el botón de guardar se ve sin bajar, aunque el formulario sea largo.
+          <div className="sticky bottom-0 z-10 border-t border-slate-200 bg-[#ffffff] px-4 py-3 dark:border-slate-800 dark:bg-[#0d0f17]">
+            {pendingExit ? (
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                  {pendingExit === 'switch' ? `Hay cambios sin guardar en ${agent.name}.` : 'Hay cambios sin guardar.'}
+                </p>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" onClick={keepEditing}>Seguir editando</Button>
+                  <Button variant="danger" size="sm" onClick={discard}>Descartar cambios</Button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => requestExit('cancel')} disabled={form.isSaving}>Cancelar</Button>
+                <Button onClick={save} disabled={form.isSaving}>{form.isSaving ? 'Guardando...' : 'Guardar cambios'}</Button>
+              </div>
+            )}
           </div>
         )}
       </div>

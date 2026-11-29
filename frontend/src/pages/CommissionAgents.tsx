@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Coins, Wallet, History, TrendingUp, AlertCircle, Loader2 } from "lucide-react";
 import type { CommissionAgent } from "../types";
@@ -12,6 +12,7 @@ import { useCommissionsContext } from "../context/CommissionsContext";
 import { usePermissions } from "../context/PermissionsContext";
 import { getLinkIcon } from "../components/layout/navigation";
 import AgentDetailPanel from "../components/commissions/AgentDetailPanel";
+import { useDetailPanel } from "../components/layout/useDetailPanel";
 import { AgentsTab } from "../components/commissions/AgentsTab";
 import { PayablesTab } from "../components/commissions/PayablesTab";
 import { SettlementsHistoryTab } from "../components/commissions/SettlementsHistoryTab";
@@ -34,18 +35,17 @@ type TabId = (typeof TABS)[number]["id"];
 export default function CommissionAgents() {
   const {
     agents, agentsMeta, loadingAgents, agentsError, reloadAgents, settlements, settlementsMeta, loadingSettlements,
-    fetchCommissionAgents, fetchSettlements, handleDeleteAgent,
+    fetchCommissionAgents, fetchSettlements, handleDeleteAgent, handleUpdateAgent,
   } = useCommissionsContext();
   const { canCreate, canEdit, canDelete } = usePermissions();
 
   const [activeTab, setActiveTab] = useState<TabId>("agents");
   const [search, setSearch] = useState("");
-  // Diálogos: `undefined` cerrado; en el de edición, `null` es «nuevo».
-  const [editing, setEditing] = useState<CommissionAgent | null | undefined>(undefined);
+  // La modal solo registra comisionistas nuevos: editar es un modo del panel.
+  const [creating, setCreating] = useState(false);
   const [settling, setSettling] = useState<CommissionAgent | null>(null);
   // Liquidar es `commissions.create` en el servidor: sin él, ni la tarjeta, ni «Por pagar» ni el panel ofrecen «Liquidar».
   const settle = canCreate("commissions") ? setSettling : undefined;
-  const [details, setDetails] = useState<CommissionAgent | null>(null);
   const [deleting, setDeleting] = useState<CommissionAgent | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [toast, setToast] = useState<{ ok: boolean; message: string } | null>(null);
@@ -53,8 +53,19 @@ export default function CommissionAgents() {
   const [payablesKey, setPayablesKey] = useState(0);
   // Sube al liquidar o si el acumulado cambió al hacerlo: el panel del comisionista relee sus ventas y sus pagos.
   const [detailsKey, setDetailsKey] = useState(0);
+  // Qué comisionista muestra el panel y si está editando: «Ver detalle» lo abre, «Editar» lo abre ya editando, y abrir
+  // a otro con cambios sin guardar pregunta antes (`useDetailPanel`, el mismo de Usuarios y Deudores).
+  const agentPanel = useDetailPanel(canEdit("commissions"));
+  // La copia del clic, por si el comisionista sale de la página cargada (otra búsqueda u otra página) con el panel abierto.
+  const openedAgents = useRef(new Map<number, CommissionAgent>());
+  const openAgent = (agent: CommissionAgent, edit = false) => {
+    openedAgents.current.set(agent.id, agent);
+    agentPanel.open(agent, edit);
+  };
   // El panel toma al comisionista de la lista, no la copia del clic, para reflejar lo editado o liquidado.
-  const detailsAgent = details ? agents.find(agent => agent.id === details.id) ?? details : null;
+  const detailsAgent = agentPanel.selectedId != null
+    ? agents.find(agent => agent.id === agentPanel.selectedId) ?? openedAgents.current.get(agentPanel.selectedId) ?? null
+    : null;
 
   // La búsqueda va al servidor (por nombre o documento), con una pausa al escribir.
   useEffect(() => {
@@ -74,7 +85,7 @@ export default function CommissionAgents() {
     try {
       await handleDeleteAgent(deleting.id);
       // Su panel no sigue abierto enseñando a alguien que ya no existe.
-      if (details?.id === deleting.id) setDetails(null);
+      if (agentPanel.selectedId === deleting.id) agentPanel.close();
       notify(true, "Comisionista eliminado correctamente");
       setDeleting(null);
     } catch (err: any) {
@@ -115,7 +126,7 @@ export default function CommissionAgents() {
           <ListToolbar
             title={TABS.find(tab => tab.id === activeTab)?.label || "Comisionistas"}
             search={activeTab === "agents" ? { value: search, onChange: setSearch, placeholder: "Buscar por nombre o documento" } : undefined}
-            actions={canCreate("commissions") && <CreateButton label="Nuevo comisionista" onClick={() => setEditing(null)} />}
+            actions={canCreate("commissions") && <CreateButton label="Nuevo comisionista" onClick={() => setCreating(true)} />}
           />
           <div className="p-4 sm:p-6">
             {activeTab === "agents" && (
@@ -130,8 +141,8 @@ export default function CommissionAgents() {
                 canEdit={canEdit("commissions")}
                 canDelete={canDelete("commissions")}
                 onPageChange={changePage}
-                onDetails={setDetails}
-                onEdit={agent => setEditing(agent)}
+                onDetails={agent => openAgent(agent)}
+                onEdit={agent => openAgent(agent, true)}
                 onDelete={setDeleting}
                 onSettle={settle}
               />
@@ -152,12 +163,10 @@ export default function CommissionAgents() {
       </section>
 
       <AgentFormModal
-        isOpen={editing !== undefined}
-        agent={editing ?? null}
+        isOpen={creating}
         knownAgents={agents}
-        onClose={() => setEditing(undefined)}
+        onClose={() => setCreating(false)}
         onSaved={message => notify(true, message)}
-        onError={message => notify(false, message)}
       />
 
       <SettleModal
@@ -188,15 +197,26 @@ export default function CommissionAgents() {
         </p>
       </Modal>
 
-      {/* `key`: cada comisionista monta su propio panel, así sus ventas y pagos nunca pasan al siguiente. */}
+      {/* `key`: cada comisionista monta su propio panel, así sus ventas, pagos y edición nunca pasan al siguiente. */}
       <AgentDetailPanel
-        key={detailsAgent?.id}
+        key={detailsAgent?.id ?? "none"}
         isOpen={!!detailsAgent}
-        onClose={() => setDetails(null)}
+        onClose={agentPanel.close}
         agent={detailsAgent}
-        onEdit={canEdit("commissions") ? agent => setEditing(agent) : undefined}
+        knownAgents={agents}
+        onSave={detailsAgent && canEdit("commissions")
+          ? async (changes) => {
+              const reply = await handleUpdateAgent(detailsAgent.id, changes);
+              // Si tras releer ya no está en la página (se buscó por su nombre y se le cambió), el panel sigue con su
+              // copia: la respuesta mínima combinada con la fila, no lo de antes de guardar.
+              openedAgents.current.set(detailsAgent.id, { ...detailsAgent, ...reply });
+              notify(true, "Comisionista actualizado correctamente");
+            }
+          : undefined}
+        onBackgroundSaveError={message => notify(false, message)}
         onSettle={settle}
         refreshKey={detailsKey}
+        {...agentPanel.panelProps}
       />
     </div>
   );

@@ -1,38 +1,58 @@
 const { z } = require('zod');
 const {
   numeroDocumentoOpcional, tipoDocumentoPorTexto, idTipoDocumento, telefono, tipoYNumeroJuntos, avatar,
+  email, clearableEmail, clearablePhone,
 } = require('./personaCampos');
 
-const createAgentSchema = z.object({
-  name: z.string({ required_error: 'Nombre es requerido' }),
-  type: z.string().nullable().optional(),
+// El nombre o la razón social: no se restringe a letras, porque un comisionista puede ser una empresa.
+// El tope es el del formulario (`AgentFormModal`).
+const nombreDelComisionista = z
+  .string({ required_error: 'El nombre es obligatorio', invalid_type_error: 'El nombre es obligatorio' })
+  .trim()
+  .min(1, 'El nombre es obligatorio')
+  .max(160, 'Máximo 160 caracteres');
+
+// Un texto libre y opcional (categoría, datos bancarios): vacío es `null`, así al editar se borra.
+const textoOpcional = (max) => z.preprocess(
+  (v) => (typeof v === 'string' && v.trim() === '' ? null : v),
+  z.string({ invalid_type_error: 'Tiene que ser texto' }).trim().max(max, `Máximo ${max} caracteres`).nullable().optional(),
+);
+
+// La columna es el enum `AgentStatus`: otro valor llegaba a Prisma y respondía 500.
+const estado = z.enum(['Activo', 'Inactivo'], { errorMap: () => ({ message: 'El estado es Activo o Inactivo' }) }).optional();
+
+const minimoParaRetirar = z.coerce
+  .number({ invalid_type_error: 'El mínimo para retirar es un número' })
+  .min(0, 'El mínimo para retirar no puede ser negativo')
+  .optional();
+
+// Los campos que comparten crear y editar. Teléfono y correo siguen las reglas de las personas; al editar,
+// vaciarlos los borra (spec 046), al crear vacío es «no puesto».
+const camposComunes = {
+  type: textoOpcional(50),
   docTypeId: idTipoDocumento,
   docType: tipoDocumentoPorTexto,
   docNumber: numeroDocumentoOpcional,
-  phone: telefono,
-  email: z.string().email('Email inválido').nullable().optional().or(z.literal('')),
-  paymentThreshold: z.coerce.number({ invalid_type_error: 'El mínimo para retirar es un número' }).min(0, 'El mínimo para retirar no puede ser negativo').optional(),
-  status: z.string().optional(),
+  paymentThreshold: minimoParaRetirar,
+  status: estado,
   avatar,
-  banco: z.string().nullable().optional(),
-  tipoCuenta: z.string().nullable().optional(),
-  numeroCuenta: z.string().nullable().optional()
-}).superRefine(tipoYNumeroJuntos); // el nombre no se restringe a letras: un comisionista puede ser una empresa
+  banco: textoOpcional(100),
+  tipoCuenta: textoOpcional(30),
+  numeroCuenta: textoOpcional(30),
+};
+
+const createAgentSchema = z.object({
+  ...camposComunes,
+  name: nombreDelComisionista,
+  phone: telefono,
+  email,
+}).superRefine(tipoYNumeroJuntos);
 
 const updateAgentSchema = z.object({
-  name: z.string().optional(),
-  type: z.string().optional(),
-  docTypeId: idTipoDocumento,
-  docType: tipoDocumentoPorTexto,
-  docNumber: numeroDocumentoOpcional,
-  phone: telefono,
-  email: z.string().email('Email inválido').nullable().optional().or(z.literal('')),
-  paymentThreshold: z.coerce.number({ invalid_type_error: 'El mínimo para retirar es un número' }).min(0, 'El mínimo para retirar no puede ser negativo').optional(),
-  status: z.string().optional(),
-  avatar,
-  banco: z.string().nullable().optional(),
-  tipoCuenta: z.string().nullable().optional(),
-  numeroCuenta: z.string().nullable().optional()
+  ...camposComunes,
+  name: nombreDelComisionista.optional(),
+  phone: clearablePhone,
+  email: clearableEmail,
 }).superRefine(tipoYNumeroJuntos);
 
 const createSettlementSchema = z.object({

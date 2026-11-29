@@ -208,7 +208,8 @@ class CommissionsService {
         include: { personas: true }
       });
       if (existingAgent && !existingAgent.personas.deleted_at) {
-        throw new BadRequestError('Este número de documento ya está registrado como comisionista activo');
+        throw new BadRequestError('Este número de documento ya está registrado como comisionista activo', 'DUPLICATE_DOCUMENT',
+          [{ field: 'docNumber', message: 'Ya existe un comisionista con este documento' }]);
       }
     }
 
@@ -289,7 +290,8 @@ class CommissionsService {
           where: { documento: data.docNumber }
         });
         if (existingDoc && existingDoc.id !== agent.persona_id) {
-          throw new BadRequestError('Este número de documento ya está asignado a otra persona en el sistema');
+          throw new BadRequestError('Este número de documento ya está asignado a otra persona en el sistema', 'DUPLICATE_DOCUMENT',
+            [{ field: 'docNumber', message: 'Este documento ya lo tiene otra persona de la agencia' }]);
         }
       }
       personaUpdate.documento = data.docNumber || null;

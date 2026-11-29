@@ -20,6 +20,8 @@ interface SaleDetailContentProps {
   selectedSale: Sale;
   /** `panel`: el panel derecho (480 px); los metadatos van en dos columnas en vez de tres. */
   layout?: 'dialog' | 'panel';
+  /** Una corrección cambió la venta (su total puede cambiar): quien la muestra relee lo que dependa de ella. */
+  onSaleChanged?: () => void;
 }
 
 /**
@@ -49,7 +51,7 @@ const Meta = memo(function Meta({ etiqueta, valor }: { etiqueta: string; valor: 
  * un servicio había que abrir un SEGUNDO modal, uno por categoría. Ahora cada
  * servicio se despliega en su sitio, con la forma que le corresponde.
  */
-export function SaleDetailContent({ selectedSale, layout = "dialog" }: SaleDetailContentProps) {
+export function SaleDetailContent({ selectedSale, layout = "dialog", onSaleChanged }: SaleDetailContentProps) {
   const [fullSale, setFullSale] = useState<Sale | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -157,6 +159,7 @@ export function SaleDetailContent({ selectedSale, layout = "dialog" }: SaleDetai
         ? "Corrección guardada. El voucher ya se envió al cliente: reenvíalo si hace falta."
         : "Corrección guardada.");
     if (!result.changed || !sale) return;
+    onSaleChanged?.();
     const id = sale.id;
     setHistorial(null);
     setVerHistorial(false);
@@ -172,7 +175,7 @@ export function SaleDetailContent({ selectedSale, layout = "dialog" }: SaleDetai
     } catch {
       if (ventaAbierta.current === id) setError("La corrección se guardó, pero no se pudo recargar la venta");
     }
-  }, [sale, abierta]);
+  }, [sale, abierta, onSaleChanged]);
 
   // Derivados durante el render, no en estado ni en efectos.
   const cifras = useMemo(() => {

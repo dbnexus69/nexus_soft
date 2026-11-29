@@ -11,9 +11,8 @@ import { Badge } from '../components/ui/Badge';
 import { Modal } from '../components/ui/Modal';
 import { FormField, Input, Select } from '../components/ui/Form';
 import { TableRow, TableCell } from '../components/ui/Table';
-import DebtorDetailModal from '../components/responsables/DebtorDetailModal';
+import DebtorDetailPanel from '../components/responsables/DebtorDetailPanel';
 import { useData } from '../context/DataContext';
-import * as api from '../api';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../context/PermissionsContext';
 import { formatDate, capitalizeName, formatId, todayStr } from '../utils/formatters';
@@ -27,7 +26,7 @@ import { DatePicker } from '../components/sales/forms/TicketForm';
 import { getLinkIcon } from '../components/layout/navigation';
 
 export default function ResponsibleParties() {
-  const { data, addResponsable, updateResponsable, setResponsableStatus, fetchResponsables } = useData();
+  const { data, addResponsable, updateResponsable, setResponsableStatus, fetchResponsables, refreshResponsable } = useData();
   const { user } = useAuth();
   const { permissions, canCreate, scopeOf } = usePermissions();
   // Editar según su alcance (spec 026): todos, o solo los que creó.
@@ -238,6 +237,7 @@ export default function ResponsibleParties() {
 
   const handleToggleStatus = (responsable: Responsable) => {
     if (!puedeEditar(responsable)) return;
+    if (responsable.status === 'active' && (responsable.deudaTotal || 0) > 0) return;
     setConfirmToggle({
       id: responsable.id,
       name: responsable.name,
@@ -276,6 +276,11 @@ export default function ResponsibleParties() {
     setSelectedResponsable(responsable);
     setIsDetailOpen(true);
   };
+  // El panel lee al deudor de la lista viva, no de la copia guardada al abrirlo: tras editarlo o cambiar su
+  // estado desde el mismo panel, muestra lo nuevo.
+  const panelResponsable = selectedResponsable
+    ? data.responsables.find(r => r.id === selectedResponsable.id) ?? selectedResponsable
+    : null;
 
   const stats = useMemo(() => {
     const responsablesToCalc = data.responsables;
@@ -332,19 +337,6 @@ export default function ResponsibleParties() {
     setCurrentPage(1);
   }, [searchTerm, statusFilter]);
 
-
-  // Los vuelos del responsable se piden al servidor cuando se abre su detalle.
-  // Antes se filtraba la lista global de vuelos, que ya no se carga entera.
-  const [responsableFlights, setResponsableFlights] = useState<any[]>([]);
-
-  useEffect(() => {
-    if (!selectedResponsable) { setResponsableFlights([]); return; }
-    let vivo = true;
-    api.listFlights({ search: selectedResponsable.name, perPage: 50 })
-      .then((res) => { if (vivo) setResponsableFlights(res?.data || []); })
-      .catch(() => { if (vivo) setResponsableFlights([]); });
-    return () => { vivo = false; };
-  }, [selectedResponsable]);
 
   // Sin retorno temprano: la página se pinta y la tabla trae su esqueleto,
   // así el alto no salta ni desaparecen los filtros en cada carga.
@@ -488,7 +480,12 @@ export default function ResponsibleParties() {
                         variant="outline" 
                         size="sm" 
                         onClick={() => handleToggleStatus(responsable)}
-                        title={responsable.status === 'active' ? 'Desactivar' : 'Activar'}
+                        // El servidor no desactiva a quien debe: se dice aquí en vez de fallar al confirmar.
+                        disabled={responsable.status === 'active' && (responsable.deudaTotal || 0) > 0}
+                        title={responsable.status === 'active'
+                          ? ((responsable.deudaTotal || 0) > 0 ? 'No se puede desactivar: tiene deuda pendiente' : 'Desactivar')
+                          : 'Activar'}
+                        aria-label={`${responsable.status === 'active' ? 'Desactivar' : 'Activar'} a ${responsable.name}`}
                         className="hover:bg-red-50 hover:text-red-600 hover:border-red-200"
                       >
                         <UserX size={14} className="text-red-500" />
@@ -630,11 +627,16 @@ export default function ResponsibleParties() {
         </div>
       </Modal>
 
-      <DebtorDetailModal
-        isOpen={isDetailOpen} 
-        onClose={() => setIsDetailOpen(false)} 
-        responsable={selectedResponsable} 
-        responsableFlights={responsableFlights} 
+      <DebtorDetailPanel
+        // Cada deudor monta su propio panel: sus ventas y su página no pasan al siguiente.
+        key={panelResponsable?.id ?? 'none'}
+        isOpen={isDetailOpen}
+        onClose={() => setIsDetailOpen(false)}
+        responsable={panelResponsable}
+        onEdit={panelResponsable && puedeEditar(panelResponsable) ? handleOpenModal : undefined}
+        onToggleStatus={panelResponsable && puedeEditar(panelResponsable) ? handleToggleStatus : undefined}
+        // Si falla, el panel sigue con la deuda de la lista: no es un error que bloquee nada.
+        onRefresh={panelResponsable ? () => { refreshResponsable(panelResponsable.id).catch(() => {}); } : undefined}
       />
 
     </div>

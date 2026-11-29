@@ -49,6 +49,7 @@ interface DataContextType {
   addResponsable: (responsable: Record<string, unknown>) => Promise<void>;
   updateResponsable: (id: number, responsable: Record<string, unknown>) => Promise<void>;
   setResponsableStatus: (id: number, status: Responsable['status']) => Promise<void>;
+  refreshResponsable: (id: number) => Promise<void>;
   updateFlight: (id: string, flight: (Partial<Flight> & { sinEnvio?: boolean }) | FormData) => Promise<{ emailStatus?: string }>;
   addConfigItem: (section: ConfigSection, item: Record<string, unknown>) => Promise<Record<string, unknown>>;
   updateConfigItem: (section: ConfigSection, id: number, item: Record<string, unknown>) => Promise<void>;
@@ -384,6 +385,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
   };
 
 
+  // Relee a un deudor (su deuda incluida) y lo mezcla con su fila: al abrir su detalle y tras corregir una de sus
+  // ventas. Más barato que releer la lista entera, y la tabla y el panel quedan con la misma cifra.
+  const refreshResponsable = async (id: number) => {
+    const res = await api.getResponsable(id, { includeSales: true });
+    const fresh = res.data;
+    setData(prev => ({
+      ...prev,
+      responsables: prev.responsables.map(r => r.id === id ? { ...r, ...fresh } : r)
+    }));
+  };
+
   const updateFlight = async (id: string, flightUpdate: (Partial<Flight> & { sinEnvio?: boolean }) | FormData) => {
     // Devuelve el resultado para que la pantalla decida qué hacer. Ya no parchea
     // `data.flights`: esa lista no existe (ver fetchFlights).
@@ -505,6 +517,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       addResponsable,
       updateResponsable,
       setResponsableStatus,
+      refreshResponsable,
       updateFlight,
       addConfigItem,
       updateConfigItem,

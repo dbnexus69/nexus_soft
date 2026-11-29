@@ -6,7 +6,7 @@ import { Pagination } from '../ui/Pagination';
 import { SKELETON } from '../ui/Skeleton';
 import { RightPanel } from '../layout/RightPanel';
 import { SaleDetailContent } from '../sales/SaleDetailContent';
-import { formatCurrency, formatDate, formatSaleId } from '../../utils/formatters';
+import { documentTypeName, formatCurrency, formatDate, formatSaleId } from '../../utils/formatters';
 import { saleStatusLabel } from '../../utils/saleStatus';
 import * as api from '../../api';
 import { useAuth } from '../../context/AuthContext';
@@ -169,8 +169,8 @@ export default function UserDetailPanel({
     setError(null);
     Promise.all([
       api.listSales({ asesorId: user.id, page, perPage: PER_PAGE, sortOrder: 'desc' }),
-      // El resumen es del usuario entero, así que se pide con la primera página y no con cada una.
-      page === 1 ? api.getUser(user.id) : Promise.resolve(null),
+      // El resumen es del usuario entero: se pide con la primera página, o al reintentar o tras corregir una venta.
+      page === 1 || retry > 0 ? api.getUser(user.id) : Promise.resolve(null),
     ])
       .then(([list, detail]: any[]) => {
         if (current !== request.current) return;
@@ -274,7 +274,13 @@ export default function UserDetailPanel({
 
         {openSale ? (
           // `key`: con cada venta el detalle empieza de cero.
-          <SaleDetailContent key={openSale.id} selectedSale={openSale} layout="panel" />
+          <SaleDetailContent
+            key={openSale.id}
+            selectedSale={openSale}
+            layout="panel"
+            // Corregir puede cambiar el total: se releen la lista y el resumen de lo vendido.
+            onSaleChanged={() => setRetry(n => n + 1)}
+          />
         ) : (
           <div ref={bodyRef} className="flex-1 space-y-6 p-4">
             <div className="flex flex-wrap items-center gap-2">
@@ -310,8 +316,10 @@ export default function UserDetailPanel({
             )}
 
             <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
-              <Field label="Documento">
-                {user.docNumber ? <span className="tabular-nums">{user.docType} {user.docNumber}</span> : <Empty />}
+              {/* Tipo y número por separado, como en el panel de un deudor: juntos el número se pierde en el nombre del tipo. */}
+              <Field label="Tipo de documento">{documentTypeName(documentTypes, user.docTypeId, user.docType) || <Empty />}</Field>
+              <Field label="Número de documento">
+                {user.docNumber ? <span className="tabular-nums">{user.docNumber}</span> : <Empty />}
               </Field>
               <Field label="Teléfono">
                 {user.phone ? <span className="tabular-nums">{user.phone}</span> : <Empty />}

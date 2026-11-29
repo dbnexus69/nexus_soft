@@ -118,6 +118,20 @@ export function formatMealPlan(plan: string): string {
   return plans[plan] || plan;
 }
 
+/**
+ * El nombre completo de un tipo de documento («Cédula de Ciudadanía») por su id, desde el catálogo
+ * (`data.config.documentTypes`). La API devuelve en `docType` la abreviatura («CC»), que es lo que
+ * muestran las tablas; los paneles de detalle prefieren el nombre. Si el catálogo no lo tiene, la abreviatura.
+ */
+export function documentTypeName(
+  types: { id: number | string; name?: string; nombre?: string }[] | undefined,
+  id: number | string | null | undefined,
+  fallback?: string | null,
+): string {
+  const found = id != null ? types?.find(t => String(t.id) === String(id)) : undefined;
+  return found?.name || found?.nombre || fallback || '';
+}
+
 /** Los tipos de hotel de un paquete: el formulario del catálogo los ofrece y el detalle los nombra. */
 export const HOTEL_TYPE_LABELS: Record<string, string> = {
   hotel: 'Hotel Turístico',

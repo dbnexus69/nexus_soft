@@ -15,7 +15,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { Client, Sale } from '../../types';
 import { ClientFields, useClientForm } from './ClientForm';
-import { AvatarField } from './AvatarField';
+import { AvatarField } from '../ui/AvatarField';
 
 interface ClientDetailPanelProps {
   isOpen: boolean;
@@ -327,6 +327,7 @@ export default function ClientDetailPanel({
                   value={form.formData.avatar}
                   onChange={(next) => form.setFormData(prev => ({ ...prev, avatar: next }))}
                   initial={form.formData.firstName}
+                  hint="Opcional. Ayuda a reconocer al cliente en las listas."
                   disabled={form.isSaving}
                 />
                 <div className="border-t border-gray-border pt-4">

@@ -3,7 +3,7 @@ import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { Client } from "../../types";
 import { ClientFields, useClientForm, type ClientDocumentType } from "./ClientForm";
-import { AvatarField } from "./AvatarField";
+import { AvatarField } from "../ui/AvatarField";
 
 interface ClientModalProps {
   isOpen: boolean;
@@ -48,6 +48,7 @@ export const ClientModal: React.FC<ClientModalProps> = ({ isOpen, onClose, docum
             value={form.formData.avatar}
             onChange={(avatar) => form.setFormData((prev) => ({ ...prev, avatar }))}
             initial={form.formData.firstName}
+            hint="Opcional. Ayuda a reconocer al cliente en las listas."
             disabled={form.isSaving}
           />
           <div className="border-t border-gray-border pt-4">

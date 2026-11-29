@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Input, Select, FormField } from "../ui/Form";
-import { AVATARS } from "../ui/AvatarPicker";
 import { DatePicker } from "../sales/forms/TicketForm";
 import { User } from "../../types";
 import { useAuth } from "../../context/AuthContext";
@@ -15,7 +14,7 @@ import {
 
 export type DocumentType = { id: number; name?: string; nombre?: string; abbreviation?: string; abreviatura?: string };
 
-const FIELDS = ["firstName", "lastName", "email", "password", "docTypeId", "docNumber", "phone", "birth_date"];
+const FIELDS = ["firstName", "lastName", "email", "password", "docTypeId", "docNumber", "phone", "birth_date", "role"];
 
 // Los tipos vienen de la base (id, nombre, abreviatura); las dos formas de escribirlos conviven en el contexto.
 const abbreviationOf = (dt?: { abbreviation?: string; abreviatura?: string; name?: string }) => dt?.abbreviation || dt?.abreviatura || dt?.name || "";
@@ -26,7 +25,8 @@ function initialData(user: User | null, documentTypes: DocumentType[]) {
     return {
       firstName: "", lastName: "", email: "", password: "", role: "asesor",
       docTypeId: String(documentTypes?.[0]?.id ?? ""), docNumber: "", phone: "", birthDate: "", status: "active",
-      avatar: AVATARS[Math.floor(Math.random() * AVATARS.length)],
+      // Sin avatar elegido (2026-11-29), como el alta de un cliente: se muestra la inicial hasta que se elija uno.
+      avatar: "",
     };
   }
   return {
@@ -40,7 +40,8 @@ function initialData(user: User | null, documentTypes: DocumentType[]) {
     phone: user.phone || "",
     birthDate: user.birthDate ? String(user.birthDate).split("T")[0] : "",
     status: user.status || "active",
-    avatar: user.avatar || AVATARS[0],
+    // El que tenga, o ninguno: antes un usuario sin avatar recibía el primero del selector al guardar otro cambio.
+    avatar: user.avatar || "",
   };
 }
 
@@ -137,6 +138,8 @@ export function useUserForm({ user, documentTypes, existingUsers, onSave, resetK
         phone: formData.phone.trim(),
       };
       if (!payload.password) delete payload.password;
+      // Sin avatar no se envía: el servidor solo acepta una URL del selector, y vacío no lo cambia.
+      if (!payload.avatar) delete payload.avatar;
       await onSave(payload);
       return mySession === session.current;
     } catch (err: any) {
@@ -169,19 +172,17 @@ export function useUserForm({ user, documentTypes, existingUsers, onSave, resetK
 export type UserFormState = ReturnType<typeof useUserForm>;
 
 /** Los campos del formulario de un usuario, los mismos al crear (modal) y al editar (panel). */
-export function UserFields({ form, user, documentTypes, inputClassName = "" }: {
+export function UserFields({ form, user, documentTypes }: {
   form: UserFormState;
   user: User | null;
   documentTypes: DocumentType[];
-  /** La modal conserva sus campos altos; el panel usa los del sistema. */
-  inputClassName?: string;
 }) {
   const { formData, setFormData, errors, setErrors, protectedAccount, abbreviation, showPassword, setShowPassword, changePassword, setChangePassword } = form;
 
   const passwordInput = (autoFocus = false) => (
     <div className="relative">
       <Input
-        className={`${inputClassName} pr-10`}
+        className="pr-10"
         type={showPassword ? "text" : "password"}
         value={formData.password}
         onChange={(e) => setFormData({ ...formData, password: e.target.value })}
@@ -206,7 +207,6 @@ export function UserFields({ form, user, documentTypes, inputClassName = "" }: {
       <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
         <FormField label="Nombres" error={errors.firstName} required>
           <Input
-            className={inputClassName}
             value={formData.firstName}
             onChange={(e) => setFormData({ ...formData, firstName: limpiarNombre(e.target.value) })}
             placeholder="Juan"
@@ -214,7 +214,6 @@ export function UserFields({ form, user, documentTypes, inputClassName = "" }: {
         </FormField>
         <FormField label="Apellidos" error={errors.lastName} required>
           <Input
-            className={inputClassName}
             value={formData.lastName}
             onChange={(e) => setFormData({ ...formData, lastName: limpiarNombre(e.target.value) })}
             placeholder="Pérez"
@@ -223,7 +222,6 @@ export function UserFields({ form, user, documentTypes, inputClassName = "" }: {
 
         <FormField label="Tipo de documento" error={errors.docTypeId} required>
           <Select
-            className={inputClassName}
             value={formData.docTypeId}
             onChange={(e) => {
               const docTypeId = e.target.value;
@@ -239,7 +237,6 @@ export function UserFields({ form, user, documentTypes, inputClassName = "" }: {
         </FormField>
         <FormField label="Número de documento" error={errors.docNumber} required>
           <Input
-            className={inputClassName}
             value={formData.docNumber}
             onChange={(e) => setFormData({ ...formData, docNumber: limpiarDocumento(abbreviation, e.target.value) })}
             placeholder="1098765432"
@@ -248,7 +245,6 @@ export function UserFields({ form, user, documentTypes, inputClassName = "" }: {
 
         <FormField label="Teléfono / WhatsApp" error={errors.phone}>
           <Input
-            className={inputClassName}
             value={formData.phone}
             onChange={(e) => setFormData({ ...formData, phone: limpiarTelefono(e.target.value) })}
             placeholder="300 123 4567"
@@ -262,13 +258,14 @@ export function UserFields({ form, user, documentTypes, inputClassName = "" }: {
             fieldName="birthDate"
             // El calendario se abre desde un portal, fuera del fieldset: hay que bloquearlo aparte.
             disabled={form.isSaving}
+            // Sin tamaño de letra propio: hereda el del formulario, como `Input`, y mide lo mismo que los demás.
+            textClassName=""
           />
         </FormField>
       </div>
 
       <FormField label="Correo electrónico" error={errors.email} required>
         <Input
-          className={inputClassName}
           type="email"
           value={formData.email}
           onChange={(e) => setFormData({ ...formData, email: e.target.value })}
@@ -284,7 +281,7 @@ export function UserFields({ form, user, documentTypes, inputClassName = "" }: {
         </FormField>
       )}
 
-      <FormField label="Rol" required>
+      <FormField label="Rol" error={errors.role} required>
         {/* El superadministrador no está en la lista (no se asigna desde aquí): sin esto, la lista
             mostraba «Asesor», su primera opción, aunque el rol guardado fuera otro. */}
         {user?.role === "superadmin" ? (
@@ -293,7 +290,6 @@ export function UserFields({ form, user, documentTypes, inputClassName = "" }: {
           </p>
         ) : (
           <Select
-            className={inputClassName}
             value={formData.role}
             onChange={(e) => setFormData({ ...formData, role: e.target.value })}
             disabled={protectedAccount}

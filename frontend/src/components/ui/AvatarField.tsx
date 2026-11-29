@@ -1,18 +1,19 @@
 import { useId, useMemo, useState } from 'react';
 import { ChevronDown, RefreshCw, User } from 'lucide-react';
-import { AVATARS, generateAvatarUrl } from '../ui/AvatarPicker';
+import { AVATARS, generateAvatarUrl } from './AvatarPicker';
 
 /**
- * El avatar de un cliente en una fila compacta (2026-11-29): la imagen elegida, para qué sirve y «Elegir avatar»,
- * que despliega la rejilla debajo. Lo usan la modal de alta (`ClientModal`) y la edición en el panel
- * (`ClientDetailPanel`), en vez de la columna entera de `AvatarPicker`. Es opcional: sin elegir, la ficha muestra
- * la inicial del nombre.
+ * El avatar en una fila compacta (2026-11-29): la imagen elegida, para qué sirve y «Elegir/Cambiar avatar», que
+ * despliega la rejilla debajo, en vez de la columna entera de `AvatarPicker`. Lo usan el alta y la edición de un
+ * cliente (`ClientModal`, `ClientDetailPanel`) y el alta de un usuario (`UserModal`). Sin elegir, muestra la inicial.
  */
-export function AvatarField({ value, onChange, initial, disabled = false }: {
+export function AvatarField({ value, onChange, initial, hint = 'Opcional.', disabled = false }: {
   value: string;
   onChange: (avatar: string) => void;
   /** La inicial del nombre, para cuando no hay avatar. */
   initial?: string;
+  /** Para qué sirve, bajo «Avatar». */
+  hint?: string;
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -33,7 +34,7 @@ export function AvatarField({ value, onChange, initial, disabled = false }: {
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">Avatar</p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Opcional. Ayuda a reconocer al cliente en las listas.</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{hint}</p>
         </div>
         <button
           type="button"

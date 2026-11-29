@@ -249,6 +249,8 @@ export function ClientFields({ form, documentTypes, disabled = false }: {
             max={todayStr()}
             fieldName="birthDate"
             disabled={disabled}
+            // Sin tamaño de letra propio: hereda el del formulario, como `Input`, y mide lo mismo que los demás.
+            textClassName=""
           />
         </FormField>
         <FormField label="Dirección (opcional)" error={errors.address} className="sm:col-span-2">

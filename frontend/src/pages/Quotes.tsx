@@ -18,6 +18,7 @@ import { Badge } from "../components/ui/Badge";
 import { Step2Products } from "../components/sales/steps/Step2Products";
 import { ProductFormsModal } from "../components/sales/wizard/ProductFormsModal";
 import { ServiceRow } from "../components/sales/detail/ServiceRow";
+import { PackageDocument } from "../components/sales/detail/PackageDocument";
 import { olvidarBorradorEnMemoria } from "../components/sales/NewSaleWizard";
 import { useQuotesContext } from "../context/QuotesContext";
 import { usePermissions } from "../context/PermissionsContext";
@@ -615,6 +616,9 @@ export default function Quotes() {
                       abierta={categoriaAbierta === g.categoria}
                       cargando={false}
                       onToggle={(c) => setCategoriaAbierta((prev) => (prev === c ? null : c))}
+                      // Spec 060: un paquete "Por proveedor" muestra su documento, que trae toda la info del paquete.
+                      renderItemExtra={(item) =>
+                        g.categoria === "plan" && item.packageId ? <PackageDocument packageId={Number(item.packageId)} /> : null}
                     />
                   ))}
                 </ul>

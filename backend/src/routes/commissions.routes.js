@@ -10,9 +10,8 @@ const auth = require('../middleware/auth');
 const { authorize } = require('../middleware/authorize');
 const paginate = require('../middleware/paginate');
 const { validate } = require('../middleware/validate');
-const { createAgentSchema, updateAgentSchema, createSettlementSchema } = require('../schemas/commissions.schema');
+const { createAgentSchema, updateAgentSchema, createSettlementSchema, listSettlementsQuerySchema } = require('../schemas/commissions.schema');
 const { validateQuery } = require('../middleware/validate');
-const { dateRangeSchema } = require('../schemas/common.schema');
 
 router.use(auth);
 
@@ -28,7 +27,7 @@ router.put('/agents/:id', authorize('commissions', 'edit'), validate(updateAgent
 router.delete('/agents/:id', authorize('commissions', 'delete'), commissionsController.deleteAgent);
 
 // Liquidaciones
-router.get('/settlements', authorize('commissions', 'view'), validateQuery(dateRangeSchema), paginate, commissionsController.listSettlements);
+router.get('/settlements', authorize('commissions', 'view'), validateQuery(listSettlementsQuerySchema), paginate, commissionsController.listSettlements);
 router.post('/settlements', authorize('commissions', 'create'), validate(createSettlementSchema), commissionsController.createSettlement);
 
 module.exports = router;

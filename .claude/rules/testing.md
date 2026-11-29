@@ -24,7 +24,7 @@ No ejecutar pruebas por rutina. Elige la comprobación más pequeña que cubra e
 - Cambios de multitenencia, RLS, autenticación o permisos: `pnpm test:aislamiento` y/o `pnpm test:aislamiento-api`; ambas necesitan permiso por tocar la BD. La prueba API levanta su propio servidor.
 - Cambios en vuelos/check-in: `pnpm test:vuelos-api` requiere permiso por usar la API y la BD. Si tocan la ventana de «crítico» o los avisos (spec 058), también `pnpm test:notificaciones`.
 - Cambios en filtros de ventas: `pnpm test:ventas-filtros`, con permiso.
-- Cambios en el listado o el resumen de comisionistas: `pnpm test:comisionistas-api`, con permiso.
+- Cambios en el listado o el resumen de comisionistas, en sus liquidaciones o en el panel de su detalle: `pnpm test:comisionistas-api`, con permiso.
 - Cambios en destinos preferidos de clientes: `pnpm test:clientes-destinos`, con permiso.
 - Cambios en perfil/logo/vouchers: `pnpm test:voucher`, con permiso.
 - Cambios en límites de usuarios por empresa: `pnpm test:limite-usuarios`, con permiso.
@@ -53,7 +53,7 @@ Desde `backend/`. Las que levantan servidor usan el montaje común `tests/montaj
 - `test:aislamiento-api` — dos agencias y un superadministrador de prueba; aislamiento por la API real (ids, ficheros, rol asesor, liquidaciones, suplantación) y los contratos de respuesta mínima (spec 034). ~1–2 min.
 - `test:vuelos-api` — vuelos y check-in por la API (spec 004): días de Bogotá, dirección, contadores, check-in, vuelos de paquete, concurrencia, documentos reemplazados y el documento de quien viaja (`passengerDocs`: el del pasajero; el del cliente solo sin pasajeros).
 - `test:ventas-filtros` — listado de ventas y cartera (spec 016): días de Bogotá, 422 por campo inválido.
-- `test:comisionistas-api` — listado de comisionistas por la API: acumulado y mínimo por fila, `meta.summary` de toda la agencia (sin búsqueda ni página), `?ready=true` («Por pagar»), búsqueda por documento, paginación, aislamiento del resumen entre agencias y el resumen tras liquidar; con BD.
+- `test:comisionistas-api` — listado de comisionistas por la API: acumulado y mínimo por fila, `meta.summary` de toda la agencia (sin búsqueda ni página), `?ready=true` («Por pagar»), búsqueda por documento, paginación, aislamiento del resumen entre agencias, el resumen tras liquidar y lo que pide el panel del comisionista (sus ventas con `?commissionAgentId=`, sus pagos con `?agentId=`, 422 por id no numérico y sin ver los de otra agencia); con BD.
 - `test:clientes-destinos` — destinos de preferencia (spec 017): máximo 5, el reciente es el último, filtros, sugerencias.
 - `test:voucher` — perfil de la empresa y logo (spec 011); sube bajo la carpeta `prueba/` de los buckets y la borra al terminar.
 - `test:limite-usuarios` — límite de usuarios por plan (spec 029): plan por defecto, 422 en el tope, reactivar, altas simultáneas, sin límite.

@@ -1,5 +1,5 @@
 const { z } = require('zod');
-const { dayQuery, dayOnly } = require('./common.schema');
+const { dayQuery, dayOnly, idQuery } = require('./common.schema');
 const { diaDeColombia } = require('../utils/fechas');
 // La misma regla de precio que usa la venta al guardar: si aquí se calculara
 // aparte, la validación podría discrepar de lo que acaba en la base.
@@ -162,7 +162,6 @@ const correctLineSchema = z.object({
 const opcional = (esquema) => z.preprocess(v => (v === '' ? undefined : v), esquema.optional());
 const ESTADOS_VENTA = ['credito', 'abonado', 'pagado', 'anulado'];
 const busqueda = opcional(z.string().trim().max(100, 'La búsqueda no puede pasar de 100 caracteres'));
-const idQuery = opcional(z.string().regex(/^[1-9]\d{0,9}$/, 'Debe ser un id numérico'));
 
 /**
  * `GET /sales`. Antes solo se miraban las fechas: un `status` fuera del enum llegaba al SQL como

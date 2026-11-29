@@ -6,6 +6,10 @@
  * comisionistas, sin búsqueda ni página), `?ready=true` («Por pagar»), la búsqueda por documento,
  * la paginación, el aislamiento del resumen entre agencias y que liquidar baja el resumen.
  *
+ * Lo que pide el panel del detalle de un comisionista (`AgentDetailPanel`): sus ventas
+ * (`GET /sales?commissionAgentId=`, liquidadas tras pagarle) y sus pagos
+ * (`GET /commissions/settlements?agentId=`), con un id no numérico como 422 y sin ver los de otra agencia.
+ *
  * Mismo montaje que las demás (`montaje.js`): servidor propio, agencias `prueba-com-*` y todo
  * desmontado al final.
  */
@@ -92,6 +96,38 @@ async function main() {
   comprobar('el resumen baja: 40.000 por pagar y ninguno listo', despues?.meta?.summary?.totalAccumulated === 40000 && despues?.meta?.summary?.readyCount === 0,
     JSON.stringify(despues?.meta?.summary));
   comprobar('y «Por pagar» queda vacío', (await listar(tokA, '?ready=true'))?.meta?.total === 0);
+
+  console.log('\n  Detalle de un comisionista: sus ventas y sus pagos');
+  const ventasDe = async (tok, query) => pedir('GET', `/sales${query}`, tok);
+  const pagosDe = async (tok, query) => pedir('GET', `/commissions/settlements${query}`, tok);
+
+  const ventasListo = (await ventasDe(tokA, `?commissionAgentId=${listo.id}`)).json;
+  comprobar('sus ventas: la suya, ya liquidada', ventasListo?.meta?.total === 1 && ventasListo?.data?.[0]?.isSettled === true
+    && ventasListo?.data?.[0]?.commissionAgentNetPayment === 30000, JSON.stringify(ventasListo?.data?.map(v => [v.commissionAgentId, v.isSettled, v.commissionAgentNetPayment])));
+  const ventasCerca = (await ventasDe(tokA, `?commissionAgentId=${cerca.id}`)).json;
+  comprobar('las de otro siguen pendientes', ventasCerca?.meta?.total === 1 && ventasCerca?.data?.[0]?.isSettled === false,
+    JSON.stringify(ventasCerca?.data?.map(v => v.isSettled)));
+  const ventaIdMalo = await ventasDe(tokA, '?commissionAgentId=abc');
+  comprobar('ventas con commissionAgentId no numérico: 422 con el campo', ventaIdMalo.status === 422
+    && ventaIdMalo.json?.error?.details?.some(d => d.field === 'commissionAgentId'), `HTTP ${ventaIdMalo.status}`);
+
+  const pagosListo = (await pagosDe(tokA, `?agentId=${listo.id}`)).json;
+  const pago = pagosListo?.data?.[0];
+  comprobar('sus pagos: el de recién, con monto, medio y venta', pagosListo?.meta?.total === 1 && pago?.agentId === listo.id
+    && pago?.amount === 30000 && pago?.paymentSource === 'Caja' && pago?.salesIds?.length === 1, JSON.stringify(pagosListo?.data));
+  comprobar('quien no ha cobrado no tiene pagos', (await pagosDe(tokA, `?agentId=${cerca.id}`)).json?.meta?.total === 0);
+  const pagoIdMalo = await pagosDe(tokA, '?agentId=abc');
+  comprobar('pagos con agentId no numérico: 422 con el campo', pagoIdMalo.status === 422
+    && pagoIdMalo.json?.error?.details?.some(d => d.field === 'agentId'), `HTTP ${pagoIdMalo.status}`);
+  comprobar('agentId vacío no filtra', (await pagosDe(tokA, '?agentId='))?.json?.meta?.total === 1);
+
+  // B le paga al suyo: A, pidiendo los pagos de ese comisionista por su id, no ve nada.
+  const medioB = (await pedir('POST', '/config/cards', tokB, { name: 'Caja B', type: 'cash' })).json?.data;
+  const liqB = await pedir('POST', '/commissions/settlements', tokB, { agentId: ajeno.id, paymentSourceId: medioB?.id });
+  comprobar('B liquida al suyo: 201', liqB.status === 201, `HTTP ${liqB.status}`);
+  comprobar('A no ve los pagos del comisionista de B', (await pagosDe(tokA, `?agentId=${ajeno.id}`)).json?.meta?.total === 0);
+  comprobar('ni sus ventas', (await ventasDe(tokA, `?commissionAgentId=${ajeno.id}`)).json?.meta?.total === 0);
+  comprobar('B sí ve su pago', (await pagosDe(tokB, `?agentId=${ajeno.id}`)).json?.meta?.total === 1);
 }
 
 ejecutar('Listado de comisionistas por la API', PREFIJO, main);

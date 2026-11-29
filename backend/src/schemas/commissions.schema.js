@@ -3,6 +3,7 @@ const {
   numeroDocumentoOpcional, tipoDocumentoPorTexto, idTipoDocumento, telefono, tipoYNumeroJuntos, avatar,
   email, clearableEmail, clearablePhone,
 } = require('./personaCampos');
+const { dateRangeSchema, idQuery } = require('./common.schema');
 
 // El nombre o la razón social: no se restringe a letras, porque un comisionista puede ser una empresa.
 // El tope es el del formulario (`AgentFormModal`).
@@ -79,8 +80,17 @@ const createSettlementSchema = z.object({
   salesIds: z.array(z.number()).optional()
 });
 
+// `GET /commissions/settlements`: el rango de fechas de siempre y el comisionista (el panel de su detalle).
+// Un `.and()` no sirve: el lado de `passthrough` conserva `agentId: ''` y el otro lo vuelve `undefined`, y zod no
+// sabe unirlos.
+const listSettlementsQuerySchema = dateRangeSchema.superRefine((q, ctx) => {
+  const agentId = idQuery.safeParse(q.agentId);
+  if (!agentId.success) agentId.error.issues.forEach(issue => ctx.addIssue({ ...issue, path: ['agentId'] }));
+});
+
 module.exports = {
   createAgentSchema,
   updateAgentSchema,
-  createSettlementSchema
+  createSettlementSchema,
+  listSettlementsQuerySchema
 };

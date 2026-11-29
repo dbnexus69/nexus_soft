@@ -47,4 +47,10 @@ const dateRangeSchema = z
     { message: 'La fecha inicial no puede ser posterior a la final', path: ['dateFrom'] }
   );
 
-module.exports = { dateRangeSchema, dayQuery, dayOnly };
+/**
+ * Un id por query (`?commissionAgentId=7`, `?agentId=7`): entero positivo; vacío es «no puesto». Sin esto,
+ * `parseInt('abc')` llegaba al SQL como `NaN` y respondía 500 en vez de 422.
+ */
+const idQuery = z.preprocess((v) => (v === '' ? undefined : v), z.string().regex(/^[1-9]\d{0,9}$/, 'Debe ser un id numérico').optional());
+
+module.exports = { dateRangeSchema, dayQuery, dayOnly, idQuery };

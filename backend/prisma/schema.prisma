@@ -597,6 +597,8 @@ model personas {
   documento         String?
   email             String?
   telefono          String?
+  /// La dirección (2026-11-29): la pide el formulario de clientes. Opcional; hasta 200 caracteres (`clients.schema.js`).
+  direccion         String?
   birth_date        DateTime?
   nacionalidad      String?
   avatar_url        String?

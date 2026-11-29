@@ -14,7 +14,7 @@ const { soloLoPedido } = require('../utils/respuestaMinima');
 const CAMPOS_DE_RESPUESTA = {
   firstName: ['firstName', 'name'], lastName: ['lastName', 'name'],
   docTypeId: ['docTypeId', 'docType'], docType: ['docTypeId', 'docType'], docNumber: ['docNumber'],
-  phone: ['phone'], email: ['email'], birthDate: ['birthDate'], avatar: ['avatar'],
+  phone: ['phone'], email: ['email'], address: ['address'], birthDate: ['birthDate'], avatar: ['avatar'],
   destinations: ['destinations', 'recentDestination'],
 };
 
@@ -144,7 +144,7 @@ class ClientsService {
           cliente_destinos: destinosOrdenados,
           personas: {
             select: {
-              nombres: true, apellidos: true, documento: true, telefono: true,
+              nombres: true, apellidos: true, documento: true, telefono: true, direccion: true,
               email: true, birth_date: true, status: true, avatar_url: true,
               tipos_documento: { select: { id: true, abreviatura: true } },
             },
@@ -164,6 +164,7 @@ class ClientsService {
       docNumber: c.personas.documento,
       phone: c.personas.telefono,
       email: c.personas.email,
+      address: c.personas.direccion,
       birthDate: storedDay(c.personas.birth_date),
       status: c.personas.status,
       avatar: c.personas.avatar_url,
@@ -220,6 +221,7 @@ class ClientsService {
       docNumber: cliente.personas.documento,
       phone: cliente.personas.telefono,
       email: cliente.personas.email,
+      address: cliente.personas.direccion,
       birthDate: storedDay(cliente.personas.birth_date),
       status: cliente.personas.status,
       avatar: cliente.personas.avatar_url,
@@ -263,7 +265,7 @@ class ClientsService {
 
     let { persona, aviso } = await reutilizarPersona(prisma, data.docNumber, {
       nombres: data.firstName, apellidos: data.lastName, tipo_documento_id,
-      email: data.email, telefono: data.phone, avatar_url: data.avatar, birth_date: parsedBirthDate,
+      email: data.email, telefono: data.phone, direccion: data.address, avatar_url: data.avatar, birth_date: parsedBirthDate,
     });
 
     if (!persona) {
@@ -275,6 +277,7 @@ class ClientsService {
           documento: data.docNumber || null,
           email: data.email,
           telefono: data.phone,
+          direccion: data.address || null,
           avatar_url: data.avatar || null,
           birth_date: parsedBirthDate,
           status: 'active'
@@ -300,6 +303,7 @@ class ClientsService {
       // Lo guardado, no lo del formulario: con una persona compartida se conservan sus datos (spec 024).
       phone: persona.telefono,
       email: persona.email,
+      address: persona.direccion,
       birthDate: storedDay(persona.birth_date),
       avatar: persona.avatar_url,
       status: persona.status,
@@ -343,6 +347,7 @@ class ClientsService {
     // `null` borra el dato (el formulario lo dejó vacío, spec 046); sin el campo, no se toca.
     if (data.email !== undefined) personaData.email = data.email;
     if (data.phone !== undefined) personaData.telefono = data.phone;
+    if (data.address !== undefined) personaData.direccion = data.address;
     if (data.avatar) personaData.avatar_url = data.avatar;
     if (data.birthDate !== undefined) personaData.birth_date = data.birthDate ? new Date(data.birthDate) : null;
 
@@ -388,14 +393,15 @@ class ClientsService {
   /**
    * Cambiar estado activo/inactivo
    */
-  async toggleClientStatus(id, alcance = {}) {
+  async toggleClientStatus(id, alcance = {}, status) {
     const cliente = await prisma.clientes.findUnique({
       where: { id },
       include: { personas: true }
     });
     comprobarQueEsSuyo(cliente, alcance);
 
-    const newStatus = cliente.personas.status === 'active' ? 'inactive' : 'active';
+    // El estado pedido; sin él, el contrario del guardado (lo de antes de 2026-11-29).
+    const newStatus = status || (cliente.personas.status === 'active' ? 'inactive' : 'active');
     await prisma.personas.update({
       where: { id: cliente.persona_id },
       data: { status: newStatus, updated_at: new Date() }

@@ -14,7 +14,7 @@
  */
 const PERSONA_EN_USO = 'Este documento ya estaba registrado en la agencia; se conservaron los datos de esa persona.';
 
-const CAMPOS = ['nombres', 'apellidos', 'tipo_documento_id', 'email', 'telefono', 'avatar_url', 'birth_date'];
+const CAMPOS = ['nombres', 'apellidos', 'tipo_documento_id', 'email', 'telefono', 'direccion', 'avatar_url', 'birth_date'];
 const vacio = v => v === null || v === undefined || v === '';
 
 /**

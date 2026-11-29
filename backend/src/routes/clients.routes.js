@@ -11,7 +11,7 @@ const { authorize } = require('../middleware/authorize');
 const paginate = require('../middleware/paginate');
 const { validate, validateQuery } = require('../middleware/validate');
 const {
-  createClientSchema, updateClientSchema, listClientsQuerySchema, destinationsQuerySchema,
+  createClientSchema, updateClientSchema, listClientsQuerySchema, destinationsQuerySchema, statusClientSchema,
 } = require('../schemas/clients.schema');
 
 router.use(auth);
@@ -23,6 +23,6 @@ router.get('/destinations', authorize('clients', 'view'), validateQuery(destinat
 router.get('/:id', authorize('clients', 'view'), clientsController.getById);
 router.post('/', authorize('clients', 'create'), validate(createClientSchema), clientsController.create);
 router.put('/:id', authorize('clients', 'edit'), validate(updateClientSchema), clientsController.update);
-router.patch('/:id/toggle-status', authorize('clients', 'edit'), clientsController.toggleStatus);
+router.patch('/:id/toggle-status', authorize('clients', 'edit'), validate(statusClientSchema), clientsController.toggleStatus);
 
 module.exports = router;

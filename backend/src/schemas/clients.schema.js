@@ -19,6 +19,16 @@ const validar = (mensaje) => (valor, ctx) => {
 // El formulario manda '' o null para "no puesto".
 const vacioAUndefined = (v) => (v === '' || v === null ? undefined : v);
 
+// La dirección (2026-11-29): opcional y texto libre, recortada y de hasta 200 caracteres, sin saltos de línea ni
+// caracteres de control. Al crear, vacía es «no puesta»; al editar, vacía llega como `null` y se borra (spec 046).
+const MAX_DIRECCION = 200;
+const textoDeDireccion = z.string({ invalid_type_error: 'La dirección tiene que ser texto' })
+  .trim()
+  .max(MAX_DIRECCION, `Máximo ${MAX_DIRECCION} caracteres`)
+  .refine((v) => !/[\u0000-\u001f\u007f]/.test(v), 'La dirección no puede llevar saltos de línea ni caracteres especiales');
+const direccion = z.preprocess(vacioAUndefined, textoDeDireccion.optional());
+const clearableDireccion = z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? null : v), textoDeDireccion.nullable().optional());
+
 const nombre = z
   .string({ required_error: 'Obligatorio', invalid_type_error: 'Obligatorio' })
   .transform(normalizarNombre)
@@ -34,6 +44,7 @@ const campos = {
   email: z.preprocess(vacioAUndefined, z.string().trim().toLowerCase().max(180, 'Máximo 180 caracteres').email('Email inválido').optional()),
   phone: z.preprocess(vacioAUndefined, z.string().trim().superRefine(validar(mensajeTelefono)).optional()),
   birthDate: nacimiento,
+  address: direccion,
   avatar,
   // Destinos de preferencia (spec 017), del más viejo al más nuevo: el último es el
   // reciente. Sale ya normalizado (recortado, sin repetidos); en PUT reemplaza la lista.
@@ -83,8 +94,12 @@ function conDocumento(d, ctx) {
 const createClientSchema = z.object({ ...campos, docNumber: numeroDocumento.optional() }).superRefine(conDocumento);
 
 // Al editar, correo, teléfono y nacimiento vacíos se borran (spec 046); el documento sigue siendo obligatorio.
-const updateClientSchema = z.object({ ...campos, email: clearableEmail, phone: clearablePhone, birthDate: clearableBirthDate })
+const updateClientSchema = z.object({ ...campos, email: clearableEmail, phone: clearablePhone, birthDate: clearableBirthDate, address: clearableDireccion })
   .partial().superRefine(tipoYNumeroJuntos);
+
+// Activar o desactivar: el estado que se quiere, no «lo contrario de lo que haya». Con el estado, confirmar
+// «Desactivar» nunca activa a un cliente que otra persona ya desactivó. Sin cuerpo sigue invirtiendo, como antes.
+const statusClientSchema = z.object({ status: z.enum(['active', 'inactive']).optional() }).strict();
 
 // `destination` filtra por el destino reciente; con `destinationAll=true`, por
 // cualquiera de los del cliente (spec 017). El resto de la query lo valida `paginate`.
@@ -96,6 +111,7 @@ const listClientsQuerySchema = z.object({
 const destinationsQuerySchema = z.object({ search: textoDeDestino }).passthrough();
 
 module.exports = {
+  statusClientSchema,
   createClientSchema,
   updateClientSchema,
   listClientsQuerySchema,

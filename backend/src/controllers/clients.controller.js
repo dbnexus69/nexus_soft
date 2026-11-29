@@ -71,7 +71,8 @@ exports.update = async (req, res, next) => {
 exports.toggleStatus = async (req, res, next) => {
   try {
     const id = parseInt(req.params.id);
-    const result = await clientsService.toggleClientStatus(id, alcanceDe(req));
+    // `status`, si llega, es el estado pedido (validado con `statusClientSchema`); sin cuerpo, se invierte.
+    const result = await clientsService.toggleClientStatus(id, alcanceDe(req), req.validatedBody?.status);
     success(res, result);
   } catch (err) {
     next(err);

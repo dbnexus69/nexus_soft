@@ -7,6 +7,7 @@ import { PaymentMethodForm } from './PaymentMethodForm';
 import { PaymentSourceForm } from './PaymentSourceForm';
 import { SupplierDocumentPicker } from './SupplierDocumentPicker';
 import { calcularIva } from '../../utils/iva';
+import { HOTEL_TYPE_LABELS } from '../../utils/formatters';
 
 export default function ConfigForms({ section, formData, setFormData, errors, setErrors, data }: { section: string; formData: any; setFormData: (v: any) => void; errors: Record<string, string>; setErrors: (v: Record<string, string>) => void; data: Pick<AppData, 'config'> }) {
   switch (section) {
@@ -653,12 +654,7 @@ export default function ConfigForms({ section, formData, setFormData, errors, se
                   onChange={(e) => setFormData({ ...formData, accommodation: { ...formData.accommodation, hotelType: e.target.value } })}
                   options={[
                     { value: "", label: "Seleccionar tipo..." },
-                    { value: "hotel", label: "Hotel Turístico" },
-                    { value: "resort", label: "Resort / Todo Incluido" },
-                    { value: "boutique", label: "Hotel Boutique" },
-                    { value: "apartamento", label: "Apartamento / AirBnB" },
-                    { value: "hostal", label: "Hostal / Albergue" },
-                    { value: "fincas", label: "Finca / Casa Rural" },
+                    ...Object.entries(HOTEL_TYPE_LABELS).map(([value, label]) => ({ value, label })),
                   ]}
                 />
               </FormField>

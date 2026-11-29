@@ -118,6 +118,21 @@ export function formatMealPlan(plan: string): string {
   return plans[plan] || plan;
 }
 
+/** Los tipos de hotel de un paquete: el formulario del catálogo los ofrece y el detalle los nombra. */
+export const HOTEL_TYPE_LABELS: Record<string, string> = {
+  hotel: 'Hotel Turístico',
+  resort: 'Resort / Todo Incluido',
+  boutique: 'Hotel Boutique',
+  apartamento: 'Apartamento / AirBnB',
+  hostal: 'Hostal / Albergue',
+  fincas: 'Finca / Casa Rural',
+};
+
+export function formatHotelType(type?: string): string {
+  if (!type) return '-';
+  return HOTEL_TYPE_LABELS[type] || type;
+}
+
 export function getAvatarGradient(name: string): string {
   if (!name) return "from-slate-500 to-slate-400 text-white";
   const char = name.trim().charAt(0).toUpperCase();

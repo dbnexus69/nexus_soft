@@ -2,7 +2,7 @@ import { ListToolbar } from "../components/ui/ListToolbar";
 import { CreateButton } from "../components/ui/CreateButton";
 import { DataTable } from '../components/ui/DataTable';
 import { PageHeader } from '../components/ui/PageHeader';
-import { useState, useEffect, useRef, useCallback, type ReactNode } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { SKELETON } from '../components/ui/Skeleton';
 import { 
@@ -14,15 +14,13 @@ import {
   CreditCard, 
   Coins, 
   IdCard, 
-  PlaneTakeoff, 
-  Building2, 
   MapPin, 
   Luggage, 
   Grid, 
   List,
   Compass,
   Eye,
-  TriangleAlert, FileText } from 'lucide-react';
+  TriangleAlert } from 'lucide-react';
 import { Card, CardBody } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
@@ -36,12 +34,12 @@ import ConfigForms from '../components/config/ConfigForms';
 import { findDuplicatePaymentMethod } from '../components/config/PaymentMethodForm';
 
 import { getConfigSection, getConfigItem, updateConfigItem, createConfigItem as addConfigItem, deleteConfigItem, getSupplierDocumentUrl } from '../api/config';
-import { formatCurrency, formatMealPlan } from '../utils/formatters';
 import { Pagination } from "../components/ui/Pagination";
 
 type ConfigSection = 'cards' | 'paymentMethods' | 'documentTypes' | 'airlines' | 'suppliers' | 'airports' | 'baggage' | 'packages';
 
 import { CatalogDetailModal } from '../components/config/CatalogDetailModal';
+import { PackageDetail, packageSubtitle } from '../components/config/PackageDetail';
 import { CATALOGS, CATALOGO_POR_ID } from '../components/config/catalogs';
 import { getLinkIcon } from '../components/layout/navigation';
 
@@ -70,16 +68,6 @@ export default function Config() {
   return <ConfigCatalog key={section ?? ''} section={section} />;
 }
 
-/** Una fila `dt`/`dd` del detalle de un paquete — mismo lenguaje visual que `CatalogDetailModal`. */
-function FilaDetalle({ rotulo, valor }: { rotulo: string; valor: ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4 py-2.5">
-      <dt className="text-sm text-slate-500 dark:text-slate-400">{rotulo}</dt>
-      <dd className="text-sm text-slate-800 dark:text-slate-100 text-right">{valor}</dd>
-    </div>
-  );
-}
-
 function ConfigCatalog({ section }: { section?: string }) {
   // Antes leía de ConfigContext, una copia del catálogo completamente aparte de
   // la de DataContext —que es la que alimenta los selectores del asistente de
@@ -98,43 +86,58 @@ function ConfigCatalog({ section }: { section?: string }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [deleteItemId, setDeleteItemId] = useState<number | null>(null);
   const [viewingPackage, setViewingPackage] = useState<any>(null);
-  const [cargandoDetallePaquete, setCargandoDetallePaquete] = useState(false);
-  // La fila de la lista no trae vuelo, alojamiento ni documento (`listTransform` del backend solo
-  // manda lo que se ve en la tabla) — sin esto, el modal de detalle los mostraba siempre vacíos.
-  const abrirDetalleDePaquete = async (item: any) => {
+  const [loadingPackageDetail, setLoadingPackageDetail] = useState(false);
+  // Un fallo con un paquete (ver, editar, abrir su documento) no es un fallo del catálogo: va en su
+  // propio aviso, no en `sectionError`, que reemplaza la tabla entera.
+  const [packageNotice, setPackageNotice] = useState<string | null>(null);
+  // Cada petición de un paquete lleva su turno: la respuesta que llega cuando ya se cerró el modal o se
+  // pidió otro paquete se descarta. Antes reabría el modal cerrado o mostraba el paquete anterior.
+  const packageRequest = useRef(0);
+  // La fila de la lista no trae vuelo, alojamiento, documento ni el IVA (`listTransform` del backend
+  // solo manda lo que se ve en la tabla): ver y editar un paquete piden siempre el item completo.
+  const openPackageDetail = async (item: any) => {
+    const turn = ++packageRequest.current;
+    setPackageNotice(null);
     setViewingPackage(item);
-    setCargandoDetallePaquete(true);
+    setLoadingPackageDetail(true);
     try {
-      const detalle = await getConfigItem('packages', item.id);
-      setViewingPackage(detalle);
+      const detail = await getConfigItem('packages', item.id);
+      if (turn === packageRequest.current) setViewingPackage(detail);
     } catch {
-      setSectionError('No se pudo cargar el detalle del paquete');
+      if (turn !== packageRequest.current) return;
+      setViewingPackage(null);
+      setPackageNotice('No se pudo cargar el detalle del paquete. Inténtalo de nuevo.');
     } finally {
-      setCargandoDetallePaquete(false);
+      if (turn === packageRequest.current) setLoadingPackageDetail(false);
     }
   };
-  const [abriendoDocumento, setAbriendoDocumento] = useState(false);
+  const closePackageDetail = () => {
+    packageRequest.current++;
+    setViewingPackage(null);
+    setLoadingPackageDetail(false);
+  };
+  const [openingDocument, setOpeningDocument] = useState(false);
   // Grande a propósito (igual que en Ventas): el documento trae toda la info del paquete, una
   // miniatura chica no se puede leer.
-  const [imagenDocumentoPaquete, setImagenDocumentoPaquete] = useState<string | null>(null);
+  const [documentImageUrl, setDocumentImageUrl] = useState<string | null>(null);
   useEffect(() => {
-    const documento = viewingPackage?.document;
-    if (!documento?.mimeType?.startsWith('image/')) { setImagenDocumentoPaquete(null); return; }
-    let vivo = true;
-    getSupplierDocumentUrl(documento.id)
-      .then(({ url }) => { if (vivo) setImagenDocumentoPaquete(url); })
-      .catch(() => { if (vivo) setImagenDocumentoPaquete(null); });
-    return () => { vivo = false; };
+    const packageDocument = viewingPackage?.document;
+    if (!packageDocument?.mimeType?.startsWith('image/')) { setDocumentImageUrl(null); return; }
+    let alive = true;
+    getSupplierDocumentUrl(packageDocument.id)
+      .then(({ url }) => { if (alive) setDocumentImageUrl(url); })
+      .catch(() => { if (alive) setDocumentImageUrl(null); });
+    return () => { alive = false; };
   }, [viewingPackage?.document?.id, viewingPackage?.document?.mimeType]);
-  const abrirDocumentoDelPaquete = async (documentId: number) => {
-    setAbriendoDocumento(true);
+  const openPackageDocument = async (documentId: number) => {
+    setOpeningDocument(true);
     try {
       const { url } = await getSupplierDocumentUrl(documentId);
       window.open(url, '_blank', 'noopener,noreferrer');
     } catch {
-      setSectionError('No se pudo abrir el documento del paquete');
+      setPackageNotice('No se pudo abrir el documento del paquete. Inténtalo de nuevo.');
     } finally {
-      setAbriendoDocumento(false);
+      setOpeningDocument(false);
     }
   };
   const [viendoItem, setViendoItem] = useState<any>(null);
@@ -232,6 +235,9 @@ function ConfigCatalog({ section }: { section?: string }) {
   }, []);
 
   const handleOpenModal = (item?: any) => {
+    // Lo que abre el formulario manda: un paquete que se estaba pidiendo para editar ya no llega tarde encima.
+    packageRequest.current++;
+    setPackageNotice(null);
     setErrors({});
     setAvisoGuardado(null);
     if (item) {
@@ -242,6 +248,23 @@ function ConfigCatalog({ section }: { section?: string }) {
       setFormData(currentSection === 'cards' ? { status: 'Activo', type: '' } : {});
     }
     setIsModalOpen(true);
+  };
+
+  /**
+   * Editar un paquete parte del item completo, no de la fila de la lista: al guardar, el servidor
+   * borra el vuelo, el hotel, la asistencia y las tarifas y los vuelve a crear con lo que llega, así
+   * que editar desde la fila los perdía (y volvía a poner IVA en un paquete sin IVA).
+   */
+  const openEditModal = async (item: any) => {
+    if (currentSection !== 'packages') { handleOpenModal(item); return; }
+    const turn = ++packageRequest.current;
+    setPackageNotice(null);
+    try {
+      const detail = await getConfigItem('packages', item.id);
+      if (turn === packageRequest.current) handleOpenModal(detail);
+    } catch {
+      if (turn === packageRequest.current) setPackageNotice('No se pudo cargar el paquete para editarlo. Inténtalo de nuevo.');
+    }
   };
 
   /**
@@ -288,7 +311,11 @@ function ConfigCatalog({ section }: { section?: string }) {
     try {
       if (editingItem) {
         const updated = await updateConfigItem(currentSection as ConfigSection, editingItem.id, formData);
-        setPaginatedData(prev => prev.map(item => item.id === editingItem.id ? updated : item));
+        // La respuesta es mínima (spec 034): se combina con la fila, no la reemplaza. Reemplazarla
+        // borraba lo que la respuesta no trae, como el número visible o el proveedor del paquete.
+        setPaginatedData(prev => prev.map(item => item.id === editingItem.id ? { ...item, ...updated } : item));
+        // El proveedor de la fila de un paquete sale de su documento, que pudo cambiar: se relee la página.
+        if (currentSection === 'packages') cargarSeccion();
       } else {
         await addConfigItem(currentSection as ConfigSection, formData);
       }
@@ -390,6 +417,15 @@ function ConfigCatalog({ section }: { section?: string }) {
           </>}
         />
 
+        {packageNotice && !viewingPackage && (
+          <div className="px-4 pt-4">
+            <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+              <span className="flex items-center gap-2"><TriangleAlert size={16} aria-hidden="true" /> {packageNotice}</span>
+              <button type="button" onClick={() => setPackageNotice(null)} className="font-bold underline underline-offset-2 hover:opacity-80">Cerrar aviso</button>
+            </div>
+          </div>
+        )}
+
         {sectionError ? (
           <div className="p-4">
             <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
@@ -463,7 +499,7 @@ function ConfigCatalog({ section }: { section?: string }) {
                       {!soloLectura && (<>
                       <button
                         type="button"
-                        onClick={() => handleOpenModal(item)}
+                        onClick={() => openEditModal(item)}
                         title="Editar"
                         aria-label={`Editar ${item.name}`}
                         disabled={isOptimisticId(item)}
@@ -526,7 +562,7 @@ function ConfigCatalog({ section }: { section?: string }) {
                   {(def.detalle || def.conDetalle) && (
                     <button
                       type="button"
-                      onClick={() => (def.conDetalle ? abrirDetalleDePaquete(item) : setViendoItem(item))}
+                      onClick={() => (def.conDetalle ? openPackageDetail(item) : setViendoItem(item))}
                       title="Ver detalle"
                       aria-label={`Ver el detalle de ${item.name}`}
                       disabled={isOptimisticId(item)}
@@ -538,7 +574,7 @@ function ConfigCatalog({ section }: { section?: string }) {
                   {!soloLectura && (<>
                   <button
                     type="button"
-                    onClick={() => handleOpenModal(item)}
+                    onClick={() => openEditModal(item)}
                     title="Editar"
                     aria-label={`Editar ${item.name || item.airlineName}`}
                     disabled={isOptimisticId(item)}
@@ -664,121 +700,46 @@ function ConfigCatalog({ section }: { section?: string }) {
 
       <Modal
         isOpen={viewingPackage !== null}
-        onClose={() => setViewingPackage(null)}
+        onClose={closePackageDetail}
         title={viewingPackage?.name || 'Paquete'}
+        subtitle={packageSubtitle(viewingPackage)}
         size="lg"
         footer={
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setViewingPackage(null)}
+              onClick={closePackageDetail}
               className="rounded-lg px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               Cerrar
             </button>
-            <button
-              type="button"
-              onClick={() => { const p = viewingPackage; setViewingPackage(null); handleOpenModal(p); }}
-              className="rounded-lg bg-highlight px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90"
-            >
-              Editar
-            </button>
+            {!soloLectura && (
+              <button
+                type="button"
+                // Mientras carga, `viewingPackage` es la fila de la lista: editarla perdería el detalle.
+                disabled={loadingPackageDetail}
+                onClick={() => { const p = viewingPackage; closePackageDetail(); handleOpenModal(p); }}
+                className="rounded-lg bg-highlight px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Editar
+              </button>
+            )}
           </div>
         }
       >
+        {viewingPackage && packageNotice && (
+          <p role="alert" className="mb-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+            <TriangleAlert size={16} aria-hidden="true" className="shrink-0" /> {packageNotice}
+          </p>
+        )}
         {viewingPackage && (
-          <div className="space-y-6 px-1 py-1">
-            {cargandoDetallePaquete && (
-              <p className="text-sm text-slate-500 dark:text-slate-400">Cargando detalle...</p>
-            )}
-            <dl className="divide-y divide-slate-200 dark:divide-slate-800">
-              <FilaDetalle rotulo="Destino" valor={viewingPackage.destination || '-'} />
-              {viewingPackage.origin === 'supplier' ? (
-                <FilaDetalle rotulo="Proveedor" valor={viewingPackage.document?.supplierName || '-'} />
-              ) : (
-                <FilaDetalle rotulo="Duracion" valor={`${viewingPackage.nights || 0} noches`} />
-              )}
-            </dl>
-            {viewingPackage.origin === 'supplier' ? (
-              <>
-                <section>
-                  <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Documento</h3>
-                  {imagenDocumentoPaquete && (
-                    <button
-                      type="button"
-                      onClick={() => abrirDocumentoDelPaquete(viewingPackage.document.id)}
-                      className="mt-1.5 block w-full rounded-xl border border-gray-200 dark:border-slate-700 overflow-hidden hover:opacity-90 transition-opacity"
-                      title="Ver el documento completo"
-                    >
-                      <img src={imagenDocumentoPaquete} alt={viewingPackage.document.name} className="w-full max-h-[60vh] object-contain bg-gray-50 dark:bg-slate-900" />
-                    </button>
-                  )}
-                  {viewingPackage.document ? (
-                    <button
-                      type="button"
-                      disabled={abriendoDocumento}
-                      onClick={() => abrirDocumentoDelPaquete(viewingPackage.document.id)}
-                      className="mt-1.5 flex items-center gap-1.5 text-sm text-highlight hover:underline disabled:opacity-50"
-                    >
-                      <FileText size={14} /> {abriendoDocumento ? 'Abriendo...' : viewingPackage.document.name}
-                    </button>
-                  ) : (
-                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Sin documento todavia.</p>
-                  )}
-                </section>
-                <dl className="divide-y divide-slate-200 dark:divide-slate-800">
-                  <FilaDetalle rotulo="Costo Proveedor" valor={formatCurrency(viewingPackage.rates?.supplierCost || 0)} />
-                  <FilaDetalle rotulo="Ganancia" valor={formatCurrency(viewingPackage.rates?.ta || 0)} />
-                  <FilaDetalle rotulo="IVA" valor={viewingPackage.rates?.incluyeIva !== false ? 'Incluido' : 'No incluido'} />
-                </dl>
-              </>
-            ) : (
-              <>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                      <PlaneTakeoff size={14} className="inline mr-1.5 -mt-0.5" /> Vuelo
-                    </h3>
-                    <dl className="divide-y divide-slate-200 dark:divide-slate-800">
-                      <FilaDetalle rotulo="Aerolinea" valor={viewingPackage.flight?.airline || '-'} />
-                      <FilaDetalle rotulo="Ruta" valor={viewingPackage.flight?.route || '-'} />
-                      <FilaDetalle rotulo="Equipaje" valor={`${viewingPackage.flight?.cabinBaggage || '-'} / ${viewingPackage.flight?.checkedBaggage || '-'}`} />
-                    </dl>
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                      <Building2 size={14} className="inline mr-1.5 -mt-0.5" /> Alojamiento
-                    </h3>
-                    <dl className="divide-y divide-slate-200 dark:divide-slate-800">
-                      <FilaDetalle rotulo="Hotel" valor={viewingPackage.accommodation?.hotel || '-'} />
-                      <FilaDetalle rotulo="Tipo" valor={viewingPackage.accommodation?.hotelType || '-'} />
-                      <FilaDetalle rotulo="Regimen" valor={formatMealPlan(viewingPackage.accommodation?.mealPlan)} />
-                    </dl>
-                  </div>
-                </div>
-
-                <section>
-                  <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Servicios incluidos</h3>
-                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">{viewingPackage.includedServices || 'No especificado'}</p>
-                </section>
-                <section>
-                  <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">No incluye</h3>
-                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">{viewingPackage.notIncluded || 'No especificado'}</p>
-                </section>
-                <dl className="divide-y divide-slate-200 dark:divide-slate-800">
-                  <FilaDetalle rotulo="Costo Proveedor" valor={formatCurrency(viewingPackage.rates?.supplierCost || 0)} />
-                  <FilaDetalle rotulo="Ganancia" valor={formatCurrency(viewingPackage.rates?.ta || 0)} />
-                  <FilaDetalle rotulo="IVA" valor={viewingPackage.rates?.incluyeIva !== false ? 'Incluido' : 'No incluido'} />
-                  <FilaDetalle
-                    rotulo="Asistencia medica"
-                    valor={viewingPackage.medicalAssistance?.amountUsd
-                      ? `${viewingPackage.medicalAssistance.amountUsd} USD / ${viewingPackage.medicalAssistance.coverageDays || 0} dias`
-                      : 'No especificado'}
-                  />
-                </dl>
-              </>
-            )}
-          </div>
+          <PackageDetail
+            pkg={viewingPackage}
+            loading={loadingPackageDetail}
+            documentImageUrl={documentImageUrl}
+            openingDocument={openingDocument}
+            onOpenDocument={openPackageDocument}
+          />
         )}
       </Modal>
     </div>

@@ -231,7 +231,7 @@ export function ClientFields({ form, documentTypes, disabled = false }: {
             error={errors.docNumber}
           />
         </FormField>
-        <FormField label="Teléfono (opcional)" error={errors.phone}>
+        <FormField label="Teléfono" error={errors.phone}>
           <Input
             value={formData.phone}
             onChange={e => setFormData({ ...formData, phone: limpiarTelefono(e.target.value) })}
@@ -242,7 +242,7 @@ export function ClientFields({ form, documentTypes, disabled = false }: {
             error={errors.phone}
           />
         </FormField>
-        <FormField label="Nacimiento (opcional)" error={errors.birthDate}>
+        <FormField label="Nacimiento" error={errors.birthDate}>
           <DatePicker
             value={formData.birthDate}
             onChange={date => { setFormData({ ...formData, birthDate: date }); validateField('birthDate', date || ''); }}
@@ -253,7 +253,7 @@ export function ClientFields({ form, documentTypes, disabled = false }: {
             textClassName=""
           />
         </FormField>
-        <FormField label="Dirección (opcional)" error={errors.address} className="sm:col-span-2">
+        <FormField label="Dirección" error={errors.address} className="sm:col-span-2">
           <Input
             value={formData.address}
             onChange={e => setFormData({ ...formData, address: e.target.value.replace(/[\r\n]+/g, ' ') })}
@@ -264,7 +264,7 @@ export function ClientFields({ form, documentTypes, disabled = false }: {
             error={errors.address}
           />
         </FormField>
-        <FormField label="Correo (opcional)" error={errors.email} className="sm:col-span-2">
+        <FormField label="Correo" error={errors.email} className="sm:col-span-2">
           <Input
             type="email"
             value={formData.email}

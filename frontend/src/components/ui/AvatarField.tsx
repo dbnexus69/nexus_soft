@@ -7,7 +7,7 @@ import { AVATARS, generateAvatarUrl } from './AvatarPicker';
  * despliega la rejilla debajo, en vez de la columna entera de `AvatarPicker`. Lo usan el alta y la edición de un
  * cliente (`ClientModal`, `ClientDetailPanel`) y el alta de un usuario (`UserModal`). Sin elegir, muestra la inicial.
  */
-export function AvatarField({ value, onChange, initial, hint = 'Opcional.', disabled = false }: {
+export function AvatarField({ value, onChange, initial, hint, disabled = false }: {
   value: string;
   onChange: (avatar: string) => void;
   /** La inicial del nombre, para cuando no hay avatar. */
@@ -34,7 +34,7 @@ export function AvatarField({ value, onChange, initial, hint = 'Opcional.', disa
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">Avatar</p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">{hint}</p>
+          {hint && <p className="text-xs text-slate-500 dark:text-slate-400">{hint}</p>}
         </div>
         <button
           type="button"

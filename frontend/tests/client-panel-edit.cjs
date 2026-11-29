@@ -164,21 +164,21 @@ const calendar = () => document.querySelector('[data-calendar]');
 
   // Validación de siempre y error del servidor en su campo (el tipo llega como `docTypeId`).
   await click(button(c, 'Editar'));
-  type(field(c, 'Teléfono (opcional)'), '123');
+  type(field(c, 'Teléfono'), '123');
   await click(button(c, 'Guardar cambios'));
   assert.ok(c.textContent.includes('Debe tener entre 7 y 15 dígitos') && pending === null, 'Un teléfono mal escrito no se envía');
-  type(field(c, 'Teléfono (opcional)'), '300 555 0101');
+  type(field(c, 'Teléfono'), '300 555 0101');
   failNext = { response: { data: { error: { message: 'Datos inválidos', details: [{ field: 'docTypeId', message: 'Tipo no permitido' }] } } } };
   await click(button(c, 'Guardar cambios'));
   assert.ok(c.textContent.includes('Tipo no permitido') && field(c, 'Tipo de documento'), 'El error de `docTypeId` se pinta en el tipo');
 
   // Guardar: bloquea campos y calendario, envía datos limpios y vuelve a la ficha.
   type(field(c, 'Nombres'), '  carolina   andrea ');
-  type(field(c, 'Correo (opcional)'), '');
-  type(field(c, 'Dirección (opcional)'), 'x'.repeat(201));
+  type(field(c, 'Correo'), '');
+  type(field(c, 'Dirección'), 'x'.repeat(201));
   await click(button(c, 'Guardar cambios'));
   assert.ok(c.textContent.includes('Máximo 200 caracteres') && pending === null, 'Una dirección de más de 200 caracteres no se envía');
-  type(field(c, 'Dirección (opcional)'), '  Carrera 5 # 1-2  ');
+  type(field(c, 'Dirección'), '  Carrera 5 # 1-2  ');
   await click(button(c, 'Guardar cambios'));
   assert.ok(c.querySelector('fieldset').disabled && button(c, 'Guardando...') && !calendar(), 'Mientras guarda, campos y calendario bloqueados');
   await act(async () => { pending.resolve(); });

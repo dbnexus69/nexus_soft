@@ -170,12 +170,11 @@ export function useDebtorForm({ responsable, documentTypes, existing, onSave, re
 
 export type DebtorFormState = ReturnType<typeof useDebtorForm>;
 
-/** El título de un grupo de campos y, si hace falta, para qué es o qué regla tiene. */
-function Group({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+/** El título de un grupo de campos, sin texto de ayuda: los obligatorios llevan asterisco y nada dice «opcional». */
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <fieldset className="min-w-0 pt-4 first:pt-0">
       <legend className="text-sm font-semibold text-slate-800 dark:text-slate-100">{title}</legend>
-      {hint && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{hint}</p>}
       <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-4">{children}</div>
     </fieldset>
   );
@@ -183,7 +182,7 @@ function Group({ title, hint, children }: { title: string; hint?: string; childr
 
 /**
  * Los campos de un deudor, los mismos al crear (modal) y al editar (panel), en tres grupos (2026-11-29): el
- * nombre, lo único obligatorio; el documento, con su regla a la vista (tipo y número van juntos); y el contacto
+ * nombre, lo único obligatorio; el documento (tipo y número van juntos: si falta uno, el error lo dice); y el contacto
  * para cobrarle, con la dirección.
  */
 export function DebtorFields({ form, documentTypes }: { form: DebtorFormState; documentTypes: DebtorDocumentType[] }) {
@@ -219,7 +218,7 @@ export function DebtorFields({ form, documentTypes }: { form: DebtorFormState; d
           />
         </FormField>
       </Group>
-      <Group title="Documento" hint="Opcional. Si lo escribes, van el tipo y el número juntos.">
+      <Group title="Documento">
         <FormField label="Tipo de documento" error={errors.docTypeId}>
           <Select
             value={formData.docTypeId}
@@ -254,7 +253,7 @@ export function DebtorFields({ form, documentTypes }: { form: DebtorFormState; d
           />
         </FormField>
       </Group>
-      <Group title="Contacto" hint="Para cobrarle. Todo opcional.">
+      <Group title="Contacto">
         <FormField label="Teléfono" error={errors.phone}>
           <Input
             value={formData.phone}

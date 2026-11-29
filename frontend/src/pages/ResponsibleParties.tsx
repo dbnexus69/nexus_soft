@@ -360,7 +360,7 @@ export default function ResponsibleParties() {
         <form onSubmit={(e) => { e.preventDefault(); handleCreate(); }} className="space-y-4">
           <p className="flex items-start gap-2 text-sm text-slate-600 dark:text-slate-300">
             <Info size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-accent" />
-            La persona que responde por el pago de una venta a crédito. Solo el nombre es obligatorio.
+            La persona que responde por el pago de una venta a crédito.
           </p>
           <fieldset disabled={createForm.isSaving} className="min-w-0">
             <DebtorFields form={createForm} documentTypes={data.config.documentTypes} />

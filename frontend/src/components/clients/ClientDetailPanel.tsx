@@ -327,7 +327,7 @@ export default function ClientDetailPanel({
                   value={form.formData.avatar}
                   onChange={(next) => form.setFormData(prev => ({ ...prev, avatar: next }))}
                   initial={form.formData.firstName}
-                  hint="Opcional. Ayuda a reconocer al cliente en las listas."
+                  hint="Ayuda a reconocer al cliente en las listas."
                   disabled={form.isSaving}
                 />
                 <div className="border-t border-gray-border pt-4">

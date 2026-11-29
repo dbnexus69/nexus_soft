@@ -48,7 +48,7 @@ export const ClientModal: React.FC<ClientModalProps> = ({ isOpen, onClose, docum
             value={form.formData.avatar}
             onChange={(avatar) => form.setFormData((prev) => ({ ...prev, avatar }))}
             initial={form.formData.firstName}
-            hint="Opcional. Ayuda a reconocer al cliente en las listas."
+            hint="Ayuda a reconocer al cliente en las listas."
             disabled={form.isSaving}
           />
           <div className="border-t border-gray-border pt-4">

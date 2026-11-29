@@ -20,6 +20,25 @@ const nombre = texto(160).min(1, 'El nombre es obligatorio');
 /** Id de una relación: llega como número o como cadena según el formulario. */
 const idRel = z.union([z.coerce.number().int().positive(), z.literal('')]).nullable().optional();
 
+/** Entero de 0 a `max`, opcional; un vacío del formulario llega como `undefined` o `null`. */
+const cantidad = (max, message) =>
+  z.number({ invalid_type_error: message }).int(message).min(0, message).max(max, message).nullable().optional();
+const dinero = z.number({ invalid_type_error: 'Escribe un valor en pesos' })
+  .min(0, 'No puede ser negativo').max(10000000000, 'El valor es demasiado alto').nullable().optional();
+/** Un valor de la lista, o vacío (sin elegir). */
+const vacioOEnum = (valores, message) =>
+  z.enum([...valores, ''], { errorMap: () => ({ message }) }).nullable().optional();
+// Los de los enums `TipoHotel` y `RegimenAlimenticio` de la base (`hotel_turistico` es antiguo: el
+// formulario no lo ofrece, pero un paquete que lo tenga se tiene que poder volver a guardar).
+const TIPOS_DE_HOTEL = ['hotel', 'hotel_turistico', 'resort', 'boutique', 'apartamento', 'hostal', 'fincas'];
+const REGIMENES = ['solo_desayuno', 'media_pension', 'todo_incluido', 'full', 'sin_alimentacion'];
+/** Un tramo de la plantilla de un paquete. 8 caracteres de número, lo que copia la venta (`PlanForm.tsx`). */
+const tramoDePaquete = z.object({
+  origin: opcional(60),
+  destination: opcional(60),
+  flightNumber: z.string().trim().max(8, 'Hasta 8 caracteres').nullable().optional(),
+}).passthrough();
+
 const COBERTURA = z.enum(['Nacional', 'Internacional', 'Ambos']);
 const ESTADO = z.enum(['Activo', 'Inactivo']);
 /** Tipos de medio de pago de la agencia (`PaymentSourceType`). Los usan el formulario y el filtro. */
@@ -98,12 +117,53 @@ const ESQUEMAS = {
 
   // Spec 060: `origin` decide si el resto del detalle se llena a mano (`own`, como siempre) o viene de
   // un documento de proveedor (`supplier`) — el documento es opcional, se puede subir después.
+  // Sin `default`: `config.service.js` ya trata la ausencia como `own`, y un valor por defecto aquí
+  // pasaría a `own` un paquete de proveedor en una edición parcial.
+  //
+  // Lo de dentro del paquete se valida aquí, con su campo, en vez de llegar tal cual a Prisma: un texto
+  // donde va un número era un 500 y un negativo se guardaba. Cada objeto conserva sus claves no
+  // declaradas (`passthrough`), porque el formulario reenvía el paquete completo que leyó.
   'packages': z.object({
     name: nombre,
     destination: texto(160).min(1, 'El destino es obligatorio'),
-    origin: z.enum(['own', 'supplier']).default('own'),
+    origin: z.enum(['own', 'supplier']).optional(),
     documentId: idRel,
-  }).passthrough(),
+    nights: cantidad(365, 'Escribe las noches, de 0 a 365'),
+    includedServices: opcional(4000),
+    notIncluded: opcional(4000),
+    accommodation: z.object({
+      hotel: opcional(160),
+      supplier: opcional(160),
+      hotelType: vacioOEnum(TIPOS_DE_HOTEL, 'Elige un tipo de hotel de la lista'),
+      mealPlan: vacioOEnum(REGIMENES, 'Elige un régimen de la lista'),
+    }).passthrough().nullable().optional(),
+    flight: z.object({
+      airline: opcional(160),
+      transportType: z.enum(['Aereo', 'Terrestre'], { errorMap: () => ({ message: 'Elige aéreo o terrestre' }) }).nullable().optional(),
+      baggagePlan: opcional(200),
+      legs: z.array(tramoDePaquete).max(10, 'Hasta 10 tramos de ida').nullable().optional(),
+      returnLeg: tramoDePaquete.nullable().optional(),
+    }).passthrough().nullable().optional(),
+    rates: z.object({
+      supplierCost: dinero,
+      ta: dinero,
+      incluyeIva: z.boolean().optional(),
+    }).passthrough().nullable().optional(),
+    medicalAssistance: z.object({
+      amountUsd: cantidad(10000000, 'Escribe la cobertura en dólares, sin decimales'),
+      coverageDays: cantidad(365, 'Escribe los días, de 0 a 365'),
+    }).passthrough().nullable().optional(),
+  }).passthrough().superRefine((d, ctx) => {
+    if (d.origin === 'supplier') return;
+    // Las noches viven en la fila del hotel y los días en la de la asistencia: sin hotel o sin monto se
+    // perdían al guardar sin avisar.
+    if (d.nights > 0 && !d.accommodation?.hotel?.trim()) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['accommodation', 'hotel'], message: 'Escribe el hotel: las noches se guardan con él' });
+    }
+    if (d.medicalAssistance?.coverageDays > 0 && !(d.medicalAssistance?.amountUsd > 0)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['medicalAssistance', 'amountUsd'], message: 'Escribe la cobertura: los días se guardan con ella' });
+    }
+  }),
 };
 
 module.exports = { ESQUEMAS, TIPOS_DE_MEDIO };

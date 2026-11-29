@@ -44,14 +44,15 @@ exports.createItem = async (req, res, next) => {
     // viaja siempre: más simple que decidir aquí qué sección lo necesita.
     // Mismo motivo que en clientes: suplantando, el id de quien actúa no
     // pertenece a esta agencia, y esa columna es una clave ajena compuesta.
-    const data = await configService.createItem(req.params.section, req.body, req.suplantacion ? null : req.user.id);
+    // Lo validado (recortado y normalizado), no el cuerpo tal cual: antes la validación corría y se descartaba.
+    const data = await configService.createItem(req.params.section, req.validatedBody, req.suplantacion ? null : req.user.id);
     success(res, data, null, 201);
   } catch (err) { next(err); }
 };
 
 exports.updateItem = async (req, res, next) => {
   try {
-    const data = await configService.updateItem(req.params.section, req.params.id, req.body);
+    const data = await configService.updateItem(req.params.section, req.params.id, req.validatedBody);
     success(res, data);
   } catch (err) { next(err); }
 };

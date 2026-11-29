@@ -7,6 +7,39 @@ const { columnasDeDocumento } = require('../utils/tipoDocumento');
 const almacenamiento = require('../utils/almacenamiento');
 const { nombreUnico } = require('../middleware/upload');
 
+/** `paquete_vuelo.trayectos`: JSON `{ route, legs, returnLeg, company? }`; filas antiguas lo guardaron como texto. */
+function trayectosDe(valor) {
+  if (!valor) return {};
+  return typeof valor === 'string' ? JSON.parse(valor) : valor;
+}
+
+/**
+ * Los tramos aéreos de la plantilla de un paquete, con sus códigos en mayúsculas y comprobados contra
+ * `aeropuertos`: el campo del formulario deja escribir cualquier cosa y antes se guardaba «XYZ». Un
+ * código desconocido es un 422 con su campo (`flight.legs.0.origin`, `flight.returnLeg.destination`).
+ */
+async function tramosConAeropuertos(flight) {
+  const codigo = (v) => (typeof v === 'string' && v.trim() ? v.trim().toUpperCase() : v);
+  const normalizar = (tramo) => (tramo ? { ...tramo, origin: codigo(tramo.origin), destination: codigo(tramo.destination) } : tramo);
+  const legs = (flight.legs || []).map(normalizar);
+  const returnLeg = normalizar(flight.returnLeg);
+
+  const campos = [];
+  legs.forEach((leg, i) => ['origin', 'destination'].forEach(k => { if (leg?.[k]) campos.push([`flight.legs.${i}.${k}`, leg[k]]); }));
+  ['origin', 'destination'].forEach(k => { if (returnLeg?.[k]) campos.push([`flight.returnLeg.${k}`, returnLeg[k]]); });
+  if (campos.length) {
+    const conocidos = new Set((await prisma.aeropuertos.findMany({
+      where: { codigo_iata: { in: [...new Set(campos.map(([, c]) => c))] } },
+      select: { codigo_iata: true },
+    })).map(a => a.codigo_iata));
+    const details = campos.filter(([, c]) => !conocidos.has(c)).map(([field, c]) => ({ field, message: `No existe el aeropuerto "${c}"` }));
+    if (details.length) {
+      throw new AppError(`Datos inválidos: ${details.map(x => `${x.field}: ${x.message}`).join('; ')}`, 422, 'VALIDATION_ERROR', details);
+    }
+  }
+  return { legs: flight.legs ? legs : flight.legs, returnLeg };
+}
+
 const SECTION_MAP = {
   // Medios de pago de la agencia: de dónde sale el dinero para pagar a
   // proveedores y comisionistas. La sección y la tabla conservan el nombre de
@@ -215,14 +248,19 @@ const SECTION_MAP = {
         hotelType: r.paquete_hotel[0].tipo_hotel,
         mealPlan: r.paquete_hotel[0].regimen,
       } : undefined,
-      flight: r.paquete_vuelo?.[0] ? {
-        airline: r.paquete_vuelo[0].aerolineas?.nombre,
-        route: r.paquete_vuelo[0].trayectos ? (typeof r.paquete_vuelo[0].trayectos === 'string' ? JSON.parse(r.paquete_vuelo[0].trayectos).route : r.paquete_vuelo[0].trayectos.route) : null,
-        legs: r.paquete_vuelo[0].trayectos ? (typeof r.paquete_vuelo[0].trayectos === 'string' ? JSON.parse(r.paquete_vuelo[0].trayectos).legs : r.paquete_vuelo[0].trayectos.legs) : [],
-        returnLeg: r.paquete_vuelo[0].trayectos ? (typeof r.paquete_vuelo[0].trayectos === 'string' ? JSON.parse(r.paquete_vuelo[0].trayectos).returnLeg : r.paquete_vuelo[0].trayectos.returnLeg) : null,
-        baggagePlan: r.paquete_vuelo[0].plan_equipaje,
-        transportType: r.paquete_vuelo[0].tipo_transporte
-      } : undefined,
+      flight: r.paquete_vuelo?.[0] ? (() => {
+        const vuelo = r.paquete_vuelo[0];
+        const t = trayectosDe(vuelo.trayectos);
+        return {
+          // Terrestre: la empresa es texto libre (`trayectos.company`), no una aerolínea del catálogo.
+          airline: vuelo.aerolineas?.nombre || t.company || undefined,
+          route: t.route ?? null,
+          legs: t.legs || [],
+          returnLeg: t.returnLeg ?? null,
+          baggagePlan: vuelo.plan_equipaje,
+          transportType: vuelo.tipo_transporte,
+        };
+      })() : undefined,
       // "Propio" y "Por proveedor" usan el mismo bloque financiero que una línea de venta real (costo
       // proveedor, ganancia, IVA) — para que elegir cualquiera de los dos en Cotizaciones o Ventas
       // autocomplete el precio sin chocar con lo que espera el formulario (spec 060, ajuste 2026-11-28).
@@ -240,10 +278,17 @@ const SECTION_MAP = {
       // El documento es opcional (spec 060, ajuste 2026-11-27): se puede crear el paquete primero y
       // subirlo después.
       const esPorProveedor = d.origin === 'supplier';
-      const airlineId = d.flight?.airline ? await idPorNombre('aerolineas', d.flight.airline, 'flight.airline') : null;
-      const supplierId = d.accommodation?.supplier
+      const conVuelo = !esPorProveedor && !!d.flight;
+      const esTerrestre = d.flight?.transportType === 'Terrestre';
+      // Aéreo: la aerolínea es del catálogo. Terrestre: la empresa de buses no lo es —antes había que
+      // registrarla como aerolínea—, así que se guarda como texto en `trayectos.company`.
+      const airlineId = conVuelo && !esTerrestre && d.flight.airline
+        ? await idPorNombre('aerolineas', d.flight.airline, 'flight.airline')
+        : null;
+      const supplierId = !esPorProveedor && d.accommodation?.supplier
         ? await idPorNombre('proveedores', d.accommodation.supplier, 'accommodation.supplier')
         : null;
+      const tramos = conVuelo && !esTerrestre ? await tramosConAeropuertos(d.flight) : d.flight;
 
       return {
         nombre: d.name || 'Sin nombre',
@@ -269,16 +314,24 @@ const SECTION_MAP = {
           create: [{
             hotel_nombre: d.accommodation.hotel,
             noches: d.nights || 0,
-            tipo_hotel: d.accommodation.hotelType || 'hotel',
-            regimen: d.accommodation.mealPlan || 'solo_desayuno'
+            // Sin elegir queda vacío: antes se guardaba «hotel» / «solo desayuno» y el detalle mostraba
+            // un tipo y un régimen que nadie escogió.
+            tipo_hotel: d.accommodation.hotelType || null,
+            regimen: d.accommodation.mealPlan || null
           }]
         } : undefined,
-        paquete_vuelo: (!esPorProveedor && d.flight) ? {
+        paquete_vuelo: conVuelo ? {
           create: [{
             aerolinea_id: airlineId,
             modo_vuelo: d.flight.flightMode || 'round_trip',
-            trayectos: { route: d.flight.route, legs: d.flight.legs, returnLeg: d.flight.returnLeg },
-            plan_equipaje: d.flight.baggagePlan,
+            trayectos: {
+              route: d.flight.route,
+              legs: tramos.legs,
+              returnLeg: tramos.returnLeg,
+              ...(esTerrestre && d.flight.airline ? { company: d.flight.airline } : {}),
+            },
+            // El equipaje es de un vuelo: en terrestre no se guarda aunque el formulario lo traiga.
+            plan_equipaje: esTerrestre ? null : (d.flight.baggagePlan || null),
             tipo_transporte: d.flight.transportType || 'Aereo'
           }]
         } : undefined,

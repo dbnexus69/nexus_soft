@@ -8,7 +8,7 @@ const { aCentimos } = require('./saleTotals');
 const { enHoraColombia, fechaEnColombia } = require('../utils/fechas');
 const { soloLoPedido } = require('../utils/respuestaMinima');
 
-// Qué devuelve el alta de un comisionista por cada campo que llegó (spec 034): los datos bancarios,
+// Qué devuelven el alta y la edición de un comisionista por cada campo que llegó (spec 034): los datos bancarios,
 // el acumulado o el avatar no viajan si el formulario no los trajo.
 const CAMPOS_DE_RESPUESTA = {
   name: ['name'], type: ['type'], docTypeId: ['docTypeId', 'docType'], docType: ['docTypeId', 'docType'],
@@ -50,6 +50,24 @@ function nombrarVentas(numeros) {
     : `${numeros.slice(0, -1).join(', ')} y ${numeros[numeros.length - 1]}`;
   return `${numeros.length === 1 ? 'la venta' : 'las ventas'} N.º ${lista}`;
 }
+
+/** La ficha de un comisionista leído con `personas.tipos_documento`, con los nombres del API. De ella salen las respuestas mínimas. */
+const fichaDeComisionista = (agent) => ({
+  id: agent.id,
+  name: `${agent.personas.nombres} ${agent.personas.apellidos}`.trim(),
+  type: agent.tipo,
+  docTypeId: agent.personas.tipos_documento?.id ?? null,
+  docType: agent.personas.tipos_documento?.abreviatura || '',
+  docNumber: agent.personas.documento || '',
+  status: agent.status,
+  paymentThreshold: minimoParaRetirar(agent.umbral_pago),
+  phone: agent.personas.telefono,
+  email: agent.personas.email,
+  avatar: agent.personas.avatar_url || null,
+  banco: agent.banco || null,
+  tipoCuenta: agent.tipo_cuenta || null,
+  numeroCuenta: agent.numero_cuenta || null,
+});
 
 const splitFullName = (fullName) => {
   const parts = fullName ? fullName.trim().split(/\s+/) : [];
@@ -248,24 +266,7 @@ class CommissionsService {
       include: { personas: { include: { tipos_documento: true } } }
     });
 
-    const ficha = {
-      id: agent.id,
-      name: `${agent.personas.nombres} ${agent.personas.apellidos}`.trim(),
-      type: agent.tipo,
-      docTypeId: agent.personas.tipos_documento?.id ?? null,
-      docType: agent.personas.tipos_documento?.abreviatura || '',
-      docNumber: agent.personas.documento || '',
-      status: agent.status,
-      accumulated: agent.acumulado,
-      paymentThreshold: minimoParaRetirar(agent.umbral_pago),
-      phone: agent.personas.telefono,
-      email: agent.personas.email,
-      avatar: agent.personas.avatar_url || null,
-      banco: agent.banco || null,
-      tipoCuenta: agent.tipo_cuenta || null,
-      numeroCuenta: agent.numero_cuenta || null,
-    };
-    return { ...soloLoPedido(ficha, data, CAMPOS_DE_RESPUESTA), numero: agent.numero ?? null, aviso };
+    return { ...soloLoPedido(fichaDeComisionista(agent), data, CAMPOS_DE_RESPUESTA), numero: agent.numero ?? null, aviso };
   }
 
   async updateAgent(id, data) {
@@ -304,14 +305,6 @@ class CommissionsService {
     const tipo = await validarDocumento(data);
     if (tipo) personaUpdate.tipo_documento_id = tipo.id;
 
-    if (Object.keys(personaUpdate).length > 0) {
-      personaUpdate.updated_at = new Date();
-      await prisma.personas.update({
-        where: { id: agent.persona_id },
-        data: personaUpdate
-      });
-    }
-
     const agentUpdate = {};
     if (data.type !== undefined) agentUpdate.tipo = data.type;
     if (data.status !== undefined) agentUpdate.status = data.status;
@@ -322,11 +315,25 @@ class CommissionsService {
     if (data.tipoCuenta !== undefined) agentUpdate.tipo_cuenta = data.tipoCuenta || null;
     if (data.numeroCuenta !== undefined) agentUpdate.numero_cuenta = data.numeroCuenta || null;
 
-    if (Object.keys(agentUpdate).length > 0) {
-      await prisma.comisionistas.update({ where: { id }, data: agentUpdate });
-    }
+    // Persona y comisionista juntos o ninguno: antes iban en dos escrituras sueltas y un fallo en la segunda dejaba
+    // cambiado el nombre o el documento con el estado o la cuenta de antes. Las comprobaciones van antes, fuera.
+    const guardado = await prisma.transaccion(async (tx) => {
+      if (Object.keys(personaUpdate).length > 0) {
+        personaUpdate.updated_at = new Date();
+        await tx.personas.update({ where: { id: agent.persona_id }, data: personaUpdate });
+      }
+      if (Object.keys(agentUpdate).length > 0) {
+        await tx.comisionistas.update({ where: { id }, data: agentUpdate });
+      }
+      return tx.comisionistas.findFirst({
+        where: { id },
+        include: { personas: { include: { tipos_documento: true } } },
+      });
+    });
 
-    return { message: 'Comisionista actualizado' };
+    // Respuesta mínima (spec 034): el id y lo que se pidió cambiar, ya guardado y normalizado. La pantalla la combina
+    // con su fila; los datos bancarios solo vuelven si se enviaron.
+    return soloLoPedido(fichaDeComisionista(guardado), data, CAMPOS_DE_RESPUESTA);
   }
 
   async deleteAgent(id) {

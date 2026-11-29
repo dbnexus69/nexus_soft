@@ -6,7 +6,7 @@ const {
 const { dateRangeSchema, idQuery } = require('./common.schema');
 
 // El nombre o la razón social: no se restringe a letras, porque un comisionista puede ser una empresa.
-// El tope es el del formulario (`AgentFormModal`).
+// El tope es el del formulario (`AgentForm.tsx`).
 const nombreDelComisionista = z
   .string({ required_error: 'El nombre es obligatorio', invalid_type_error: 'El nombre es obligatorio' })
   .trim()
@@ -39,7 +39,12 @@ const camposComunes = {
   avatar,
   banco: textoOpcional(100),
   tipoCuenta: textoOpcional(30),
-  numeroCuenta: textoOpcional(30),
+  // Solo dígitos y hasta 20, como el formulario: la cuenta se copia a mano para transferir (Nequi y Daviplata son el celular).
+  numeroCuenta: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? null : v),
+    z.string({ invalid_type_error: 'Tiene que ser texto' }).trim()
+      .regex(/^\d{1,20}$/, 'Solo números, hasta 20 dígitos').nullable().optional(),
+  ),
 };
 
 const createAgentSchema = z.object({

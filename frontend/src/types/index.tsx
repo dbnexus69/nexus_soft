@@ -192,6 +192,8 @@ export interface Client {
   firstName: string;
   lastName: string;
   name: string;
+  /** El id del tipo de documento (`tipos_documento`); `docType` es su abreviatura («CC»). */
+  docTypeId?: number | null;
   docType: string;
   docNumber: string;
   phone: string;
@@ -207,6 +209,9 @@ export interface Client {
   registrationDate: string;
   registrationTime?: string | null;
   createdBy?: number;
+  /** Solo en el detalle (`GET /clients/:id?includeSales=true`): compras sin las anuladas, y su total. */
+  salesCount?: number;
+  salesTotal?: number;
 }
 
 export interface Responsable {

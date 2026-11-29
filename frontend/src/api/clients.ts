@@ -23,8 +23,9 @@ export async function updateClient(id: number, data: Record<string, unknown>) {
   return res.data.data;
 }
 
-export async function toggleClientStatus(id: number) {
-  const res = await api.patch<Recurso<Client>>(`/clients/${id}/toggle-status`);
+/** Activa o desactiva: con `status`, el estado pedido (no lo contrario de lo que haya en la base). */
+export async function toggleClientStatus(id: number, status?: Client['status']) {
+  const res = await api.patch<Recurso<Client>>(`/clients/${id}/toggle-status`, status ? { status } : {});
   return res.data.data;
 }
 

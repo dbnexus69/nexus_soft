@@ -8,7 +8,8 @@ import { Button } from '../components/ui/Button';
 import { AsyncCombobox } from '../components/ui/AsyncCombobox';
 import { suggestDestinations } from '../api/clients';
 import { ClientTable } from '../components/clients/ClientTable';
-import ClientDetailModal from '../components/clients/ClientDetailModal';
+import ClientDetailPanel from '../components/clients/ClientDetailPanel';
+import { useDetailPanel } from '../components/layout/useDetailPanel';
 import { ClientModal } from '../components/clients/ClientModal';
 import { Modal } from '../components/ui/Modal';
 import { useData } from '../context/DataContext';
@@ -50,9 +51,6 @@ export default function Clients() {
   const { success, error } = useToast();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isDetailOpen, setIsDetailOpen] = useState(false);
-  const [editingClient, setEditingClient] = useState<Client | null>(null);
-  const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [confirmToggle, setConfirmToggle] = useState<{ id: number; name: string; newStatus: 'active' | 'inactive' } | null>(null);
   const [isToggling, setIsToggling] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -94,15 +92,14 @@ export default function Clients() {
     return filtered;
   }, [clients, searchTerm, statusFilter, sortConfig]);
 
-  const handleOpenModal = (client?: Client) => {
-    setEditingClient(client || null);
-    setIsModalOpen(true);
-  };
-
-  const handleViewDetail = (client: Client) => {
-    setSelectedClient(client);
-    setIsDetailOpen(true);
-  };
+  // Qué cliente muestra el panel y si está editando (2026-11-29): el ojo lo abre, el lápiz lo abre ya editando, y
+  // abrir a otro con cambios sin guardar pregunta antes (`useDetailPanel`, el de Usuarios y Deudores). Quién puede
+  // editar lo decide cada fila (`puedeEditar`). Crear sigue en la modal.
+  const clientPanel = useDetailPanel(true);
+  const handleViewDetail = (client: Client) => clientPanel.open(client);
+  const handleEdit = (client: Client) => clientPanel.open(client, puedeEditar(client));
+  // El panel lee al cliente de la lista viva: tras editarlo o cambiar su estado, muestra lo nuevo.
+  const panelClient = clientPanel.selectedId != null ? clients.find(c => c.id === clientPanel.selectedId) ?? null : null;
 
   const handleToggleStatus = (client: Client) => {
     setConfirmToggle({
@@ -116,7 +113,8 @@ export default function Clients() {
     if (!confirmToggle) return;
     setIsToggling(true);
     try {
-      await toggleClientStatus(confirmToggle.id);
+      // El estado que se confirmó, no «lo contrario de lo que haya»: si otra persona ya lo cambió, no se invierte.
+      await toggleClientStatus(confirmToggle.id, confirmToggle.newStatus);
       success(`Cliente ${confirmToggle.newStatus === 'active' ? 'activado' : 'desactivado'} exitosamente`);
       setConfirmToggle(null);
     } catch (err: any) {
@@ -128,20 +126,10 @@ export default function Clients() {
 
   const handleCancelToggle = () => setConfirmToggle(null);
 
-  const handleSaveClient = async (clientData: Partial<Client>) => {
-    try {
-      if (editingClient) {
-        await updateClient(editingClient.id, clientData);
-        success('Cliente actualizado exitosamente');
-      } else {
-        await addClient(clientData);
-        success('Cliente creado exitosamente');
-      }
-      setIsModalOpen(false);
-    } catch (error: any) {
-      // Sin envolver: el modal lee `response.data.error.details` para pintar cada error junto a su campo.
-      throw error;
-    }
+  // Sin envolver los errores: el formulario lee `response.data.error.details` para pintar cada uno junto a su campo.
+  const handleCreateClient = async (clientData: Partial<Client>) => {
+    await addClient(clientData);
+    success('Cliente creado exitosamente');
   };
 
   const handleSort = (key: string) => {
@@ -164,7 +152,7 @@ export default function Clients() {
         <ListToolbar
           title="Lista de clientes"
           search={{ value: searchTerm, onChange: setSearchTerm, placeholder: 'Buscar por nombre o documento' }}
-          actions={canCreate('clients') && <CreateButton label="Nuevo cliente" onClick={() => handleOpenModal()} />}
+          actions={canCreate('clients') && <CreateButton label="Nuevo cliente" onClick={() => setIsModalOpen(true)} />}
           filters={<>
             <select
               aria-label="Filtrar por estado"
@@ -205,32 +193,36 @@ export default function Clients() {
             sortOrder={sortConfig.direction}
             onSort={handleSort}
             onViewDetail={handleViewDetail}
-            onEdit={handleOpenModal}
+            onEdit={handleEdit}
             onToggleStatus={handleToggleStatus}
             canEdit={puedeEditar}
           />
         </div>
       </Card>
 
-      <ClientModal 
+      <ClientModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        editingClient={editingClient}
         documentTypes={data.config.documentTypes || []}
-        onSave={handleSaveClient}
+        onSave={handleCreateClient}
       />
 
-      {selectedClient && (
-        <ClientDetailModal
-          isOpen={isDetailOpen}
-          onClose={() => {
-            setIsDetailOpen(false);
-            setSelectedClient(null);
-          }}
-          client={selectedClient}
-          clientFlights={[]}
-        />
-      )}
+      <ClientDetailPanel
+        // Cada cliente monta su propio panel: sus compras, su página y su edición no pasan al siguiente.
+        key={panelClient?.id ?? 'none'}
+        isOpen={panelClient != null}
+        onClose={clientPanel.close}
+        client={panelClient}
+        onSave={panelClient && puedeEditar(panelClient)
+          ? async (changes) => {
+              await updateClient(panelClient.id, changes);
+              success('Cliente actualizado exitosamente');
+            }
+          : undefined}
+        onToggleStatus={panelClient && puedeEditar(panelClient) ? handleToggleStatus : undefined}
+        onBackgroundSaveError={message => error(message)}
+        {...clientPanel.panelProps}
+      />
 
       {/* Confirmación de cambio de estado */}
       <Modal

@@ -66,9 +66,9 @@ export function useClients() {
     }
   };
 
-  const handleToggleStatus = async (id: number) => {
+  const handleToggleStatus = async (id: number, status?: Client['status']) => {
     try {
-      await toggleClientStatus(id);
+      await toggleClientStatus(id, status);
       await fetchClients();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error al cambiar estado';

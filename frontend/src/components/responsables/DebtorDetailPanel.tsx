@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowLeft, ChevronRight, Pencil, UserCheck, UserX, X } from 'lucide-react';
 import { Badge } from '../ui/Badge';
+import { Button } from '../ui/Button';
 import { Pagination } from '../ui/Pagination';
 import { SKELETON } from '../ui/Skeleton';
 import { RightPanel } from '../layout/RightPanel';
@@ -11,14 +12,25 @@ import { listSales } from '../../api/sales';
 import { usePermissions } from '../../context/PermissionsContext';
 import { useData } from '../../context/DataContext';
 import { Responsable, Sale } from '../../types';
+import { DebtorFields, useDebtorForm } from './DebtorForm';
 
 interface DebtorDetailPanelProps {
   isOpen: boolean;
   onClose: () => void;
   responsable: Responsable | null;
-  /** Sin ellos no hay botones: quien no puede editar a este deudor no los ve (`puedeEditar` de la página). */
-  onEdit?: (responsable: Responsable) => void;
+  /** Guarda la edición. Sin él (ni `onToggleStatus`) no hay botones: quien no puede editar a este deudor no los ve. */
+  onSave?: (data: Record<string, unknown>) => Promise<void>;
   onToggleStatus?: (responsable: Responsable) => void;
+  /** Si el panel muestra el formulario en vez de la ficha. Lo lleva la página (`useDetailPanel`): el lápiz abre aquí. */
+  editing?: boolean;
+  onEditingChange?: (editing: boolean) => void;
+  /** Avisa si hay cambios sin guardar: `useDetailPanel` no cambia de deudor sin preguntar. */
+  onDirtyChange?: (dirty: boolean) => void;
+  /** Se pidió abrir a otro deudor con cambios sin guardar: el panel pregunta y responde con `onSwitchResolved`. */
+  switchRequested?: boolean;
+  onSwitchResolved?: (proceed: boolean) => void;
+  /** Un guardado de una edición que ya se dejó falló: no hay formulario donde pintarlo. */
+  onBackgroundSaveError?: (message: string) => void;
   /** Relee al deudor (su deuda) desde el servidor: al abrir el panel y cuando una corrección cambia una de sus ventas. */
   onRefresh?: () => void;
 }
@@ -90,10 +102,16 @@ const DebtorSaleItem = memo(function DebtorSaleItem({ sale, onOpen }: { sale: Sa
  * - Las ventas salen de `GET /sales?responsableId=`, con el alcance de quien mira: con «las suyas» solo
  *   ve las que registró, y se dice.
  * - Escape vuelve de la venta al deudor, y del deudor cierra; el foco vuelve a quien abrió.
+ * - «Editar» convierte la ficha en el formulario en el mismo panel (2026-11-28, como Usuarios), con la barra de
+ *   guardar fija abajo. Salir con cambios sin guardar (Cancelar, Escape, cerrar o abrir a otro deudor) pregunta
+ *   antes de descartarlos. Crear un deudor sigue en la modal de la página, con los mismos campos (`DebtorForm`).
  * - Ya no lista vuelos: se buscaban por el nombre del deudor (`listFlights({ search })`), que traía vuelos
  *   de cualquiera con un nombre parecido y no los de sus ventas. Los de cada venta se ven al abrirla.
  */
-export default function DebtorDetailPanel({ isOpen, onClose, responsable, onEdit, onToggleStatus, onRefresh }: DebtorDetailPanelProps) {
+export default function DebtorDetailPanel({
+  isOpen, onClose, responsable, onSave, onToggleStatus, onRefresh,
+  editing = false, onEditingChange, onDirtyChange, switchRequested = false, onSwitchResolved, onBackgroundSaveError,
+}: DebtorDetailPanelProps) {
   const { scopeOf } = usePermissions();
   const { data } = useData();
   const salesScope = scopeOf('sales', 'view');
@@ -110,6 +128,28 @@ export default function DebtorDetailPanel({ isOpen, onClose, responsable, onEdit
   // Quién abrió el panel (el botón de la tabla) y qué venta se abrió, para devolverles el foco.
   const opener = useRef<HTMLElement | null>(null);
   const saleTrigger = useRef<HTMLElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+
+  // Editar es un modo del mismo panel, no un diálogo encima. El formulario se rehace al entrar.
+  const isEditing = editing && Boolean(onSave);
+  const form = useDebtorForm({
+    responsable, documentTypes: data.config.documentTypes, existing: data.responsables,
+    onSave: onSave ?? (async () => {}), resetKey: isEditing,
+    onStaleError: (message) => onBackgroundSaveError?.(`No se guardaron los cambios de ${responsable?.name ?? 'el deudor'}. ${message}`),
+  });
+  // Salir con cambios sin guardar pregunta antes: `cancel` vuelve a la ficha, `close` cierra el panel y `switch`
+  // abre a otro deudor (lo pide `useDetailPanel`).
+  const [pendingExit, setPendingExit] = useState<null | 'cancel' | 'close' | 'switch'>(null);
+  // Mientras guarda no cuenta como cambio pendiente (los campos están bloqueados): el guardado sigue su curso.
+  const hasUnsavedChanges = isEditing && form.isDirty && !form.isSaving;
+  useEffect(() => { onDirtyChange?.(hasUnsavedChanges); }, [hasUnsavedChanges]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (switchRequested) setPendingExit('switch'); }, [switchRequested]);
+  useEffect(() => {
+    setPendingExit(null);
+    if (!isEditing) return;
+    const frame = requestAnimationFrame(() => bodyRef.current?.querySelector<HTMLElement>('input, select')?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [isEditing]);
 
   // Cada deudor monta su propio panel (`key` en la página): sus ventas y su página no pasan al siguiente.
   useEffect(() => {
@@ -152,6 +192,32 @@ export default function DebtorDetailPanel({ isOpen, onClose, responsable, onEdit
     onClose();
     requestAnimationFrame(() => opener.current?.focus());
   };
+  const finishEditing = () => {
+    onEditingChange?.(false);
+    requestAnimationFrame(() => headingRef.current?.focus());
+  };
+  // Una solicitud de abrir a otro deudor se responde siempre: si se sigue editando o se sale por otra vía, queda rechazada.
+  const dropSwitchRequest = () => { if (switchRequested) onSwitchResolved?.(false); };
+  const requestExit = (kind: 'cancel' | 'close') => {
+    if (hasUnsavedChanges) { setPendingExit(kind); return; }
+    setPendingExit(null);
+    if (kind === 'close') { onEditingChange?.(false); close(); } else finishEditing();
+  };
+  const keepEditing = () => {
+    dropSwitchRequest();
+    setPendingExit(null);
+  };
+  const discard = () => {
+    const kind = pendingExit;
+    setPendingExit(null);
+    if (kind === 'switch') { onSwitchResolved?.(true); return; }
+    dropSwitchRequest();
+    if (kind === 'close') { onEditingChange?.(false); close(); }
+    else finishEditing();
+  };
+  const save = async () => {
+    if (await form.submit()) finishEditing();
+  };
   const showSale = (sale: Sale, trigger: HTMLElement) => { saleTrigger.current = trigger; setOpenSale(sale); };
   const backToDebtor = () => {
     const trigger = saleTrigger.current;
@@ -167,7 +233,7 @@ export default function DebtorDetailPanel({ isOpen, onClose, responsable, onEdit
   const blockedByDebt = active && debt > 0;
 
   return (
-    <RightPanel open={isOpen} label={openSale ? `Venta a cargo de ${responsable.name}` : `Detalle de ${responsable.name}`}>
+    <RightPanel open={isOpen} label={openSale ? `Venta a cargo de ${responsable.name}` : isEditing ? `Editar a ${responsable.name}` : `Detalle de ${responsable.name}`}>
       <div
         className="relative flex min-h-full flex-col"
         onKeyDown={e => {
@@ -175,7 +241,7 @@ export default function DebtorDetailPanel({ isOpen, onClose, responsable, onEdit
           // de React hasta aquí: su Escape no debe cerrar la venta ni el panel.
           if (e.key !== 'Escape' || !e.currentTarget.contains(e.target as Node)) return;
           e.stopPropagation();
-          if (openSale) backToDebtor(); else close();
+          if (openSale) backToDebtor(); else if (pendingExit) keepEditing(); else requestExit(isEditing ? 'cancel' : 'close');
         }}
       >
         <header className="sticky top-0 z-10 border-b border-slate-200/60 bg-[#ffffff] px-4 py-3 dark:border-slate-800/85 dark:bg-[#0d0f17]">
@@ -198,7 +264,7 @@ export default function DebtorDetailPanel({ isOpen, onClose, responsable, onEdit
             </div>
             <button
               type="button"
-              onClick={close}
+              onClick={() => requestExit('close')}
               aria-label="Cerrar el detalle"
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-highlight dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
             >
@@ -216,7 +282,7 @@ export default function DebtorDetailPanel({ isOpen, onClose, responsable, onEdit
             onSaleChanged={() => { onRefresh?.(); setRetry(n => n + 1); }}
           />
         ) : (
-          <div className="flex-1 space-y-6 p-4">
+          <div ref={bodyRef} className="flex-1 space-y-6 p-4">
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="accent">
                 Deudor{responsable.numero ? ` · N.º ${String(responsable.numero).padStart(4, '0')}` : ''}
@@ -227,6 +293,12 @@ export default function DebtorDetailPanel({ isOpen, onClose, responsable, onEdit
               </span>
             </div>
 
+            {isEditing ? (
+              // Mientras guarda, los campos se bloquean: lo escrito ahí no iría en el guardado.
+              <fieldset disabled={form.isSaving} className="min-w-0">
+                <DebtorFields form={form} documentTypes={data.config.documentTypes} />
+              </fieldset>
+            ) : (<>
             <div>
               <p className={`font-heading text-2xl font-semibold tabular-nums ${debt > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-primary dark:text-white'}`}>
                 {formatCurrency(debt)}
@@ -254,12 +326,12 @@ export default function DebtorDetailPanel({ isOpen, onClose, responsable, onEdit
               </Field>
             </dl>
 
-            {(onEdit || onToggleStatus) && (
+            {(onSave || onToggleStatus) && (
               <div className="flex flex-wrap gap-2">
-                {onEdit && (
+                {onSave && (
                   <button
                     type="button"
-                    onClick={() => onEdit(responsable)}
+                    onClick={() => onEditingChange?.(true)}
                     className="flex h-9 items-center gap-1.5 rounded-lg border border-gray-border px-3 text-sm font-semibold text-gray-700 hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-highlight dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                   >
                     <Pencil size={14} aria-hidden="true" /> Editar
@@ -322,6 +394,28 @@ export default function DebtorDetailPanel({ isOpen, onClose, responsable, onEdit
                   />
                 )}
               </section>
+            )}
+            </>)}
+          </div>
+        )}
+        {isEditing && !openSale && (
+          // La barra queda fija abajo: el botón de guardar se ve sin bajar.
+          <div className="sticky bottom-0 z-10 border-t border-slate-200 bg-[#ffffff] px-4 py-3 dark:border-slate-800 dark:bg-[#0d0f17]">
+            {pendingExit ? (
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                  {pendingExit === 'switch' ? `Hay cambios sin guardar en ${responsable.name}.` : 'Hay cambios sin guardar.'}
+                </p>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" onClick={keepEditing}>Seguir editando</Button>
+                  <Button variant="danger" size="sm" onClick={discard}>Descartar cambios</Button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => requestExit('cancel')} disabled={form.isSaving}>Cancelar</Button>
+                <Button onClick={save} disabled={form.isSaving}>{form.isSaving ? 'Guardando...' : 'Guardar cambios'}</Button>
+              </div>
             )}
           </div>
         )}

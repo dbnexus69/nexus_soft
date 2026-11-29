@@ -1,0 +1,258 @@
+import { useEffect, useRef, useState } from 'react';
+import { FormField, Input, Select } from '../ui/Form';
+import { capitalizeName } from '../../utils/formatters';
+import {
+  limpiarDocumento, limpiarNombre, limpiarTelefono, mensajeDocumento, mensajeNombre, mensajeTelefono, normalizarDocumento, normalizarNombre,
+} from '../../utils/datosPersona';
+import type { Responsable } from '../../types';
+
+export type DebtorDocumentType = { id: number | string; name?: string; abbreviation?: string };
+
+const FIELDS = ['firstName', 'lastName', 'docTypeId', 'docNumber', 'phone', 'email'] as const;
+
+function initialData(responsable: Responsable | null) {
+  return {
+    firstName: responsable?.firstName || '',
+    lastName: responsable?.lastName || '',
+    docTypeId: responsable?.docTypeId ? String(responsable.docTypeId) : '',
+    docNumber: responsable?.docNumber || '',
+    phone: responsable?.phone || '',
+    email: responsable?.email || '',
+    // Sin `status`: el estado tiene su botón (con confirmación y la regla de la deuda). Enviarlo al editar
+    // reactivaba sin aviso a un deudor que otra persona había desactivado mientras se editaba.
+  };
+}
+
+export type DebtorFormData = ReturnType<typeof initialData>;
+
+/**
+ * El estado, la validación y el guardado del formulario de un deudor, para crearlo (la modal de
+ * `ResponsibleParties.tsx`) o editarlo en su panel (`DebtorDetailPanel`). `resetKey` vuelve a empezar desde
+ * `responsable` cuando cambia.
+ *
+ * Solo nombres y apellidos son obligatorios, como en el servidor (`responsables.schema.js`). Documento,
+ * teléfono y correo se validan si se escriben; el tipo y el número van juntos. Al editar, vaciar el correo o
+ * el teléfono los borra; el documento, una vez puesto, no se puede quitar (la persona es compartida, spec 024).
+ *
+ * Cada vez que se vuelve a empezar es una edición nueva: un guardado de una edición anterior que termina
+ * después no toca la actual (`submit` devuelve `false`) y, si falló, lo avisa con `onStaleError`, porque ya
+ * no hay formulario donde pintarlo. Igual que `useUserForm`.
+ */
+export function useDebtorForm({ responsable, documentTypes, existing, onSave, resetKey, onStaleError }: {
+  responsable: Responsable | null;
+  documentTypes: DebtorDocumentType[];
+  /** Los deudores de la agencia, para avisar de un documento repetido antes de enviar. */
+  existing: Responsable[];
+  onSave: (data: Record<string, unknown>) => Promise<void>;
+  resetKey?: unknown;
+  onStaleError?: (message: string) => void;
+}) {
+  const [formData, setFormData] = useState(() => initialData(responsable));
+  const initial = useRef(formData);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [isSaving, setIsSaving] = useState(false);
+  const session = useRef(0);
+
+  // El contrato es el id del tipo (`tipos_documento`); la regla del número usa su abreviatura.
+  const abbreviationOf = (id: string | number) => {
+    const found = documentTypes.find(d => String(d.id) === String(id));
+    return found ? (found.abbreviation || found.name || '') : '';
+  };
+
+  useEffect(() => {
+    const data = initialData(responsable);
+    session.current += 1;
+    setIsSaving(false);
+    initial.current = data;
+    setFormData(data);
+    setErrors({});
+    // `responsable` entra por su id: la lista se relee tras guardar y no debe borrar lo que se está escribiendo.
+  }, [responsable?.id, resetKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Desmontar también termina la edición.
+  useEffect(() => () => { session.current += 1; }, []);
+
+  const isDirty = JSON.stringify(formData) !== JSON.stringify(initial.current);
+
+  const isDuplicateDoc = (docNumber: string) =>
+    existing.some(r => r.docNumber === docNumber && (!responsable || r.id !== responsable.id));
+
+  /** El mensaje de un campo con el valor dado, o '' si está bien. */
+  const messageFor = (field: (typeof FIELDS)[number], value: string, data = formData): string => {
+    switch (field) {
+      case 'firstName':
+        return !value.trim() ? 'El nombre es obligatorio' : mensajeNombre(normalizarNombre(value)) || '';
+      case 'lastName':
+        return !value.trim() ? 'El apellido es obligatorio' : mensajeNombre(normalizarNombre(value)) || '';
+      case 'docTypeId':
+        return !value && data.docNumber.trim() ? 'Elige el tipo de este documento' : '';
+      case 'docNumber': {
+        if (!value.trim()) {
+          if (responsable?.docNumber) return 'El documento no se puede quitar, solo cambiar';
+          return data.docTypeId ? 'Escribe el número de documento' : '';
+        }
+        const rule = data.docTypeId ? mensajeDocumento(abbreviationOf(data.docTypeId), normalizarDocumento(value)) : null;
+        if (rule) return rule;
+        return isDuplicateDoc(value) ? 'Este documento ya está registrado' : '';
+      }
+      case 'phone':
+        // La misma regla que el servidor (`datosPersona`): entre 7 y 15 dígitos.
+        return value.trim() ? mensajeTelefono(value.trim()) || '' : '';
+      case 'email':
+        if (!value.trim()) return '';
+        if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(value)) return 'El correo no es válido';
+        // El tope del servidor (`personaCampos.js`): con 40, un correo largo ya guardado impedía editar otros campos.
+        return value.length > 180 ? 'Máximo 180 caracteres' : '';
+    }
+  };
+
+  const validateField = (field: (typeof FIELDS)[number], value: string) =>
+    setErrors(prev => ({ ...prev, [field]: messageFor(field, value) }));
+
+  /** Valida y guarda. Devuelve `true` si se guardó (y la edición sigue siendo esta). */
+  const submit = async (): Promise<boolean> => {
+    const newErrors: Record<string, string> = {};
+    for (const field of FIELDS) {
+      const message = messageFor(field, String(formData[field] ?? ''));
+      if (message) newErrors[field] = message;
+    }
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
+      return false;
+    }
+
+    const mySession = session.current;
+    setIsSaving(true);
+    try {
+      const firstName = capitalizeName(normalizarNombre(formData.firstName));
+      const lastName = capitalizeName(normalizarNombre(formData.lastName));
+      await onSave({
+        ...formData,
+        firstName,
+        lastName,
+        name: `${firstName} ${lastName}`.trim(),
+        docNumber: normalizarDocumento(formData.docNumber),
+        phone: formData.phone.trim(),
+      });
+      return mySession === session.current;
+    } catch (err: any) {
+      const reply = err?.response?.data?.error;
+      if (mySession !== session.current) {
+        onStaleError?.(reply?.message || err?.message || 'Error al guardar el deudor');
+        return false;
+      }
+      // Un error con campo (`error.details`) se pinta junto a su input; el resto, arriba del formulario.
+      const details: Array<{ field: string; message: string }> = Array.isArray(reply?.details) ? reply.details : [];
+      const byField: Record<string, string> = {};
+      const loose: string[] = [];
+      for (const d of details) {
+        if ((FIELDS as readonly string[]).includes(d.field)) byField[d.field] = d.message;
+        else loose.push(d.message);
+      }
+      const general = details.length === 0 ? reply?.message || err?.message || 'Error al guardar el deudor' : loose.join('. ');
+      setErrors({ ...byField, ...(general ? { submit: general } : {}) });
+      return false;
+    } finally {
+      if (mySession === session.current) setIsSaving(false);
+    }
+  };
+
+  return { formData, setFormData, errors, setErrors, isSaving, isDirty, submit, validateField, messageFor, abbreviationOf };
+}
+
+export type DebtorFormState = ReturnType<typeof useDebtorForm>;
+
+/** Los campos de un deudor, los mismos al crear (modal) y al editar (panel): dos columnas y el correo a todo el ancho. */
+export function DebtorFields({ form, documentTypes }: { form: DebtorFormState; documentTypes: DebtorDocumentType[] }) {
+  const { formData, setFormData, errors, setErrors, validateField, messageFor, abbreviationOf } = form;
+  const clear = (field: string) => { if (errors[field]) setErrors(prev => ({ ...prev, [field]: '' })); };
+
+  return (
+    <div className="space-y-1">
+      {errors.submit && (
+        <p role="alert" className="mb-3 rounded-lg bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+          {errors.submit}
+        </p>
+      )}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+        <FormField label="Nombres" error={errors.firstName} required>
+          <Input
+            value={formData.firstName}
+            onChange={e => { setFormData({ ...formData, firstName: limpiarNombre(e.target.value) }); clear('firstName'); }}
+            onBlur={e => validateField('firstName', e.target.value)}
+            placeholder="Juan"
+            error={errors.firstName}
+            maxLength={40}
+          />
+        </FormField>
+        <FormField label="Apellidos" error={errors.lastName} required>
+          <Input
+            value={formData.lastName}
+            onChange={e => { setFormData({ ...formData, lastName: limpiarNombre(e.target.value) }); clear('lastName'); }}
+            onBlur={e => validateField('lastName', e.target.value)}
+            placeholder="Pérez"
+            error={errors.lastName}
+            maxLength={40}
+          />
+        </FormField>
+        <FormField label="Tipo de documento" error={errors.docTypeId}>
+          <Select
+            value={formData.docTypeId}
+            onChange={e => {
+              const next = { ...formData, docTypeId: e.target.value };
+              setFormData(next);
+              // Al cambiar el tipo se revalida el número ya escrito, sin borrarlo.
+              const number = normalizarDocumento(formData.docNumber);
+              setErrors(prev => ({
+                ...prev,
+                docTypeId: messageFor('docTypeId', e.target.value, next),
+                // Sin tipo, el aviso va en el tipo (lo pide `messageFor`), no en el número.
+                docNumber: number && e.target.value ? mensajeDocumento(abbreviationOf(e.target.value), number) || '' : '',
+              }));
+            }}
+            options={[{ value: '', label: 'Sin documento' }, ...documentTypes.map(d => ({ value: String(d.id), label: d.name || d.abbreviation || '' }))]}
+            error={errors.docTypeId}
+          />
+        </FormField>
+        <FormField label="Número de documento" error={errors.docNumber}>
+          <Input
+            value={formData.docNumber}
+            onChange={e => {
+              setFormData({ ...formData, docNumber: limpiarDocumento(abbreviationOf(formData.docTypeId), e.target.value) });
+              clear('docNumber');
+              clear('docTypeId');
+            }}
+            onBlur={e => validateField('docNumber', e.target.value)}
+            placeholder="1046131000"
+            error={errors.docNumber}
+            maxLength={20}
+          />
+        </FormField>
+        <FormField label="Teléfono (opcional)" error={errors.phone}>
+          <Input
+            value={formData.phone}
+            // Como el servidor y el formulario de usuarios: dígitos, + al inicio, espacios y guiones.
+            onChange={e => { setFormData({ ...formData, phone: limpiarTelefono(e.target.value) }); clear('phone'); }}
+            onBlur={e => validateField('phone', e.target.value)}
+            placeholder="300 555 6677"
+            error={errors.phone}
+            maxLength={20}
+            inputMode="tel"
+          />
+        </FormField>
+        <FormField label="Correo (opcional)" error={errors.email} className="sm:col-span-2">
+          <Input
+            type="email"
+            value={formData.email}
+            // Sin espacios y en minúsculas, como siempre en los correos.
+            onChange={e => { setFormData({ ...formData, email: e.target.value.replace(/\s/g, '').toLowerCase() }); clear('email'); }}
+            onBlur={e => validateField('email', e.target.value)}
+            placeholder="correo@ejemplo.com"
+            error={errors.email}
+            maxLength={180}
+          />
+        </FormField>
+      </div>
+    </div>
+  );
+}

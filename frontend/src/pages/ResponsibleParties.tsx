@@ -4,25 +4,20 @@ import { DataTable } from '../components/ui/DataTable';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Eye, Pencil, UserCheck, UserX, Search, CheckCircle, TrendingUp, X } from 'lucide-react';
+import { Eye, Pencil, UserCheck, UserX, CheckCircle, TrendingUp, X } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { Modal } from '../components/ui/Modal';
-import { FormField, Input, Select } from '../components/ui/Form';
 import { TableRow, TableCell } from '../components/ui/Table';
 import DebtorDetailPanel from '../components/responsables/DebtorDetailPanel';
+import { DebtorFields, useDebtorForm } from '../components/responsables/DebtorForm';
+import { useDetailPanel } from '../components/layout/useDetailPanel';
 import { useData } from '../context/DataContext';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../context/PermissionsContext';
-import { formatDate, capitalizeName, formatId, todayStr } from '../utils/formatters';
+import { formatDate, formatId } from '../utils/formatters';
 import { Responsable } from '../types';
-import {
-  limpiarDocumento, limpiarNombre, mensajeDocumento, mensajeNombre, normalizarDocumento, normalizarNombre,
-} from '../utils/datosPersona';
-
-import AvatarPicker, { AVATARS } from '../components/ui/AvatarPicker';
-import { DatePicker } from '../components/sales/forms/TicketForm';
 import { getLinkIcon } from '../components/layout/navigation';
 
 export default function ResponsibleParties() {
@@ -35,16 +30,12 @@ export default function ResponsibleParties() {
     alcanceEditar === 'all' || (alcanceEditar === 'own' && responsable.createdBy === user?.id);
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isDetailOpen, setIsDetailOpen] = useState(false);
-  const [editingResponsable, setEditingResponsable] = useState<Responsable | null>(null);
-  const [selectedResponsable, setSelectedResponsable] = useState<Responsable | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [showSuccess, setShowSuccess] = useState(false);
   const [showError, setShowError] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmToggle, setConfirmToggle] = useState<{ id: number; name: string; newStatus: string } | null>(null);
   const [toggledResponsableId, setToggledResponsableId] = useState<number | null>(null);
   const [toggleAction, setToggleAction] = useState<'activated' | 'deactivated' | null>(null);
@@ -59,180 +50,29 @@ export default function ResponsibleParties() {
     setTimeout(() => setShowError(false), 5000);
   };
 
-  const validateField = (name: string, value: string) => {
-    let errorMsg = '';
-    switch (name) {
-      case 'firstName':
-        errorMsg = !value.trim() ? 'El nombre es obligatorio' : mensajeNombre(normalizarNombre(value)) || '';
-        break;
-      case 'lastName':
-        errorMsg = !value.trim() ? 'El apellido es obligatorio' : mensajeNombre(normalizarNombre(value)) || '';
-        break;
-      case 'docTypeId':
-        if (!value) errorMsg = 'Seleccione un tipo de documento';
-        break;
-      case 'docNumber':
-        errorMsg = !value.trim() ? 'El número de documento es obligatorio' : mensajeDocumento(abreviaturaDeTipo(formData.docTypeId), normalizarDocumento(value)) || '';
-
-        if (!errorMsg) {
-          const isDuplicateDoc = data.responsables.some(c => 
-            c.docNumber === value && (!editingResponsable || c.id !== editingResponsable.id)
-          );
-          if (isDuplicateDoc) errorMsg = 'Este documento ya esta registrado';
-        }
-        break;
-      case 'phone':
-        if (!value.trim()) errorMsg = 'El teléfono es obligatorio';
-        else if (!/^\d+$/.test(value)) errorMsg = 'El teléfono solo debe contener números';
-        else if (value.length > 15) errorMsg = 'El teléfono no puede exceder 15 caracteres';
-        break;
-      case 'email':
-        if (!value.trim()) errorMsg = 'El correo es obligatorio';
-        else if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(value)) errorMsg = 'El correo no es válido';
-        else if (value.length > 40) errorMsg = 'El correo no puede exceder 40 caracteres';
-        break;
-    }
-    
-    setErrors(prev => ({ ...prev, [name]: errorMsg }));
-    if (errorMsg) {
-      triggerError(errorMsg);
-    }
-  };
-
   // Las ventas de cada responsable se piden en su modal de detalle, paginadas.
   // Esta página no usa data.sales: traerlas aquí era una petición desperdiciada.
   useEffect(() => {
     fetchResponsables().finally(() => setIsLoading(false));
   }, [fetchResponsables]);
 
-  const [formData, setFormData] = useState({
-    firstName: '',
-    lastName: '',
-    docTypeId: '',
-    docNumber: '',
-    phone: '',
-    email: '',
-    status: 'active' as 'active' | 'inactive'
+  // Crear un deudor sigue en una modal; editarlo, en su panel (2026-11-28). Los mismos campos y reglas: `DebtorForm`.
+  const createForm = useDebtorForm({
+    responsable: null,
+    documentTypes: data.config.documentTypes,
+    existing: data.responsables,
+    onSave: async (responsableData) => { await addResponsable(responsableData); },
+    resetKey: isModalOpen,
   });
-
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  // El contrato es el id del tipo (`tipos_documento`); la regla del número usa su abreviatura.
-  const abreviaturaDeTipo = (id: string | number) => {
-    const found = data.config.documentTypes.find(d => String(d.id) === String(id));
-    return found ? (found.abbreviation || found.name || '') : '';
+  const showSuccessMessage = (message: string) => {
+    setSuccessMessage(message);
+    setShowSuccess(true);
+    setTimeout(() => setShowSuccess(false), 3000);
   };
-
-
-
-  const handleOpenModal = (responsable?: Responsable) => {
-    if (responsable && !puedeEditar(responsable)) return;
-    if (responsable) {
-      setEditingResponsable(responsable);
-      setFormData({
-        firstName: responsable.firstName || '',
-        lastName: responsable.lastName || '',
-        docTypeId: responsable.docTypeId ? String(responsable.docTypeId) : '',
-        docNumber: responsable.docNumber,
-        phone: responsable.phone,
-        email: responsable.email,
-        status: responsable.status
-      });
-    } else {
-      setEditingResponsable(null);
-      setFormData({
-        firstName: '',
-        lastName: '',
-        docTypeId: '',
-        docNumber: '',
-        phone: '',
-        email: '',
-        status: 'active'
-      });
-    }
-    setErrors({});
-    setIsModalOpen(true);
-  };
-
-  const validate = () => {
-    const newErrors: Record<string, string> = {};
-    const nombres = normalizarNombre(formData.firstName);
-    const apellidos = normalizarNombre(formData.lastName);
-    if (!nombres) newErrors.firstName = 'El nombre es obligatorio';
-    else if (mensajeNombre(nombres)) newErrors.firstName = mensajeNombre(nombres)!;
-
-    if (!apellidos) newErrors.lastName = 'El apellido es obligatorio';
-    else if (mensajeNombre(apellidos)) newErrors.lastName = mensajeNombre(apellidos)!;
-
-    if (!formData.docTypeId) {
-      newErrors.docTypeId = 'Seleccione un tipo de documento';
-    }
-
-    if (!formData.docNumber.trim()) {
-      newErrors.docNumber = 'El número de documento es obligatorio';
-    } else if (formData.docTypeId) {
-      const regla = mensajeDocumento(abreviaturaDeTipo(formData.docTypeId), normalizarDocumento(formData.docNumber));
-      if (regla) newErrors.docNumber = regla;
-    }
-
-    if (!formData.phone.trim()) newErrors.phone = 'El teléfono es obligatorio';
-    else if (!/^\d+$/.test(formData.phone)) newErrors.phone = 'El teléfono solo debe contener números';
-    else if (formData.phone.length > 15) newErrors.phone = 'El teléfono no puede exceder 15 caracteres';
-    
-    if (!formData.email.trim()) newErrors.email = 'El correo es obligatorio';
-    else if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(formData.email)) newErrors.email = 'El correo no es válido';
-    else if (formData.email.length > 40) newErrors.email = 'El correo no puede exceder 40 caracteres';
-    
-
-    const isDuplicateDoc = data.responsables.some(c => 
-      c.docNumber === formData.docNumber && (!editingResponsable || c.id !== editingResponsable.id)
-    );
-    if (isDuplicateDoc) newErrors.docNumber = 'Este documento ya esta registrado';
-    
-    setErrors(newErrors);
-    if (Object.keys(newErrors).length > 0) {
-      const firstError = Object.values(newErrors)[0];
-      triggerError(firstError);
-      return false;
-    }
-    return true;
-  };
-
-  const handleSubmit = async () => {
-    if (!validate()) return;
-    setIsSubmitting(true);
-
-    try {
-      const responsableData = {
-        ...formData,
-        firstName: capitalizeName(normalizarNombre(formData.firstName)),
-        lastName: capitalizeName(normalizarNombre(formData.lastName)),
-        name: `${capitalizeName(normalizarNombre(formData.firstName))} ${capitalizeName(normalizarNombre(formData.lastName))}`.trim(),
-        docNumber: normalizarDocumento(formData.docNumber),
-      };
-
-      if (editingResponsable) {
-        await updateResponsable(editingResponsable.id, responsableData);
-        setSuccessMessage('Deudor actualizado exitosamente');
-      } else {
-        await addResponsable(responsableData);
-        setSuccessMessage('Nuevo deudor registrado correctamente');
-      }
-      setShowSuccess(true);
-      setIsModalOpen(false);
-      setTimeout(() => setShowSuccess(false), 3000);
-    } catch (err: any) {
-      // Un error con campo (`error.details`) se pinta también junto a su input.
-      const detalles: Array<{ field: string; message: string }> = err?.response?.data?.error?.details || [];
-      const porCampo: Record<string, string> = {};
-      for (const d of detalles) if (['firstName', 'lastName', 'docTypeId', 'docNumber', 'phone', 'email'].includes(d.field)) porCampo[d.field] = d.message;
-      if (Object.keys(porCampo).length > 0) setErrors(porCampo);
-      const msg = err?.response?.data?.error?.message || err?.message || 'Error al guardar el deudor';
-      setErrorMessage(msg);
-      setShowError(true);
-      setTimeout(() => setShowError(false), 5000);
-    } finally {
-      setIsSubmitting(false);
-    }
+  const handleCreate = async () => {
+    if (!await createForm.submit()) return;
+    setIsModalOpen(false);
+    showSuccessMessage('Nuevo deudor registrado correctamente');
   };
 
   const handleToggleStatus = (responsable: Responsable) => {
@@ -272,14 +112,15 @@ export default function ResponsibleParties() {
 
   const handleCancelToggle = () => setConfirmToggle(null);
 
-  const handleViewDetail = (responsable: Responsable) => {
-    setSelectedResponsable(responsable);
-    setIsDetailOpen(true);
-  };
-  // El panel lee al deudor de la lista viva, no de la copia guardada al abrirlo: tras editarlo o cambiar su
-  // estado desde el mismo panel, muestra lo nuevo.
-  const panelResponsable = selectedResponsable
-    ? data.responsables.find(r => r.id === selectedResponsable.id) ?? selectedResponsable
+  // Qué deudor muestra el panel y si está editando: el ojo lo abre, el lápiz lo abre ya editando, y abrir a otro
+  // con cambios sin guardar pregunta antes (`useDetailPanel`, el mismo de Usuarios). Quién puede editar lo decide
+  // cada fila (`puedeEditar`), así que el lápiz solo pide editar cuando se puede.
+  const debtorPanel = useDetailPanel(true);
+  const handleViewDetail = (responsable: Responsable) => debtorPanel.open(responsable);
+  const handleEdit = (responsable: Responsable) => debtorPanel.open(responsable, puedeEditar(responsable));
+  // El panel lee al deudor de la lista viva: tras editarlo o cambiar su estado, muestra lo nuevo.
+  const panelResponsable = debtorPanel.selectedId != null
+    ? data.responsables.find(r => r.id === debtorPanel.selectedId) ?? null
     : null;
 
   const stats = useMemo(() => {
@@ -415,7 +256,7 @@ export default function ResponsibleParties() {
         <ListToolbar
           title="Lista de deudores"
           search={{ value: searchTerm, onChange: setSearchTerm, placeholder: 'Buscar por nombre, documento o correo' }}
-          actions={canCreate('responsables') && <CreateButton label="Nuevo deudor" onClick={() => handleOpenModal()} />}
+          actions={canCreate('responsables') && <CreateButton label="Nuevo deudor" onClick={() => setIsModalOpen(true)} />}
           filters={<>
             <select
               aria-label="Filtrar por estado"
@@ -473,7 +314,7 @@ export default function ResponsibleParties() {
                   </Button>
                   {puedeEditar(responsable) && (
                     <>
-                      <Button variant="outline" size="sm" onClick={() => handleOpenModal(responsable)} title="Editar">
+                      <Button variant="outline" size="sm" onClick={() => handleEdit(responsable)} title="Editar">
                         <Pencil size={14} />
                       </Button>
                       <Button 
@@ -505,138 +346,39 @@ export default function ResponsibleParties() {
       <Modal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        title={editingResponsable ? 'Editar deudor' : 'Nuevo deudor'}
+        title="Nuevo deudor"
         size="lg"
         contentClassName="overflow-visible"
         footer={
           <>
-            <Button variant="outline" onClick={() => setIsModalOpen(false)} disabled={isSubmitting}>Cancelar</Button>
-            <Button onClick={handleSubmit} disabled={isSubmitting}>{isSubmitting ? 'Guardando...' : 'Guardar'}</Button>
+            <Button variant="outline" onClick={() => setIsModalOpen(false)} disabled={createForm.isSaving}>Cancelar</Button>
+            <Button onClick={handleCreate} disabled={createForm.isSaving}>{createForm.isSaving ? 'Guardando...' : 'Guardar'}</Button>
           </>
         }
       >
-
-        <div className="space-y-6">
-          <section>
-            <h3 className="text-sm font-semibold text-primary uppercase tracking-wide mb-3 pb-2 border-b border-gray-border flex items-center gap-2">
-              <UserCheck size={16} className="text-accent" /> Información Personal
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <FormField label="Nombres" error={errors.firstName}>
-                <Input
-                  value={formData.firstName}
-                  onChange={e => {
-                    setFormData({ ...formData, firstName: limpiarNombre(e.target.value) });
-                    if (errors.firstName) setErrors(prev => ({ ...prev, firstName: '' }));
-                  }}
-                  onBlur={e => validateField('firstName', e.target.value)}
-                  placeholder="Ej: Juan"
-                  error={errors.firstName}
-                  maxLength={40}
-                />
-              </FormField>
-              <FormField label="Apellidos" error={errors.lastName}>
-                <Input
-                  value={formData.lastName}
-                  onChange={e => {
-                    setFormData({ ...formData, lastName: limpiarNombre(e.target.value) });
-                    if (errors.lastName) setErrors(prev => ({ ...prev, lastName: '' }));
-                  }}
-                  onBlur={e => validateField('lastName', e.target.value)}
-                  placeholder="Ej: Perez"
-                  error={errors.lastName}
-                  maxLength={40}
-                />
-              </FormField>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <FormField label="Tipo de Documento" error={errors.docTypeId}>
-                <Select
-                  value={formData.docTypeId}
-                  onChange={e => {
-                    setFormData({ ...formData, docTypeId: e.target.value });
-                    if (errors.docTypeId) setErrors(prev => ({ ...prev, docTypeId: '' }));
-                    validateField('docTypeId', e.target.value);
-                    // Al cambiar el tipo se revalida el número ya escrito, sin borrarlo.
-                    const numero = normalizarDocumento(formData.docNumber);
-                    setErrors(prev => ({ ...prev, docNumber: numero ? mensajeDocumento(abreviaturaDeTipo(e.target.value), numero) || '' : '' }));
-                  }}
-                  options={[{ value: '', label: 'Seleccionar...' }, ...data.config.documentTypes.map(d => {
-                    return { value: String(d.id), label: d.name };
-                  })]}
-                  error={errors.docTypeId}
-                />
-              </FormField>
-              <FormField label="Número de Documento" error={errors.docNumber}>
-                <Input
-                  value={formData.docNumber}
-                  onChange={e => {
-                    const val = limpiarDocumento(abreviaturaDeTipo(formData.docTypeId), e.target.value);
-                    setFormData({ ...formData, docNumber: val });
-                    if (errors.docNumber) setErrors(prev => ({ ...prev, docNumber: '' }));
-                  }}
-                  onBlur={e => validateField('docNumber', e.target.value)}
-                  placeholder="Número de documento"
-                  error={errors.docNumber}
-                  maxLength={20}
-                />
-              </FormField>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <FormField label="Teléfono" error={errors.phone}>
-                <Input
-                  value={formData.phone}
-                  onChange={e => {
-                    const cleaned = e.target.value.replace(/\D/g, '').slice(0, 15);
-                    setFormData({ ...formData, phone: cleaned });
-                    if (errors.phone) setErrors(prev => ({ ...prev, phone: '' }));
-                  }}
-                  onBlur={e => validateField('phone', e.target.value)}
-                  placeholder="3001234567"
-                  error={errors.phone}
-                  maxLength={15}
-                />
-              </FormField>
-            </div>
-          </section>
-
-          <section>
-            <h3 className="text-sm font-semibold text-primary uppercase tracking-wide mb-3 pb-2 border-b border-gray-border flex items-center gap-2">
-              <Search size={16} className="text-accent" /> Información de Contacto
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <FormField label="Correo Electrónico" error={errors.email}>
-                <Input
-                  type="email"
-                  value={formData.email}
-                  onChange={e => {
-                    const cleaned = e.target.value.replace(/\s/g, '').toLowerCase(); // Sin espacios en correos
-                    setFormData({ ...formData, email: cleaned });
-                    if (errors.email) setErrors(prev => ({ ...prev, email: '' }));
-                  }}
-                  onBlur={e => validateField('email', e.target.value)}
-                  placeholder="correo@ejemplo.com"
-                  error={errors.email}
-                  maxLength={40}
-                />
-              </FormField>
-              {/* Sin selector de estado: un responsable nace activo (lo pone el backend) y se activa o
-                  desactiva desde el botón de la tabla. */}
-            </div>
-          </section>
-        </div>
+        {/* Sin selector de estado: un deudor nace activo (lo pone el backend) y se activa o desactiva desde su panel o la tabla. */}
+        <fieldset disabled={createForm.isSaving} className="min-w-0">
+          <DebtorFields form={createForm} documentTypes={data.config.documentTypes} />
+        </fieldset>
       </Modal>
 
       <DebtorDetailPanel
-        // Cada deudor monta su propio panel: sus ventas y su página no pasan al siguiente.
+        // Cada deudor monta su propio panel: sus ventas, su página y su edición no pasan al siguiente.
         key={panelResponsable?.id ?? 'none'}
-        isOpen={isDetailOpen}
-        onClose={() => setIsDetailOpen(false)}
+        isOpen={panelResponsable != null}
+        onClose={debtorPanel.close}
         responsable={panelResponsable}
-        onEdit={panelResponsable && puedeEditar(panelResponsable) ? handleOpenModal : undefined}
+        onSave={panelResponsable && puedeEditar(panelResponsable)
+          ? async (changes) => {
+              await updateResponsable(panelResponsable.id, changes);
+              showSuccessMessage('Deudor actualizado exitosamente');
+            }
+          : undefined}
         onToggleStatus={panelResponsable && puedeEditar(panelResponsable) ? handleToggleStatus : undefined}
         // Si falla, el panel sigue con la deuda de la lista: no es un error que bloquee nada.
         onRefresh={panelResponsable ? () => { refreshResponsable(panelResponsable.id).catch(() => {}); } : undefined}
+        onBackgroundSaveError={triggerError}
+        {...debtorPanel.panelProps}
       />
 
     </div>

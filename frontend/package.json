@@ -13,6 +13,7 @@
     "test:sidebar": "node tests/sidebar.cjs",
     "test:config-sections": "node tests/config-sections.cjs",
     "test:user-panel-edit": "node tests/user-panel-edit.cjs",
+    "test:debtor-panel-edit": "node tests/debtor-panel-edit.cjs",
     "test:company-panel-edit": "node tests/company-panel-edit.cjs",
     "test:brand-color-picker": "node tests/brand-color-picker.cjs",
     "test:company-profile-tabs": "node tests/company-profile-tabs.cjs",

@@ -36,6 +36,23 @@ export function useQuotes() {
    */
   const reload = ({ firstPage = false } = {}) => fetchQuotes({ ...lastParams.current, ...(firstPage ? { page: 1 } : {}) });
 
+  /**
+   * La cotización completa para verla o editarla. La fila del listado trae las fotos como rutas crudas del
+   * bucket (`listQuotes` no las firma, spec 021 T3) y en un `<img>` no cargan; `GET /quotes/:id` las devuelve
+   * firmadas. La última apertura manda: una respuesta (o un error) que llega después de abrir otra da `null`.
+   */
+  const lastOpen = useRef(0);
+  const openQuote = useCallback(async (id: number) => {
+    const request = ++lastOpen.current;
+    try {
+      const quote = await api.getQuote(id);
+      return request === lastOpen.current ? quote : null;
+    } catch (err) {
+      if (request !== lastOpen.current) return null;
+      throw err;
+    }
+  }, []);
+
   // Los errores se dejan pasar tal cual (ver el mismo criterio en useCommissions.ts): envolverlos
   // en `new Error(msg)` descartaría `error.details`, que es lo que pinta el formulario.
   const handleCreateQuote = async (quote: Record<string, unknown>) => {
@@ -78,6 +95,7 @@ export function useQuotes() {
     quotesMeta,
     loadingQuotes,
     fetchQuotes,
+    openQuote,
     handleCreateQuote,
     handleUpdateQuote,
     handleDeleteQuote,

@@ -93,6 +93,12 @@ se ajusta al ancho del contenedor, nunca un ancho fijo que se desborda. **Compro
 memoria con 5 fotos de proporciones distintas (4:3, 3:4, 3:1, 1:1, 3:2); las 5 dibujadas entre los márgenes, en filas
 de 3 y 2. **Por ver en pantalla:** bajar el PDF de una cotización con 1, 3 y 5 fotos.
 
+## T8 · Las fotos no cargan al abrir una cotización `[x]` (visto en producción, 2026-11-29)
+
+Causa: `Quotes.tsx::openEdit` abría la vista de "ver" y el formulario de edición con la fila del listado. `listQuotes` no firma las fotos (decisión de la 021 T3), así que `detalle.images` llegaba con la ruta cruda del bucket (`<cotización>/<línea>/<uuid>.jpg`); en un `<img>` esa ruta es relativa a la página (`https://<app>/<cotización>/<línea>/<uuid>.jpg`) y el rewrite de Vercel a `/index.html` devuelve HTML. `api.getQuote` (`GET /quotes/:id`, el único que firma) existía pero ninguna pantalla lo usaba. Pasaba igual en `ImagesField` hasta subir o borrar una foto, cuya respuesta sí viene firmada. Descartadas con el código: la CSP de `frontend/vercel.json` ya admite `https://*.supabase.co` en `img-src` y las URLs las arma `createSignedUrl` con `SUPABASE_URL`, igual que el logo; las rutas siempre tuvieron la forma de `addLineImage`. No se comprobó contra producción.
+
+Arreglo: `useQuotes.openQuote(id)` pide la cotización completa y descarta una respuesta (o un error) que llega después de abrir otra; `openEdit` la usa antes de abrir y, si falla, avisa en la página. Las URLs se firman al abrir y siguen durando 5 minutos: una vista abierta más tiempo no recarga sus fotos. **Verificado:** `pnpm test:quotes-hook` (abrir pide `getQuote`, la apertura tardía y su error se descartan, el error vigente llega tal cual; falla si se quita el descarte) y `tsc --noEmit`. Falta verlo en pantalla.
+
 ## Registro
 
 | Fecha | Tarea | Qué pasó |
@@ -107,3 +113,4 @@ de 3 y 2. **Por ver en pantalla:** bajar el PDF de una cotización con 1, 3 y 5 
 | 2026-10-21 | T3 | Pruebas en pantalla ok (usuario). |
 | 2026-10-21 | T7 | Fotos del PDF en cuadrícula de 3; comprobado generando el PDF en memoria. |
 | 2026-10-28 | T1 | El usuario confirma la configuración del bucket en el panel. |
+| 2026-11-29 | T8 | Las fotos no cargaban al abrir una cotización: se abría con la fila del listado, sin firmar. Ahora pide `GET /quotes/:id`. |

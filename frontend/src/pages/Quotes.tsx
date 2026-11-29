@@ -82,7 +82,7 @@ const CATEGORIA_A_ARRAY: Record<string, { key: keyof WizardFormData; requestKey:
 
 export default function Quotes() {
   const {
-    quotes, quotesMeta, loadingQuotes, fetchQuotes,
+    quotes, quotesMeta, loadingQuotes, fetchQuotes, openQuote,
     handleCreateQuote, handleUpdateQuote, handleDeleteQuote,
     handleDuplicateQuote, handleSendQuote, handleRespondQuote,
   } = useQuotesContext();
@@ -200,7 +200,18 @@ export default function Quotes() {
   // rechaza con 400): se abre en una vista de solo lectura, no en el mismo
   // formulario — antes se podía intentar "Guardar" y el único aviso era ese 400
   // genérico después de tocar todo.
-  const openEdit = (q: Quote) => {
+  // Se abre con la cotización completa (`openQuote`), no con la fila del listado: la fila trae las fotos
+  // como rutas crudas del bucket y no cargaban ni en "ver" ni en `ImagesField`.
+  const openEdit = async (row: Quote) => {
+    setErrorMsg("");
+    let q: Quote | null;
+    try {
+      q = await openQuote(row.id);
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.error?.message || "No se pudo abrir la cotización");
+      return;
+    }
+    if (!q) return;
     setEditing(q);
     setReadOnlyView(!puedeEditar(q));
     setCategoriaAbierta(null);

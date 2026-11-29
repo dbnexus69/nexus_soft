@@ -286,7 +286,9 @@ class ResponsablesService {
     if (docNumber && docNumber !== responsable.personas.documento) {
       const existingPersona = await prisma.personas.findFirst({ where: { documento: docNumber } });
       if (existingPersona && existingPersona.id !== responsable.persona_id) {
-        throw new BadRequestError('El documento ya está registrado en otra persona');
+        // Con su campo: el formulario lo pinta junto al número, no arriba (el frontend solo ve los deudores).
+        throw new BadRequestError('El documento ya está registrado en otra persona', 'DUPLICATE_DOCUMENT',
+          [{ field: 'docNumber', message: 'Este documento ya lo tiene otra persona de la agencia' }]);
       }
     }
 

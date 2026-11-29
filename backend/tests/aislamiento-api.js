@@ -560,7 +560,8 @@ async function main() {
   const rNombre = await pedir('POST', '/responsables', tokA, { firstName: 'Resp', lastName: 'Antiguo', docType: cc.nombre, docNumber: '1020304061' });
   comprobar('responsable: por el nombre del tipo (lo de antes) sigue valiendo', rNombre.status === 201, `HTTP ${rNombre.status}`);
   const rLeido = (await pedir('GET', `/responsables/${rOk.json?.data?.id}`, tokA)).json?.data;
-  comprobar('responsable: la respuesta trae el id del tipo y su nombre', rLeido?.docTypeId === cc.id && rLeido?.docType === cc.nombre, JSON.stringify([rLeido?.docTypeId, rLeido?.docType]));
+  // La abreviatura, como clientes, usuarios y comisionistas (2026-11-28; antes devolvía el nombre completo).
+  comprobar('responsable: la respuesta trae el id del tipo y su abreviatura', rLeido?.docTypeId === cc.id && rLeido?.docType === cc.abreviatura, JSON.stringify([rLeido?.docTypeId, rLeido?.docType]));
 
   // Spec 024: un alta con el documento de otra persona de la agencia no le sobrescribe los datos.
   const cliDeUsuario = await pedir('POST', '/clients', tokA, { firstName: 'Otro', lastName: 'Nombre', docType: 'CC', docNumber: '1020304050', email: 'otro@prueba.local' });

@@ -122,11 +122,12 @@ class ResponsablesService {
             r.status,
             r.creado_por_id as "createdBy",
             td.id as "docTypeId",
-            td.nombre as "docType",
+            td.abreviatura as "docType",
             COALESCE(
               (SELECT SUM(v.monto_total - COALESCE(v.monto_pagado_credito, 0))
                FROM ventas v
-               WHERE v.responsable_id = r.id AND v.status IN ('credito', 'abonado')), 0
+               -- Mismo filtro que el detalle (getResponsableById) y que comprobarSinDeuda: las tres sumas son la misma.
+               WHERE v.responsable_id = r.id AND v.status IN ('credito', 'abonado') AND v.deleted_at IS NULL), 0
             ) as "deudaTotal"
           FROM responsables r
           JOIN personas p ON r.persona_id = p.id
@@ -205,7 +206,7 @@ class ResponsablesService {
       lastName: responsable.personas.apellidos,
       name: `${responsable.personas.nombres} ${responsable.personas.apellidos}`,
       docTypeId: responsable.personas.tipos_documento?.id || null,
-      docType: responsable.personas.tipos_documento?.nombre || null,
+      docType: responsable.personas.tipos_documento?.abreviatura || null,
       docNumber: responsable.personas.documento,
       phone: responsable.personas.telefono,
       email: responsable.personas.email,

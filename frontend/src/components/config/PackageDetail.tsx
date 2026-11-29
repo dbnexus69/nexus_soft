@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Building2, Bus, Check, ExternalLink, FileText, HeartPulse, Minus, PlaneTakeoff } from 'lucide-react';
 import { formatCurrency, formatHotelType, formatMealPlan } from '../../utils/formatters';
-import { calcularIva, TASA_IVA } from '../../utils/iva';
+import { calcularIva, clientPrice, TASA_IVA } from '../../utils/iva';
 import { SKELETON } from '../ui/Skeleton';
 
 /**
@@ -54,8 +54,7 @@ function PriceSummary({ rates }: { rates: any }) {
   const ta = Number(rates.ta) || 0;
   const withIva = rates.incluyeIva !== false;
   const iva = calcularIva(ta, withIva);
-  // Lo mismo que cobra una línea de venta con este paquete: costo + TA + IVA sobre la TA (spec 005).
-  const clientPrice = supplierCost + ta + iva;
+  const total = clientPrice(supplierCost, ta, withIva);
   const cells = [
     { label: 'Costo proveedor', value: formatCurrency(supplierCost) },
     { label: 'Ganancia (TA)', value: formatCurrency(ta) },
@@ -73,7 +72,7 @@ function PriceSummary({ rates }: { rates: any }) {
         ))}
         <div className="rounded-lg bg-highlight-soft border border-highlight/30 px-3 py-2.5">
           <dt className="text-xs text-highlight-ink">Precio al cliente</dt>
-          <dd className="mt-0.5 text-[15px] font-semibold tabular-nums text-highlight-ink">{formatCurrency(clientPrice)}</dd>
+          <dd className="mt-0.5 text-[15px] font-semibold tabular-nums text-highlight-ink">{formatCurrency(total)}</dd>
         </div>
       </dl>
     </section>

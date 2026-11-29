@@ -9,3 +9,8 @@ export function calcularIva(ta: number, incluyeIva: boolean = true): number {
   if (!incluyeIva) return 0;
   return Math.round((ta || 0) * TASA_IVA * 100) / 100;
 }
+
+/** Lo que paga el cliente por una línea: costo + TA + IVA sobre la TA (spec 005). Vista previa; lo guardado lo calcula el servidor. */
+export function clientPrice(supplierCost: number, ta: number, incluyeIva: boolean = true): number {
+  return (Number(supplierCost) || 0) + (Number(ta) || 0) + calcularIva(Number(ta) || 0, incluyeIva);
+}

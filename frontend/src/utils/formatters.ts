@@ -128,9 +128,14 @@ export const HOTEL_TYPE_LABELS: Record<string, string> = {
   fincas: 'Finca / Casa Rural',
 };
 
+// Valores del enum `TipoHotel` que el formulario ya no ofrece, pero que una fila antigua puede tener.
+const LEGACY_HOTEL_TYPE_LABELS: Record<string, string> = {
+  hotel_turistico: 'Hotel Turístico',
+};
+
 export function formatHotelType(type?: string): string {
   if (!type) return '-';
-  return HOTEL_TYPE_LABELS[type] || type;
+  return HOTEL_TYPE_LABELS[type] || LEGACY_HOTEL_TYPE_LABELS[type] || type;
 }
 
 export function getAvatarGradient(name: string): string {

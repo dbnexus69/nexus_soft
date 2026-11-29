@@ -40,6 +40,7 @@ type ConfigSection = 'cards' | 'paymentMethods' | 'documentTypes' | 'airlines' |
 
 import { CatalogDetailModal } from '../components/config/CatalogDetailModal';
 import { PackageDetail, packageSubtitle } from '../components/config/PackageDetail';
+import { PackageClientPrice } from '../components/config/PackageForm';
 import { CATALOGS, CATALOGO_POR_ID } from '../components/config/catalogs';
 import { getLinkIcon } from '../components/layout/navigation';
 
@@ -634,6 +635,7 @@ function ConfigCatalog({ section }: { section?: string }) {
         size={currentSection === 'packages' ? 'xl' : currentSection === 'paymentMethods' || currentSection === 'cards' ? 'form' : 'lg'}
         footer={
           <>
+            {currentSection === 'packages' && <PackageClientPrice rates={formData.rates} />}
             <Button variant="outline" onClick={() => setIsModalOpen(false)} disabled={isSaving}>Cancelar</Button>
             <Button onClick={handleSubmit} disabled={isSaving || !!duplicatePaymentMethod}>
               {isSaving ? 'Guardando...' : editingItem ? 'Guardar cambios' : 'Crear'}

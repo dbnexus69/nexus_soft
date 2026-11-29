@@ -8,7 +8,9 @@ import type { Responsable } from '../../types';
 
 export type DebtorDocumentType = { id: number | string; name?: string; abbreviation?: string };
 
-const FIELDS = ['firstName', 'lastName', 'docTypeId', 'docNumber', 'phone', 'email'] as const;
+const FIELDS = ['firstName', 'lastName', 'docTypeId', 'docNumber', 'phone', 'email', 'address'] as const;
+/** El tope de la dirección en el servidor (`personaCampos.js`), el mismo que la de un cliente. */
+const MAX_ADDRESS = 200;
 
 function initialData(responsable: Responsable | null) {
   return {
@@ -18,6 +20,7 @@ function initialData(responsable: Responsable | null) {
     docNumber: responsable?.docNumber || '',
     phone: responsable?.phone || '',
     email: responsable?.email || '',
+    address: responsable?.address || '',
     // Sin `status`: el estado tiene su botón (con confirmación y la regla de la deuda). Enviarlo al editar
     // reactivaba sin aviso a un deudor que otra persona había desactivado mientras se editaba.
   };
@@ -103,6 +106,10 @@ export function useDebtorForm({ responsable, documentTypes, existing, onSave, re
         if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(value)) return 'El correo no es válido';
         // El tope del servidor (`personaCampos.js`): con 40, un correo largo ya guardado impedía editar otros campos.
         return value.length > 180 ? 'Máximo 180 caracteres' : '';
+      // Opcional, para cobrarle (2026-11-29). Las mismas reglas que el servidor y que la de un cliente.
+      case 'address':
+        if (value.trim().length > MAX_ADDRESS) return `Máximo ${MAX_ADDRESS} caracteres`;
+        return /[\u0000-\u001f\u007f]/.test(value) ? 'La dirección no puede llevar saltos de línea ni caracteres especiales' : '';
     }
   };
 
@@ -133,6 +140,7 @@ export function useDebtorForm({ responsable, documentTypes, existing, onSave, re
         name: `${firstName} ${lastName}`.trim(),
         docNumber: normalizarDocumento(formData.docNumber),
         phone: formData.phone.trim(),
+        address: formData.address.trim(),
       });
       return mySession === session.current;
     } catch (err: any) {
@@ -162,19 +170,34 @@ export function useDebtorForm({ responsable, documentTypes, existing, onSave, re
 
 export type DebtorFormState = ReturnType<typeof useDebtorForm>;
 
-/** Los campos de un deudor, los mismos al crear (modal) y al editar (panel): dos columnas y el correo a todo el ancho. */
+/** El título de un grupo de campos y, si hace falta, para qué es o qué regla tiene. */
+function Group({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <fieldset className="min-w-0 pt-4 first:pt-0">
+      <legend className="text-sm font-semibold text-slate-800 dark:text-slate-100">{title}</legend>
+      {hint && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{hint}</p>}
+      <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-4">{children}</div>
+    </fieldset>
+  );
+}
+
+/**
+ * Los campos de un deudor, los mismos al crear (modal) y al editar (panel), en tres grupos (2026-11-29): el
+ * nombre, lo único obligatorio; el documento, con su regla a la vista (tipo y número van juntos); y el contacto
+ * para cobrarle, con la dirección.
+ */
 export function DebtorFields({ form, documentTypes }: { form: DebtorFormState; documentTypes: DebtorDocumentType[] }) {
   const { formData, setFormData, errors, setErrors, validateField, messageFor, abbreviationOf } = form;
   const clear = (field: string) => { if (errors[field]) setErrors(prev => ({ ...prev, [field]: '' })); };
 
   return (
-    <div className="space-y-1">
+    <div>
       {errors.submit && (
         <p role="alert" className="mb-3 rounded-lg bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
           {errors.submit}
         </p>
       )}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+      <Group title="Nombre">
         <FormField label="Nombres" error={errors.firstName} required>
           <Input
             value={formData.firstName}
@@ -195,6 +218,8 @@ export function DebtorFields({ form, documentTypes }: { form: DebtorFormState; d
             maxLength={40}
           />
         </FormField>
+      </Group>
+      <Group title="Documento" hint="Opcional. Si lo escribes, van el tipo y el número juntos.">
         <FormField label="Tipo de documento" error={errors.docTypeId}>
           <Select
             value={formData.docTypeId}
@@ -223,12 +248,14 @@ export function DebtorFields({ form, documentTypes }: { form: DebtorFormState; d
               clear('docTypeId');
             }}
             onBlur={e => validateField('docNumber', e.target.value)}
-            placeholder="1046131000"
+            placeholder={formData.docTypeId ? '1046131000' : 'Elige primero el tipo'}
             error={errors.docNumber}
             maxLength={20}
           />
         </FormField>
-        <FormField label="Teléfono (opcional)" error={errors.phone}>
+      </Group>
+      <Group title="Contacto" hint="Para cobrarle. Todo opcional.">
+        <FormField label="Teléfono" error={errors.phone}>
           <Input
             value={formData.phone}
             // Como el servidor y el formulario de usuarios: dígitos, + al inicio, espacios y guiones.
@@ -240,7 +267,7 @@ export function DebtorFields({ form, documentTypes }: { form: DebtorFormState; d
             inputMode="tel"
           />
         </FormField>
-        <FormField label="Correo (opcional)" error={errors.email} className="sm:col-span-2">
+        <FormField label="Correo" error={errors.email}>
           <Input
             type="email"
             value={formData.email}
@@ -252,7 +279,18 @@ export function DebtorFields({ form, documentTypes }: { form: DebtorFormState; d
             maxLength={180}
           />
         </FormField>
-      </div>
+        <FormField label="Dirección" error={errors.address} className="sm:col-span-2">
+          <Input
+            value={formData.address}
+            onChange={e => { setFormData({ ...formData, address: e.target.value.replace(/[\r\n]+/g, ' ') }); clear('address'); }}
+            onBlur={e => validateField('address', e.target.value)}
+            placeholder="Calle 10 # 20-30, Barranquilla"
+            error={errors.address}
+            maxLength={MAX_ADDRESS}
+            autoComplete="street-address"
+          />
+        </FormField>
+      </Group>
     </div>
   );
 }

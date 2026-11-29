@@ -228,6 +228,8 @@ export interface Responsable {
   docNumber: string;
   phone: string;
   email: string;
+  /** La dirección, para cobrarle (2026-11-29; `personas.direccion`). */
+  address?: string | null;
   status: "active" | "inactive";
   creadoAt: string;
   creadoAtTime?: string | null;

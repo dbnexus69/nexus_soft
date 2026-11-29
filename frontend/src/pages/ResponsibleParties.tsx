@@ -4,7 +4,7 @@ import { DataTable } from '../components/ui/DataTable';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Eye, Pencil, UserCheck, UserX, CheckCircle, TrendingUp, X } from 'lucide-react';
+import { Eye, Info, Pencil, UserCheck, UserX, CheckCircle, TrendingUp, X } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
@@ -352,14 +352,22 @@ export default function ResponsibleParties() {
         footer={
           <>
             <Button variant="outline" onClick={() => setIsModalOpen(false)} disabled={createForm.isSaving}>Cancelar</Button>
-            <Button onClick={handleCreate} disabled={createForm.isSaving}>{createForm.isSaving ? 'Guardando...' : 'Guardar'}</Button>
+            <Button onClick={handleCreate} disabled={createForm.isSaving}>{createForm.isSaving ? 'Guardando...' : 'Guardar deudor'}</Button>
           </>
         }
       >
         {/* Sin selector de estado: un deudor nace activo (lo pone el backend) y se activa o desactiva desde su panel o la tabla. */}
-        <fieldset disabled={createForm.isSaving} className="min-w-0">
-          <DebtorFields form={createForm} documentTypes={data.config.documentTypes} />
-        </fieldset>
+        <form onSubmit={(e) => { e.preventDefault(); handleCreate(); }} className="space-y-4">
+          <p className="flex items-start gap-2 text-sm text-slate-600 dark:text-slate-300">
+            <Info size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-accent" />
+            La persona que responde por el pago de una venta a crédito. Solo el nombre es obligatorio.
+          </p>
+          <fieldset disabled={createForm.isSaving} className="min-w-0">
+            <DebtorFields form={createForm} documentTypes={data.config.documentTypes} />
+          </fieldset>
+          {/* Enter en un campo guarda, igual que el botón del pie. */}
+          <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
+        </form>
       </Modal>
 
       <DebtorDetailPanel

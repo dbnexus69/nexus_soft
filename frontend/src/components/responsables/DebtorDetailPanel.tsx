@@ -319,6 +319,7 @@ export default function DebtorDetailPanel({
                   : <Empty />}
               </Field>
               <Field label="Registrado el">{responsable.creadoAt ? formatDate(responsable.creadoAt) : <Empty />}</Field>
+              <Field label="Dirección" wide>{responsable.address || <Empty />}</Field>
               <Field label="Correo" wide>
                 {responsable.email
                   ? <a href={`mailto:${responsable.email}`} className="break-all text-highlight underline-offset-2 hover:underline">{responsable.email}</a>

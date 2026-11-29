@@ -28,7 +28,7 @@ for (const extension of ['.ts', '.tsx']) {
 }
 
 const documentTypes = [{ id: 1, name: 'Cédula de Ciudadanía', abbreviation: 'CC' }];
-const ana = { id: 3, name: 'Ana Ruiz', firstName: 'Ana', lastName: 'Ruiz', docTypeId: 1, docType: 'CC', docNumber: '1046131', phone: '3005556677', email: 'ana@prueba.local', status: 'active', deudaTotal: 0, createdBy: 1 };
+const ana = { id: 3, name: 'Ana Ruiz', firstName: 'Ana', lastName: 'Ruiz', docTypeId: 1, docType: 'CC', docNumber: '1046131', phone: '3005556677', email: 'ana@prueba.local', address: 'Calle 10 # 20-30', status: 'active', deudaTotal: 0, createdBy: 1 };
 const beto = { ...ana, id: 4, name: 'Beto Gil', firstName: 'Beto', lastName: 'Gil', docNumber: '1046132', email: 'beto@prueba.local' };
 const debtors = [ana, beto];
 
@@ -119,6 +119,7 @@ const click = async el => { await act(async () => { el.click(); }); await flush(
   view = await mount();
   const c = view.container;
   await click(button(c, 'ver Ana'));
+  assert.ok(c.textContent.includes('Calle 10 # 20-30'), 'La dirección en la ficha del deudor');
   await click(button(c, 'Editar'));
   assert.ok(field(c, 'Nombres').value === 'Ana', 'El formulario abre en el mismo panel con los datos del deudor');
   assert.ok(field(c, 'Tipo de documento').value === '1' && field(c, 'Número de documento').value === '1046131', 'Tipo y número precargados');
@@ -150,7 +151,7 @@ const click = async el => { await act(async () => { el.click(); }); await flush(
   // Un error del servidor queda en su campo y el formulario sigue abierto.
   failNext = { response: { data: { error: { message: 'Datos inválidos', details: [{ field: 'email', message: 'Correo no permitido' }] } } } };
   await click(button(c, 'Guardar cambios'));
-  assert.ok(c.textContent.includes('Correo no permitido') && field(c, 'Correo (opcional)'), 'El error del servidor se pinta en su campo');
+  assert.ok(c.textContent.includes('Correo no permitido') && field(c, 'Correo'), 'El error del servidor se pinta en su campo');
 
   // Correo y teléfono son opcionales (como en el servidor): vaciarlos al editar los borra. El documento, una vez
   // puesto, no se puede quitar; el tipo y el número van juntos.
@@ -158,18 +159,22 @@ const click = async el => { await act(async () => { el.click(); }); await flush(
   await click(button(c, 'Guardar cambios'));
   assert.ok(c.textContent.includes('El documento no se puede quitar, solo cambiar') && pending === null, 'Quitar el documento no se envía');
   type(field(c, 'Número de documento'), '1046131');
-  type(field(c, 'Teléfono (opcional)'), '123');
+  type(field(c, 'Teléfono'), '123');
   await click(button(c, 'Guardar cambios'));
   assert.ok(c.textContent.includes('Debe tener entre 7 y 15 dígitos') && pending === null, 'Un teléfono escrito se valida con la regla del servidor');
-  type(field(c, 'Teléfono (opcional)'), '+57 300-555 6677a');
-  assert.ok(field(c, 'Teléfono (opcional)').value === '+57 300-555 6677', 'El teléfono admite + , espacios y guiones, como el servidor');
-  type(field(c, 'Correo (opcional)'), `${'a'.repeat(50)}@prueba.local`);
-  await act(async () => { field(c, 'Correo (opcional)').dispatchEvent(new window.FocusEvent('focusout', { bubbles: true })); });
+  type(field(c, 'Teléfono'), '+57 300-555 6677a');
+  assert.ok(field(c, 'Teléfono').value === '+57 300-555 6677', 'El teléfono admite + , espacios y guiones, como el servidor');
+  type(field(c, 'Correo'), `${'a'.repeat(50)}@prueba.local`);
+  await act(async () => { field(c, 'Correo').dispatchEvent(new window.FocusEvent('focusout', { bubbles: true })); });
   assert.ok(!c.textContent.includes('Máximo 180'), 'Un correo de más de 40 caracteres es válido');
-  type(field(c, 'Teléfono (opcional)'), '');
-  type(field(c, 'Correo (opcional)'), '');
+  type(field(c, 'Teléfono'), '');
+  type(field(c, 'Correo'), '');
 
   // Guardar: los campos se bloquean mientras guarda, se envían limpios y el panel vuelve a la ficha.
+  type(field(c, 'Dirección'), 'x'.repeat(201));
+  await click(button(c, 'Guardar cambios'));
+  assert.ok(c.textContent.includes('Máximo 200 caracteres') && pending === null, 'Una dirección de más de 200 caracteres no se envía');
+  type(field(c, 'Dirección'), '  Carrera 5 # 1-2  ');
   type(field(c, 'Nombres'), '  ana   maría ');
   await click(button(c, 'Guardar cambios'));
   assert.ok(c.querySelector('fieldset').disabled && button(c, 'Guardando...'), 'Mientras guarda, los campos se bloquean');
@@ -177,7 +182,7 @@ const click = async el => { await act(async () => { el.click(); }); await flush(
   await flush();
   pending = null;
   assert.ok(saved.length === 1 && saved[0].firstName === 'Ana María' && saved[0].name === 'Ana María Ruiz' && saved[0].docNumber === '1046131'
-    && saved[0].phone === '' && saved[0].email === '' && !('status' in saved[0]),
+    && saved[0].phone === '' && saved[0].email === '' && !('status' in saved[0]) && saved[0].address === 'Carrera 5 # 1-2',
     `Se guarda con el nombre limpio: ${JSON.stringify(saved[0])}`);
   assert.ok(button(c, 'Editar') && !c.querySelector('input'), 'Tras guardar vuelve a la ficha');
 

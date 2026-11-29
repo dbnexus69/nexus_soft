@@ -190,6 +190,18 @@ const calendar = () => document.querySelector('[data-calendar]');
     `Se guarda limpio, con el tipo por id, la dirección recortada y sin inventar avatar: ${JSON.stringify(saved[0])}`);
   assert.ok(button(c, 'Editar') && !c.querySelector('input'), 'Tras guardar vuelve a la ficha');
 
+  // El avatar compacto: cerrado por defecto; al elegir uno se envía.
+  await click(button(c, 'Editar'));
+  assert.ok(button(c, 'Elegir avatar') && !c.querySelector('[aria-label="Avatares"]'), 'Sin avatar, «Elegir avatar» y la rejilla cerrada');
+  await click(button(c, 'Elegir avatar'));
+  await click(button(c, 'Avatar 3'));
+  assert.ok(button(c, 'Avatar 3').getAttribute('aria-pressed') === 'true' && button(c, 'Cambiar avatar'), 'El elegido queda marcado y el botón pasa a «Cambiar avatar»');
+  await click(button(c, 'Guardar cambios'));
+  await act(async () => { pending.resolve(); });
+  await flush();
+  pending = null;
+  assert.ok(saved.length === 2 && /dicebear/.test(saved[1].avatar || ''), `El avatar elegido se envía: ${saved[1]?.avatar}`);
+
   // Desde la tabla: abrir a otro con cambios pregunta; descartar abre al otro.
   await click(button(c, 'editar Carolina'));
   type(field(c, 'Apellidos'), 'Pérez Gómez');

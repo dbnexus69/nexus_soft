@@ -1,10 +1,9 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { AlertCircle, ArrowLeft, Building2, ChevronDown, ChevronRight, MapPin, Pencil, UserCheck, UserX, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Building2, ChevronRight, MapPin, Pencil, UserCheck, UserX, X } from 'lucide-react';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Pagination } from '../ui/Pagination';
 import { SKELETON } from '../ui/Skeleton';
-import AvatarPicker, { AVATARS } from '../ui/AvatarPicker';
 import { RightPanel } from '../layout/RightPanel';
 import { SaleDetailContent } from '../sales/SaleDetailContent';
 import { documentTypeName, formatCurrency, formatDate, formatSaleId } from '../../utils/formatters';
@@ -16,6 +15,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { Client, Sale } from '../../types';
 import { ClientFields, useClientForm } from './ClientForm';
+import { AvatarField } from './AvatarField';
 
 interface ClientDetailPanelProps {
   isOpen: boolean;
@@ -136,7 +136,6 @@ export default function ClientDetailPanel({
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const [openSale, setOpenSale] = useState<Sale | null>(null);
-  const [avatarOpen, setAvatarOpen] = useState(false);
   const request = useRef(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -155,7 +154,6 @@ export default function ClientDetailPanel({
   useEffect(() => { if (switchRequested) setPendingExit('switch'); }, [switchRequested]);
   useEffect(() => {
     setPendingExit(null);
-    setAvatarOpen(false);
     if (!isEditing) return;
     const frame = requestAnimationFrame(() => bodyRef.current?.querySelector<HTMLElement>('input, select')?.focus());
     return () => cancelAnimationFrame(frame);
@@ -324,26 +322,15 @@ export default function ClientDetailPanel({
             {isEditing ? (
               // Mientras guarda, los campos se bloquean: lo escrito ahí no iría en el guardado.
               <fieldset disabled={form.isSaving} className="min-w-0 space-y-4">
-                <ClientFields form={form} documentTypes={documentTypes} disabled={form.isSaving} />
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => setAvatarOpen(o => !o)}
-                    aria-expanded={avatarOpen}
-                    className="inline-flex items-center gap-2 rounded-lg px-2 py-1 text-sm font-semibold text-highlight hover:bg-highlight-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-highlight"
-                  >
-                    <img src={form.formData.avatar || AVATARS[0]} alt="" className="h-7 w-7 rounded-full" />
-                    Cambiar avatar
-                    <ChevronDown size={14} aria-hidden="true" className={`transition-transform ${avatarOpen ? 'rotate-180' : ''}`} />
-                  </button>
-                  {avatarOpen && (
-                    <div className="mt-3">
-                      <AvatarPicker
-                        value={form.formData.avatar || AVATARS[0]}
-                        onChange={(next) => form.setFormData(prev => ({ ...prev, avatar: next }))}
-                      />
-                    </div>
-                  )}
+                {/* El mismo avatar compacto de la modal de alta (`AvatarField`): opcional, arriba de los datos. */}
+                <AvatarField
+                  value={form.formData.avatar}
+                  onChange={(next) => form.setFormData(prev => ({ ...prev, avatar: next }))}
+                  initial={form.formData.firstName}
+                  disabled={form.isSaving}
+                />
+                <div className="border-t border-gray-border pt-4">
+                  <ClientFields form={form} documentTypes={documentTypes} disabled={form.isSaving} />
                 </div>
               </fieldset>
             ) : (<>

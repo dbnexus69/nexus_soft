@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Input, Select, FormField } from '../ui/Form';
 import { DatePicker } from '../sales/forms/TicketForm';
-import { AVATARS } from '../ui/AvatarPicker';
 import { DestinosField } from './DestinosField';
 import { capitalizeName, todayStr } from '../../utils/formatters';
 import {
@@ -29,9 +28,9 @@ function initialData(client: Client | null) {
     phone: client?.phone || '',
     address: client?.address || '',
     birthDate: client?.birthDate || '',
-    // Al crear, el primero del selector (la modal lo muestra elegido). Al editar, el que tenga o ninguno: antes se le
-    // ponía el primero a un cliente sin avatar al guardar cualquier otro cambio.
-    avatar: client ? client.avatar || '' : AVATARS[0],
+    // El que tenga, o ninguno: es opcional (`AvatarField`). Antes, al crear, venía elegido el primero del selector, y
+    // al editar se le ponía a un cliente sin avatar al guardar cualquier otro cambio.
+    avatar: client?.avatar || '',
     destinations: client?.destinations || [],
   };
 }

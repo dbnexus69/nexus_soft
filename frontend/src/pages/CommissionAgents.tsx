@@ -11,7 +11,7 @@ import { Modal } from "../components/ui/Modal";
 import { useCommissionsContext } from "../context/CommissionsContext";
 import { usePermissions } from "../context/PermissionsContext";
 import { getLinkIcon } from "../components/layout/navigation";
-import { AgentDetailsModal } from "../components/commissions/AgentDetailsModal";
+import AgentDetailPanel from "../components/commissions/AgentDetailPanel";
 import { AgentsTab } from "../components/commissions/AgentsTab";
 import { PayablesTab } from "../components/commissions/PayablesTab";
 import { SettlementsHistoryTab } from "../components/commissions/SettlementsHistoryTab";
@@ -43,12 +43,18 @@ export default function CommissionAgents() {
   // Diálogos: `undefined` cerrado; en el de edición, `null` es «nuevo».
   const [editing, setEditing] = useState<CommissionAgent | null | undefined>(undefined);
   const [settling, setSettling] = useState<CommissionAgent | null>(null);
+  // Liquidar es `commissions.create` en el servidor: sin él, ni la tarjeta, ni «Por pagar» ni el panel ofrecen «Liquidar».
+  const settle = canCreate("commissions") ? setSettling : undefined;
   const [details, setDetails] = useState<CommissionAgent | null>(null);
   const [deleting, setDeleting] = useState<CommissionAgent | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [toast, setToast] = useState<{ ok: boolean; message: string } | null>(null);
   // Sube cuando el acumulado cambió en el servidor al liquidar: «Por pagar» se relee.
   const [payablesKey, setPayablesKey] = useState(0);
+  // Sube al liquidar o si el acumulado cambió al hacerlo: el panel del comisionista relee sus ventas y sus pagos.
+  const [detailsKey, setDetailsKey] = useState(0);
+  // El panel toma al comisionista de la lista, no la copia del clic, para reflejar lo editado o liquidado.
+  const detailsAgent = details ? agents.find(agent => agent.id === details.id) ?? details : null;
 
   // La búsqueda va al servidor (por nombre o documento), con una pausa al escribir.
   useEffect(() => {
@@ -67,6 +73,8 @@ export default function CommissionAgents() {
     setIsDeleting(true);
     try {
       await handleDeleteAgent(deleting.id);
+      // Su panel no sigue abierto enseñando a alguien que ya no existe.
+      if (details?.id === deleting.id) setDetails(null);
       notify(true, "Comisionista eliminado correctamente");
       setDeleting(null);
     } catch (err: any) {
@@ -125,11 +133,11 @@ export default function CommissionAgents() {
                 onDetails={setDetails}
                 onEdit={agent => setEditing(agent)}
                 onDelete={setDeleting}
-                onSettle={setSettling}
+                onSettle={settle}
               />
             )}
             {activeTab === "settlements" && (
-              <PayablesTab onSettle={setSettling} refreshKey={payablesKey} />
+              <PayablesTab onSettle={settle} refreshKey={payablesKey} />
             )}
             {activeTab === "history" && (
               <SettlementsHistoryTab
@@ -155,8 +163,9 @@ export default function CommissionAgents() {
       <SettleModal
         agent={settling}
         onClose={() => setSettling(null)}
-        onSettled={message => { notify(true, message); setSettling(null); setActiveTab("history"); }}
-        onStale={() => setPayablesKey(k => k + 1)}
+        onSettled={message => { notify(true, message); setSettling(null); setDetailsKey(k => k + 1); setActiveTab("history"); }}
+        // El acumulado cambió mientras se liquidaba (entró o se anuló una venta): «Por pagar» y las ventas del panel se releen.
+        onStale={() => { setPayablesKey(k => k + 1); setDetailsKey(k => k + 1); }}
       />
 
       <Modal
@@ -179,7 +188,16 @@ export default function CommissionAgents() {
         </p>
       </Modal>
 
-      <AgentDetailsModal isOpen={!!details} onClose={() => setDetails(null)} agent={details} />
+      {/* `key`: cada comisionista monta su propio panel, así sus ventas y pagos nunca pasan al siguiente. */}
+      <AgentDetailPanel
+        key={detailsAgent?.id}
+        isOpen={!!detailsAgent}
+        onClose={() => setDetails(null)}
+        agent={detailsAgent}
+        onEdit={canEdit("commissions") ? agent => setEditing(agent) : undefined}
+        onSettle={settle}
+        refreshKey={detailsKey}
+      />
     </div>
   );
 }

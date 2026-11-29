@@ -17,7 +17,7 @@ const PER_PAGE = 10;
  * Se monta al abrir la pestaña, así que cada visita la relee; `refreshKey` la relee
  * estando abierta (tras un rechazo al liquidar porque cambió el acumulado).
  */
-export function PayablesTab({ onSettle, refreshKey = 0 }: { onSettle: (agent: CommissionAgent) => void; refreshKey?: number }) {
+export function PayablesTab({ onSettle, refreshKey = 0 }: { onSettle?: (agent: CommissionAgent) => void; refreshKey?: number }) {
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<CommissionAgent[]>([]);
   const [meta, setMeta] = useState<Paginacion>({ page: 1, perPage: PER_PAGE, total: 0, totalPages: 0, hasNext: false, hasPrev: false });
@@ -71,13 +71,13 @@ export function PayablesTab({ onSettle, refreshKey = 0 }: { onSettle: (agent: Co
                   <p className="text-xs text-gray-500 dark:text-slate-400">Mínimo para retirar: {formatCurrency(paymentMinimum(agent))}</p>
                 </div>
               </div>
-              <button
+              {onSettle && <button
                 type="button"
                 onClick={() => onSettle(agent)}
                 className="flex h-9 shrink-0 items-center rounded-lg bg-highlight px-3 text-sm font-semibold text-white transition-colors hover:bg-highlight/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight dark:text-slate-950"
               >
                 Liquidar
-              </button>
+              </button>}
             </li>
           ))}
         </ul>

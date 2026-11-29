@@ -21,7 +21,8 @@ interface Props {
   onDetails: (agent: CommissionAgent) => void;
   onEdit: (agent: CommissionAgent) => void;
   onDelete: (agent: CommissionAgent) => void;
-  onSettle: (agent: CommissionAgent) => void;
+  /** Sin él no hay «Liquidar»: liquidar es `commissions.create`. */
+  onSettle?: (agent: CommissionAgent) => void;
 }
 
 /**

@@ -32,6 +32,7 @@ import { useAuth } from '../context/AuthContext';
 import { ConfigData } from '../types';
 import ConfigForms from '../components/config/ConfigForms';
 import { findDuplicatePaymentMethod } from '../components/config/PaymentMethodForm';
+import { findDuplicateBaggagePlan, baggagePlanName } from '../components/config/BaggageForm';
 
 import { getConfigSection, getConfigItem, updateConfigItem, createConfigItem as addConfigItem, deleteConfigItem, getSupplierDocumentUrl } from '../api/config';
 import { Pagination } from "../components/ui/Pagination";
@@ -85,7 +86,8 @@ function ConfigCatalog({ section }: { section?: string }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [formData, setFormData] = useState<any>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [deleteItemId, setDeleteItemId] = useState<number | null>(null);
+  // El elemento entero, no solo su id: la confirmación lo nombra (spec 067).
+  const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
   const [viewingPackage, setViewingPackage] = useState<any>(null);
   const [loadingPackageDetail, setLoadingPackageDetail] = useState(false);
   // Un fallo con un paquete (ver, editar, abrir su documento) no es un fallo del catálogo: va en su
@@ -303,9 +305,14 @@ function ConfigCatalog({ section }: { section?: string }) {
   const duplicatePaymentMethod = currentSection === 'paymentMethods'
     ? findDuplicatePaymentMethod(formData?.name || '', config?.paymentMethods || [], formData?.id ?? null)
     : null;
+  // Lo mismo con un plan de equipaje repetido (misma aerolínea y tarifa, spec 067).
+  const duplicateBaggagePlan = currentSection === 'baggage'
+    ? findDuplicateBaggagePlan(formData || {}, config?.baggage || [], formData?.id ?? null)
+    : null;
+  const blockedByDuplicate = !!(duplicatePaymentMethod || duplicateBaggagePlan);
 
   const handleSubmit = async () => {
-    if (duplicatePaymentMethod) return;
+    if (blockedByDuplicate) return;
     setIsSaving(true);
     setErrors({});
     setAvisoGuardado(null);
@@ -334,19 +341,23 @@ function ConfigCatalog({ section }: { section?: string }) {
     }
   };
 
-  const handleDelete = (id: number) => {
+  // Cómo se nombra un elemento en botones y confirmaciones. Un plan de equipaje no tiene nombre: es
+  // «Aerolínea - Tarifa», también para distinguir dos planes de la misma aerolínea con el lector de pantalla.
+  const itemName = (item: any): string => item.name || baggagePlanName(item.airlineName, item.fareType) || def.singular;
+
+  const handleDelete = (item: any) => {
     setAvisoBorrado(null);
-    setDeleteItemId(id);
+    setDeleteTarget({ id: item.id, name: itemName(item) });
   };
 
   const confirmDelete = async () => {
-    if (deleteItemId !== null) {
+    if (deleteTarget !== null) {
       setIsDeleting(true);
       try {
-        await deleteConfigItem(currentSection as ConfigSection, deleteItemId);
+        await deleteConfigItem(currentSection as ConfigSection, deleteTarget.id);
         cargarSeccion();
         fetchConfig();
-        setDeleteItemId(null);
+        setDeleteTarget(null);
       } catch (err: any) {
         console.error(err);
         setAvisoBorrado(mostrarErrorDelServidor(err, "No se pudo eliminar."));
@@ -486,12 +497,13 @@ function ConfigCatalog({ section }: { section?: string }) {
                     {/* Las acciones aparecen al pasar por encima o al enfocar
                         con el teclado: con seis fichas, dieciocho botones
                         siempre visibles pesan más que las propias fichas. */}
-                    <div className="flex shrink-0 gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                    {/* Sin puntero (tablet, móvil) no hay «pasar por encima»: ahí se ven siempre. */}
+                    <div className="flex shrink-0 gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
                       <button
                         type="button"
                         onClick={() => setViendoItem(item)}
                         title="Ver detalle"
-                        aria-label={`Ver el detalle de ${item.name}`}
+                        aria-label={`Ver el detalle de ${itemName(item)}`}
                         disabled={isOptimisticId(item)}
                         className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40 dark:hover:bg-slate-800 dark:hover:text-white"
                       >
@@ -502,7 +514,7 @@ function ConfigCatalog({ section }: { section?: string }) {
                         type="button"
                         onClick={() => openEditModal(item)}
                         title="Editar"
-                        aria-label={`Editar ${item.name}`}
+                        aria-label={`Editar ${itemName(item)}`}
                         disabled={isOptimisticId(item)}
                         className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40 dark:hover:bg-slate-800 dark:hover:text-white"
                       >
@@ -510,9 +522,9 @@ function ConfigCatalog({ section }: { section?: string }) {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleDelete(item.id)}
+                        onClick={() => handleDelete(item)}
                         title="Eliminar"
-                        aria-label={`Eliminar ${item.name}`}
+                        aria-label={`Eliminar ${itemName(item)}`}
                         disabled={isOptimisticId(item)}
                         className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
                       >
@@ -565,7 +577,7 @@ function ConfigCatalog({ section }: { section?: string }) {
                       type="button"
                       onClick={() => (def.conDetalle ? openPackageDetail(item) : setViendoItem(item))}
                       title="Ver detalle"
-                      aria-label={`Ver el detalle de ${item.name}`}
+                      aria-label={`Ver el detalle de ${itemName(item)}`}
                       disabled={isOptimisticId(item)}
                       className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40 dark:hover:bg-slate-800 dark:hover:text-white"
                     >
@@ -577,7 +589,7 @@ function ConfigCatalog({ section }: { section?: string }) {
                     type="button"
                     onClick={() => openEditModal(item)}
                     title="Editar"
-                    aria-label={`Editar ${item.name || item.airlineName}`}
+                    aria-label={`Editar ${itemName(item)}`}
                     disabled={isOptimisticId(item)}
                     className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40 dark:hover:bg-slate-800 dark:hover:text-white"
                   >
@@ -585,9 +597,9 @@ function ConfigCatalog({ section }: { section?: string }) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDelete(item.id)}
+                    onClick={() => handleDelete(item)}
                     title="Eliminar"
-                    aria-label={`Eliminar ${item.name || item.airlineName}`}
+                    aria-label={`Eliminar ${itemName(item)}`}
                     disabled={isOptimisticId(item)}
                     className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
                   >
@@ -632,12 +644,12 @@ function ConfigCatalog({ section }: { section?: string }) {
         // Formas de cobro: un solo campo con ayuda y sugerencias; 576 px deja el texto en dos líneas
         // y las sugerencias en dos filas (con 384 px se partía en cinco o seis líneas cortas).
         // Medios de pago: el tipo en opciones y tres campos cortos, igual de cómodo a 576 px.
-        size={currentSection === 'packages' ? 'xl' : currentSection === 'paymentMethods' || currentSection === 'cards' ? 'form' : 'lg'}
+        size={currentSection === 'packages' ? 'xl' : ['paymentMethods', 'cards'].includes(currentSection) ? 'form' : 'lg'}
         footer={
           <>
             {currentSection === 'packages' && <PackageClientPrice rates={formData.rates} />}
             <Button variant="outline" onClick={() => setIsModalOpen(false)} disabled={isSaving}>Cancelar</Button>
-            <Button onClick={handleSubmit} disabled={isSaving || !!duplicatePaymentMethod}>
+            <Button onClick={handleSubmit} disabled={isSaving || blockedByDuplicate}>
               {isSaving ? 'Guardando...' : editingItem ? 'Guardar cambios' : 'Crear'}
             </Button>
           </>
@@ -660,44 +672,30 @@ function ConfigCatalog({ section }: { section?: string }) {
         </div>
       </Modal>
 
-      {/* Premium Custom Delete Confirmation Modal */}
       <Modal
-        isOpen={deleteItemId !== null}
-        onClose={() => setDeleteItemId(null)}
-        title="Confirmar Eliminación"
+        isOpen={deleteTarget !== null}
+        onClose={() => setDeleteTarget(null)}
+        title={`Eliminar ${def.singular.toLowerCase()}`}
         footer={
-          <div className="flex gap-2 w-full justify-end">
-            <Button variant="outline" onClick={() => setDeleteItemId(null)} disabled={isDeleting}>
-              No, cancelar
+          <>
+            <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={isDeleting}>Cancelar</Button>
+            <Button variant="danger" onClick={confirmDelete} disabled={isDeleting}>
+              {isDeleting ? 'Eliminando…' : 'Eliminar'}
             </Button>
-            <Button variant="danger" onClick={confirmDelete} disabled={isDeleting} className="bg-red-600 hover:bg-red-700 text-white font-semibold">
-              {isDeleting ? 'Eliminando...' : 'Sí, eliminar registro'}
-            </Button>
-          </div>
+          </>
         }
       >
-        <div className="text-center p-4">
-          <div className="w-16 h-16 bg-red-50 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4 animate-bounce">
-            <Trash2 size={28} />
-          </div>
-          <h3 className="text-lg font-bold text-gray-800 mb-2">
-            ¿Estás absolutamente seguro?
-          </h3>
-          <p className="text-sm text-gray-500 mb-4 max-w-sm mx-auto">
-            Esta acción es irreversible. Se eliminará de forma permanente el elemento con ID <strong className="text-gray-700 font-mono">#{deleteItemId}</strong> del catálogo de <strong className="text-primary">{def.etiqueta.toLowerCase()}</strong>.
+        {/* Por su nombre, no por su id: en los catálogos comunes el id no le dice nada a nadie. Si algo lo usa,
+            el servidor responde 409 y el motivo sale en `avisoBorrado`. */}
+        <p className="text-sm text-slate-700 dark:text-slate-200">
+          Se eliminará <strong className="font-semibold text-slate-900 dark:text-white">«{deleteTarget?.name}»</strong> del
+          catálogo de {def.etiqueta.toLowerCase()}. No se puede deshacer.
+        </p>
+        {avisoBorrado && (
+          <p role="alert" className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+            {avisoBorrado}
           </p>
-          {avisoBorrado && (
-            <p className="mb-4 rounded-lg bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
-              {avisoBorrado}
-            </p>
-          )}
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-left flex items-start gap-3">
-            <TriangleAlert size={20} aria-hidden="true" className="text-amber-600" />
-            <p className="text-xs text-amber-700 leading-relaxed font-semibold">
-              Nota: Asegúrate de que este elemento no esté siendo referenciado por tiquetes o ventas activas del sistema.
-            </p>
-          </div>
-        </div>
+        )}
       </Modal>
 
       <Modal

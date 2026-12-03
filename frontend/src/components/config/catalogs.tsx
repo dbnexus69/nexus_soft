@@ -3,6 +3,7 @@ import type { PackageOrigin } from '../../types';
 import { ExternalLink } from 'lucide-react';
 import { formatCurrency } from '../../utils/formatters';
 import { PAYMENT_SOURCE_TYPES, paymentSourceTypeLabel } from '../../utils/paymentSources';
+import { describeAllowance } from './BaggageForm';
 
 /**
  * Los ocho catálogos de Gestión Interna, cada uno con sus columnas.
@@ -323,9 +324,10 @@ export const CATALOGS: CatalogDefinition[] = [
     detalle: [
       { rotulo: 'Aerolínea', render: i => texto(i.airlineName) },
       { rotulo: 'Tarifa', render: i => texto(i.fareType) },
-      { rotulo: 'Artículo personal', render: i => texto(i.personalItem) },
-      { rotulo: 'Equipaje de mano', render: i => texto(i.carryOn) },
-      { rotulo: 'Equipaje en bodega', render: i => texto(i.checkedBag) },
+      // Spec 067: «Incluido · 10 kg»; una política anterior a la spec, solo con su texto.
+      { rotulo: 'Artículo personal', render: i => texto(describeAllowance(i.personalItemStatus, i.personalItem)) },
+      { rotulo: 'Equipaje de mano', render: i => texto(describeAllowance(i.carryOnStatus, i.carryOn)) },
+      { rotulo: 'Equipaje en bodega', render: i => texto(describeAllowance(i.checkedBagStatus, i.checkedBag)) },
       // Las notas no caben en una celda y son la letra pequeña de la política.
       { rotulo: 'Notas', ancho: true, render: i => texto(i.notes) },
     ],
@@ -339,9 +341,9 @@ export const CATALOGS: CatalogDefinition[] = [
         ),
       },
       { clave: 'fareType', rotulo: 'Tarifa', orden: 'fareType', render: i => texto(i.fareType) },
-      { clave: 'personalItem', rotulo: 'Art. personal', render: i => texto(i.personalItem) },
-      { clave: 'carryOn', rotulo: 'Equipaje de mano', render: i => texto(i.carryOn) },
-      { clave: 'checkedBag', rotulo: 'Equipaje en bodega', render: i => texto(i.checkedBag) },
+      { clave: 'personalItem', rotulo: 'Art. personal', render: i => texto(describeAllowance(i.personalItemStatus, i.personalItem)) },
+      { clave: 'carryOn', rotulo: 'Equipaje de mano', render: i => texto(describeAllowance(i.carryOnStatus, i.carryOn)) },
+      { clave: 'checkedBag', rotulo: 'Equipaje en bodega', render: i => texto(describeAllowance(i.checkedBagStatus, i.checkedBag)) },
     ],
   },
   {

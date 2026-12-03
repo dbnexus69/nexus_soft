@@ -1180,6 +1180,10 @@ export interface ConfigData {
     personalItem: string;
     carryOn: string;
     checkedBag: string;
+    /** Spec 067: `null` en las políticas anteriores a la spec. */
+    personalItemStatus?: BaggageAllowance | null;
+    carryOnStatus?: BaggageAllowance | null;
+    checkedBagStatus?: BaggageAllowance | null;
     notes: string;
   }[];
   packages: TravelPackage[];
@@ -1193,6 +1197,9 @@ export interface ConfigData {
     admin: RolePermissions;
   };
 }
+
+/** Si una pieza de equipaje va incluida, con costo o no incluida en una tarifa (spec 067; enum `BaggageAllowance`). */
+export type BaggageAllowance = 'included' | 'extra_cost' | 'not_included';
 
 export interface AppData {
   users: User[];

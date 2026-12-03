@@ -63,7 +63,7 @@ function NavigateHandle() {
 
 const flush = async () => { for (let i = 0; i < 5; i += 1) await act(async () => { await Promise.resolve(); }); };
 const byLabel = label => document.querySelector(`[aria-label="${label}"]`);
-const confirmButton = () => [...document.querySelectorAll('button')].find(button => button.textContent.includes('Sí, eliminar registro'));
+const confirmButton = () => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Eliminar');
 
 (async () => {
   const container = document.createElement('div');

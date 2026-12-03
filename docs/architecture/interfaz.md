@@ -30,6 +30,8 @@ La interfaz no debe parecer generada: se conservan la paleta y las tipografías 
 ## Accesibilidad e interacción
 
 - Cada campo anuncia qué es y su error, cada botón tiene nombre (también los de solo icono), el foco del teclado se ve y quien pide «reducir movimiento» no recibe animaciones (008).
+- Una acción que solo aparece al pasar el puntero o con el foco (`opacity-0 group-hover:opacity-100`) se ve siempre en pantallas sin puntero (`[@media(hover:none)]:opacity-100`): en una tablet no hay «pasar por encima» (067).
+- Una confirmación de borrado nombra lo que se borra, no su id, y no repite lo que el servidor ya impide (el 409 sale en la propia modal) (067).
 - No se usan `alert()` ni `window.prompt()`: los errores y las preguntas van en la propia app (avisos o modales). Los avisos de error duran 10 s (010 T4).
 
 ## Componentes compartidos

@@ -178,8 +178,18 @@ async function main() {
     { aerolinea_id: aerolineasMap['G3'].id, tipo_tarifa: 'Light', articulo_personal: '1 bolso (25x35x45 cm)', equipaje_mano: 'No incluido', equipaje_bodega: 'No incluido' },
     { aerolinea_id: aerolineasMap['G3'].id, tipo_tarifa: 'Plus', articulo_personal: '1 bolso', equipaje_mano: '1 maleta hasta 10kg', equipaje_bodega: '1 maleta hasta 23kg' },
   ];
+  // Spec 067: «No incluido» va en el estado, no en el texto; lo demás de estas tarifas va incluido y el
+  // texto queda para el peso y las medidas.
+  const piece = (text) => (text === 'No incluido' ? ['not_included', null] : ['included', text]);
   for (const e of equipajeData) {
-    await createIfNotExists('politicas_equipaje', { aerolinea_id: e.aerolinea_id, tipo_tarifa: e.tipo_tarifa }, e);
+    const [estadoPersonal, articulo] = piece(e.articulo_personal);
+    const [estadoMano, mano] = piece(e.equipaje_mano);
+    const [estadoBodega, bodega] = piece(e.equipaje_bodega);
+    await createIfNotExists('politicas_equipaje', { aerolinea_id: e.aerolinea_id, tipo_tarifa: e.tipo_tarifa }, {
+      ...e,
+      articulo_personal: articulo, equipaje_mano: mano, equipaje_bodega: bodega,
+      estado_articulo_personal: estadoPersonal, estado_equipaje_mano: estadoMano, estado_equipaje_bodega: estadoBodega,
+    });
   }
   console.log(`  ✓ Políticas de equipaje (${equipajeData.length})`);
 

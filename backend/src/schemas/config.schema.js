@@ -49,6 +49,26 @@ const PICK_BAGGAGE_PLAN = 'Elige un plan de equipaje de la lista';
 /** Tipos de medio de pago de la agencia (`PaymentSourceType`). Los usan el formulario y el filtro. */
 const TIPOS_DE_MEDIO = ['credit_card', 'debit_card', 'bank_account', 'cash', 'other'];
 
+/**
+ * Spec 067: si cada pieza va incluida, con costo o no incluida. Al editar se acepta sin estado (`null`), porque
+ * las políticas anteriores a la spec no lo tienen; al crear es obligatorio (`ESQUEMAS_ALTA`).
+ */
+const BAGGAGE_ALLOWANCES = ['included', 'extra_cost', 'not_included'];
+const PICK_ALLOWANCE = 'Elige si va incluido, con costo o no incluido';
+const allowance = z.enum(BAGGAGE_ALLOWANCES, { errorMap: () => ({ message: PICK_ALLOWANCE }) });
+const BAGGAGE = z.object({
+  airlineId: z.coerce.number({ invalid_type_error: PICK_AIRLINE, required_error: PICK_AIRLINE })
+    .int(PICK_AIRLINE).positive(PICK_AIRLINE),
+  fareType: requiredText(120, 'El tipo de tarifa es obligatorio'),
+  personalItem: opcional(120),
+  carryOn: opcional(120),
+  checkedBag: opcional(120),
+  personalItemStatus: allowance.nullable().optional(),
+  carryOnStatus: allowance.nullable().optional(),
+  checkedBagStatus: allowance.nullable().optional(),
+  notes: opcional(1000),
+}).passthrough();
+
 const ESQUEMAS = {
   // Medio de pago de la agencia (docs/designs/medios-de-pago-de-la-agencia.md).
   // Ya no lleva forma de pago: el tipo la sustituye.
@@ -105,15 +125,7 @@ const ESQUEMAS = {
 
   // La aerolínea va por id, nunca por nombre: el nombre no es único en el catálogo y uno repetido
   // atribuía la política a cualquiera de las dos. `config.service.js` comprueba que el id exista.
-  'baggage': z.object({
-    airlineId: z.coerce.number({ invalid_type_error: PICK_AIRLINE, required_error: PICK_AIRLINE })
-      .int(PICK_AIRLINE).positive(PICK_AIRLINE),
-    fareType: requiredText(120, 'El tipo de tarifa es obligatorio'),
-    personalItem: opcional(120),
-    carryOn: opcional(120),
-    checkedBag: opcional(120),
-    notes: opcional(1000),
-  }).passthrough(),
+  'baggage': BAGGAGE,
 
   // Spec 060: `origin` decide si el resto del detalle se llena a mano (`own`, como siempre) o viene de
   // un documento de proveedor (`supplier`) — el documento es opcional, se puede subir después.
@@ -173,4 +185,14 @@ const ESQUEMAS = {
   }),
 };
 
-module.exports = { ESQUEMAS, TIPOS_DE_MEDIO };
+/** Al crear, lo mismo que `ESQUEMAS` salvo lo que solo es obligatorio en un alta. */
+const ESQUEMAS_ALTA = {
+  ...ESQUEMAS,
+  'baggage': BAGGAGE.extend({
+    personalItemStatus: allowance,
+    carryOnStatus: allowance,
+    checkedBagStatus: allowance,
+  }),
+};
+
+module.exports = { ESQUEMAS, ESQUEMAS_ALTA, TIPOS_DE_MEDIO };

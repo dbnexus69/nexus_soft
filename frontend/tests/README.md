@@ -9,6 +9,7 @@ En estas pruebas, los nodos se comparan con `assert.ok(a === b, mensaje)`, nunca
 - `test:page-header` — `PageHeader`: presentación, acciones y teclado de las pestañas.
 - `test:sidebar` — navegación (spec 052): permisos, títulos, enlace activo y menú de perfil.
 - `test:config-sections` — que cada módulo de Configuración se monte con `key={section}` y una operación abierta no pase al siguiente.
+- `test:baggage-form` — `BaggageForm` (067): estado por pieza, «No incluido» vacía y bloquea el detalle, vista previa del nombre, aviso de repetido, política anterior sin estado y errores por campo conectados a su control.
 - `test:quotes-hook` — `useQuotes` (spec 051): recarga con los últimos parámetros, respuestas tardías descartadas y apertura desde la cotización completa.
 - `test:period-report` — `usePeriodReport` (spec 053) con la API simulada.
 - `test:package-document` — `PackageDocument`: imagen grande que abre el documento, PDF solo con el enlace, nada para un paquete «Propio», sin documento o borrado, y aviso si no se pudo firmar.

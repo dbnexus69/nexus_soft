@@ -1,8 +1,9 @@
 import type { AppData } from "../../types";
-import { FormField, Input, Select, Combobox } from '../ui/Form';
+import { FormField, Input, Select } from '../ui/Form';
 import { PaymentMethodForm } from './PaymentMethodForm';
 import { PaymentSourceForm } from './PaymentSourceForm';
 import { PackageForm } from './PackageForm';
+import { BaggageForm } from './BaggageForm';
 
 export default function ConfigForms({ section, formData, setFormData, errors, setErrors, data }: { section: string; formData: any; setFormData: (v: any) => void; errors: Record<string, string>; setErrors: (v: Record<string, string>) => void; data: Pick<AppData, 'config'> }) {
   switch (section) {
@@ -268,76 +269,7 @@ export default function ConfigForms({ section, formData, setFormData, errors, se
         </>
       );
     case 'baggage':
-      return (
-        <>
-          {/* Va por id: el nombre no es único. Lo escrito sin elegir de la lista no cuenta como aerolínea. */}
-          <FormField label="Aerolínea" error={errors.airlineId}>
-            <Combobox
-              value={formData.airlineId ? String(formData.airlineId) : ''}
-              onChange={val => {
-                const airline = data.config.airlines.find((a: any) => String(a.id) === val);
-                setFormData({ ...formData, airlineId: airline ? airline.id : '', airlineName: airline?.name ?? '' });
-                if (errors.airlineId) setErrors({ ...errors, airlineId: '' });
-              }}
-              options={data.config.airlines.map((a: any) => ({ value: String(a.id), label: a.name }))}
-              searchLabelOnly
-              placeholder="Seleccione la aerolínea"
-            />
-          </FormField>
-          <FormField label="Tipo de Tarifa / Cabina" error={errors.fareType}>
-            <Input 
-              value={formData.fareType || ''} 
-              onChange={e => {
-                setFormData({ ...formData, fareType: e.target.value });
-                if (errors.fareType) setErrors({ ...errors, fareType: '' });
-              }} 
-              placeholder="Ej. Classic (M) o Light (S)"
-              error={errors.fareType} 
-            />
-          </FormField>
-          <FormField label="Artículo Personal (Morral/Bolso)" error={errors.personalItem}>
-            <Input 
-              value={formData.personalItem || ''} 
-              onChange={e => {
-                setFormData({ ...formData, personalItem: e.target.value });
-                if (errors.personalItem) setErrors({ ...errors, personalItem: '' });
-              }} 
-              placeholder="Ej. Incluido (45 x 35 x 20 cm)"
-              error={errors.personalItem} 
-            />
-          </FormField>
-          <FormField label="Equipaje de Mano (Cabina)" error={errors.carryOn}>
-            <Input 
-              value={formData.carryOn || ''} 
-              onChange={e => {
-                setFormData({ ...formData, carryOn: e.target.value });
-                if (errors.carryOn) setErrors({ ...errors, carryOn: '' });
-              }} 
-              placeholder="Ej. 10 kg (55 x 35 x 25 cm) Incluido o No incluido"
-              error={errors.carryOn} 
-            />
-          </FormField>
-          <FormField label="Equipaje Documentado (Bodega)" error={errors.checkedBag}>
-            <Input 
-              value={formData.checkedBag || ''} 
-              onChange={e => {
-                setFormData({ ...formData, checkedBag: e.target.value });
-                if (errors.checkedBag) setErrors({ ...errors, checkedBag: '' });
-              }} 
-              placeholder="Ej. 23 kg (158 cm lineales) Incluido o No incluido"
-              error={errors.checkedBag} 
-            />
-          </FormField>
-          <FormField label="Descripción / Notas Adicionales" error={errors.notes}>
-            <Input 
-              value={formData.notes || ''} 
-              onChange={e => setFormData({ ...formData, notes: e.target.value })} 
-              placeholder="Ej. Sujeto a cambios de la aerolínea"
-              error={errors.notes} 
-            />
-          </FormField>
-        </>
-      );
+      return <BaggageForm formData={formData} setFormData={setFormData} errors={errors} setErrors={setErrors} data={data} />;
     case 'packages':
       return <PackageForm formData={formData} setFormData={setFormData} errors={errors} data={data} />;
     default:

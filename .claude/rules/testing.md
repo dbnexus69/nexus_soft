@@ -38,7 +38,8 @@ paths:
 | `localOnly` o preparación de buckets | `test:local-setup` | |
 | Cualquier cambio del frontend | `pnpm build` | |
 | `ListToolbar`, `DataTable`, `PageHeader` | `test:list-toolbar`, `test:data-table`, `test:page-header` | |
-| Navegación o Configuración | `test:sidebar`, `test:config-sections` | |
+| Navegación o Configuración (también la modal de eliminar de `Config.tsx`) | `test:sidebar`, `test:config-sections` | |
+| Formulario de una política de equipaje (`BaggageForm`, 067) | `test:baggage-form` | `test:baggage-api` |
 | `DatePicker`/`DateTimePicker` o bloqueos de tramos | `test:date-pickers-disabled` | |
 | Mi empresa / `BrandColorPicker` | `test:company-profile-tabs` / `test:brand-color-picker` | |
 | Paneles: agencia, usuario, deudor, cliente, comisionista | `test:company-panel-edit`, `test:user-panel-edit`, `test:debtor-panel-edit`, `test:client-panel-edit`, `test:agent-panel-edit` | |

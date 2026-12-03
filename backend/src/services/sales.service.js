@@ -20,6 +20,7 @@ const { listSales } = require('./salesList');
 const { getCreditPortfolio, getClientCredits } = require('./ventasCartera');
 const { escribirProductos } = require('./saleProducts');
 const { idPorNombre } = require('../utils/idPorNombre');
+const { insensitiveEquals } = require('../utils/insensitiveEquals');
 
 /**
  * La fecha anterior de una venta nueva y la de sus abonos (spec 047), o `null` si la venta es de hoy.
@@ -302,7 +303,7 @@ class SalesService {
     // Resolve payment method principal id
     let metodo_pago_principal_id = null;
     if (paymentMethod) {
-      const mp = await prisma.metodos_pago.findFirst({ where: { nombre: { equals: String(paymentMethod).trim(), mode: 'insensitive' } } });
+      const mp = await prisma.metodos_pago.findFirst({ where: { nombre: insensitiveEquals(String(paymentMethod).trim()) } });
       if (mp) metodo_pago_principal_id = mp.id;
     }
 

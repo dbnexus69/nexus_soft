@@ -3,6 +3,7 @@ const { AppError, NotFoundError, BadRequestError, ConflictError } = require('../
 const { TIPOS_DE_MEDIO } = require('../schemas/config.schema');
 const { buildMeta } = require('../utils/paginationHelper');
 const { idPorNombre } = require('../utils/idPorNombre');
+const { insensitiveEquals } = require('../utils/insensitiveEquals');
 const { columnasDeDocumento } = require('../utils/tipoDocumento');
 const almacenamiento = require('../utils/almacenamiento');
 const { nombreUnico } = require('../middleware/upload');
@@ -195,7 +196,7 @@ const SECTION_MAP = {
       const repetido = await prisma.politicas_equipaje.findFirst({
         where: {
           aerolinea_id: fila.aerolinea_id,
-          tipo_tarifa: { equals: fila.tipo_tarifa, mode: 'insensitive' },
+          tipo_tarifa: insensitiveEquals(fila.tipo_tarifa),
           ...(id ? { id: { not: Number(id) } } : {}),
         },
         select: { id: true },

@@ -67,6 +67,12 @@ async function main() {
     r = await pedir('POST', '/config/baggage', tokSuper, { airlineId: aerolinea.id, fareType: `${TARIFA} Dos` });
     const plan2 = r.json?.data;
     comprobar('otra tarifa de la misma aerolínea: 201', r.status === 201, detalle(r));
+    r = await pedir('POST', '/config/baggage', tokSuper, { airlineId: aerolinea.id, fareType: `${TARIFA} a_b` });
+    const conGuion = await pedir('POST', '/config/baggage', tokSuper, { airlineId: aerolinea.id, fareType: `${TARIFA} a-b` });
+    const repetidoGuion = await pedir('POST', '/config/baggage', tokSuper, { airlineId: aerolinea.id, fareType: `${TARIFA} A_B` });
+    comprobar('«_» no es comodín: «a-b» no choca con «a_b», pero «A_B» sí',
+      r.status === 201 && conGuion.status === 201 && repetidoGuion.status === 422 && campo(repetidoGuion) === 'fareType',
+      `HTTP ${r.status}, ${conGuion.status} y ${repetidoGuion.status}`);
     r = await pedir('POST', '/config/baggage', tokB, { airlineId: aerolinea.id, fareType: `${TARIFA} B` });
     comprobar('el admin de una agencia no da de alta planes: 403 que dice que el catálogo es común',
       r.status === 403 && /común a todas las agencias/.test(r.json?.error?.message || ''), detalle(r));

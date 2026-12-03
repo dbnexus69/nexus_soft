@@ -9,6 +9,7 @@ const { buildMeta } = require('../utils/paginationHelper');
 const { validarDocumento } = require('../utils/tipoDocumento');
 const { reutilizarPersona } = require('./personaCompartida');
 const { soloLoPedido } = require('../utils/respuestaMinima');
+const { insensitiveEquals } = require('../utils/insensitiveEquals');
 
 // Qué devuelve un alta por cada campo que llegó (spec 034).
 const CAMPOS_DE_RESPUESTA = {
@@ -28,7 +29,7 @@ async function escribirDestinos(clienteId, entrada) {
   // "Pereira") toma la escritura existente, la más antigua: así el destino es uno
   // solo en el filtro y en las sugerencias.
   const existentes = entrada.length ? await prisma.cliente_destinos.findMany({
-    where: { OR: entrada.map(d => ({ destino: { equals: d, mode: 'insensitive' } })) },
+    where: { OR: entrada.map(d => ({ destino: insensitiveEquals(d) })) },
     select: { destino: true },
     orderBy: { creado_at: 'asc' },
   }) : [];

@@ -320,8 +320,13 @@ const SECTION_MAP = {
       const tramos = conVuelo && !esTerrestre ? await tramosConAeropuertos(d.flight) : d.flight;
       // El equipaje es de un vuelo: en terrestre no se guarda aunque el formulario lo traiga.
       const planEquipajeId = conVuelo && !esTerrestre && d.flight.baggagePlanId ? d.flight.baggagePlanId : null;
-      if (planEquipajeId && !await prisma.politicas_equipaje.findUnique({ where: { id: planEquipajeId }, select: { id: true } })) {
-        throw campoInvalido('flight.baggagePlanId', 'No existe ese plan de equipaje');
+      if (planEquipajeId) {
+        const plan = await prisma.politicas_equipaje.findUnique({ where: { id: planEquipajeId }, select: { aerolinea_id: true } });
+        if (!plan) throw campoInvalido('flight.baggagePlanId', 'No existe ese plan de equipaje');
+        // El plan es de una aerolínea: con otra, el paquete mostraría el equipaje de quien no vuela.
+        if (airlineId && plan.aerolinea_id !== airlineId) {
+          throw campoInvalido('flight.baggagePlanId', 'Ese plan de equipaje es de otra aerolínea');
+        }
       }
 
       return {

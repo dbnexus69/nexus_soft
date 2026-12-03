@@ -90,6 +90,9 @@ async function main() {
     comprobar('una aerolínea que no existe: 422 en flight.airlineId', r.status === 422 && campo(r) === 'flight.airlineId', detalle(r));
     r = await pedir('POST', '/config/packages', tokB, paquete({ transportType: 'Aereo', baggagePlanId: 999999 }));
     comprobar('un plan que no existe: 422 en flight.baggagePlanId', r.status === 422 && campo(r) === 'flight.baggagePlanId', detalle(r));
+    const otraAerolinea = await admin.aerolineas.findFirst({ where: { id: { not: aerolinea.id } }, orderBy: { id: 'asc' } });
+    r = await pedir('POST', '/config/packages', tokB, paquete({ transportType: 'Aereo', airlineId: otraAerolinea.id, baggagePlanId: plan1.id }));
+    comprobar('un plan de otra aerolínea: 422 en flight.baggagePlanId', r.status === 422 && campo(r) === 'flight.baggagePlanId', detalle(r));
     r = await pedir('POST', '/config/packages', tokB, paquete({ transportType: 'Aereo', baggagePlanId: 'Avianca - Classic' }));
     comprobar('el plan como texto, la forma antigua: 422 en flight.baggagePlanId', r.status === 422 && campo(r) === 'flight.baggagePlanId', detalle(r));
     r = await pedir('POST', '/config/packages', tokB, paquete({ transportType: 'Terrestre', airline: 'Expreso Prueba', airlineId: aerolinea.id, baggagePlanId: plan1.id }));

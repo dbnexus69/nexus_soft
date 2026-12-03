@@ -265,6 +265,7 @@ export function PackageForm({ formData, setFormData, errors, data }: PackageForm
                       setFlight({ airlineId: airline ? airline.id : null, airline: airline?.name ?? '', ...(keepPlan ? {} : { baggagePlanId: null }) });
                     }}
                     options={data.config.airlines.map((a: any) => ({ value: String(a.id), label: a.name }))}
+                    searchLabelOnly
                     placeholder="Seleccionar aerolínea..."
                     error={errors['flight.airlineId']}
                   />

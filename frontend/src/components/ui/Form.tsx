@@ -159,6 +159,8 @@ interface ComboboxProps {
   className?: string;
   inputClassName?: string;
   preventNumbers?: boolean;
+  /** Busca solo en la etiqueta: cuando el valor es un id, escribir «1» no debe mostrar los ids 1, 10, 21… */
+  searchLabelOnly?: boolean;
   direction?: 'down' | 'up';
   // Los pone `FormField` para conectar la etiqueta y el error con el campo.
   id?: string;
@@ -167,7 +169,7 @@ interface ComboboxProps {
   'aria-required'?: boolean;
 }
 
-export function Combobox({ value, onChange, options, placeholder, error, className = '', inputClassName = '', preventNumbers, direction = 'down', id, 'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedby, 'aria-required': ariaRequired }: ComboboxProps) {
+export function Combobox({ value, onChange, options, placeholder, error, className = '', inputClassName = '', preventNumbers, searchLabelOnly, direction = 'down', id, 'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedby, 'aria-required': ariaRequired }: ComboboxProps) {
   const [isOpen, setIsOpen] = useState(false);
   const idLista = `${useId()}-lista`;
   const [searchTerm, setSearchTerm] = useState(value);
@@ -199,7 +201,7 @@ export function Combobox({ value, onChange, options, placeholder, error, classNa
     ? options
     : options.filter(opt => 
         normalizeStr(opt.label).includes(normalizeStr(searchTerm)) ||
-        normalizeStr(opt.value).includes(normalizeStr(searchTerm))
+        (!searchLabelOnly && normalizeStr(opt.value).includes(normalizeStr(searchTerm)))
       );
 
   return (

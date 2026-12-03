@@ -280,6 +280,7 @@ export default function ConfigForms({ section, formData, setFormData, errors, se
                 if (errors.airlineId) setErrors({ ...errors, airlineId: '' });
               }}
               options={data.config.airlines.map((a: any) => ({ value: String(a.id), label: a.name }))}
+              searchLabelOnly
               placeholder="Seleccione la aerolínea"
             />
           </FormField>

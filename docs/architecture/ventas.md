@@ -37,7 +37,7 @@ Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [004](..
 - La reserva es de cada pasajero: obligatoria en el titular; los demás, si la dejan vacía, toman la del titular. La reserva del tiquete es la del titular y la calcula el servidor (012).
 - Los asientos se guardan por pasajero y por tramo en `pasajeros_detalle.asientos` (JSON). Las ventas viejas siguen mostrando `tramos_vuelo.asiento`, que el código nuevo ya no escribe (012).
 - Un aeropuerto o plan de equipaje que no existe se rechaza con 422; no se crean comodines como `UNK` (004).
-- El tiquete nombra su plan de equipaje como «<aerolínea> - <tarifa>», así que ese par es único sin distinguir mayúsculas (índice `politicas_equipaje_aerolinea_tarifa_key`); en Configuración, un repetido es 422 en `fareType`. La aerolínea del plan se elige por id (`airlineId`), nunca por nombre.
+- El tiquete nombra su plan de equipaje como «<aerolínea> - <tarifa>», así que ese par es único sin distinguir mayúsculas (índice `politicas_equipaje_aerolinea_tarifa_key`); en Configuración, un repetido es 422 en `fareType`. La aerolínea del plan se elige por id (`airlineId`), nunca por nombre. El vuelo aéreo de un paquete del catálogo guarda su aerolínea (`flight.airlineId`) y su plan por id (`paquete_vuelo.plan_equipaje_id`, `ON DELETE RESTRICT`); en terrestre, la empresa es texto libre: un plan que usa un paquete, aunque sea de otra agencia, no se borra (409 `IN_USE`); `paquete_vuelo.plan_equipaje`, el texto de antes, ya no se usa.
 - La dirección ida o regreso de cada tramo se deduce al leer, por el mayor hueco entre tramos; no hay columna. Falla solo si una escala dura más que la estancia (004).
 - Cada tramo muestra su propia aerolínea, no la del producto (004).
 

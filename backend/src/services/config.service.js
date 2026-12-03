@@ -169,6 +169,7 @@ const SECTION_MAP = {
     usos: [
       { etiqueta: 'tiquetes', modelo: 'prod_tiqueteria', campo: 'planEquipajeId' },
       { etiqueta: 'tramos de vuelo', modelo: 'tramos_vuelo', campo: 'plan_equipaje_id' },
+      { etiqueta: 'paquetes', modelo: 'paquete_vuelo', campo: 'plan_equipaje_id' },
     ],
     orden: { defecto: 'airlineName', campos: { airlineName: 'aerolineas.nombre', fareType: 'tipo_tarifa', id: 'id' } },
     transform: (r) => ({ id: r.id, airlineId: r.aerolinea_id, airlineName: r.aerolineas?.nombre || null, fareType: r.tipo_tarifa, personalItem: r.articulo_personal, carryOn: r.equipaje_mano, checkedBag: r.equipaje_bodega, notes: r.notas }),
@@ -211,7 +212,8 @@ const SECTION_MAP = {
     filtros: { supplierId: { campo: 'documentos_proveedor.proveedor_id', libre: true, parse: Number } },
     include: {
       paquete_hotel: true, paquete_tarifas: true, paquete_asistencia_medica: true,
-      paquete_vuelo: { include: { aerolineas: true } }, paquete_proveedor: { include: { proveedores: true } },
+      paquete_vuelo: { include: { aerolineas: true, politicas_equipaje: { include: { aerolineas: true } } } },
+      paquete_proveedor: { include: { proveedores: true } },
       documentos_proveedor: { include: { proveedores: true } },
     },
     // El listado solo necesita lo que se ve en la tabla y en el selector.
@@ -267,10 +269,15 @@ const SECTION_MAP = {
         return {
           // Terrestre: la empresa es texto libre (`trayectos.company`), no una aerolínea del catálogo.
           airline: vuelo.aerolineas?.nombre || t.company || undefined,
+          airlineId: vuelo.aerolinea_id,
           route: t.route ?? null,
           legs: t.legs || [],
           returnLeg: t.returnLeg ?? null,
-          baggagePlan: vuelo.plan_equipaje,
+          // El id lo elige el formulario; el nombre, como lo ve el selector de un tiquete, es para mostrarlo.
+          baggagePlanId: vuelo.plan_equipaje_id,
+          baggagePlan: vuelo.politicas_equipaje
+            ? `${vuelo.politicas_equipaje.aerolineas?.nombre ?? ''} - ${vuelo.politicas_equipaje.tipo_tarifa}`
+            : null,
           transportType: vuelo.tipo_transporte,
         };
       })() : undefined,
@@ -293,15 +300,26 @@ const SECTION_MAP = {
       const esPorProveedor = d.origin === 'supplier';
       const conVuelo = !esPorProveedor && !!d.flight;
       const esTerrestre = d.flight?.transportType === 'Terrestre';
-      // Aéreo: la aerolínea es del catálogo. Terrestre: la empresa de buses no lo es —antes había que
-      // registrarla como aerolínea—, así que se guarda como texto en `trayectos.company`.
-      const airlineId = conVuelo && !esTerrestre && d.flight.airline
-        ? await idPorNombre('aerolineas', d.flight.airline, 'flight.airline')
-        : null;
+      // Aéreo: la aerolínea es del catálogo y va por id (`flight.airlineId`; el nombre no es único).
+      // Terrestre: la empresa de buses no lo es —antes había que registrarla como aerolínea—, así que se
+      // guarda como texto en `trayectos.company`.
+      const airlineId = conVuelo && !esTerrestre && d.flight.airlineId ? d.flight.airlineId : null;
+      if (conVuelo && !esTerrestre && !airlineId && d.flight.airline?.trim()) {
+        // Un nombre sin id (un cliente viejo, o lo escrito sin elegir de la lista) no se descarta en silencio.
+        throw campoInvalido('flight.airlineId', 'Elige la aerolínea de la lista');
+      }
+      if (airlineId && !await prisma.aerolineas.findUnique({ where: { id: airlineId }, select: { id: true } })) {
+        throw campoInvalido('flight.airlineId', 'No existe esa aerolínea');
+      }
       const supplierId = !esPorProveedor && d.accommodation?.supplier
         ? await idPorNombre('proveedores', d.accommodation.supplier, 'accommodation.supplier')
         : null;
       const tramos = conVuelo && !esTerrestre ? await tramosConAeropuertos(d.flight) : d.flight;
+      // El equipaje es de un vuelo: en terrestre no se guarda aunque el formulario lo traiga.
+      const planEquipajeId = conVuelo && !esTerrestre && d.flight.baggagePlanId ? d.flight.baggagePlanId : null;
+      if (planEquipajeId && !await prisma.politicas_equipaje.findUnique({ where: { id: planEquipajeId }, select: { id: true } })) {
+        throw campoInvalido('flight.baggagePlanId', 'No existe ese plan de equipaje');
+      }
 
       return {
         nombre: d.name || 'Sin nombre',
@@ -343,8 +361,7 @@ const SECTION_MAP = {
               returnLeg: tramos.returnLeg,
               ...(esTerrestre && d.flight.airline ? { company: d.flight.airline } : {}),
             },
-            // El equipaje es de un vuelo: en terrestre no se guarda aunque el formulario lo traiga.
-            plan_equipaje: esTerrestre ? null : (d.flight.baggagePlan || null),
+            plan_equipaje_id: planEquipajeId,
             tipo_transporte: d.flight.transportType || 'Aereo'
           }]
         } : undefined,
@@ -569,6 +586,8 @@ class ConfigService {
 
     let archivoHuerfano = null;
     await prisma.transaccion(async (tx) => {
+      // Un catálogo compartido solo ve los usos de la agencia de quien borra (RLS); los de otra los
+      // frena la base con su clave ajena (`ON DELETE RESTRICT`), y eso llega como P2003 (más abajo).
       // Lo que ya se usa no se borra: varias claves ajenas son `ON DELETE SET NULL`, y la venta o la
       // liquidación perderían el dato sin aviso. Son los mismos `usos` que enseña el detalle; la
       // pantalla no oculta el botón de borrar, así que la regla vive aquí.
@@ -590,6 +609,12 @@ class ConfigService {
       await tx[config.model].delete({
         where: { [config.idField]: Number(id) }
       });
+    }).catch(err => {
+      if (err.code !== 'P2003') throw err;
+      throw new ConflictError(
+        'No se puede eliminar: lo siguen usando otros registros, quizá de otra agencia.',
+        'IN_USE',
+      );
     });
     // El archivo del documento se borra del storage aparte, ya confirmado el borrado en la base
     // (ajuste 2026-11-28): si esto falla, el paquete ya quedó borrado, solo se avisa en el log.

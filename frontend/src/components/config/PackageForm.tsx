@@ -238,7 +238,7 @@ export function PackageForm({ formData, setFormData, errors, data }: PackageForm
                 label="Tipo de transporte"
                 value={isGround ? 'Terrestre' : 'Aereo'}
                 // El equipaje es de un vuelo: al pasar a terrestre se limpia (antes quedaba oculto y se guardaba).
-                onChange={transportType => setFlight({ transportType, ...(transportType === 'Terrestre' ? { baggagePlan: '' } : {}) })}
+                onChange={transportType => setFlight({ transportType, ...(transportType === 'Terrestre' ? { baggagePlanId: null, airlineId: null } : {}) })}
                 options={[
                   { value: 'Aereo', label: 'Aéreo', icon: <Plane size={14} aria-hidden="true" /> },
                   { value: 'Terrestre', label: 'Terrestre', icon: <Bus size={14} aria-hidden="true" /> },
@@ -247,28 +247,32 @@ export function PackageForm({ formData, setFormData, errors, data }: PackageForm
             }
           >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4">
-              <FormField label={isGround ? 'Empresa de transporte' : 'Aerolínea'} error={errors['flight.airline']}>
+              <FormField label={isGround ? 'Empresa de transporte' : 'Aerolínea'} error={isGround ? errors['flight.airline'] : errors['flight.airlineId']}>
                 {isGround ? (
                   // Texto libre: una empresa de buses no está en el catálogo de aerolíneas (se guarda aparte).
                   <Input value={flight.airline || ''} onChange={e => setFlight({ airline: e.target.value })} placeholder="Expreso Bolivariano" error={errors['flight.airline']} />
                 ) : (
+                  // Va por id: el nombre no es único. Lo escrito sin elegir de la lista no cuenta como aerolínea.
                   <Combobox
-                    value={flight.airline || ''}
-                    onChange={val => setFlight({ airline: val })}
-                    options={data.config.airlines.map((a: any) => ({ value: a.name, label: a.name }))}
+                    value={flight.airlineId ? String(flight.airlineId) : ''}
+                    onChange={val => {
+                      const airline = data.config.airlines.find((a: any) => String(a.id) === val);
+                      setFlight({ airlineId: airline ? airline.id : null, airline: airline?.name ?? '' });
+                    }}
+                    options={data.config.airlines.map((a: any) => ({ value: String(a.id), label: a.name }))}
                     placeholder="Seleccionar aerolínea..."
-                    error={errors['flight.airline']}
+                    error={errors['flight.airlineId']}
                   />
                 )}
               </FormField>
               {!isGround && (
-                <FormField label="Plan de equipaje" error={errors['flight.baggagePlan']}>
+                <FormField label="Plan de equipaje" error={errors['flight.baggagePlanId']}>
                   <Select
-                    value={flight.baggagePlan || ''}
-                    onChange={e => setFlight({ baggagePlan: e.target.value })}
+                    value={flight.baggagePlanId ? String(flight.baggagePlanId) : ''}
+                    onChange={e => setFlight({ baggagePlanId: e.target.value ? Number(e.target.value) : null })}
                     options={[
                       { value: '', label: 'Sin plan' },
-                      ...data.config.baggage.map((b: any) => ({ value: `${b.airlineName} - ${b.fareType}`, label: `${b.airlineName} - ${b.fareType}` })),
+                      ...data.config.baggage.map((b: any) => ({ value: String(b.id), label: `${b.airlineName} - ${b.fareType}` })),
                     ]}
                   />
                 </FormField>

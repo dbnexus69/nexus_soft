@@ -461,20 +461,24 @@ model paquete_tarifas {
 }
 
 model paquete_vuelo {
-  id              Int         @id @default(autoincrement())
-  paquete_id      Int
-  aerolinea_id    Int?
-  nro_vuelo       String?
-  modo_vuelo      FlightMode? @default(round_trip)
-  trayectos       Json?
-  plan_equipaje   String?
-  tipo_transporte String?     @default("Aereo")
-  aerolineas      aerolineas? @relation(fields: [aerolinea_id], references: [id])
-  paquetes        paquetes    @relation(fields: [paquete_id], references: [id])
-  empresa_id      Int         @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
-  empresas        empresas    @relation(fields: [empresa_id], references: [id])
+  id                 Int                 @id @default(autoincrement())
+  paquete_id         Int
+  aerolinea_id       Int?
+  nro_vuelo          String?
+  modo_vuelo         FlightMode?         @default(round_trip)
+  trayectos          Json?
+  /// Sin usarse desde 2026-12-03: el texto viejo del plan. El plan va en `plan_equipaje_id`.
+  plan_equipaje      String?
+  plan_equipaje_id   Int?
+  tipo_transporte    String?             @default("Aereo")
+  aerolineas         aerolineas?         @relation(fields: [aerolinea_id], references: [id])
+  politicas_equipaje politicas_equipaje? @relation(fields: [plan_equipaje_id], references: [id], onDelete: Restrict)
+  paquetes           paquetes            @relation(fields: [paquete_id], references: [id])
+  empresa_id         Int                 @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
+  empresas           empresas            @relation(fields: [empresa_id], references: [id])
 
   @@index([empresa_id])
+  @@index([plan_equipaje_id])
 }
 
 /// Spec 060: la cotización o el tarifario que manda un proveedor, guardado en el bucket `adjuntos` y
@@ -631,6 +635,7 @@ model politicas_equipaje {
   equipaje_bodega   String?
   notas             String?
   aerolineas        aerolineas        @relation(fields: [aerolinea_id], references: [id])
+  paquete_vuelo     paquete_vuelo[]
   prod_tiqueteria   prod_tiqueteria[]
   tramos_vuelo      tramos_vuelo[]
 }

@@ -42,6 +42,7 @@ const tramoDePaquete = z.object({
 const COBERTURA = z.enum(['Nacional', 'Internacional', 'Ambos']);
 const ESTADO = z.enum(['Activo', 'Inactivo']);
 const ELIGE_AEROLINEA = 'Elige la aerolínea de la lista';
+const ELIGE_PLAN = 'Elige un plan de equipaje de la lista';
 /** Tipos de medio de pago de la agencia (`PaymentSourceType`). Los usan el formulario y el filtro. */
 const TIPOS_DE_MEDIO = ['credit_card', 'debit_card', 'bank_account', 'cash', 'other'];
 
@@ -134,9 +135,16 @@ const ESQUEMAS = {
       mealPlan: vacioOEnum(REGIMENES, 'Elige un régimen de la lista'),
     }).passthrough().nullable().optional(),
     flight: z.object({
+      // Aéreo: `airlineId`, del catálogo. Terrestre: `airline`, la empresa de transporte en texto libre.
       airline: opcional(160),
+      airlineId: z.union([z.coerce.number().int(ELIGE_AEROLINEA).positive(ELIGE_AEROLINEA), z.literal('')], {
+        errorMap: () => ({ message: ELIGE_AEROLINEA }),
+      }).nullable().optional(),
       transportType: z.enum(['Aereo', 'Terrestre'], { errorMap: () => ({ message: 'Elige aéreo o terrestre' }) }).nullable().optional(),
-      baggagePlan: opcional(200),
+      // Por id: el texto "<aerolínea> - <tarifa>" se quedaba viejo al renombrar o borrar el plan.
+      baggagePlanId: z.union([z.coerce.number().int(ELIGE_PLAN).positive(ELIGE_PLAN), z.literal('')], {
+        errorMap: () => ({ message: ELIGE_PLAN }),
+      }).nullable().optional(),
       legs: z.array(tramoDePaquete).max(10, 'Hasta 10 tramos de ida').nullable().optional(),
       returnLeg: tramoDePaquete.nullable().optional(),
     }).passthrough().nullable().optional(),

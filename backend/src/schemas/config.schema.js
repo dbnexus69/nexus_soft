@@ -14,9 +14,12 @@ const { idTipoDocumento, numeroDocumentoOpcional, tipoYNumeroJuntos } = require(
  * claves ajenas se puedan pasar por id además de por nombre.
  */
 
-const texto = (max = 255) => z.string().trim().max(max);
+// Con su mensaje en español también cuando el campo no llega o no es texto: si no, Zod responde «Required».
+const texto = (max = 255) => z.string({ invalid_type_error: 'Escribe un texto' }).trim().max(max, `Hasta ${max} caracteres`);
 const opcional = (max = 255) => texto(max).nullable().optional();
-const nombre = texto(160).min(1, 'El nombre es obligatorio');
+const requerido = (max, message) =>
+  z.string({ required_error: message, invalid_type_error: message }).trim().min(1, message).max(max, `Hasta ${max} caracteres`);
+const nombre = requerido(160, 'El nombre es obligatorio');
 /** Id de una relación: llega como número o como cadena según el formulario. */
 const idRel = z.union([z.coerce.number().int().positive(), z.literal('')]).nullable().optional();
 
@@ -65,7 +68,7 @@ const ESQUEMAS = {
 
   'document-types': z.object({
     name: nombre,
-    abbreviation: texto(10).min(1, 'La abreviatura es obligatoria'),
+    abbreviation: requerido(10, 'La abreviatura es obligatoria'),
   }).passthrough(),
 
   'airlines': z.object({
@@ -93,7 +96,7 @@ const ESQUEMAS = {
     name: nombre,
     // `codigo_iata` es único y NO acepta null en la base, así que aquí es
     // obligatorio: sin él la creación fallaba con un error de Prisma.
-    abbreviation: texto(4).min(3, 'El código IATA son 3 letras').max(4),
+    abbreviation: requerido(4, 'El código IATA son 3 letras').min(3, 'El código IATA son 3 letras'),
     city: opcional(120),
     country: opcional(120),
     type: COBERTURA.optional(),
@@ -105,7 +108,7 @@ const ESQUEMAS = {
   'baggage': z.object({
     airlineId: z.coerce.number({ invalid_type_error: ELIGE_AEROLINEA, required_error: ELIGE_AEROLINEA })
       .int(ELIGE_AEROLINEA).positive(ELIGE_AEROLINEA),
-    fareType: texto(120).min(1, 'El tipo de tarifa es obligatorio'),
+    fareType: requerido(120, 'El tipo de tarifa es obligatorio'),
     personalItem: opcional(120),
     carryOn: opcional(120),
     checkedBag: opcional(120),
@@ -122,7 +125,7 @@ const ESQUEMAS = {
   // declaradas (`passthrough`), porque el formulario reenvía el paquete completo que leyó.
   'packages': z.object({
     name: nombre,
-    destination: texto(160).min(1, 'El destino es obligatorio'),
+    destination: requerido(160, 'El destino es obligatorio'),
     origin: z.enum(['own', 'supplier']).optional(),
     documentId: idRel,
     nights: cantidad(365, 'Escribe las noches, de 0 a 365'),

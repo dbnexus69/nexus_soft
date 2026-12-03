@@ -51,6 +51,8 @@ const SECTION_MAP = {
   // cuando solo eran tarjetas (docs/designs/medios-de-pago-de-la-agencia.md).
   'cards': {
     model: 'tarjetas_agencia', idField: 'id', include: { metodos_pago: true },
+    // Tiene estado: un medio en uso se desactiva en vez de borrarse.
+    hasStatus: true,
     buscarEn: ['nombre', 'ultimos_cuatro'],
     // Un medio con el que ya se pagó a un proveedor o a un comisionista no se
     // borra: la venta o la liquidación perdería de dónde salió el dinero.
@@ -146,6 +148,7 @@ const SECTION_MAP = {
   },
   'airports': {
     model: 'aeropuertos', idField: 'id',
+    hasStatus: true,
     buscarEn: ['nombre', 'ciudad', 'pais', 'codigo_iata'],
     usos: [
       { etiqueta: 'tramos con este origen', modelo: 'tramos_vuelo', campo: 'aeropuerto_origen_id' },
@@ -598,7 +601,8 @@ class ConfigService {
       }
       if (enUso.length) {
         throw new ConflictError(
-          `No se puede eliminar: lo usan ${enUso.join(', ')}. Si ya no se usa, márcalo como inactivo.`,
+          // Desactivar solo es la salida en los catálogos con estado (`hasStatus`).
+          `No se puede eliminar: lo usan ${enUso.join(', ')}.${config.hasStatus ? ' Si ya no se usa, márcalo como inactivo.' : ''}`,
           'IN_USE',
         );
       }

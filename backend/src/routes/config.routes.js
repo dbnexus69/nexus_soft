@@ -13,13 +13,14 @@ const paginate = require('../middleware/paginate');
 const { authorize } = require('../middleware/authorize');
 const { validateBySection } = require('../middleware/validate');
 const { ESQUEMAS } = require('../schemas/config.schema');
-const { soloSuperadmin } = require('../middleware/soloSuperadmin');
+const { superadminOnly } = require('../middleware/soloSuperadmin');
 const upload = require('../middleware/upload');
 
 // Comunes a todas las agencias: los escribe solo el superadministrador (spec 039, H15). La base también lo exige.
 const CATALOGOS_COMPARTIDOS = new Set(['airlines', 'airports', 'baggage', 'document-types']);
+const soloSuperadminCatalogo = superadminOnly('Solo el superadministrador modifica este catálogo: es común a todas las agencias');
 const compartidoSoloSuperadmin = (req, res, next) =>
-  (CATALOGOS_COMPARTIDOS.has(req.params.section) ? soloSuperadmin(req, res, next) : next());
+  (CATALOGOS_COMPARTIDOS.has(req.params.section) ? soloSuperadminCatalogo(req, res, next) : next());
 
 router.use(auth, authorize('config', 'view'));
 

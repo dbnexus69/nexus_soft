@@ -634,6 +634,10 @@ model politicas_equipaje {
   equipaje_mano     String?
   equipaje_bodega   String?
   notas             String?
+  /// Spec 067: si cada pieza va incluida, con costo o no. NULL en las filas anteriores a la spec.
+  estado_articulo_personal BaggageAllowance?
+  estado_equipaje_mano     BaggageAllowance?
+  estado_equipaje_bodega   BaggageAllowance?
   aerolineas        aerolineas        @relation(fields: [aerolinea_id], references: [id])
   paquete_vuelo     paquete_vuelo[]
   prod_tiqueteria   prod_tiqueteria[]
@@ -1420,6 +1424,13 @@ model ventas_mensuales {
 
   @@unique([empresa_id, year, month])
   @@index([empresa_id])
+}
+
+/// Spec 067: qué pasa con una pieza de equipaje en una tarifa.
+enum BaggageAllowance {
+  included
+  extra_cost
+  not_included
 }
 
 enum ProductCategory {

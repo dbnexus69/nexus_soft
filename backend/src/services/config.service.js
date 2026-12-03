@@ -46,6 +46,13 @@ async function tramosConAeropuertos(flight) {
   return { legs: flight.legs ? legs : flight.legs, returnLeg };
 }
 
+/** El estado de cada pieza de equipaje en la API y su columna (spec 067). */
+const BAGGAGE_STATUS_COLUMNS = {
+  personalItemStatus: 'estado_articulo_personal',
+  carryOnStatus: 'estado_equipaje_mano',
+  checkedBagStatus: 'estado_equipaje_bodega',
+};
+
 const SECTION_MAP = {
   // Medios de pago de la agencia: de dónde sale el dinero para pagar a
   // proveedores y comisionistas. La sección y la tabla conservan el nombre de
@@ -185,17 +192,41 @@ const SECTION_MAP = {
       { etiqueta: 'paquetes', modelo: 'paquete_vuelo', campo: 'plan_equipaje_id' },
     ],
     orden: { defecto: 'airlineName', campos: { airlineName: 'aerolineas.nombre', fareType: 'tipo_tarifa', id: 'id' } },
-    transform: (r) => ({ id: r.id, airlineId: r.aerolinea_id, airlineName: r.aerolineas?.nombre || null, fareType: r.tipo_tarifa, personalItem: r.articulo_personal, carryOn: r.equipaje_mano, checkedBag: r.equipaje_bodega, notes: r.notas }),
+    transform: (r) => ({
+      id: r.id, airlineId: r.aerolinea_id, airlineName: r.aerolineas?.nombre || null, fareType: r.tipo_tarifa,
+      personalItem: r.articulo_personal, carryOn: r.equipaje_mano, checkedBag: r.equipaje_bodega,
+      // Spec 067: `null` en las políticas anteriores a la spec.
+      personalItemStatus: r.estado_articulo_personal ?? null, carryOnStatus: r.estado_equipaje_mano ?? null,
+      checkedBagStatus: r.estado_equipaje_bodega ?? null,
+      notes: r.notas,
+    }),
+    // Al editar, una pieza sin estado en la petición conserva el guardado; sin esto, su texto se escribía
+    // aunque estuviera guardada como «No incluido» (spec 067).
+    completeUpdate: async (d, id) => {
+      const missing = Object.keys(BAGGAGE_STATUS_COLUMNS).filter(key => d[key] === undefined);
+      if (!missing.length) return d;
+      const stored = await prisma.politicas_equipaje.findUnique({
+        where: { id: Number(id) },
+        select: Object.fromEntries(missing.map(key => [BAGGAGE_STATUS_COLUMNS[key], true])),
+      });
+      if (!stored) return d;
+      return { ...d, ...Object.fromEntries(missing.map(key => [key, stored[BAGGAGE_STATUS_COLUMNS[key]]])) };
+    },
     // `airlineId` y `fareType` llegan obligatorios y validados por `config.schema.js`.
     reverseTransform: async (d) => {
       const airline = await prisma.aerolineas.findUnique({ where: { id: d.airlineId }, select: { id: true } });
       if (!airline) throw invalidField('airlineId', 'No existe esa aerolínea');
+      // Lo que no va incluido no tiene peso ni medidas: no se guarda un texto que el formulario ya no muestra.
+      const detail = (status, text) => (status === 'not_included' ? null : text);
       return {
         aerolinea_id: d.airlineId,
         tipo_tarifa: d.fareType,
-        articulo_personal: d.personalItem,
-        equipaje_mano: d.carryOn,
-        equipaje_bodega: d.checkedBag,
+        articulo_personal: detail(d.personalItemStatus, d.personalItem),
+        equipaje_mano: detail(d.carryOnStatus, d.carryOn),
+        equipaje_bodega: detail(d.checkedBagStatus, d.checkedBag),
+        estado_articulo_personal: d.personalItemStatus,
+        estado_equipaje_mano: d.carryOnStatus,
+        estado_equipaje_bodega: d.checkedBagStatus,
         notas: d.notes
       };
     },
@@ -572,7 +603,7 @@ class ConfigService {
     const config = SECTION_MAP[section];
     if (!config) throw new NotFoundError('Sección no encontrada');
 
-    const updateData = await config.reverseTransform(data);
+    const updateData = await config.reverseTransform(config.completeUpdate ? await config.completeUpdate(data, id) : data);
     await config.checkDuplicate?.(updateData, id);
 
     const updated = await prisma.transaccion(async (tx) => {

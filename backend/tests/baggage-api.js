@@ -1,9 +1,10 @@
 /**
  * Planes de equipaje y su uso desde los paquetes del catálogo, por la API real. `pnpm test:baggage-api`
  *
- * Dos agencias y un superadministrador de prueba en la base local: alta del plan con la aerolínea por id,
- * repetidos sin distinguir mayúsculas, el paquete con su aerolínea y su plan por id, renombrar el plan y
- * no poder borrarlo mientras lo use un paquete o un tiquete, también de otra agencia. Los planes son un
+ * Dos agencias y un superadministrador de prueba en la base local: el nombre de aerolínea único, alta del
+ * plan con la aerolínea por id, repetidos sin distinguir mayúsculas, el paquete con su aerolínea y su plan
+ * por id, renombrar el plan y no poder borrarlo mientras lo use un paquete o un tiquete, también de otra
+ * agencia. Los planes son un
  * catálogo compartido (sin agencia): la prueba borra los suyos al empezar y al terminar. Las agencias se
  * desmontan.
  */
@@ -49,6 +50,11 @@ async function main() {
     const tokSuper = await entrar(correoSuper);
     const tokB = await entrar(B.correo);
     const aerolinea = await admin.aerolineas.findFirst({ orderBy: { id: 'asc' } });
+
+    console.log('\n  Aerolíneas: nombre único');
+    const homonima = await pedir('POST', '/config/airlines', tokSuper, { name: aerolinea.nombre.toUpperCase() });
+    if (homonima.status === 201) await admin.aerolineas.delete({ where: { id: homonima.json.data.id } }); // no debía crearse
+    comprobar('otra aerolínea con el mismo nombre en mayúsculas: 422 en name', homonima.status === 422 && campo(homonima) === 'name', detalle(homonima));
 
     console.log('\n  Alta de un plan de equipaje');
     let r = await pedir('POST', '/config/baggage', tokSuper, { airlineName: aerolinea.nombre, fareType: TARIFA });

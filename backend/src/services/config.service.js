@@ -116,6 +116,15 @@ const SECTION_MAP = {
       { etiqueta: 'planes vendidos', modelo: 'prod_planes', campo: 'aerolineaId' },
     ],
     transform: (r) => ({ id: r.id, name: r.nombre, code: r.codigo_iata, type: r.tipo, website: r.web }),
+    // Las ventas buscan la aerolínea, y el plan de equipaje, por su nombre: con dos iguales salía cualquiera.
+    // El índice único de la base lo garantiza; esto da el 422 con su campo.
+    checkDuplicate: async (fila, id) => {
+      const repetida = await prisma.aerolineas.findFirst({
+        where: { nombre: insensitiveEquals(fila.nombre), ...(id ? { id: { not: Number(id) } } : {}) },
+        select: { id: true },
+      });
+      if (repetida) throw campoInvalido('name', 'Ya existe una aerolínea con ese nombre');
+    },
     reverseTransform: async (d) => ({
       nombre: d.name || 'Sin nombre',
       codigo_iata: d.code,

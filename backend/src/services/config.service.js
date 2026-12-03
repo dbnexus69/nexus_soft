@@ -15,7 +15,7 @@ function trayectosDe(valor) {
 }
 
 /** Un 422 con su campo, como los de `validateBySection`. */
-function campoInvalido(field, message) {
+function invalidField(field, message) {
   return new AppError(`Datos inválidos: ${field}: ${message}`, 422, 'VALIDATION_ERROR', [{ field, message }]);
 }
 
@@ -119,11 +119,11 @@ const SECTION_MAP = {
     // Las ventas buscan la aerolínea, y el plan de equipaje, por su nombre: con dos iguales salía cualquiera.
     // El índice único de la base lo garantiza; esto da el 422 con su campo.
     checkDuplicate: async (fila, id) => {
-      const repetida = await prisma.aerolineas.findFirst({
+      const duplicate = await prisma.aerolineas.findFirst({
         where: { nombre: insensitiveEquals(fila.nombre), ...(id ? { id: { not: Number(id) } } : {}) },
         select: { id: true },
       });
-      if (repetida) throw campoInvalido('name', 'Ya existe una aerolínea con ese nombre');
+      if (duplicate) throw invalidField('name', 'Ya existe una aerolínea con ese nombre');
     },
     reverseTransform: async (d) => ({
       nombre: d.name || 'Sin nombre',
@@ -188,8 +188,8 @@ const SECTION_MAP = {
     transform: (r) => ({ id: r.id, airlineId: r.aerolinea_id, airlineName: r.aerolineas?.nombre || null, fareType: r.tipo_tarifa, personalItem: r.articulo_personal, carryOn: r.equipaje_mano, checkedBag: r.equipaje_bodega, notes: r.notas }),
     // `airlineId` y `fareType` llegan obligatorios y validados por `config.schema.js`.
     reverseTransform: async (d) => {
-      const aerolinea = await prisma.aerolineas.findUnique({ where: { id: d.airlineId }, select: { id: true } });
-      if (!aerolinea) throw campoInvalido('airlineId', 'No existe esa aerolínea');
+      const airline = await prisma.aerolineas.findUnique({ where: { id: d.airlineId }, select: { id: true } });
+      if (!airline) throw invalidField('airlineId', 'No existe esa aerolínea');
       return {
         aerolinea_id: d.airlineId,
         tipo_tarifa: d.fareType,
@@ -202,7 +202,7 @@ const SECTION_MAP = {
     // Las ventas buscan el plan por el texto "<aerolínea> - <tarifa>" (`productValidation.js`): con dos
     // iguales se quedaban con cualquiera. El índice único de la base lo garantiza; esto da el 422 con su campo.
     checkDuplicate: async (fila, id) => {
-      const repetido = await prisma.politicas_equipaje.findFirst({
+      const duplicate = await prisma.politicas_equipaje.findFirst({
         where: {
           aerolinea_id: fila.aerolinea_id,
           tipo_tarifa: insensitiveEquals(fila.tipo_tarifa),
@@ -210,7 +210,7 @@ const SECTION_MAP = {
         },
         select: { id: true },
       });
-      if (repetido) throw campoInvalido('fareType', 'Esa aerolínea ya tiene un plan con esta tarifa');
+      if (duplicate) throw invalidField('fareType', 'Esa aerolínea ya tiene un plan con esta tarifa');
     },
   },
   'packages': {
@@ -319,23 +319,23 @@ const SECTION_MAP = {
       const airlineId = conVuelo && !esTerrestre && d.flight.airlineId ? d.flight.airlineId : null;
       if (conVuelo && !esTerrestre && !airlineId && d.flight.airline?.trim()) {
         // Un nombre sin id (un cliente viejo, o lo escrito sin elegir de la lista) no se descarta en silencio.
-        throw campoInvalido('flight.airlineId', 'Elige la aerolínea de la lista');
+        throw invalidField('flight.airlineId', 'Elige la aerolínea de la lista');
       }
       if (airlineId && !await prisma.aerolineas.findUnique({ where: { id: airlineId }, select: { id: true } })) {
-        throw campoInvalido('flight.airlineId', 'No existe esa aerolínea');
+        throw invalidField('flight.airlineId', 'No existe esa aerolínea');
       }
       const supplierId = !esPorProveedor && d.accommodation?.supplier
         ? await idPorNombre('proveedores', d.accommodation.supplier, 'accommodation.supplier')
         : null;
       const tramos = conVuelo && !esTerrestre ? await tramosConAeropuertos(d.flight) : d.flight;
       // El equipaje es de un vuelo: en terrestre no se guarda aunque el formulario lo traiga.
-      const planEquipajeId = conVuelo && !esTerrestre && d.flight.baggagePlanId ? d.flight.baggagePlanId : null;
-      if (planEquipajeId) {
-        const plan = await prisma.politicas_equipaje.findUnique({ where: { id: planEquipajeId }, select: { aerolinea_id: true } });
-        if (!plan) throw campoInvalido('flight.baggagePlanId', 'No existe ese plan de equipaje');
+      const baggagePlanId = conVuelo && !esTerrestre && d.flight.baggagePlanId ? d.flight.baggagePlanId : null;
+      if (baggagePlanId) {
+        const plan = await prisma.politicas_equipaje.findUnique({ where: { id: baggagePlanId }, select: { aerolinea_id: true } });
+        if (!plan) throw invalidField('flight.baggagePlanId', 'No existe ese plan de equipaje');
         // El plan es de una aerolínea: con otra, el paquete mostraría el equipaje de quien no vuela.
         if (airlineId && plan.aerolinea_id !== airlineId) {
-          throw campoInvalido('flight.baggagePlanId', 'Ese plan de equipaje es de otra aerolínea');
+          throw invalidField('flight.baggagePlanId', 'Ese plan de equipaje es de otra aerolínea');
         }
       }
 
@@ -379,7 +379,7 @@ const SECTION_MAP = {
               returnLeg: tramos.returnLeg,
               ...(esTerrestre && d.flight.airline ? { company: d.flight.airline } : {}),
             },
-            plan_equipaje_id: planEquipajeId,
+            plan_equipaje_id: baggagePlanId,
             tipo_transporte: d.flight.transportType || 'Aereo'
           }]
         } : undefined,

@@ -13,14 +13,14 @@ const paginate = require('../middleware/paginate');
 const { authorize } = require('../middleware/authorize');
 const { validateBySection } = require('../middleware/validate');
 const { ESQUEMAS } = require('../schemas/config.schema');
-const { superadminOnly } = require('../middleware/soloSuperadmin');
+const { superadminOnly } = require('../middleware/superadminOnly');
 const upload = require('../middleware/upload');
 
 // Comunes a todas las agencias: los escribe solo el superadministrador (spec 039, H15). La base también lo exige.
 const CATALOGOS_COMPARTIDOS = new Set(['airlines', 'airports', 'baggage', 'document-types']);
-const soloSuperadminCatalogo = superadminOnly('Solo el superadministrador modifica este catálogo: es común a todas las agencias');
-const compartidoSoloSuperadmin = (req, res, next) =>
-  (CATALOGOS_COMPARTIDOS.has(req.params.section) ? soloSuperadminCatalogo(req, res, next) : next());
+const sharedCatalogSuperadminOnly = superadminOnly('Solo el superadministrador modifica este catálogo: es común a todas las agencias');
+const superadminForSharedCatalog = (req, res, next) =>
+  (CATALOGOS_COMPARTIDOS.has(req.params.section) ? sharedCatalogSuperadminOnly(req, res, next) : next());
 
 router.use(auth, authorize('config', 'view'));
 
@@ -38,11 +38,11 @@ router.get('/:section', paginate, configController.getSection);
 router.get('/:section/:id', configController.getItem);
 // Las escrituras se validan con el esquema de su catálogo. Antes no se
 // validaba nada: un cuerpo vacío creaba un registro llamado "Sin nombre".
-router.post('/:section', authorize('config', 'edit'), compartidoSoloSuperadmin, validateBySection(ESQUEMAS), configController.createItem);
+router.post('/:section', authorize('config', 'edit'), superadminForSharedCatalog, validateBySection(ESQUEMAS), configController.createItem);
 // PATCH y PUT, el mismo manejador. Se mantiene PUT, que es el que usan el
 // frontend y cualquier cliente ya escrito.
-router.put('/:section/:id', authorize('config', 'edit'), compartidoSoloSuperadmin, validateBySection(ESQUEMAS), configController.updateItem);
-router.patch('/:section/:id', authorize('config', 'edit'), compartidoSoloSuperadmin, validateBySection(ESQUEMAS), configController.updateItem);
-router.delete('/:section/:id', authorize('config', 'edit'), compartidoSoloSuperadmin, configController.removeItem);
+router.put('/:section/:id', authorize('config', 'edit'), superadminForSharedCatalog, validateBySection(ESQUEMAS), configController.updateItem);
+router.patch('/:section/:id', authorize('config', 'edit'), superadminForSharedCatalog, validateBySection(ESQUEMAS), configController.updateItem);
+router.delete('/:section/:id', authorize('config', 'edit'), superadminForSharedCatalog, configController.removeItem);
 
 module.exports = router;

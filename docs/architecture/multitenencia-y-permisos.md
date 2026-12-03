@@ -13,7 +13,7 @@ Fuentes (también [022](../specs/022-cierre-de-pendientes/spec.md) y [033](../sp
 - Las claves ajenas entre tablas de agencia son compuestas `(id, empresa_id)`: la base rechaza colgar una fila de un registro de otra agencia. La única excepción es `suplantaciones.superadmin_id` (decisión, 001).
 - La aplicación se conecta con `app_nexus`, un rol sin `BYPASSRLS` que no es dueño de las tablas. El servidor no arranca si el rol de la conexión salta la RLS o si no puede comprobarlo (002 B1). Todo se prueba con `app_nexus`, porque `postgres` tapa justo los fallos que hay que ver (002).
 - `app_nexus` no tiene ningún acceso a `_prisma_migrations` (002 B14).
-- Son compartidos y solo los edita el superadmin: aerolíneas, aeropuertos, políticas de equipaje y tipos de documento. Todo lo demás es de cada agencia (decisión). Se cierra en dos capas: guarda `soloSuperadmin` en `/config` para esas secciones, y RLS en la base que deja leer a todos y escribir solo con `app_es_superadmin()` (039 H15, decisión 9).
+- Son compartidos y solo los edita el superadmin: aerolíneas, aeropuertos, políticas de equipaje y tipos de documento. Todo lo demás es de cada agencia (decisión). Se cierra en dos capas: guarda `superadminOnly` en `/config` para esas secciones, y RLS en la base que deja leer a todos y escribir solo con `app_es_superadmin()` (039 H15, decisión 9).
 - Los proveedores son de cada agencia, no un catálogo compartido: el contacto es la relación comercial de esa agencia, y los proveedores propios no deben verse en otras. Cada agencia nueva recibe su copia de 21 aerolíneas y 14 cadenas hoteleras, como pasa con los métodos de pago (030).
 - Un id de otra agencia se trata como inexistente: leerlo da 404 (001 A3, 002 B3). Un alta que referencia ids de otra agencia da 400 y no crea nada (002 B4).
 - Cada agencia numera sus ventas desde 1, sin huecos: `ventas.numero` es único por `(empresa_id, numero)` y se asigna con un cerrojo por empresa dentro de la transacción. El `id` sigue siendo la clave interna y la URL (001 A4).
@@ -30,7 +30,7 @@ Fuentes (también [022](../specs/022-cierre-de-pendientes/spec.md) y [033](../sp
 ## Superadmin y suplantación
 
 - El superadmin vive en la empresa principal, DB Nexus; para ver datos de otra agencia tiene que suplantarla (confirmado por el usuario, 2026-11-20; la decisión decía `empresa_id = NULL`, cambió al ejecutar).
-- Administrar agencias es del sistema, no un permiso delegable: `/companies` está detrás de `soloSuperadmin`, que mira la fila del usuario y no el token (001 T5b).
+- Administrar agencias es del sistema, no un permiso delegable: `/companies` está detrás de `superadminOnly`, que mira la fila del usuario y no el token (001 T5b).
 - Sin suplantar, el superadmin no ve datos de negocio de otra agencia; ve las cifras de uso de cada una sin abrir un registro (001 A7, T5b).
 - Suplantar emite un token nuevo que caduca a los 60 minutos y deja una fila en `suplantaciones` con motivo, hora e IP (001 A7; `SUPLANTACION_MINUTOS`). Se sale desde la pantalla (002 B7). Una suplantación que caduca sin pulsar «Salir» figura como terminada a su hora de caducidad (039 H4).
 - Se puede suplantar otra agencia desde dentro de una suplantación; el token conserva la agencia de origen del superadmin (002 T24).

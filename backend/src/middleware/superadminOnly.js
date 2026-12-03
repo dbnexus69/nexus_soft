@@ -16,6 +16,4 @@ function superadminOnly(message) {
   };
 }
 
-const soloSuperadmin = superadminOnly('Solo el superadministrador puede administrar empresas');
-
-module.exports = { soloSuperadmin, superadminOnly };
+module.exports = { superadminOnly };

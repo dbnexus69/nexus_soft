@@ -100,12 +100,12 @@ async function main() {
 
   console.log('\n  H17 · editar un paquete es todo o nada');
   const paquete = await pedir('POST', '/config/packages', tokA, {
-    name: 'Paquete Rev', destination: 'Cartagena', nights: 3, accommodation: { hotel: 'Hotel Rev' }, rates: { adult: 100, child: 50 },
+    name: 'Paquete Rev', destination: 'Cartagena', nights: 3, accommodation: { hotel: 'Hotel Rev' }, rates: { supplierCost: 100, ta: 50 },
   });
   comprobar('se crea el paquete', paquete.status === 201, `HTTP ${paquete.status} ${JSON.stringify(paquete.json?.error || '')}`);
   const idPaquete = paquete.json?.data?.id;
   const fallida = await pedir('PUT', `/config/packages/${idPaquete}`, tokA, {
-    name: 'Paquete Rev', destination: 'Cartagena', accommodation: { hotel: 'Otro' }, rates: { adult: 'no es un número', child: 0 },
+    name: 'Paquete Rev', destination: 'Cartagena', accommodation: { hotel: 'Otro' }, rates: { supplierCost: 'no es un número', ta: 0 },
   });
   const [hoteles, tarifas] = await Promise.all([
     admin.paquete_hotel.findMany({ where: { paquete_id: idPaquete } }),
@@ -114,7 +114,7 @@ async function main() {
   comprobar('una edición que falla no responde 2xx', fallida.status >= 400, `HTTP ${fallida.status}`);
   comprobar('…y conserva hotel y tarifas', hoteles.length === 1 && hoteles[0].hotel_nombre === 'Hotel Rev' && tarifas === 1, `${hoteles.length}/${tarifas}`);
   comprobar('una edición válida los reemplaza', (await pedir('PUT', `/config/packages/${idPaquete}`, tokA, {
-    name: 'Paquete Rev', destination: 'Cartagena', accommodation: { hotel: 'Nuevo' }, rates: { adult: 200, child: 0 },
+    name: 'Paquete Rev', destination: 'Cartagena', accommodation: { hotel: 'Nuevo' }, rates: { supplierCost: 200, ta: 0 },
   })).status === 200 && (await admin.paquete_hotel.findMany({ where: { paquete_id: idPaquete } })).map(h => h.hotel_nombre).join() === 'Nuevo');
 
   console.log('\n  H18 · dashboard por días de Bogotá');

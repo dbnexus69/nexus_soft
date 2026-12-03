@@ -41,6 +41,7 @@ const tramoDePaquete = z.object({
 
 const COBERTURA = z.enum(['Nacional', 'Internacional', 'Ambos']);
 const ESTADO = z.enum(['Activo', 'Inactivo']);
+const ELIGE_AEROLINEA = 'Elige la aerolínea de la lista';
 /** Tipos de medio de pago de la agencia (`PaymentSourceType`). Los usan el formulario y el filtro. */
 const TIPOS_DE_MEDIO = ['credit_card', 'debit_card', 'bank_account', 'cash', 'other'];
 
@@ -98,22 +99,17 @@ const ESQUEMAS = {
     status: ESTADO.optional(),
   }).passthrough(),
 
+  // La aerolínea va por id, nunca por nombre: el nombre no es único en el catálogo y uno repetido
+  // atribuía la política a cualquiera de las dos. `config.service.js` comprueba que el id exista.
   'baggage': z.object({
-    airlineId: idRel,
-    airlineName: opcional(160),
+    airlineId: z.coerce.number({ invalid_type_error: ELIGE_AEROLINEA, required_error: ELIGE_AEROLINEA })
+      .int(ELIGE_AEROLINEA).positive(ELIGE_AEROLINEA),
     fareType: texto(120).min(1, 'El tipo de tarifa es obligatorio'),
     personalItem: opcional(120),
     carryOn: opcional(120),
     checkedBag: opcional(120),
     notes: opcional(1000),
-  }).passthrough()
-    // `aerolinea_id` es obligatorio en la base y antes se caía a la aerolínea
-    // número 1 cuando el nombre no casaba, atribuyendo la política a quien no
-    // era. Ahora hay que decir de quién es, por id o por nombre.
-    .refine(d => d.airlineId || d.airlineName, {
-      message: 'Indica la aerolínea de la política',
-      path: ['airlineName'],
-    }),
+  }).passthrough(),
 
   // Spec 060: `origin` decide si el resto del detalle se llena a mano (`own`, como siempre) o viene de
   // un documento de proveedor (`supplier`) — el documento es opcional, se puede subir después.

@@ -1169,6 +1169,7 @@ export interface ConfigData {
   }[];
   baggage: {
     id: number;
+    airlineId: number;
     airlineName: string;
     fareType: string;
     personalItem: string;

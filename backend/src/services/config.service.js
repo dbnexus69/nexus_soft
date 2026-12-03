@@ -13,6 +13,11 @@ function trayectosDe(valor) {
   return typeof valor === 'string' ? JSON.parse(valor) : valor;
 }
 
+/** Un 422 con su campo, como los de `validateBySection`. */
+function campoInvalido(field, message) {
+  return new AppError(`Datos inválidos: ${field}: ${message}`, 422, 'VALIDATION_ERROR', [{ field, message }]);
+}
+
 /**
  * Los tramos aéreos de la plantilla de un paquete, con sus códigos en mayúsculas y comprobados contra
  * `aeropuertos`: el campo del formulario deja escribir cualquier cosa y antes se guardaba «XYZ». Un
@@ -166,25 +171,33 @@ const SECTION_MAP = {
       { etiqueta: 'tramos de vuelo', modelo: 'tramos_vuelo', campo: 'plan_equipaje_id' },
     ],
     orden: { defecto: 'airlineName', campos: { airlineName: 'aerolineas.nombre', fareType: 'tipo_tarifa', id: 'id' } },
-    transform: (r) => ({ id: r.id, airlineName: r.aerolineas?.nombre || null, fareType: r.tipo_tarifa, personalItem: r.articulo_personal, carryOn: r.equipaje_mano, checkedBag: r.equipaje_bodega, notes: r.notas }),
+    transform: (r) => ({ id: r.id, airlineId: r.aerolinea_id, airlineName: r.aerolineas?.nombre || null, fareType: r.tipo_tarifa, personalItem: r.articulo_personal, carryOn: r.equipaje_mano, checkedBag: r.equipaje_bodega, notes: r.notas }),
+    // `airlineId` y `fareType` llegan obligatorios y validados por `config.schema.js`.
     reverseTransform: async (d) => {
-      // NUNCA caer en la aerolínea 1. Era `let airlineId = 1`, así que un
-      // nombre que no casaba atribuía la política de equipaje a la primera
-      // aerolínea del catálogo, en silencio y para siempre.
-      let airlineId = Number(d.airlineId) || null;
-      if (!airlineId && d.airlineName) airlineId = await idPorNombre('aerolineas', d.airlineName, 'airlineName');
-      if (!airlineId) {
-        throw new BadRequestError(`No existe la aerolínea "${d.airlineName}" en el catálogo`);
-      }
+      const aerolinea = await prisma.aerolineas.findUnique({ where: { id: d.airlineId }, select: { id: true } });
+      if (!aerolinea) throw campoInvalido('airlineId', 'No existe esa aerolínea');
       return {
-        aerolinea_id: airlineId,
-        tipo_tarifa: d.fareType || 'N/A',
+        aerolinea_id: d.airlineId,
+        tipo_tarifa: d.fareType,
         articulo_personal: d.personalItem,
         equipaje_mano: d.carryOn,
         equipaje_bodega: d.checkedBag,
         notas: d.notes
       };
-    }
+    },
+    // Las ventas buscan el plan por el texto "<aerolínea> - <tarifa>" (`productValidation.js`): con dos
+    // iguales se quedaban con cualquiera. El índice único de la base lo garantiza; esto da el 422 con su campo.
+    checkDuplicate: async (fila, id) => {
+      const repetido = await prisma.politicas_equipaje.findFirst({
+        where: {
+          aerolinea_id: fila.aerolinea_id,
+          tipo_tarifa: { equals: fila.tipo_tarifa, mode: 'insensitive' },
+          ...(id ? { id: { not: Number(id) } } : {}),
+        },
+        select: { id: true },
+      });
+      if (repetido) throw campoInvalido('fareType', 'Esa aerolínea ya tiene un plan con esta tarifa');
+    },
   },
   'packages': {
     model: 'paquetes', idField: 'id',
@@ -509,13 +522,8 @@ class ConfigService {
     const config = SECTION_MAP[section];
     if (!config) throw new NotFoundError('Sección no encontrada');
 
-    let createData;
-    if (config.reverseTransform) {
-      createData = await config.reverseTransform(data, actorId);
-    } else {
-      createData = { ...data };
-      delete createData.id;
-    }
+    const createData = await config.reverseTransform(data, actorId);
+    await config.checkDuplicate?.(createData);
 
     const created = await prisma[config.model].create({
       data: createData,
@@ -529,19 +537,14 @@ class ConfigService {
     const config = SECTION_MAP[section];
     if (!config) throw new NotFoundError('Sección no encontrada');
 
-    let updateData;
-    if (config.reverseTransform) {
-      updateData = await config.reverseTransform(data);
-    } else {
-      updateData = { ...data };
-      delete updateData.id;
-    }
+    const updateData = await config.reverseTransform(data);
+    await config.checkDuplicate?.(updateData, id);
 
     const updated = await prisma.transaccion(async (tx) => {
       // En paquetes se limpian las relaciones viejas antes de escribir las nuevas; si la escritura
       // falla, la transacción deja el paquete como estaba. El documento del proveedor no se toca:
       // editar no es borrar, y el paquete lo sigue usando.
-      if (config.reverseTransform && section === 'packages') {
+      if (section === 'packages') {
         await this._deletePackageRelations(tx, id);
       }
       return tx[config.model].update({

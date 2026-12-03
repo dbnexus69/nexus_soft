@@ -46,7 +46,8 @@ function errorHandler(err, req, res, _next) {
   // Su mensaje describe qué hizo mal quien llamó, no cómo está hecho esto.
 
   if (err.code === 'P2002') {
-    const target = err.meta?.target?.join(', ') || 'campo';
+    // Una lista de campos, o el nombre del índice si es de expresión (`lower(...)`), que no tiene campos.
+    const target = [].concat(err.meta?.target || 'campo').join(', ');
     return error(res, `Ya existe un registro con ese valor en: ${target}`, 409, 'DUPLICATE');
   }
 

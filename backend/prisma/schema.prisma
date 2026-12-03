@@ -896,7 +896,7 @@ model prod_tiqueteria {
   checkin_status     CheckinStatus?      @default(pendiente)
   aerolineas         aerolineas?         @relation(fields: [aerolineaId], references: [id])
   detalle_venta      detalle_venta       @relation(fields: [detalle_venta_id], references: [id])
-  politicas_equipaje politicas_equipaje? @relation(fields: [planEquipajeId], references: [id])
+  politicas_equipaje politicas_equipaje? @relation(fields: [planEquipajeId], references: [id], onDelete: Restrict)
   tramos_vuelo       tramos_vuelo[]
   empresa_id         Int                 @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
   empresas           empresas            @relation(fields: [empresa_id], references: [id])
@@ -1158,7 +1158,7 @@ model tramos_vuelo {
   aerolineas                                                  aerolineas?         @relation(fields: [aerolinea_id], references: [id])
   aeropuertos_tramos_vuelo_aeropuerto_destino_idToaeropuertos aeropuertos         @relation("tramos_vuelo_aeropuerto_destino_idToaeropuertos", fields: [aeropuerto_destino_id], references: [id])
   aeropuertos_tramos_vuelo_aeropuerto_origen_idToaeropuertos  aeropuertos         @relation("tramos_vuelo_aeropuerto_origen_idToaeropuertos", fields: [aeropuerto_origen_id], references: [id])
-  politicas_equipaje                                          politicas_equipaje? @relation(fields: [plan_equipaje_id], references: [id])
+  politicas_equipaje                                          politicas_equipaje? @relation(fields: [plan_equipaje_id], references: [id], onDelete: Restrict)
   prod_tiqueteria                                             prod_tiqueteria     @relation(fields: [prod_tiqueteria_id], references: [id])
 
   empresa_id Int      @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))

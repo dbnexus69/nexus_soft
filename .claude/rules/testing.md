@@ -27,6 +27,7 @@ paths:
 | Venta con fecha anterior (047) | | `test:venta-fecha-anterior` |
 | IVA opcional (041) | | `test:iva-opcional` |
 | Filtros de ventas o cartera | | `test:ventas-filtros` |
+| Catálogo de Equipaje, aerolínea o plan de equipaje de un paquete, o borrar un catálogo de Configuración | | `test:baggage-api` |
 | Vuelos y check-in | | `test:vuelos-api`; con la ventana «crítico» o avisos, `test:notificaciones` |
 | Comisionistas (listado, liquidaciones, panel) | frontend `test:agent-panel-edit` | `test:comisionistas-api` |
 | Destinos de clientes | | `test:clientes-destinos` |

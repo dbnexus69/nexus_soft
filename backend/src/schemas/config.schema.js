@@ -14,9 +14,12 @@ const { idTipoDocumento, numeroDocumentoOpcional, tipoYNumeroJuntos } = require(
  * claves ajenas se puedan pasar por id además de por nombre.
  */
 
-const texto = (max = 255) => z.string().trim().max(max);
-const opcional = (max = 255) => texto(max).nullable().optional();
-const nombre = texto(160).min(1, 'El nombre es obligatorio');
+// Con su mensaje en español también cuando el campo no llega o no es texto: si no, Zod responde «Required».
+const text = (max = 255) => z.string({ invalid_type_error: 'Escribe un texto' }).trim().max(max, `Hasta ${max} caracteres`);
+const opcional = (max = 255) => text(max).nullable().optional();
+const requiredText = (max, message) =>
+  z.string({ required_error: message, invalid_type_error: message }).trim().min(1, message).max(max, `Hasta ${max} caracteres`);
+const requiredName = requiredText(160, 'El nombre es obligatorio');
 /** Id de una relación: llega como número o como cadena según el formulario. */
 const idRel = z.union([z.coerce.number().int().positive(), z.literal('')]).nullable().optional();
 
@@ -41,6 +44,8 @@ const tramoDePaquete = z.object({
 
 const COBERTURA = z.enum(['Nacional', 'Internacional', 'Ambos']);
 const ESTADO = z.enum(['Activo', 'Inactivo']);
+const PICK_AIRLINE = 'Elige la aerolínea de la lista';
+const PICK_BAGGAGE_PLAN = 'Elige un plan de equipaje de la lista';
 /** Tipos de medio de pago de la agencia (`PaymentSourceType`). Los usan el formulario y el filtro. */
 const TIPOS_DE_MEDIO = ['credit_card', 'debit_card', 'bank_account', 'cash', 'other'];
 
@@ -48,33 +53,33 @@ const ESQUEMAS = {
   // Medio de pago de la agencia (docs/designs/medios-de-pago-de-la-agencia.md).
   // Ya no lleva forma de pago: el tipo la sustituye.
   'cards': z.object({
-    name: nombre,
+    name: requiredName,
     type: z.enum(TIPOS_DE_MEDIO, {
       errorMap: () => ({ message: 'Elige el tipo de medio' }),
     }),
     // Opcionales: una cuenta o la caja pueden no tenerlos. Vacío es «sin dígitos»,
     // no un error: el campo escrito y luego borrado llega como ''.
-    lastFourDigits: z.union([z.literal(''), texto(4).regex(/^\d{4}$/, 'Son los cuatro últimos dígitos')]).nullable().optional(),
+    lastFourDigits: z.union([z.literal(''), text(4).regex(/^\d{4}$/, 'Son los cuatro últimos dígitos')]).nullable().optional(),
     description: opcional(500),
     status: ESTADO.optional(),
   }).passthrough(),
 
-  'payment-methods': z.object({ name: nombre }).passthrough(),
+  'payment-methods': z.object({ name: requiredName }).passthrough(),
 
   'document-types': z.object({
-    name: nombre,
-    abbreviation: texto(10).min(1, 'La abreviatura es obligatoria'),
+    name: requiredName,
+    abbreviation: requiredText(10, 'La abreviatura es obligatoria'),
   }).passthrough(),
 
   'airlines': z.object({
-    name: nombre,
-    code: texto(3).regex(/^[A-Za-z0-9]{2,3}$/, 'El código IATA son 2 o 3 caracteres').nullable().optional(),
+    name: requiredName,
+    code: text(3).regex(/^[A-Za-z0-9]{2,3}$/, 'El código IATA son 2 o 3 caracteres').nullable().optional(),
     type: COBERTURA.optional(),
     website: opcional(300),
   }).passthrough(),
 
   'suppliers': z.object({
-    name: nombre,
+    name: requiredName,
     type: opcional(80),
     email: z.string().trim().email('Correo inválido').max(160).nullable().optional().or(z.literal('')),
     phone: opcional(40),
@@ -88,32 +93,27 @@ const ESQUEMAS = {
   }).passthrough().superRefine(tipoYNumeroJuntos),
 
   'airports': z.object({
-    name: nombre,
+    name: requiredName,
     // `codigo_iata` es único y NO acepta null en la base, así que aquí es
     // obligatorio: sin él la creación fallaba con un error de Prisma.
-    abbreviation: texto(4).min(3, 'El código IATA son 3 letras').max(4),
+    abbreviation: requiredText(4, 'El código IATA son 3 letras').min(3, 'El código IATA son 3 letras'),
     city: opcional(120),
     country: opcional(120),
     type: COBERTURA.optional(),
     status: ESTADO.optional(),
   }).passthrough(),
 
+  // La aerolínea va por id, nunca por nombre: el nombre no es único en el catálogo y uno repetido
+  // atribuía la política a cualquiera de las dos. `config.service.js` comprueba que el id exista.
   'baggage': z.object({
-    airlineId: idRel,
-    airlineName: opcional(160),
-    fareType: texto(120).min(1, 'El tipo de tarifa es obligatorio'),
+    airlineId: z.coerce.number({ invalid_type_error: PICK_AIRLINE, required_error: PICK_AIRLINE })
+      .int(PICK_AIRLINE).positive(PICK_AIRLINE),
+    fareType: requiredText(120, 'El tipo de tarifa es obligatorio'),
     personalItem: opcional(120),
     carryOn: opcional(120),
     checkedBag: opcional(120),
     notes: opcional(1000),
-  }).passthrough()
-    // `aerolinea_id` es obligatorio en la base y antes se caía a la aerolínea
-    // número 1 cuando el nombre no casaba, atribuyendo la política a quien no
-    // era. Ahora hay que decir de quién es, por id o por nombre.
-    .refine(d => d.airlineId || d.airlineName, {
-      message: 'Indica la aerolínea de la política',
-      path: ['airlineName'],
-    }),
+  }).passthrough(),
 
   // Spec 060: `origin` decide si el resto del detalle se llena a mano (`own`, como siempre) o viene de
   // un documento de proveedor (`supplier`) — el documento es opcional, se puede subir después.
@@ -124,8 +124,8 @@ const ESQUEMAS = {
   // donde va un número era un 500 y un negativo se guardaba. Cada objeto conserva sus claves no
   // declaradas (`passthrough`), porque el formulario reenvía el paquete completo que leyó.
   'packages': z.object({
-    name: nombre,
-    destination: texto(160).min(1, 'El destino es obligatorio'),
+    name: requiredName,
+    destination: requiredText(160, 'El destino es obligatorio'),
     origin: z.enum(['own', 'supplier']).optional(),
     documentId: idRel,
     nights: cantidad(365, 'Escribe las noches, de 0 a 365'),
@@ -138,9 +138,16 @@ const ESQUEMAS = {
       mealPlan: vacioOEnum(REGIMENES, 'Elige un régimen de la lista'),
     }).passthrough().nullable().optional(),
     flight: z.object({
+      // Aéreo: `airlineId`, del catálogo. Terrestre: `airline`, la empresa de transporte en texto libre.
       airline: opcional(160),
+      airlineId: z.union([z.coerce.number().int(PICK_AIRLINE).positive(PICK_AIRLINE), z.literal('')], {
+        errorMap: () => ({ message: PICK_AIRLINE }),
+      }).nullable().optional(),
       transportType: z.enum(['Aereo', 'Terrestre'], { errorMap: () => ({ message: 'Elige aéreo o terrestre' }) }).nullable().optional(),
-      baggagePlan: opcional(200),
+      // Por id: el texto "<aerolínea> - <tarifa>" se quedaba viejo al renombrar o borrar el plan.
+      baggagePlanId: z.union([z.coerce.number().int(PICK_BAGGAGE_PLAN).positive(PICK_BAGGAGE_PLAN), z.literal('')], {
+        errorMap: () => ({ message: PICK_BAGGAGE_PLAN }),
+      }).nullable().optional(),
       legs: z.array(tramoDePaquete).max(10, 'Hasta 10 tramos de ida').nullable().optional(),
       returnLeg: tramoDePaquete.nullable().optional(),
     }).passthrough().nullable().optional(),

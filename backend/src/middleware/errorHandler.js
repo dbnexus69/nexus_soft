@@ -46,8 +46,13 @@ function errorHandler(err, req, res, _next) {
   // Su mensaje describe qué hizo mal quien llamó, no cómo está hecho esto.
 
   if (err.code === 'P2002') {
-    const target = err.meta?.target?.join(', ') || 'campo';
-    return error(res, `Ya existe un registro con ese valor en: ${target}`, 409, 'DUPLICATE');
+    // Con un índice de expresión (`lower(...)`) Prisma da el nombre del índice, no campos: ese nombre es
+    // cómo está hecha la base, no algo que diga a quien llama qué repitió.
+    const fields = err.meta?.target;
+    const duplicateMessage = Array.isArray(fields) && fields.length
+      ? `Ya existe un registro con ese valor en: ${fields.join(', ')}`
+      : 'Ya existe un registro con esos mismos datos';
+    return error(res, duplicateMessage, 409, 'DUPLICATE');
   }
 
   if (err.code === 'P2025') {

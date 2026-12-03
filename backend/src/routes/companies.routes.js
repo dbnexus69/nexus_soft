@@ -1,7 +1,7 @@
 const { Router } = require('express');
 const router = Router();
 const auth = require('../middleware/auth');
-const { soloSuperadmin } = require('../middleware/soloSuperadmin');
+const { superadminOnly } = require('../middleware/superadminOnly');
 const { paramsNumericos } = require('../middleware/numericParams');
 const { validate } = require('../middleware/validate');
 const paginate = require('../middleware/paginate');
@@ -13,7 +13,7 @@ router.use(auth);
 // Administrar agencias no es un permiso de módulo que una empresa pueda
 // delegar: es del sistema. Por eso no pasa por `authorize`, que resuelve
 // permisos DENTRO de una empresa, sino por una guarda propia.
-router.use(soloSuperadmin);
+router.use(superadminOnly('Solo el superadministrador puede administrar empresas'));
 paramsNumericos(router, 'id');
 
 router.get('/', paginate, companiesController.list);

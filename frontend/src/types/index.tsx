@@ -1073,11 +1073,16 @@ export interface TravelPackage {
   documentId?: number;
   document?: { id: number; name: string; url: string; mimeType?: string; supplierId: number; supplierName?: string };
   flight: {
+    /** El nombre de la aerolínea o, en terrestre, la empresa de transporte (texto libre). */
     airline: string;
+    /** La aerolínea del catálogo que se elige y se guarda; solo en aéreo. */
+    airlineId?: number | null;
     supplier?: string;
     route: string;
-    /** Solo el nombre del plan («Avianca - Classic»); cabina y bodega se leen del catálogo de Equipaje (spec 066). */
-    baggagePlan?: string;
+    /** El plan de equipaje que se elige y se guarda. */
+    baggagePlanId?: number | null;
+    /** Su nombre, «<aerolínea> - <tarifa>», solo para mostrarlo. */
+    baggagePlan?: string | null;
     flightMode?: 'one_way' | 'round_trip';
     transportType?: string;
     legs?: {
@@ -1169,6 +1174,7 @@ export interface ConfigData {
   }[];
   baggage: {
     id: number;
+    airlineId: number;
     airlineName: string;
     fareType: string;
     personalItem: string;

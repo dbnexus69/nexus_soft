@@ -1,6 +1,7 @@
 const prisma = require('../config/db');
 const { AppError } = require('../errors/AppError');
 const { mensajeDocumento, normalizarDocumento } = require('./datosPersona');
+const { insensitiveEquals } = require('./insensitiveEquals');
 
 // Errores que la pantalla pinta junto a su campo (`error.details`).
 const invalido = (field, message) => new AppError(
@@ -25,7 +26,7 @@ async function resolverTipoDocumento({ docTypeId, docType } = {}) {
   if (docType) {
     const texto = String(docType).trim();
     const tipo = await prisma.tipos_documento.findFirst({
-      where: { OR: [{ abreviatura: texto.toUpperCase() }, { nombre: { equals: texto, mode: 'insensitive' } }] },
+      where: { OR: [{ abreviatura: texto.toUpperCase() }, { nombre: insensitiveEquals(texto) }] },
     });
     if (!tipo) throw invalido('docType', 'No existe ese tipo de documento');
     return tipo;

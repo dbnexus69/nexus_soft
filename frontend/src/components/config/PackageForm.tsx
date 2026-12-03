@@ -237,8 +237,10 @@ export function PackageForm({ formData, setFormData, errors, data }: PackageForm
               <Segmented
                 label="Tipo de transporte"
                 value={isGround ? 'Terrestre' : 'Aereo'}
-                // El equipaje es de un vuelo: al pasar a terrestre se limpia (antes quedaba oculto y se guardaba).
-                onChange={transportType => setFlight({ transportType, ...(transportType === 'Terrestre' ? { baggagePlan: '' } : {}) })}
+                // Aerolínea y empresa de transporte comparten `airline`: al cambiar de tipo se limpia, para que
+                // la empresa no quede como aerolínea oculta (ni al revés). El equipaje es de un vuelo: en
+                // terrestre se limpia (antes quedaba oculto y se guardaba).
+                onChange={transportType => setFlight({ transportType, airline: '', airlineId: null, ...(transportType === 'Terrestre' ? { baggagePlanId: null } : {}) })}
                 options={[
                   { value: 'Aereo', label: 'Aéreo', icon: <Plane size={14} aria-hidden="true" /> },
                   { value: 'Terrestre', label: 'Terrestre', icon: <Bus size={14} aria-hidden="true" /> },
@@ -247,28 +249,39 @@ export function PackageForm({ formData, setFormData, errors, data }: PackageForm
             }
           >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4">
-              <FormField label={isGround ? 'Empresa de transporte' : 'Aerolínea'} error={errors['flight.airline']}>
+              <FormField label={isGround ? 'Empresa de transporte' : 'Aerolínea'} error={isGround ? errors['flight.airline'] : errors['flight.airlineId']}>
                 {isGround ? (
                   // Texto libre: una empresa de buses no está en el catálogo de aerolíneas (se guarda aparte).
                   <Input value={flight.airline || ''} onChange={e => setFlight({ airline: e.target.value })} placeholder="Expreso Bolivariano" error={errors['flight.airline']} />
                 ) : (
+                  // Va por id: el nombre no es único. Lo escrito sin elegir de la lista no cuenta como aerolínea.
                   <Combobox
-                    value={flight.airline || ''}
-                    onChange={val => setFlight({ airline: val })}
-                    options={data.config.airlines.map((a: any) => ({ value: a.name, label: a.name }))}
+                    value={flight.airlineId ? String(flight.airlineId) : ''}
+                    onChange={val => {
+                      const airline = data.config.airlines.find((a: any) => String(a.id) === val);
+                      // El plan elegido se quita solo si es de otra aerolínea que la nueva.
+                      const plan = data.config.baggage.find((b: any) => b.id === flight.baggagePlanId);
+                      const keepPlan = plan && (!airline || plan.airlineId == null || plan.airlineId === airline.id);
+                      setFlight({ airlineId: airline ? airline.id : null, airline: airline?.name ?? '', ...(keepPlan ? {} : { baggagePlanId: null }) });
+                    }}
+                    options={data.config.airlines.map((a: any) => ({ value: String(a.id), label: a.name }))}
+                    searchLabelOnly
                     placeholder="Seleccionar aerolínea..."
-                    error={errors['flight.airline']}
+                    error={errors['flight.airlineId']}
                   />
                 )}
               </FormField>
               {!isGround && (
-                <FormField label="Plan de equipaje" error={errors['flight.baggagePlan']}>
+                <FormField label="Plan de equipaje" error={errors['flight.baggagePlanId']}>
                   <Select
-                    value={flight.baggagePlan || ''}
-                    onChange={e => setFlight({ baggagePlan: e.target.value })}
+                    value={flight.baggagePlanId ? String(flight.baggagePlanId) : ''}
+                    onChange={e => setFlight({ baggagePlanId: e.target.value ? Number(e.target.value) : null })}
                     options={[
                       { value: '', label: 'Sin plan' },
-                      ...data.config.baggage.map((b: any) => ({ value: `${b.airlineName} - ${b.fareType}`, label: `${b.airlineName} - ${b.fareType}` })),
+                      // Solo los planes de la aerolínea elegida (los de una caché sin `airlineId` no se esconden).
+                      ...data.config.baggage
+                        .filter((b: any) => !flight.airlineId || b.airlineId == null || b.airlineId === flight.airlineId)
+                        .map((b: any) => ({ value: String(b.id), label: `${b.airlineName} - ${b.fareType}` })),
                     ]}
                   />
                 </FormField>

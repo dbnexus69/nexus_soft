@@ -42,7 +42,7 @@ Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [005](..
 - La tabla conserva el nombre de cuando solo guardaba tarjetas. Las tarjetas anteriores recibieron su tipo según el nombre de la forma de pago a la que estaban ligadas; `metodo_pago_id` queda solo en ellas y ya no se escribe.
 - El pago al proveedor de cada servicio se guarda en `detalle_venta.tarjeta_proveedor_id` (clave `supplierPaymentMethod`, «Pagado al proveedor con»), que apunta a un medio de la agencia. `detalle_venta.metodo_pago_proveedor_id` es una columna vieja que no se escribe: un informe de pagos a proveedores lee `tarjeta_proveedor_id`.
 - Los formularios ofrecen los medios activos más el que ya esté elegido; el servidor acepta también los inactivos, porque corregir una venta (045) tiene que conservar su medio.
-- Un medio con el que ya se pagó a un proveedor o a un comisionista no se borra: 409 `IN_USE` (se desactiva en su lugar). Es la regla de todo catálogo de Configuración que declara `usos` (`config.service.js::deleteItem`), con un límite: en los catálogos compartidos (aerolíneas, equipaje, tipos de documento) solo ve los usos de la agencia de quien borra, por la RLS.
+- Un medio con el que ya se pagó a un proveedor o a un comisionista no se borra: 409 `IN_USE` (se desactiva en su lugar). Es la regla de todo catálogo de Configuración que declara `usos` (`config.service.js::deleteItem`), con un límite: en los catálogos compartidos (aerolíneas, equipaje, tipos de documento) solo ve los usos de la agencia de quien borra, por la RLS. En equipaje, los de otras agencias los frena la base (tiquetes, tramos y paquetes con `ON DELETE RESTRICT`), con el mismo 409 `IN_USE`; en aerolíneas y tipos de documento todavía no.
 
 ## Anular una venta
 

@@ -1,5 +1,6 @@
 const prisma = require('../config/db');
 const { AppError } = require('../errors/AppError');
+const { insensitiveEquals } = require('./insensitiveEquals');
 
 /**
  * Id de una fila de catálogo (método de pago, aerolínea, proveedor) a partir de su nombre,
@@ -9,7 +10,7 @@ const { AppError } = require('../errors/AppError');
 async function idPorNombre(modelo, nombre, field) {
   const texto = String(nombre).trim();
   const fila = await prisma[modelo].findFirst({
-    where: { nombre: { equals: texto, mode: 'insensitive' } },
+    where: { nombre: insensitiveEquals(texto) },
     select: { id: true },
   });
   if (!fila) {

@@ -3,6 +3,7 @@ const { AppError, NotFoundError, BadRequestError, ConflictError } = require('../
 const { TIPOS_DE_MEDIO } = require('../schemas/config.schema');
 const { buildMeta } = require('../utils/paginationHelper');
 const { idPorNombre } = require('../utils/idPorNombre');
+const { insensitiveEquals } = require('../utils/insensitiveEquals');
 const { columnasDeDocumento } = require('../utils/tipoDocumento');
 const almacenamiento = require('../utils/almacenamiento');
 const { nombreUnico } = require('../middleware/upload');
@@ -11,6 +12,11 @@ const { nombreUnico } = require('../middleware/upload');
 function trayectosDe(valor) {
   if (!valor) return {};
   return typeof valor === 'string' ? JSON.parse(valor) : valor;
+}
+
+/** Un 422 con su campo, como los de `validateBySection`. */
+function invalidField(field, message) {
+  return new AppError(`Datos inválidos: ${field}: ${message}`, 422, 'VALIDATION_ERROR', [{ field, message }]);
 }
 
 /**
@@ -46,6 +52,8 @@ const SECTION_MAP = {
   // cuando solo eran tarjetas (docs/designs/medios-de-pago-de-la-agencia.md).
   'cards': {
     model: 'tarjetas_agencia', idField: 'id', include: { metodos_pago: true },
+    // Tiene estado: un medio en uso se desactiva en vez de borrarse.
+    hasStatus: true,
     buscarEn: ['nombre', 'ultimos_cuatro'],
     // Un medio con el que ya se pagó a un proveedor o a un comisionista no se
     // borra: la venta o la liquidación perdería de dónde salió el dinero.
@@ -108,6 +116,15 @@ const SECTION_MAP = {
       { etiqueta: 'planes vendidos', modelo: 'prod_planes', campo: 'aerolineaId' },
     ],
     transform: (r) => ({ id: r.id, name: r.nombre, code: r.codigo_iata, type: r.tipo, website: r.web }),
+    // Las ventas buscan la aerolínea, y el plan de equipaje, por su nombre: con dos iguales salía cualquiera.
+    // El índice único de la base lo garantiza; esto da el 422 con su campo.
+    checkDuplicate: async (fila, id) => {
+      const duplicate = await prisma.aerolineas.findFirst({
+        where: { nombre: insensitiveEquals(fila.nombre), ...(id ? { id: { not: Number(id) } } : {}) },
+        select: { id: true },
+      });
+      if (duplicate) throw invalidField('name', 'Ya existe una aerolínea con ese nombre');
+    },
     reverseTransform: async (d) => ({
       nombre: d.name || 'Sin nombre',
       codigo_iata: d.code,
@@ -141,6 +158,7 @@ const SECTION_MAP = {
   },
   'airports': {
     model: 'aeropuertos', idField: 'id',
+    hasStatus: true,
     buscarEn: ['nombre', 'ciudad', 'pais', 'codigo_iata'],
     usos: [
       { etiqueta: 'tramos con este origen', modelo: 'tramos_vuelo', campo: 'aeropuerto_origen_id' },
@@ -164,27 +182,36 @@ const SECTION_MAP = {
     usos: [
       { etiqueta: 'tiquetes', modelo: 'prod_tiqueteria', campo: 'planEquipajeId' },
       { etiqueta: 'tramos de vuelo', modelo: 'tramos_vuelo', campo: 'plan_equipaje_id' },
+      { etiqueta: 'paquetes', modelo: 'paquete_vuelo', campo: 'plan_equipaje_id' },
     ],
     orden: { defecto: 'airlineName', campos: { airlineName: 'aerolineas.nombre', fareType: 'tipo_tarifa', id: 'id' } },
-    transform: (r) => ({ id: r.id, airlineName: r.aerolineas?.nombre || null, fareType: r.tipo_tarifa, personalItem: r.articulo_personal, carryOn: r.equipaje_mano, checkedBag: r.equipaje_bodega, notes: r.notas }),
+    transform: (r) => ({ id: r.id, airlineId: r.aerolinea_id, airlineName: r.aerolineas?.nombre || null, fareType: r.tipo_tarifa, personalItem: r.articulo_personal, carryOn: r.equipaje_mano, checkedBag: r.equipaje_bodega, notes: r.notas }),
+    // `airlineId` y `fareType` llegan obligatorios y validados por `config.schema.js`.
     reverseTransform: async (d) => {
-      // NUNCA caer en la aerolínea 1. Era `let airlineId = 1`, así que un
-      // nombre que no casaba atribuía la política de equipaje a la primera
-      // aerolínea del catálogo, en silencio y para siempre.
-      let airlineId = Number(d.airlineId) || null;
-      if (!airlineId && d.airlineName) airlineId = await idPorNombre('aerolineas', d.airlineName, 'airlineName');
-      if (!airlineId) {
-        throw new BadRequestError(`No existe la aerolínea "${d.airlineName}" en el catálogo`);
-      }
+      const airline = await prisma.aerolineas.findUnique({ where: { id: d.airlineId }, select: { id: true } });
+      if (!airline) throw invalidField('airlineId', 'No existe esa aerolínea');
       return {
-        aerolinea_id: airlineId,
-        tipo_tarifa: d.fareType || 'N/A',
+        aerolinea_id: d.airlineId,
+        tipo_tarifa: d.fareType,
         articulo_personal: d.personalItem,
         equipaje_mano: d.carryOn,
         equipaje_bodega: d.checkedBag,
         notas: d.notes
       };
-    }
+    },
+    // Las ventas buscan el plan por el texto "<aerolínea> - <tarifa>" (`productValidation.js`): con dos
+    // iguales se quedaban con cualquiera. El índice único de la base lo garantiza; esto da el 422 con su campo.
+    checkDuplicate: async (fila, id) => {
+      const duplicate = await prisma.politicas_equipaje.findFirst({
+        where: {
+          aerolinea_id: fila.aerolinea_id,
+          tipo_tarifa: insensitiveEquals(fila.tipo_tarifa),
+          ...(id ? { id: { not: Number(id) } } : {}),
+        },
+        select: { id: true },
+      });
+      if (duplicate) throw invalidField('fareType', 'Esa aerolínea ya tiene un plan con esta tarifa');
+    },
   },
   'packages': {
     model: 'paquetes', idField: 'id',
@@ -198,7 +225,8 @@ const SECTION_MAP = {
     filtros: { supplierId: { campo: 'documentos_proveedor.proveedor_id', libre: true, parse: Number } },
     include: {
       paquete_hotel: true, paquete_tarifas: true, paquete_asistencia_medica: true,
-      paquete_vuelo: { include: { aerolineas: true } }, paquete_proveedor: { include: { proveedores: true } },
+      paquete_vuelo: { include: { aerolineas: true, politicas_equipaje: { include: { aerolineas: true } } } },
+      paquete_proveedor: { include: { proveedores: true } },
       documentos_proveedor: { include: { proveedores: true } },
     },
     // El listado solo necesita lo que se ve en la tabla y en el selector.
@@ -254,10 +282,15 @@ const SECTION_MAP = {
         return {
           // Terrestre: la empresa es texto libre (`trayectos.company`), no una aerolínea del catálogo.
           airline: vuelo.aerolineas?.nombre || t.company || undefined,
+          airlineId: vuelo.aerolinea_id,
           route: t.route ?? null,
           legs: t.legs || [],
           returnLeg: t.returnLeg ?? null,
-          baggagePlan: vuelo.plan_equipaje,
+          // El id lo elige el formulario; el nombre, como lo ve el selector de un tiquete, es para mostrarlo.
+          baggagePlanId: vuelo.plan_equipaje_id,
+          baggagePlan: vuelo.politicas_equipaje
+            ? `${vuelo.politicas_equipaje.aerolineas?.nombre ?? ''} - ${vuelo.politicas_equipaje.tipo_tarifa}`
+            : null,
           transportType: vuelo.tipo_transporte,
         };
       })() : undefined,
@@ -280,15 +313,31 @@ const SECTION_MAP = {
       const esPorProveedor = d.origin === 'supplier';
       const conVuelo = !esPorProveedor && !!d.flight;
       const esTerrestre = d.flight?.transportType === 'Terrestre';
-      // Aéreo: la aerolínea es del catálogo. Terrestre: la empresa de buses no lo es —antes había que
-      // registrarla como aerolínea—, así que se guarda como texto en `trayectos.company`.
-      const airlineId = conVuelo && !esTerrestre && d.flight.airline
-        ? await idPorNombre('aerolineas', d.flight.airline, 'flight.airline')
-        : null;
+      // Aéreo: la aerolínea es del catálogo y va por id (`flight.airlineId`; el nombre no es único).
+      // Terrestre: la empresa de buses no lo es —antes había que registrarla como aerolínea—, así que se
+      // guarda como texto en `trayectos.company`.
+      const airlineId = conVuelo && !esTerrestre && d.flight.airlineId ? d.flight.airlineId : null;
+      if (conVuelo && !esTerrestre && !airlineId && d.flight.airline?.trim()) {
+        // Un nombre sin id (un cliente viejo, o lo escrito sin elegir de la lista) no se descarta en silencio.
+        throw invalidField('flight.airlineId', 'Elige la aerolínea de la lista');
+      }
+      if (airlineId && !await prisma.aerolineas.findUnique({ where: { id: airlineId }, select: { id: true } })) {
+        throw invalidField('flight.airlineId', 'No existe esa aerolínea');
+      }
       const supplierId = !esPorProveedor && d.accommodation?.supplier
         ? await idPorNombre('proveedores', d.accommodation.supplier, 'accommodation.supplier')
         : null;
       const tramos = conVuelo && !esTerrestre ? await tramosConAeropuertos(d.flight) : d.flight;
+      // El equipaje es de un vuelo: en terrestre no se guarda aunque el formulario lo traiga.
+      const baggagePlanId = conVuelo && !esTerrestre && d.flight.baggagePlanId ? d.flight.baggagePlanId : null;
+      if (baggagePlanId) {
+        const plan = await prisma.politicas_equipaje.findUnique({ where: { id: baggagePlanId }, select: { aerolinea_id: true } });
+        if (!plan) throw invalidField('flight.baggagePlanId', 'No existe ese plan de equipaje');
+        // El plan es de una aerolínea: con otra, el paquete mostraría el equipaje de quien no vuela.
+        if (airlineId && plan.aerolinea_id !== airlineId) {
+          throw invalidField('flight.baggagePlanId', 'Ese plan de equipaje es de otra aerolínea');
+        }
+      }
 
       return {
         nombre: d.name || 'Sin nombre',
@@ -330,8 +379,7 @@ const SECTION_MAP = {
               returnLeg: tramos.returnLeg,
               ...(esTerrestre && d.flight.airline ? { company: d.flight.airline } : {}),
             },
-            // El equipaje es de un vuelo: en terrestre no se guarda aunque el formulario lo traiga.
-            plan_equipaje: esTerrestre ? null : (d.flight.baggagePlan || null),
+            plan_equipaje_id: baggagePlanId,
             tipo_transporte: d.flight.transportType || 'Aereo'
           }]
         } : undefined,
@@ -509,13 +557,8 @@ class ConfigService {
     const config = SECTION_MAP[section];
     if (!config) throw new NotFoundError('Sección no encontrada');
 
-    let createData;
-    if (config.reverseTransform) {
-      createData = await config.reverseTransform(data, actorId);
-    } else {
-      createData = { ...data };
-      delete createData.id;
-    }
+    const createData = await config.reverseTransform(data, actorId);
+    await config.checkDuplicate?.(createData);
 
     const created = await prisma[config.model].create({
       data: createData,
@@ -529,19 +572,14 @@ class ConfigService {
     const config = SECTION_MAP[section];
     if (!config) throw new NotFoundError('Sección no encontrada');
 
-    let updateData;
-    if (config.reverseTransform) {
-      updateData = await config.reverseTransform(data);
-    } else {
-      updateData = { ...data };
-      delete updateData.id;
-    }
+    const updateData = await config.reverseTransform(data);
+    await config.checkDuplicate?.(updateData, id);
 
     const updated = await prisma.transaccion(async (tx) => {
       // En paquetes se limpian las relaciones viejas antes de escribir las nuevas; si la escritura
       // falla, la transacción deja el paquete como estaba. El documento del proveedor no se toca:
       // editar no es borrar, y el paquete lo sigue usando.
-      if (config.reverseTransform && section === 'packages') {
+      if (section === 'packages') {
         await this._deletePackageRelations(tx, id);
       }
       return tx[config.model].update({
@@ -566,6 +604,8 @@ class ConfigService {
 
     let archivoHuerfano = null;
     await prisma.transaccion(async (tx) => {
+      // Un catálogo compartido solo ve los usos de la agencia de quien borra (RLS); los de otra los
+      // frena la base con su clave ajena (`ON DELETE RESTRICT`), y eso llega como P2003 (más abajo).
       // Lo que ya se usa no se borra: varias claves ajenas son `ON DELETE SET NULL`, y la venta o la
       // liquidación perderían el dato sin aviso. Son los mismos `usos` que enseña el detalle; la
       // pantalla no oculta el botón de borrar, así que la regla vive aquí.
@@ -576,7 +616,8 @@ class ConfigService {
       }
       if (enUso.length) {
         throw new ConflictError(
-          `No se puede eliminar: lo usan ${enUso.join(', ')}. Si ya no se usa, márcalo como inactivo.`,
+          // Desactivar solo es la salida en los catálogos con estado (`hasStatus`).
+          `No se puede eliminar: lo usan ${enUso.join(', ')}.${config.hasStatus ? ' Si ya no se usa, márcalo como inactivo.' : ''}`,
           'IN_USE',
         );
       }
@@ -587,6 +628,12 @@ class ConfigService {
       await tx[config.model].delete({
         where: { [config.idField]: Number(id) }
       });
+    }).catch(err => {
+      if (err.code !== 'P2003') throw err;
+      throw new ConflictError(
+        'No se puede eliminar: lo siguen usando otros registros, quizá de otra agencia.',
+        'IN_USE',
+      );
     });
     // El archivo del documento se borra del storage aparte, ya confirmado el borrado en la base
     // (ajuste 2026-11-28): si esto falla, el paquete ya quedó borrado, solo se avisa en el log.

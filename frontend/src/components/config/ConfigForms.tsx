@@ -270,15 +270,18 @@ export default function ConfigForms({ section, formData, setFormData, errors, se
     case 'baggage':
       return (
         <>
-          <FormField label="Aerolínea" error={errors.airlineName}>
+          {/* Va por id: el nombre no es único. Lo escrito sin elegir de la lista no cuenta como aerolínea. */}
+          <FormField label="Aerolínea" error={errors.airlineId}>
             <Combobox
-              value={formData.airlineName || ''}
+              value={formData.airlineId ? String(formData.airlineId) : ''}
               onChange={val => {
-                setFormData({ ...formData, airlineName: val });
-                if (errors.airlineName) setErrors({ ...errors, airlineName: '' });
+                const airline = data.config.airlines.find((a: any) => String(a.id) === val);
+                setFormData({ ...formData, airlineId: airline ? airline.id : '', airlineName: airline?.name ?? '' });
+                if (errors.airlineId) setErrors({ ...errors, airlineId: '' });
               }}
-              options={data.config.airlines.map((a: any) => ({ value: a.name, label: a.name }))}
-              placeholder="Seleccione o escriba aerolínea"
+              options={data.config.airlines.map((a: any) => ({ value: String(a.id), label: a.name }))}
+              searchLabelOnly
+              placeholder="Seleccione la aerolínea"
             />
           </FormField>
           <FormField label="Tipo de Tarifa / Cabina" error={errors.fareType}>

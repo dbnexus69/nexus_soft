@@ -48,8 +48,12 @@ SELECT
   COALESCE(SUM(CASE WHEN status = 'credito' THEN monto_total ELSE 0 END), 0)::float AS "credits",
   COALESCE(SUM(CASE WHEN status = 'abonado' THEN monto_total ELSE 0 END), 0)::float AS "partPaids",
 
-  COALESCE(SUM(CASE WHEN EXTRACT(YEAR FROM creado_at) = $4 THEN monto_total ELSE 0 END), 0)::float AS "currentYearSales",
-  COALESCE(SUM(CASE WHEN EXTRACT(YEAR FROM creado_at) = $4 - 1 THEN monto_total ELSE 0 END), 0)::float AS "prevYearSales",
+  -- El año es el de Bogotá (spec 048), igual que la tendencia mensual: `creado_at` guarda la hora UTC sin zona,
+  -- y en UTC una venta del 31 de diciembre desde las 19:00 contaba en el año siguiente.
+  COALESCE(SUM(CASE WHEN EXTRACT(YEAR FROM (creado_at AT TIME ZONE 'UTC') AT TIME ZONE 'America/Bogota') = $4
+                    THEN monto_total ELSE 0 END), 0)::float AS "currentYearSales",
+  COALESCE(SUM(CASE WHEN EXTRACT(YEAR FROM (creado_at AT TIME ZONE 'UTC') AT TIME ZONE 'America/Bogota') = $4 - 1
+                    THEN monto_total ELSE 0 END), 0)::float AS "prevYearSales",
 
   -- Parte pendiente de cobro repartida entre coste de proveedor y TA.
   COALESCE(SUM(

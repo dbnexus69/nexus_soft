@@ -39,7 +39,7 @@ function ctesDeCredito(extraSql) {
           v.status::text AS venta_status,
           v.monto_total,
           COALESCE(v.monto_pagado_credito, 0) AS pagado,
-          GREATEST(v.monto_total - COALESCE(v.monto_pagado_credito, 0), 0) AS pendiente,
+          app_sale_pending_balance(v.monto_total, v.monto_pagado_credito) AS pendiente,
           v.fecha_vence_credito,
           (COALESCE(v.monto_pagado_credito, 0) >= v.monto_total) AS liquidada,
           -- El ::date es obligatorio: fecha_vence_credito es timestamp, y

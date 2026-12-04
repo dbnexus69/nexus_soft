@@ -32,7 +32,7 @@ const CAMPOS_DE_RESPUESTA = {
 /** No se desactiva a quien debe: suma lo pendiente de sus ventas a crédito vigentes. */
 async function comprobarSinDeuda(id) {
   const [fila] = await prisma.$queryRaw`
-    SELECT SUM(v.monto_total - COALESCE(v.monto_pagado_credito, 0)) AS "deuda"
+    SELECT SUM(app_sale_pending_balance(v.monto_total, v.monto_pagado_credito)) AS "deuda"
     FROM ventas v
     WHERE v.responsable_id = ${id} AND v.status IN ('credito', 'abonado') AND v.deleted_at IS NULL`;
   const deuda = Number(fila?.deuda) || 0;
@@ -125,7 +125,7 @@ class ResponsablesService {
             td.id as "docTypeId",
             td.abreviatura as "docType",
             COALESCE(
-              (SELECT SUM(v.monto_total - COALESCE(v.monto_pagado_credito, 0))
+              (SELECT SUM(app_sale_pending_balance(v.monto_total, v.monto_pagado_credito))
                FROM ventas v
                -- Mismo filtro que el detalle (getResponsableById) y que comprobarSinDeuda: las tres sumas son la misma.
                WHERE v.responsable_id = r.id AND v.status IN ('credito', 'abonado') AND v.deleted_at IS NULL), 0

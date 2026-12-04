@@ -47,7 +47,7 @@ async function creditNotices(alcance, ahora, dias) {
           AND (v.es_credito = true OR v.status IN ('credito', 'abonado'))
           AND v.fecha_vence_credito IS NOT NULL
           AND v.fecha_vence_credito::date <= ${hoy}::date + ${dias}::int
-          AND v.monto_total - COALESCE(v.monto_pagado_credito, 0) > 0
+          AND app_sale_pending_balance(v.monto_total, v.monto_pagado_credito) > 0
           AND (${propio}::int IS NULL OR v.usuario_id = ${propio}::int)`;
 
   const [[resumen], filas] = await prisma.transaccion(async (tx) => {
@@ -55,10 +55,10 @@ async function creditNotices(alcance, ahora, dias) {
       tx.$queryRaw`
         SELECT
           COUNT(*) FILTER (WHERE v.fecha_vence_credito::date < ${hoy}::date)::int AS "overdueCount",
-          COALESCE(SUM(v.monto_total - COALESCE(v.monto_pagado_credito, 0))
+          COALESCE(SUM(app_sale_pending_balance(v.monto_total, v.monto_pagado_credito))
             FILTER (WHERE v.fecha_vence_credito::date < ${hoy}::date), 0)::float AS "overdueAmount",
           COUNT(*) FILTER (WHERE v.fecha_vence_credito::date >= ${hoy}::date)::int AS "dueSoonCount",
-          COALESCE(SUM(v.monto_total - COALESCE(v.monto_pagado_credito, 0))
+          COALESCE(SUM(app_sale_pending_balance(v.monto_total, v.monto_pagado_credito))
             FILTER (WHERE v.fecha_vence_credito::date >= ${hoy}::date), 0)::float AS "dueSoonAmount"
         FROM ventas v
         ${filtro}
@@ -66,7 +66,7 @@ async function creditNotices(alcance, ahora, dias) {
       tx.$queryRaw`
         SELECT v.id AS "saleId", v.numero AS "saleNumber", v.cliente_id AS "clientId",
                NULLIF(btrim(COALESCE(cp.nombres, '') || ' ' || COALESCE(cp.apellidos, '')), '') AS "client",
-               (v.monto_total - COALESCE(v.monto_pagado_credito, 0))::float AS "balance",
+               app_sale_pending_balance(v.monto_total, v.monto_pagado_credito)::float AS "balance",
                v.fecha_vence_credito AS "dueDate",
                (v.fecha_vence_credito::date < ${hoy}::date) AS "overdue"
         FROM ventas v

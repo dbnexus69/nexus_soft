@@ -79,21 +79,25 @@ class StatsService {
       GROUP BY categoria
     `;
 
-    // Solo el ámbito de usuario, sin fechas.
-    const cTendencia = (() => {
+    // La tendencia compara dos años completos de Bogotá: no lleva el filtro de fechas de la pantalla, pero
+    // sí empieza el 1 de enero del año anterior. Sin ese límite recorría toda la historia de la agencia para
+    // sumar solo dos años; con él, la base puede usar el índice de `creado_at`.
+    const trendConditions = (() => {
       const params = [];
-      const sql = scopeUserId !== null ? `AND usuario_id = $${params.push(scopeUserId)}` : '';
-      return { sql, params };
+      const param = (value) => `$${params.push(value)}`;
+      const previousYearStart = param(rangoDeDias(`${currentYear - 1}-01-01`).desde);
+      const userFilter = scopeUserId !== null ? `AND usuario_id = ${param(scopeUserId)}` : '';
+      return { params, param, sql: `AND creado_at >= ${previousYearStart} ${userFilter}` };
     })();
+    const currentYearParam = trendConditions.param(currentYear);
 
     const monthlyTrendSql = `
-      SELECT 
+      SELECT
         EXTRACT(MONTH FROM ${CREADO_EN_BOGOTA})::int as month,
-        SUM(CASE WHEN EXTRACT(YEAR FROM ${CREADO_EN_BOGOTA}) = ${currentYear} THEN monto_total ELSE 0 END)::float as "currentYear",
-        SUM(CASE WHEN EXTRACT(YEAR FROM ${CREADO_EN_BOGOTA}) = ${currentYear - 1} THEN monto_total ELSE 0 END)::float as "previousYear"
+        SUM(CASE WHEN EXTRACT(YEAR FROM ${CREADO_EN_BOGOTA}) = ${currentYearParam} THEN monto_total ELSE 0 END)::float as "currentYear",
+        SUM(CASE WHEN EXTRACT(YEAR FROM ${CREADO_EN_BOGOTA}) = ${currentYearParam} - 1 THEN monto_total ELSE 0 END)::float as "previousYear"
       FROM ventas
-      -- La tendencia compara dos años completos: no lleva el filtro de fechas.
-      WHERE deleted_at IS NULL AND status <> 'anulado' ${cTendencia.sql}
+      WHERE deleted_at IS NULL AND status <> 'anulado' ${trendConditions.sql}
       GROUP BY 1
       ORDER BY month ASC
     `;
@@ -124,7 +128,7 @@ class StatsService {
         tx.clientes.count({ where: { ...clientsWhere, personas: { status: 'active' } } }),
         tx.clientes.count({ where: clientsWhere }),
         tx.$queryRawUnsafe(categorySql, ...cDetalle.params),
-        tx.$queryRawUnsafe(monthlyTrendSql, ...cTendencia.params),
+        tx.$queryRawUnsafe(monthlyTrendSql, ...trendConditions.params),
         tx.proveedores.count({ where: { status: 'active' } }),
       ]);
     });
@@ -235,15 +239,15 @@ class StatsService {
 
     const sqlPendienteProveedor = `
       d.costo_proveedor
-      * (GREATEST(v.monto_total - COALESCE(v.monto_pagado_credito, 0), 0)
+      * (app_sale_pending_balance(v.monto_total, v.monto_pagado_credito)
          / NULLIF(v.monto_total, 0))`;
 
-    const [composicion, proveedores, totalProveedores] = await prisma.transaccion(async (tx) => {
+    const [compositionRows, supplierRows] = await prisma.transaccion(async (tx) => {
       return Promise.all([
         tx.$queryRawUnsafe(`
           WITH pesos AS (
             SELECT
-              GREATEST(v.monto_total - COALESCE(v.monto_pagado_credito, 0), 0) AS pendiente,
+              app_sale_pending_balance(v.monto_total, v.monto_pagado_credito) AS pendiente,
               COALESCE(v.ta_total, 0)              AS ta,
               COALESCE(v.costo_proveedor_total, 0) AS cp,
               GREATEST(v.monto_total - COALESCE(v.ta_total, 0) - COALESCE(v.costo_proveedor_total, 0), 0) AS resto
@@ -268,7 +272,11 @@ class StatsService {
             d.proveedor_id AS id,
             pr.nombre      AS name,
             COALESCE(SUM(${sqlPendienteProveedor}), 0)::float   AS pending,
-            COUNT(DISTINCT v.id)::int AS "salesCount"
+            COUNT(DISTINCT v.id)::int AS "salesCount",
+            -- Cuántos proveedores hay en total: el listado va topado y la pantalla no debe presentarlo como si
+            -- fuera la lista completa. La ventana se evalúa tras el HAVING y antes del LIMIT, así que cuenta
+            -- todos los grupos sin volver a recorrer las líneas en otra consulta.
+            COUNT(*) OVER ()::int AS "totalSuppliers"
           FROM detalle_venta d
           JOIN ventas v ON v.id = d.venta_id
           LEFT JOIN proveedores pr ON pr.id = d.proveedor_id
@@ -278,23 +286,10 @@ class StatsService {
           ORDER BY pending DESC, "salesCount" DESC
           LIMIT $${params.length + 1}
         `, ...params, tope),
-
-        // Cuántos hay en total: el listado va topado y la pantalla no debe
-        // presentarlo como si fuera la lista completa.
-        tx.$queryRawUnsafe(`
-          SELECT COUNT(*)::int AS total FROM (
-            SELECT d.proveedor_id
-            FROM detalle_venta d
-            JOIN ventas v ON v.id = d.venta_id
-            WHERE ${vigencia}
-            GROUP BY d.proveedor_id
-            HAVING COALESCE(SUM(${sqlPendienteProveedor}), 0) > 0
-          ) x
-        `, ...params),
       ]);
     });
 
-    const c = composicion[0] || {};
+    const c = compositionRows[0] || {};
 
     // El reparto se redondea al peso ANTES de salir, y el redondeo se cierra
     // contra el pendiente: redondear cada parte por su cuenta puede dejar un
@@ -319,11 +314,11 @@ class StatsService {
       composition: partes,
       salesCount: c.salesCount || 0,
       salesWithoutBreakdown: c.salesWithoutBreakdown || 0,
-      suppliersCount: totalProveedores[0]?.total || 0,
+      suppliersCount: supplierRows[0]?.totalSuppliers || 0,
       // `id: null` es real: hay líneas de venta sin proveedor asignado, y su
       // coste forma parte de la deuda igual. Se devuelve tal cual para que la
       // pantalla pueda nombrarlo en vez de sumarlo a otro proveedor.
-      suppliers: proveedores.map(p => ({
+      suppliers: supplierRows.map(p => ({
         id: p.id,
         name: p.name,
         pending: Math.round(p.pending),
@@ -478,7 +473,7 @@ class StatsService {
         // está en UTC y con CURRENT_DATE, desde las 19:00 de Bogotá, ya era mañana (spec 058).
         tx.$queryRaw`
           SELECT COUNT(*)::int AS count,
-                 COALESCE(SUM(v.monto_total - COALESCE(v.monto_pagado_credito, 0)), 0)::float AS amount,
+                 COALESCE(SUM(app_sale_pending_balance(v.monto_total, v.monto_pagado_credito)), 0)::float AS amount,
                  MIN(v.fecha_vence_credito) AS oldest
           FROM ventas v
           WHERE v.deleted_at IS NULL
@@ -486,7 +481,7 @@ class StatsService {
             AND (v.es_credito = true OR v.status IN ('credito', 'abonado'))
             AND v.fecha_vence_credito IS NOT NULL
             AND v.fecha_vence_credito::date < (now() AT TIME ZONE 'America/Bogota')::date
-            AND v.monto_total - COALESCE(v.monto_pagado_credito, 0) > 0
+            AND app_sale_pending_balance(v.monto_total, v.monto_pagado_credito) > 0
             AND (${propio}::int IS NULL OR v.usuario_id = ${propio})
         `,
         // Check-ins críticos: pendientes con salida dentro de la ventana de la agencia. Misma

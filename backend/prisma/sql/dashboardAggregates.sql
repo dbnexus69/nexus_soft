@@ -30,7 +30,7 @@ SELECT
 
   COALESCE(SUM(
     CASE WHEN status IN ('credito', 'abonado')
-         THEN monto_total - COALESCE(monto_pagado_credito, 0) ELSE 0 END
+         THEN app_sale_pending_balance(monto_total, monto_pagado_credito) ELSE 0 END
   ), 0)::float AS "pendingBalance",
 
   COUNT(CASE WHEN status IN ('credito', 'abonado') THEN 1 END)::int AS "pendingCount",
@@ -58,13 +58,13 @@ SELECT
   -- Parte pendiente de cobro repartida entre coste de proveedor y TA.
   COALESCE(SUM(
     CASE WHEN status IN ('credito', 'abonado') AND monto_total > 0
-         THEN costo_proveedor_total * ((monto_total - COALESCE(monto_pagado_credito, 0)) / monto_total)
+         THEN costo_proveedor_total * (app_sale_pending_balance(monto_total, monto_pagado_credito) / monto_total)
          ELSE 0 END
   ), 0)::float AS "creditProveedores",
 
   COALESCE(SUM(
     CASE WHEN status IN ('credito', 'abonado') AND monto_total > 0
-         THEN ta_total * ((monto_total - COALESCE(monto_pagado_credito, 0)) / monto_total)
+         THEN ta_total * (app_sale_pending_balance(monto_total, monto_pagado_credito) / monto_total)
          ELSE 0 END
   ), 0)::float AS "creditTa"
 

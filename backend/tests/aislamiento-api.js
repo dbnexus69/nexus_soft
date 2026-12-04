@@ -215,7 +215,7 @@ async function main() {
   comprobar('el cliente del admin no se lee por id: 404', (await estado('GET', `/clients/${cliA.id}`)) === 404);
   comprobar('…ni se edita: 403', (await estado('PUT', `/clients/${cliA.id}`, { phone: '3009998877' })) === 403);
   comprobar('…ni se le cambian los destinos: 403', (await estado('PUT', `/clients/${cliA.id}`, { destinations: ['Cali'] })) === 403);
-  comprobar('…ni se desactiva: 403', (await estado('PATCH', `/clients/${cliA.id}/toggle-status`)) === 403);
+  comprobar('…ni se desactiva: 403', (await estado('PATCH', `/clients/${cliA.id}/toggle-status`, {})) === 403);
   const cliAsesor = (await pedir('POST', '/clients', tokAsesor, { firstName: 'Cliente', lastName: 'Asesor', docType: 'CC', docNumber: '930000001' })).json?.data;
   comprobar('su propio cliente sí se lee: 200', (await estado('GET', `/clients/${cliAsesor?.id}`)) === 200);
   comprobar('…y se edita: 200', (await estado('PUT', `/clients/${cliAsesor?.id}`, { phone: '3009998877' })) === 200);
@@ -572,7 +572,7 @@ async function main() {
     `HTTP ${cliDeUsuario.status}, cliente ${cliDeUsuario.json?.data?.firstName}, usuario ${usuarioTras?.firstName} ${usuarioTras?.lastName}`);
 
   const cliInactivo = (await pedir('POST', '/clients', tokA, { firstName: 'Cliente', lastName: 'Inactivo', docType: 'CC', docNumber: '1020304080' })).json?.data;
-  await pedir('PATCH', `/clients/${cliInactivo?.id}/toggle-status`, tokA);
+  await pedir('PATCH', `/clients/${cliInactivo?.id}/toggle-status`, tokA, {});
   const comiDeCliente = await pedir('POST', '/commissions/agents', tokA, { name: 'Comisionista Encima', docTypeId: cc.id, docNumber: '1020304080' });
   const cliTras = (await pedir('GET', `/clients/${cliInactivo?.id}`, tokA)).json?.data;
   comprobar('persona compartida: el comisionista no reactiva ni renombra al cliente desactivado',

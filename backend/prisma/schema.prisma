@@ -265,7 +265,6 @@ model empresas {
   tramos_vuelo              tramos_vuelo[]
   usuarios                  usuarios[]
   ventas                    ventas[]
-  ventas_mensuales          ventas_mensuales[]
   vouchers_venta            vouchers_venta[]
   cotizaciones              cotizaciones[]
   detalle_cotizacion        detalle_cotizacion[]
@@ -1405,25 +1404,6 @@ enum CotizacionEstado {
   enviada
   aceptada
   rechazada
-}
-
-model ventas_mensuales {
-  id             Int    @id @default(autoincrement())
-  year           Int
-  month          Int
-  total          Float
-  count          Int
-  hoteles        Float?
-  vuelos         Float?
-  paquetes       Float?
-  seguros        Float?
-  transferencias Float?
-
-  empresa_id Int      @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
-  empresas   empresas @relation(fields: [empresa_id], references: [id])
-
-  @@unique([empresa_id, year, month])
-  @@index([empresa_id])
 }
 
 /// Spec 067: qué pasa con una pieza de equipaje en una tarifa.

@@ -107,7 +107,7 @@ const supplierCheck = check(supplierPlan);
 assert.deepEqual(supplierCheck.errors, {}, `plan por proveedor: avanza sin voucher, hotel ni vuelo (${supplierCheck.messages.join('; ')})`);
 assert(check({ ...supplierPlan, plans: [{ ...supplierPlan.plans[0], supplier: '' }] }).messages.some(text => text.includes('Proveedor (requerido)')), 'plan por proveedor: el proveedor sigue siendo obligatorio');
 
-const creditErrors = validateStep(3, { saleDate: '2000-01-01', total: 10, status: 'credito', creditDueDate: oldDay }, data, () => {}, true);
+const creditErrors = validateStep(3, { saleDate: '2000-01-01', total: 10, creditDueDate: oldDay }, data, () => {}, true);
 assert(creditErrors.creditDueDate, 'El vencimiento del crédito conserva el mínimo');
 
 console.log('Asistente: ventas históricas, permiso, orden de fechas y seis exclusiones, en orden.');

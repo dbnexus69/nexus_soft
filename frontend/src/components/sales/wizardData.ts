@@ -52,8 +52,6 @@ export interface WizardFormData {
   ta: string;
   iva: string;
   supplierCost: string;
-  status: string;
-  isCredit: boolean;
   creditDueDate: string;
   /** Spec 047: el día de la venta si es anterior a hoy (solo con `sales.backdate`); vacío = hoy. */
   saleDate?: string;
@@ -489,8 +487,6 @@ export const INITIAL_FORM: WizardFormData = {
   ta: "",
   iva: "",
   supplierCost: "",
-  status: "",
-  isCredit: false,
   creditDueDate: "",
   saleDate: "",
   tickets: [],

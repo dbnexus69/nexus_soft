@@ -2,6 +2,7 @@ import { todayInBogota } from "../../../utils/formatters";
 import { documentoDePersonaInvalido } from "../documentosDeLaVenta";
 import { ticketSchema } from "../../../validations/sales/ticketSchema";
 import type { WizardFormData } from "../wizardData";
+import { saleStatusFromPayments } from "../../../utils/saleStatus";
 import type { SaleProductId } from "../../../types";
 
 /**
@@ -574,23 +575,19 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
   if (step === 3) {
     if (!form.total || Number(form.total) <= 0) errs.total = "El valor total debe ser mayor a $0";
     
+    // El estado no se elige: sale de los pagos con la misma regla que el servidor.
+    const totalPagado = (form.payments || []).reduce((suma, p) => suma + (Number(p.amount) || 0), 0);
+    const estado = saleStatusFromPayments(totalPagado, Number(form.total) || 0);
+
     const hasPayments = form.payments && form.payments.length > 0;
-    if (form.status !== "credito" && !form.paymentMethod && !hasPayments) {
+    if (estado !== "credito" && !form.paymentMethod && !hasPayments) {
       errs.paymentMethod = "La forma de pago es obligatoria";
     }
-    
-    if (!form.status) {
-      errs.status = "El estado de la venta es obligatorio";
-    }
-    
+
     // Mismo criterio que el backend: es un crédito si lo pagado no cubre el
-    // total, sea cual sea el estado elegido a mano. Comprobarlo aquí evita que
-    // el asistente deje avanzar para recibir después un 422.
-    const totalPagado = (form.payments || []).reduce((suma, p) => suma + (Number(p.amount) || 0), 0);
-    const esCredito = form.status === "credito"
-      || form.status === "abonado"
-      || form.isCredit === true
-      || (Number(form.total) > 0 && totalPagado < Number(form.total) - 0.005);
+    // total. Comprobarlo aquí evita que el asistente deje avanzar para recibir
+    // después un 422.
+    const esCredito = estado !== "pagado";
     if (esCredito) {
       if (!form.creditDueDate) {
         errs.creditDueDate = "La fecha de vencimiento es obligatoria";

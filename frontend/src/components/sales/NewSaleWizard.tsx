@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { borradoresEnMemoria } from "../../utils/borradoresVenta";
 import { validateStep as validateWizardStep } from "./wizard/validateStep";
 import { todayInBogota } from "../../utils/formatters";
+import { saleStatusFromPayments } from "../../utils/saleStatus";
 import { useToast } from "../../context/ToastContext";
 import {
   User,
@@ -23,7 +24,6 @@ import { useAuth } from "../../context/AuthContext";
 import { useSalesContext } from "../../context/SalesContext";
 import { useSaleCalculations } from "../../hooks/useSaleCalculations";
 import {
-  Sale,
   SaleProductId,
   SALE_PRODUCTS,
 } from "../../types";
@@ -536,10 +536,11 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
       ? (form.payments.length === 1 ? form.payments[0].methodName : "Mixto")
       : form.paymentMethod;
 
-    let finalStatus = form.status;
-    if (form.status === "credito" && form.payments && form.payments.length > 0) {
-      finalStatus = "abonado";
-    }
+    // El estado lo decide el servidor con los pagos; se manda el mismo, derivado con su réplica.
+    const finalStatus = saleStatusFromPayments(
+      (form.payments || []).reduce((suma, p) => suma + (Number(p.amount) || 0), 0),
+      Number(form.total) || 0,
+    );
 
     const mappedInsurances = form.insurances.map(ins => ({
       ...ins,
@@ -563,7 +564,7 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
       })),
       // Spec 047: el día de la venta si es anterior a hoy; el servidor exige el permiso. No es el `date` de arriba.
       ...(form.saleDate ? { saleDate: form.saleDate } : {}),
-      status: finalStatus as Sale["status"],
+      status: finalStatus,
       // Sin ver responsables el campo no se muestra: uno que quedó en un borrador no se envía (spec 033).
       responsableId: verResponsables && form.responsableId ? Number(form.responsableId) : undefined,
       observations: fullObservations,
@@ -584,7 +585,7 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
       visaData: form.visas.length > 0 ? form.visas : undefined,
       passportData: form.passports.length > 0 ? form.passports : undefined,
       petServiceData: form.petServices.length > 0 ? form.petServices : undefined,
-      isCredit: form.isCredit,
+      isCredit: finalStatus !== "pagado",
       // Se envía siempre que esté puesta. Antes iba condicionada a `isCredit`,
       // y ese indicador se apaga al elegir "pagado" a mano, así que la fecha se
       // descartaba justo en el caso en el que el backend la exige.

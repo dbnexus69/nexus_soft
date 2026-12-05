@@ -49,7 +49,11 @@ const baseSale = {
   supplierCost: dinero,
   paymentMethod: id,
   payments: z.array(paymentSchema).optional(),
-  status: z.enum(['credito', 'abonado', 'pagado', 'anulado']).optional(),
+  // Solo informa a `esVentaACredito`: el estado lo decide `recalcularVenta`. Anular es `voidSale`, con motivo y
+  // permiso `sales.delete`; aceptarlo aquí creaba ventas ya anuladas que el recálculo conservaba.
+  status: z.enum(['credito', 'abonado', 'pagado'], {
+    errorMap: () => ({ message: 'Estado inválido. Una venta se anula con POST /sales/:id/cancellation' }),
+  }).optional(),
   isCredit: z.boolean().optional(),
   creditDueDate: fecha,
   observations: z.string().nullable().optional(),

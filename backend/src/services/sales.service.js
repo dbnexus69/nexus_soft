@@ -265,7 +265,7 @@ class SalesService {
   async createSale(body, alcance = {}) {
     const {
       clientId, asesorId, total, paymentMethod, payments = [],
-      status = 'credito', isCredit = false, creditDueDate,
+      isCredit = false, creditDueDate,
       observations, products = [], responsableId,
       commissionAgentId, commissionAgentAmount, commissionAgentRetentionPercentage,
       ta = 0, supplierCost = 0,
@@ -368,7 +368,9 @@ class SalesService {
           monto_comision_neto: comisionNeta(commissionAgentAmount, commissionAgentRetentionPercentage),
           comision_liquidada: false,
           metodo_pago_principal_id,
-          status,
+          // Provisional: `recalcularVenta` lo deriva de los pagos más abajo. El del cuerpo no se usa, porque
+          // un `anulado` aquí lo conservaría el recálculo y saldría una venta anulada sin pasar por `voidSale`.
+          status: 'credito',
           es_credito: Boolean(isCredit),
           fecha_vence_credito: creditDueDate ? new Date(creditDueDate) : null,
           monto_pagado_credito: aCentimos(payments.reduce((s, p) => s + Number(p.amount || 0), 0)),

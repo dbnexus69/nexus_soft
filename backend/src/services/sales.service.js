@@ -758,6 +758,8 @@ class SalesService {
       const venta = await tx.ventas.findFirst({ where: { id: saleId, deleted_at: null }, select: { status: true } });
       // Una venta pagada ya está cerrada; una revisada siempre lo está. La pantalla aplica la misma regla.
       if (venta?.status === 'pagado') throw new BadRequestError('No se puede borrar un abono de una venta pagada');
+      // Una anulada conserva sus pagos: registran dinero que entró, y devolverlo es otra operación (`voidSale`).
+      if (venta?.status === 'anulado') throw new BadRequestError('No se puede borrar un abono de una venta anulada');
       const pago = await tx.pagos_venta.findUnique({
         where: { id: paymentId },
         select: { id: true, venta_id: true },

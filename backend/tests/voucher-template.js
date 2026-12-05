@@ -60,7 +60,9 @@ const longPackage = sectionBlock(planSection, { ...plan, guests: Array.from({ le
 const lockedFlags = [...breakableAncestors(longPackage, 'Pasajero 60'), ...breakableAncestors(longPackage, 'FINAL')];
 comprobar('paquete largo: pasajeros y observaciones pueden pasar de página', lockedFlags.length === 2 && lockedFlags.every(locked => !locked), lockedFlags.every(locked => !locked) ? '' : JSON.stringify(lockedFlags));
 comprobar('paquete: encabezado y fichas siguen juntos', breakableAncestors(longPackage, 'HOT123').every(Boolean));
-comprobar('paquete por proveedor: conserva su tarjeta de pares', renderPackage({ packageType: 'supplier', planName: 'Crucero' }).includes('Por proveedor'));
+// Desde el ajuste del 2026-11-28 (spec 060) la tarjeta de pares solo lleva el nombre del plan.
+const supplierPackage = renderPackage({ packageType: 'supplier', planName: 'Crucero', guests: [{ name: 'Ana' }] });
+comprobar('paquete por proveedor: conserva su tarjeta de pares, solo con el plan', supplierPackage.includes('"PLAN"') && supplierPackage.includes('Crucero') && !supplierPackage.includes('Ana'));
 comprobar('voucher y cotización invalidan los PDF con el paquete anterior', require('../src/services/voucher/template').TEMPLATE_VERSION >= 12 && require('../src/services/quotes/template').TEMPLATE_VERSION >= 8);
 
 // Spec 055, opción A: el alojamiento con encabezado, ficha de estadía con su reserva y ficha de huéspedes.

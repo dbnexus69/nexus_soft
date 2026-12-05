@@ -8,6 +8,18 @@ import { Badge } from "../ui/Badge";
 import { formatCurrency, formatDate, formatSaleId, getAvatarGradient } from "../../utils/formatters";
 import { Sale } from "../../types";
 
+/**
+ * Las etiquetas del listado, las mismas que el filtro de `Sales.tsx`. El `Record` obliga a dar una a cada
+ * estado del tipo: un estado nuevo sin etiqueta no compila. Si aun así llega uno desconocido, se ve tal cual;
+ * antes caía en «En Crédito» y se mostraba como deuda.
+ */
+const ETIQUETA_ESTADO: Record<Sale["status"], string> = {
+  credito: "En Crédito",
+  abonado: "Abonado",
+  pagado: "Finalizado",
+  anulado: "Anulado",
+};
+
 interface SalesTableProps {
   sales: Sale[];
   onViewDetail: (sale: Sale) => void;
@@ -106,13 +118,7 @@ export default function SalesTable({
               <div className="flex flex-col gap-1">
                 <div className="flex items-center gap-1">
                   <Badge variant={sale.status} className="uppercase text-xs font-black">
-                    {sale.status === "pagado"
-                      ? "Finalizado"
-                      : sale.status === "abonado"
-                        ? "Abonado"
-                        : sale.status === "anulado"
-                          ? "Anulado"
-                          : "En Crédito"}
+                    {ETIQUETA_ESTADO[sale.status] ?? sale.status}
                   </Badge>
                   {/* El sello se ve siempre; marcar, solo quien puede revisar (spec 025, H1). */}
                   {sale.status === "pagado" && (sale.isReviewed || onReviewStatusChange) && (

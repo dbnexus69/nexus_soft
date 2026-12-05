@@ -1,6 +1,6 @@
 import { ListToolbar } from "../components/ui/ListToolbar";
 import { CreateButton } from "../components/ui/CreateButton";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import * as api from "../api";
 import {
@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   CreditCard,
   FileText,
+  FilePen,
   Loader2,
   X,
 } from "lucide-react";
@@ -30,6 +31,13 @@ import SaleDetailModal from "../components/sales/SaleDetailModal";
 import SalePaymentsModal from "../components/sales/SalePaymentsModal";
 import SalesTable from "../components/sales/SalesTable";
 import CreditDashboard from "../components/sales/CreditDashboard";
+import SaleDraftsTable from "../components/sales/drafts/SaleDraftsTable";
+import { useRegisterSaleDraft } from "../components/sales/drafts/useRegisterSaleDraft";
+import { ConfirmDialog } from "../components/ui/ConfirmDialog";
+import { useToast } from "../context/ToastContext";
+import { useSaleDrafts, type OpenedSaleDraft } from "../hooks/useSaleDrafts";
+import { localDraftKey } from "../utils/saleDraftStorage";
+import type { SaleDraftSummary } from "../api/saleDrafts";
 import { getLinkIcon } from '../components/layout/navigation';
 
 export default function Sales() {
@@ -79,12 +87,97 @@ export default function Sales() {
   // La pestaña viaja en la URL: así se puede enlazar directamente a la cartera
   // —lo hace el desglose del panel— y el botón de atrás del navegador funciona.
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab: 'list' | 'credit' = searchParams.get('tab') === 'credit' ? 'credit' : 'list';
-  const setActiveTab = (tab: 'list' | 'credit') => {
+  type SalesTab = 'list' | 'credit' | 'drafts';
+  const tabParam = searchParams.get('tab');
+  const activeTab: SalesTab = tabParam === 'credit' ? 'credit' : tabParam === 'drafts' && canCreate('sales') ? 'drafts' : 'list';
+  const setActiveTab = (tab: SalesTab) => {
     const siguiente = new URLSearchParams(searchParams);
-    if (tab === 'credit') siguiente.set('tab', 'credit');
-    else siguiente.delete('tab');
+    if (tab === 'list') siguiente.delete('tab');
+    else siguiente.set('tab', tab);
     setSearchParams(siguiente, { replace: true });
+  };
+
+  // Borradores de venta (spec 068): los propios, en su pestaña; «Continuar» abre el asistente con uno.
+  const { error: toastError } = useToast();
+  const draftLocalKey = useCallback((draftId: number) => localDraftKey(user?.empresaId, user?.id, draftId), [user?.empresaId, user?.id]);
+  const { drafts, loading: loadingDrafts, reload: reloadDrafts, openDraft, discardDraft } = useSaleDrafts(draftLocalKey);
+  const [wizardDraft, setWizardDraft] = useState<OpenedSaleDraft | null>(null);
+  // Un borrador listo se abre en «Pago», para revisarlo y finalizar; uno incompleto, en el paso donde le falta algo.
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
+  const [discardConfirm, setDiscardConfirm] = useState<SaleDraftSummary | null>(null);
+  const { register: registerDraft, registeringId } = useRegisterSaleDraft(openDraft, draftLocalKey);
+  const [registerConfirm, setRegisterConfirm] = useState<SaleDraftSummary | null>(null);
+  const [isDiscarding, setIsDiscarding] = useState(false);
+  useEffect(() => {
+    if (activeTab === 'drafts') reloadDrafts();
+  }, [activeTab, reloadDrafts]);
+  const handleContinueDraft = async (draft: SaleDraftSummary) => {
+    try {
+      const opened = await openDraft(draft.id);
+      if (!opened) return;
+      setWizardDraft(opened);
+      setWizardStep(draft.isReady ? 3 : 1);
+      setIsWizardOpen(true);
+    } catch (err: any) {
+      toastError(err?.response?.data?.error?.message || "No se pudo abrir el borrador");
+      reloadDrafts();
+    }
+  };
+  const handleDiscardDraft = async () => {
+    if (!discardConfirm) return;
+    setIsDiscarding(true);
+    try {
+      await discardDraft(discardConfirm.id);
+      setDiscardConfirm(null);
+    } catch (err: any) {
+      toastError(err?.response?.data?.error?.message || "No se pudo descartar el borrador");
+    } finally {
+      setIsDiscarding(false);
+    }
+  };
+  const showSuccessBanner = (msg: string) => {
+    setSuccessMessage(msg);
+    setShowSuccess(true);
+    setTimeout(() => setShowSuccess(false), 3000);
+  };
+  /**
+   * «Registrar venta» de un borrador listo (spec 068), tras confirmarlo. Si al revalidarlo le falta algo (cambió un
+   * catálogo o el día), se abre en el asistente en el paso que falla, en vez de enviar una venta que el servidor
+   * rechazaría.
+   */
+  const handleRegisterDraft = async () => {
+    if (!registerConfirm) return;
+    const draft = registerConfirm;
+    try {
+      const result = await registerDraft(draft.id);
+      setRegisterConfirm(null);
+      if (!result) return;
+      if (result.kind === 'incomplete') {
+        toastError("Al borrador le falta algo para ser venta: se abre en el paso que hay que revisar");
+        setWizardDraft(result.draft);
+        setWizardStep(result.step);
+        setIsWizardOpen(true);
+      } else {
+        showSuccessBanner(`Venta N.º ${formatSaleId(result.numero)} registrada. Los vouchers se adjuntan desde su detalle.`);
+      }
+      reloadDrafts();
+    } catch (err: any) {
+      setRegisterConfirm(null);
+      toastError(`No se pudo registrar la venta: ${err?.response?.data?.error?.message || "error desconocido"}`);
+      reloadDrafts();
+    }
+  };
+  const closeWizard = () => {
+    setIsWizardOpen(false);
+    setFromQuoteId(undefined);
+    setWizardDraft(null);
+    setWizardStep(1);
+  };
+  /** Tras «Guardar borrador»: se cierra el asistente y se enseña la pestaña donde quedó. */
+  const handleDraftSaved = () => {
+    closeWizard();
+    if (activeTab === 'drafts') reloadDrafts();
+    else setActiveTab('drafts');
   };
   const [voidConfirm, setVoidConfirm] = useState<Sale | null>(null);
   const [voidReason, setVoidReason] = useState("");
@@ -271,6 +364,7 @@ export default function Sales() {
         tabs={[
           { id: 'list', label: 'Ventas', icon: FileText, onSelect: () => setActiveTab('list') },
           { id: 'credit', label: 'Cobros', icon: CreditCard, onSelect: () => setActiveTab('credit') },
+          ...(canCreate('sales') ? [{ id: 'drafts', label: 'Borradores', icon: FilePen, onSelect: () => setActiveTab('drafts') }] : []),
         ]}
       />
 
@@ -385,6 +479,23 @@ export default function Sales() {
               />
           </Card>
         </>
+      ) : activeTab === 'drafts' ? (
+        // Spec 064: panel blanco con borde, sin fondo tintado, radio de más ni entrada animada (la pestaña Ventas
+        // conserva el suyo hasta su fase).
+        <Card className="overflow-hidden">
+          <ListToolbar
+            title="Mis borradores"
+            actions={<CreateButton label="Nueva venta" onClick={handleOpenNewSale} />}
+          />
+          <SaleDraftsTable
+            drafts={drafts}
+            loading={loadingDrafts}
+            onContinue={handleContinueDraft}
+            onRegister={setRegisterConfirm}
+            onDiscard={setDiscardConfirm}
+            registeringId={registeringId}
+          />
+        </Card>
       ) : (
         <CreditDashboard />
       )}
@@ -394,13 +505,19 @@ export default function Sales() {
       {/* ===== WIZARD MODAL (Nueva Venta) ===== */}
       <Modal
         isOpen={isWizardOpen}
-        onClose={() => setIsWizardOpen(false)}
-        title="Nueva Venta"
+        onClose={closeWizard}
+        title={wizardDraft ? "Completar borrador" : "Nueva venta"}
         size="panel"
       >
         <NewSaleWizard
+          // Otro borrador es otro formulario: el asistente se monta de nuevo.
+          key={wizardDraft?.id ?? 'new'}
           fromQuoteId={fromQuoteId}
-          onClose={() => { setIsWizardOpen(false); setFromQuoteId(undefined); }}
+          serverDraft={wizardDraft ?? undefined}
+          initialStep={wizardStep}
+          onDraftsChanged={reloadDrafts}
+          onDraftSaved={handleDraftSaved}
+          onClose={closeWizard}
           onSuccess={(msg) => {
             setFromQuoteId(undefined);
             setSuccessMessage(msg);
@@ -409,6 +526,31 @@ export default function Sales() {
           }}
         />
       </Modal>
+
+      <ConfirmDialog
+        isOpen={!!discardConfirm}
+        title="Descartar borrador"
+        confirmLabel="Descartar borrador"
+        variant="danger"
+        busy={isDiscarding}
+        onConfirm={handleDiscardDraft}
+        onCancel={() => setDiscardConfirm(null)}
+      >
+        Se borra el borrador {discardConfirm?.clientName ? `de ${discardConfirm.clientName}` : "sin cliente"} con todo lo que tenga. No se puede recuperar.
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        isOpen={!!registerConfirm}
+        title="Registrar venta"
+        confirmLabel="Registrar venta"
+        variant="primary"
+        busy={registeringId !== null}
+        onConfirm={handleRegisterDraft}
+        onCancel={() => setRegisterConfirm(null)}
+      >
+        Se registra la venta {registerConfirm?.clientName ? `de ${registerConfirm.clientName}` : ""} con la fecha de hoy y
+        el borrador desaparece. Los vouchers del proveedor se adjuntan después, desde el detalle de la venta.
+      </ConfirmDialog>
 
       {/* ===== ABONOS ===== */}
       <SalePaymentsModal

@@ -238,6 +238,7 @@ model empresas {
   paquete_vuelo             paquete_vuelo[]
   paquetes                  paquetes[]
   documentos_proveedor      documentos_proveedor[]
+  sale_drafts               sale_drafts[]
   pasajeros_detalle         pasajeros_detalle[]
   permisos_rol              permisos_rol[]
   personas                  personas[]
@@ -508,6 +509,29 @@ model documentos_proveedor {
   @@unique([id, empresa_id])
   @@unique([empresa_id, numero])
   @@index([empresa_id, proveedor_id])
+}
+
+model sale_drafts {
+  id             Int      @id @default(autoincrement())
+  /// Su dueño: solo él lo ve y lo completa (spec 068). Nunca nulo: suplantando no se guardan borradores.
+  user_id        Int
+  /// El formulario del asistente tal cual, sin archivos. No se valida: todos sus campos son opcionales hasta
+  /// que se completa la venta por `POST /sales` con `draftId`.
+  data           Json
+  /// Resumen para el listado, calculado al guardar (`services/saleDrafts/summary.js`).
+  client_name    String?
+  total          Float    @default(0)
+  services_count Int      @default(0)
+  /// Si ya cumple todo lo que exige una venta, según el asistente al guardar. Solo una indicación.
+  is_ready       Boolean  @default(false)
+  created_at     DateTime @default(now())
+  updated_at     DateTime @default(now())
+  usuarios       usuarios @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  empresa_id     Int      @default(dbgenerated("NULLIF(current_setting('app.empresa_id', true), '')::integer"))
+  empresas       empresas @relation(fields: [empresa_id], references: [id])
+
+  @@unique([id, empresa_id])
+  @@index([empresa_id, user_id, updated_at(sort: Desc)])
 }
 
 model paquetes {
@@ -1195,6 +1219,7 @@ model usuarios {
   logs_usuarios             logs_usuarios[]
   paquetes                  paquetes[]
   documentos_proveedor      documentos_proveedor[]
+  sale_drafts               sale_drafts[]
   responsables              responsables[]
   sesiones                  sesiones[]
   suplantaciones            suplantaciones[]

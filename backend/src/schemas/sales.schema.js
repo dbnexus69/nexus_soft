@@ -38,6 +38,8 @@ const productArrays = productArraysDe({ mensajeMax: 'Demasiados productos de est
 
 const baseSale = {
   quoteId: z.number().int().positive().optional(),
+  // Spec 068: el borrador que se completa. La venta lo borra en su misma transacción.
+  draftId: z.number().int().positive().optional(),
   // Spec 047: el día de la venta, si es anterior a hoy (exige `sales.backdate`). No es el `date` que el asistente
   // ya enviaba (la fecha del navegador), que se ignora.
   saleDate: dayOnly,
@@ -49,7 +51,11 @@ const baseSale = {
   supplierCost: dinero,
   paymentMethod: id,
   payments: z.array(paymentSchema).optional(),
-  status: z.enum(['credito', 'abonado', 'pagado', 'anulado']).optional(),
+  // Solo informa a `esVentaACredito`: el estado lo decide `recalcularVenta`. Anular es `voidSale`, con motivo y
+  // permiso `sales.delete`; aceptarlo aquí creaba ventas ya anuladas que el recálculo conservaba.
+  status: z.enum(['credito', 'abonado', 'pagado'], {
+    errorMap: () => ({ message: 'Estado inválido. Una venta se anula con POST /sales/:id/cancellation' }),
+  }).optional(),
   isCredit: z.boolean().optional(),
   creditDueDate: fecha,
   observations: z.string().nullable().optional(),

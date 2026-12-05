@@ -231,6 +231,14 @@ async function main() {
   comprobar('…ni si ya está revisada: 400', (await estadoDe('DELETE', `/sales/${pagada.id}/payments/${pagoPagada}`, tokA)) === 400);
   const filaPagada = await admin.ventas.findUnique({ where: { id: pagada.id } });
   comprobar('…y sigue pagada y revisada', filaPagada.status === 'pagado' && filaPagada.is_reviewed === true, `${filaPagada.status}/${filaPagada.is_reviewed}`);
+  // Una anulada conserva sus pagos: registran dinero que entró, y devolverlo es otra operación.
+  const anulada = (await pedir('POST', '/sales', tokA, ventaMinima(cliA.id, { payments: [{ amount: 500 }] }))).json?.data;
+  const pagoAnulada = await idPagoDe(anulada.id, tokA);
+  await pedir('POST', `/sales/${anulada.id}/cancellation`, tokA, { reason: 'Prueba de abonos de una anulada' });
+  comprobar('de una venta anulada no se borra: 400', (await estadoDe('DELETE', `/sales/${anulada.id}/payments/${pagoAnulada}`, tokA)) === 400);
+  const filaAnulada = await admin.ventas.findUnique({ where: { id: anulada.id } });
+  const pagosAnulada = await admin.pagos_venta.count({ where: { venta_id: anulada.id } });
+  comprobar('…y sigue anulada con su abono', filaAnulada.status === 'anulado' && pagosAnulada === 1, `${filaAnulada.status}/${pagosAnulada}`);
 
   console.log('\n  H10 · eliminar ventas');
   comprobar('eliminar una venta ya no existe: 404', (await estadoDe('DELETE', `/sales/${pagada.id}`, tokA)) === 404);

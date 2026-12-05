@@ -19,7 +19,7 @@ import { Step2Products } from "../components/sales/steps/Step2Products";
 import { ProductFormsModal } from "../components/sales/wizard/ProductFormsModal";
 import { ServiceRow } from "../components/sales/detail/ServiceRow";
 import { PackageDocument } from "../components/sales/detail/PackageDocument";
-import { olvidarBorradorEnMemoria } from "../components/sales/NewSaleWizard";
+import { localDraftKey, writeLocalDraft } from "../utils/saleDraftStorage";
 import { useQuotesContext } from "../context/QuotesContext";
 import { usePermissions } from "../context/PermissionsContext";
 import { useAuth } from "../context/AuthContext";
@@ -321,7 +321,7 @@ export default function Quotes() {
     setErrorMsg("");
     try {
       const borrador = await api.convertQuoteToSale(q.id);
-      const draftKey = `nexus_new_sale_draft_${user?.empresaId || "sin-empresa"}_${user?.id || "unknown"}`;
+      const draftKey = localDraftKey(user?.empresaId, user?.id);
 
       // La cotización puede no tener cliente (no es obligatorio): si no lo tenía, el
       // asistente lo pide igual que en cualquier venta nueva, en su primer paso.
@@ -340,11 +340,9 @@ export default function Quotes() {
       }
       form.selectedProducts = seleccionadas;
 
-      localStorage.setItem(draftKey, JSON.stringify(form));
-      // Si un asistente anterior quedó abierto (y cerrado sin terminar la venta) para
-      // otra cotización, su copia en memoria pesa más que este localStorage recién
-      // escrito — sin esto, el asistente seguía mostrando la cotización vieja.
-      olvidarBorradorEnMemoria(draftKey);
+      // También en memoria: si un asistente anterior quedó cerrado sin terminar la venta, su copia en memoria
+      // pesaría más que la de localStorage y el asistente seguiría mostrando la venta vieja.
+      writeLocalDraft(draftKey, { form });
       navigate(`/sales?fromQuote=${q.id}`);
     } catch (err: any) {
       setErrorMsg(err?.response?.data?.error?.message || "No se pudo convertir la cotización");

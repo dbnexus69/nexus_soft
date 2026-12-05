@@ -11,6 +11,7 @@ import { Badge } from "../ui/Badge";
 import { Input, Select, FormField, CurrencyInput } from "../ui/Form";
 import * as api from "../../api";
 import { formatSaleId, formatCurrency, formatDate } from "../../utils/formatters";
+import { saleStatusFromPayments } from "../../utils/saleStatus";
 import { Sale, Client, PaymentRecord } from "../../types";
 
 const ETIQUETA_ESTADO: Record<string, string> = {
@@ -169,11 +170,9 @@ export default function SalePaymentsModal({
   // solo ofrecía ese mismo valor, y el PUT al que se enviaba lo ignoraba. Tres
   // capas para no mover un dato.
   //
-  // La regla es la del backend —`estadoSegunPago` en services/saleTotals.js—,
-  // copiada al carácter para que la interfaz no anuncie un estado distinto del
-  // que va a quedar guardado.
-  const estado =
-    totalPaidAmount >= totalSaleAmount ? "pagado" : totalPaidAmount > 0 ? "abonado" : "credito";
+  // La regla es la del backend (`saleStatusFromPayments`), para que la interfaz
+  // no anuncie un estado distinto del que va a quedar guardado.
+  const estado = saleStatusFromPayments(totalPaidAmount, totalSaleAmount);
 
   if (!isOpen || !saleProp) return null;
 

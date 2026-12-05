@@ -10,6 +10,8 @@ import { todayStr, todayInBogota, formatDate } from "../../../utils/formatters";
 import type { WizardFormData, SetField } from "../wizardData";
 import type { AppData } from "../../../types";
 import { usePermissions } from "../../../context/PermissionsContext";
+import { Badge } from "../../ui/Badge";
+import { saleStatusFromPayments, saleStatusLabel } from "../../../utils/saleStatus";
 
 interface Props { form: WizardFormData; set: SetField; data: AppData; errors: Record<string, string> }
 
@@ -41,6 +43,8 @@ export function Step3Payment({ form, set, data, errors }: Props) {
   const paymentsList = form.payments || [];
   const totalPaid = paymentsList.reduce((sum: number, p: any) => sum + Number(p.amount), 0);
   const remaining = totalSale - totalPaid;
+  const estado = saleStatusFromPayments(totalPaid, totalSale);
+  const aCredito = estado !== "pagado";
 
   // Autofill amount with remaining balance when payment method is selected (triggered once per selection)
   useEffect(() => {
@@ -123,41 +127,6 @@ export function Step3Payment({ form, set, data, errors }: Props) {
     set("payments", updated);
   };
 
-  // Automated state handler based on payment progress
-  useEffect(() => {
-    if (totalSale === 0) return;
-
-    if (totalPaid === 0) {
-      if (form.status !== "credito") {
-        set("status", "credito");
-        set("isCredit", true);
-      }
-    } else if (totalPaid >= totalSale) {
-      if (form.status !== "pagado") {
-        set("status", "pagado");
-        set("isCredit", false);
-      }
-    } else {
-      // Partial payment: if currently on completed (pagado) state, force it back to abonado (Abonada)
-      if (form.status !== "abonado" && form.status !== "credito") {
-        set("status", "abonado");
-        set("isCredit", true);
-      }
-    }
-  }, [totalPaid, totalSale, form.status, set]);
-
-  const getStatusOptions = () => {
-    if (totalSale > 0 && totalPaid >= totalSale) {
-      return [{ value: "pagado", label: "Completada" }];
-    }
-    if (totalPaid > 0 && totalPaid < totalSale) {
-      return [
-        { value: "credito", label: "Crédito" },
-        { value: "abonado", label: "Abonada" },
-      ];
-    }
-    return [{ value: "credito", label: "Crédito" }];
-  };
 
   return (
     <div className="space-y-6">
@@ -324,20 +293,15 @@ export function Step3Payment({ form, set, data, errors }: Props) {
 
       {/* CONFIGURACIÓN DEL ESTADO Y CRÉDITO */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <FormField label="Estado de la venta *" error={errors.status}>
-          <Combobox
-            value={form.status}
-            onChange={(val) => {
-              set("status", val);
-              set("isCredit", val === "credito" || val === "abonado");
-            }}
-            placeholder="Selecciona un estado..."
-            options={getStatusOptions()}
-            error={errors.status}
-          />
+        {/* El estado no se elige: lo deciden los pagos, igual que en el servidor (`saleStatusFromPayments`). */}
+        <FormField label="Estado de la venta">
+          <div className="flex min-h-10 items-center gap-2">
+            <Badge variant={estado}>{saleStatusLabel(estado)}</Badge>
+            <span className="text-xs text-slate-500 dark:text-slate-400">Según los abonos registrados</span>
+          </div>
         </FormField>
 
-        {(form.status === "credito" || form.status === "abonado") && (
+        {aCredito && (
           <FormField label="Fecha límite del crédito *" error={errors.creditDueDate}>
             <DatePicker
               value={form.creditDueDate}
@@ -351,7 +315,7 @@ export function Step3Payment({ form, set, data, errors }: Props) {
         )}
 
         {/* Responsable (Sólo si es crédito o abonado) */}
-        {verResponsables && (form.status === "credito" || form.status === "abonado") && (
+        {verResponsables && aCredito && (
           <FormField label="Deudor">
             <AsyncCombobox
               value={form.responsableName || ""}

@@ -21,6 +21,7 @@ const { getCreditPortfolio, getClientCredits } = require('./ventasCartera');
 const { escribirProductos } = require('./saleProducts');
 const { idPorNombre } = require('../utils/idPorNombre');
 const { insensitiveEquals } = require('../utils/insensitiveEquals');
+const { consumeSaleDraft } = require('./saleDrafts');
 
 /**
  * La fecha anterior de una venta nueva y la de sus abonos (spec 047), o `null` si la venta es de hoy.
@@ -265,11 +266,11 @@ class SalesService {
   async createSale(body, alcance = {}) {
     const {
       clientId, asesorId, total, paymentMethod, payments = [],
-      status = 'credito', isCredit = false, creditDueDate,
+      isCredit = false, creditDueDate,
       observations, products = [], responsableId,
       commissionAgentId, commissionAgentAmount, commissionAgentRetentionPercentage,
       ta = 0, supplierCost = 0,
-      ticketData = [], quoteId, saleDate,
+      ticketData = [], quoteId, draftId, saleDate,
     } = body;
 
     // Fecha anterior (spec 047): el día de la venta y el de cada abono, ya validados.
@@ -368,7 +369,9 @@ class SalesService {
           monto_comision_neto: comisionNeta(commissionAgentAmount, commissionAgentRetentionPercentage),
           comision_liquidada: false,
           metodo_pago_principal_id,
-          status,
+          // Provisional: `recalcularVenta` lo deriva de los pagos más abajo. El del cuerpo no se usa, porque
+          // un `anulado` aquí lo conservaría el recálculo y saldría una venta anulada sin pasar por `voidSale`.
+          status: 'credito',
           es_credito: Boolean(isCredit),
           fecha_vence_credito: creditDueDate ? new Date(creditDueDate) : null,
           monto_pagado_credito: aCentimos(payments.reduce((s, p) => s + Number(p.amount || 0), 0)),
@@ -394,6 +397,12 @@ class SalesService {
         if (enlazada.count === 0) {
           throw new ConflictError('La cotización no está aceptada, ya tiene una venta o no se puede convertir');
         }
+      }
+
+      // Completar un borrador (spec 068): se borra aquí, así que si la venta falla sigue intacto y si se crea ya
+      // no está. Un borrador que ya no existe (completado en otra pestaña) es un 409 que la deshace entera.
+      if (draftId !== undefined && draftId !== null) {
+        await consumeSaleDraft(tx, draftId, alcance.user.id);
       }
 
       // Los productos y sus personas, a razón de una inserción por tabla (saleProducts.js).
@@ -756,6 +765,8 @@ class SalesService {
       const venta = await tx.ventas.findFirst({ where: { id: saleId, deleted_at: null }, select: { status: true } });
       // Una venta pagada ya está cerrada; una revisada siempre lo está. La pantalla aplica la misma regla.
       if (venta?.status === 'pagado') throw new BadRequestError('No se puede borrar un abono de una venta pagada');
+      // Una anulada conserva sus pagos: registran dinero que entró, y devolverlo es otra operación (`voidSale`).
+      if (venta?.status === 'anulado') throw new BadRequestError('No se puede borrar un abono de una venta anulada');
       const pago = await tx.pagos_venta.findUnique({
         where: { id: paymentId },
         select: { id: true, venta_id: true },

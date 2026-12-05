@@ -38,6 +38,8 @@ const productArrays = productArraysDe({ mensajeMax: 'Demasiados productos de est
 
 const baseSale = {
   quoteId: z.number().int().positive().optional(),
+  // Spec 068: el borrador que se completa. La venta lo borra en su misma transacción.
+  draftId: z.number().int().positive().optional(),
   // Spec 047: el día de la venta, si es anterior a hoy (exige `sales.backdate`). No es el `date` que el asistente
   // ya enviaba (la fecha del navegador), que se ignora.
   saleDate: dayOnly,

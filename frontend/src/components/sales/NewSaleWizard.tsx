@@ -1,8 +1,11 @@
 import { useState, useEffect } from "react";
-import { borradoresEnMemoria } from "../../utils/borradoresVenta";
+import { localDraftKey, readLocalDraft, writeLocalDraft, removeLocalDraft } from "../../utils/saleDraftStorage";
+import { useSaveSaleDraft, type ServerDraftRef } from "./wizard/useSaveSaleDraft";
 import { validateStep as validateWizardStep } from "./wizard/validateStep";
 import { todayInBogota } from "../../utils/formatters";
-import { saleStatusFromPayments } from "../../utils/saleStatus";
+import { buildSalePayload } from "./wizard/buildSalePayload";
+import { firstIncompleteStep } from "./wizard/saleReadiness";
+import { normalizeDraft } from "./wizard/normalizeDraft";
 import { useToast } from "../../context/ToastContext";
 import {
   User,
@@ -16,7 +19,7 @@ import {
   ChevronDown,
   Loader2,
   AlertCircle,
-  X, Link2,
+  X, Link2, Save,
 } from "lucide-react";
 
 import { useData } from "../../context/DataContext";
@@ -61,13 +64,13 @@ import {
   INITIAL_RESTAURANT,
   INITIAL_VISA,
   INITIAL_PASSPORT,
-  INITIAL_PET_SERVICE, splitLegacyItem, resolveField, type SetField } from "./wizardData";
+  INITIAL_PET_SERVICE, resolveField, type SetField } from "./wizardData";
 import { Button } from "../ui/Button";
 import { Step1Client } from "./steps/Step1Client";
 import { Step2Products } from "./steps/Step2Products";
 import { Step3Payment } from "./steps/Step3Payment";
 import { ProductFormsModal, PRODUCT_MAP } from "./wizard";
-import { todayStr, formatSaleId } from "../../utils/formatters";
+import { formatSaleId } from "../../utils/formatters";
 import * as api from "../../api";
 import type { VentaCreada } from "../../api/sales";
 import { MAX_PRODUCT_VOUCHERS } from "../../types";
@@ -78,6 +81,17 @@ interface Props {
   onSuccess: (msg: string) => void;
   /** Si la venta viene de "Convertir en venta" (spec 007), el id de la cotización a enlazar al terminar. */
   fromQuoteId?: number;
+  /**
+   * Un borrador del servidor que se retoma (spec 068), con el formulario ya elegido entre su copia local y la del
+   * servidor (`utils/saleDraftStorage.ts::pickDraftToOpen`). Sin él, es una venta nueva.
+   */
+  serverDraft?: ServerDraftRef & { form: WizardFormData };
+  /** Cuando se completa un borrador: la pestaña «Borradores» tiene que recargar. */
+  onDraftsChanged?: () => void;
+  /** Tras «Guardar borrador»: quien abrió el asistente lo cierra y enseña dónde quedó. Sin él, solo se cierra. */
+  onDraftSaved?: () => void;
+  /** El paso en que se abre: un borrador listo para registrar se abre en «Pago», para revisarlo y finalizar. */
+  initialStep?: 1 | 2 | 3;
 }
 
 const STEPS = [
@@ -90,31 +104,6 @@ const STEPS = [
  * Un voucher adjunto llega del formulario como data URL (`VoucherField` lo lee
  * con FileReader). Para subirlo como archivo hay que devolverlo a binario.
  */
-/**
- * Un borrador guardado antes de la spec 012 traía la reserva arriba del tiquete: se le pasa al titular si no tiene.
- * El asiento suelto de cada pasajero (`asiento`) se ignora: ahora va uno por tramo (`asientos`).
- */
-function normalizeDraft(form: WizardFormData): WizardFormData {
-  // Spec 048: los momentos de un borrador anterior van en día + hora por separado.
-  const splitFields = Object.fromEntries(
-    (Object.keys(form) as (keyof WizardFormData)[])
-      .filter((k) => Array.isArray(form[k]) && k !== 'selectedProducts' && k !== 'payments')
-      .map((k) => [k, (form[k] as unknown[]).map(splitLegacyItem)]),
-  ) as Partial<WizardFormData>;
-  form = { ...form, ...splitFields };
-  return {
-    ...form,
-    tickets: (form.tickets || []).map((t) => {
-      if (!t.reservationNumber) return t;
-      const iTitular = Math.max(0, (t.passengers || []).findIndex((p) => p.esTitular));
-      return {
-        ...t,
-        passengers: (t.passengers || []).map((p, i) => (i === iTitular && !p.nroReserva ? { ...p, nroReserva: t.reservationNumber } : p)),
-      };
-    }),
-  };
-}
-
 function dataUrlABlob(dataUrl: string): Blob {
   const [cabecera, datos = ""] = dataUrl.split(",");
   const tipo = /data:([^;]+)/.exec(cabecera)?.[1] || "application/octet-stream";
@@ -124,24 +113,7 @@ function dataUrlABlob(dataUrl: string): Blob {
   return new Blob([bytes], { type: tipo });
 }
 
-// Borradores de la sesión. El asistente se desmonta al cambiar de módulo, y el
-// localStorage no sirve de copia única: los vouchers viajan en base64 y pueden
-// superar su cupo (~5 MB), en cuyo caso la escritura falla. Por eso la copia
-// viva está aquí, con la misma clave (empresa + usuario) que el localStorage.
-
-/**
- * Para quien escribe un borrador nuevo sin pasar por este componente —
- * `Quotes.tsx` al convertir una cotización en venta (spec 007)—: si un
- * asistente anterior se abrió y se cerró sin terminar la venta, esta clave
- * sigue en memoria con ESE borrador, y el próximo montaje lo antepone al que
- * se acaba de escribir en localStorage (la cotización nunca se ve). Hay que
- * llamarla justo después de escribir el nuevo borrador en localStorage.
- */
-export function olvidarBorradorEnMemoria(draftKey: string) {
-  borradoresEnMemoria.delete(draftKey);
-}
-
-export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props) {
+export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId, serverDraft: initialServerDraft, onDraftsChanged, onDraftSaved, initialStep = 1 }: Props) {
   const { data, fetchClients, fetchCommissionAgents, fetchConfig, invalidateDashboard } = useData();
   const { canView, scopeOf } = usePermissions();
   const verComisionistas = canView('commissions');
@@ -151,25 +123,22 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
   const { handleCreateSale } = useSalesContext();
   const { user } = useAuth();
 
-  // La empresa entra en la clave, no solo el usuario: al suplantar, el
-  // superadministrador conserva su userId, así que un borrador a medias con el
-  // cliente, los pasajeros y los importes de una agencia se rehidrataba dentro
-  // de la siguiente y podía enviarse a la equivocada. Es lo mismo que ya cuidan
-  // los cachés de `utils/*Cache.ts`.
-  const draftKey = `nexus_new_sale_draft_${user?.empresaId || 'sin-empresa'}_${user?.id || 'unknown'}`;
+  // Una copia local por venta en curso: la nueva y cada borrador del servidor (`utils/saleDraftStorage.ts`).
+  const [serverDraft] = useState<ServerDraftRef | null>(
+    initialServerDraft ? { id: initialServerDraft.id, version: initialServerDraft.version } : null,
+  );
+  const newSaleKey = localDraftKey(user?.empresaId, user?.id);
+  const draftKey = localDraftKey(user?.empresaId, user?.id, serverDraft?.id);
+  const { save: saveDraft, saving: isSavingDraft } = useSaveSaleDraft(serverDraft, newSaleKey);
 
-  const [step, setStep] = useState(1);
+  const [step, setStep] = useState<number>(initialStep);
+  // Al suplantar no se guardan borradores: el servidor los ata a quien los crea, y el superadministrador es de otra
+  // agencia (spec 068). El botón se ve, deshabilitado y con el motivo.
+  const suplantando = !!user?.suplantacionId;
   const [form, setForm] = useState<WizardFormData>(() => {
-    const enMemoria = borradoresEnMemoria.get(draftKey);
-    if (enMemoria) return enMemoria;
-    const saved = localStorage.getItem(draftKey);
-    if (saved) {
-      try {
-        return normalizeDraft(JSON.parse(saved));
-      } catch (e) {
-        return INITIAL_FORM;
-      }
-    }
+    if (initialServerDraft) return normalizeDraft(initialServerDraft.form);
+    const local = readLocalDraft(newSaleKey);
+    if (local) return normalizeDraft(local.form);
     return {
       ...INITIAL_FORM,
       asesorId: user?.id ? String(user.id) : "",
@@ -184,7 +153,7 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
   const [showError, setShowError] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
-  const { error: toastError } = useToast();
+  const { error: toastError, success: toastSuccess } = useToast();
 
   const triggerError = (msg: string) => {
     setErrorMessage(msg);
@@ -311,16 +280,10 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
     },
   };
 
+  // La copia local de lo que se está escribiendo, con la versión del servidor sobre la que se hizo.
   useEffect(() => {
-    borradoresEnMemoria.set(draftKey, form);
-    try {
-      localStorage.setItem(draftKey, JSON.stringify(form));
-    } catch (error) {
-      // Sin esto, al recargar se restauraría una versión vieja sin avisar.
-      localStorage.removeItem(draftKey);
-      console.warn("[DRAFT_SAVE_FAILED]", "likely oversized file attachments:", error);
-    }
-  }, [form]);
+    writeLocalDraft(draftKey, { form, serverVersion: serverDraft?.version });
+  }, [form, draftKey, serverDraft?.version]);
 
   // Fetch data needed for comboboxes to ensure freshness
   useEffect(() => {
@@ -523,101 +486,20 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
       return;
     }
 
-    const fullObservations = form.observations.trim();
-
-    const mappedTickets = form.tickets.map(t => {
-      return {
-        ...t,
-        seatNumber: t.legs && t.legs.length > 0 ? t.legs[0].seat : ""
-      };
+    const saleData = buildSalePayload(form, {
+      user: { id: user!.id, name: user!.name },
+      showResponsables: verResponsables,
+      quoteId: fromQuoteId,
+      draftId: serverDraft?.id,
     });
-
-    const calculatedPaymentMethod = form.payments && form.payments.length > 0
-      ? (form.payments.length === 1 ? form.payments[0].methodName : "Mixto")
-      : form.paymentMethod;
-
-    // El estado lo decide el servidor con los pagos; se manda el mismo, derivado con su réplica.
-    const finalStatus = saleStatusFromPayments(
-      (form.payments || []).reduce((suma, p) => suma + (Number(p.amount) || 0), 0),
-      Number(form.total) || 0,
-    );
-
-    const mappedInsurances = form.insurances.map(ins => ({
-      ...ins,
-      phone: ins.phone ? ins.phone.replace(/\D/g, "") : ""
-    }));
-
-    const saleData: any = {
-      clientId: client.id,
-      clientName: client.name,
-      asesorId: Number(form.asesorId) || user!.id,
-      asesorName: form.asesorName || user!.name,
-      date: todayStr(),
-      total: Number(form.total),
-      paymentMethod: calculatedPaymentMethod,
-      payments: form.payments?.map(p => ({
-        amount: Number(p.amount),
-        method: p.methodId,
-        reference: p.reference,
-        // Spec 047: solo en una venta con fecha anterior.
-        ...(p.date ? { date: p.date } : {}),
-      })),
-      // Spec 047: el día de la venta si es anterior a hoy; el servidor exige el permiso. No es el `date` de arriba.
-      ...(form.saleDate ? { saleDate: form.saleDate } : {}),
-      status: finalStatus,
-      // Sin ver responsables el campo no se muestra: uno que quedó en un borrador no se envía (spec 033).
-      responsableId: verResponsables && form.responsableId ? Number(form.responsableId) : undefined,
-      observations: fullObservations,
-      products: form.selectedProducts,
-      ticketData: mappedTickets.length > 0 ? mappedTickets : undefined,
-      hotelData: form.hotels.length > 0 ? form.hotels : undefined,
-      insuranceData: mappedInsurances.length > 0 ? mappedInsurances : undefined,
-      planData: form.plans.length > 0 ? form.plans : undefined,
-      checkInData: form.checkIns.length > 0 ? form.checkIns : undefined,
-      migrationData: form.migrations.length > 0 ? form.migrations : undefined,
-      simCardData: form.simCards.length > 0 ? form.simCards : undefined,
-      carRentalData: form.carRentals.length > 0 ? form.carRentals : undefined,
-      fincaData: form.fincas.length > 0 ? form.fincas : undefined,
-      tourData: form.tours.length > 0 ? form.tours : undefined,
-      cruiseData: form.cruises.length > 0 ? form.cruises : undefined,
-      conventionData: form.conventions.length > 0 ? form.conventions : undefined,
-      restaurantData: form.restaurants.length > 0 ? form.restaurants : undefined,
-      visaData: form.visas.length > 0 ? form.visas : undefined,
-      passportData: form.passports.length > 0 ? form.passports : undefined,
-      petServiceData: form.petServices.length > 0 ? form.petServices : undefined,
-      isCredit: finalStatus !== "pagado",
-      // Se envía siempre que esté puesta. Antes iba condicionada a `isCredit`,
-      // y ese indicador se apaga al elegir "pagado" a mano, así que la fecha se
-      // descartaba justo en el caso en el que el backend la exige.
-      creditDueDate: form.creditDueDate || undefined,
-      commissionAgentId: Number(form.commissionAgentId) || undefined,
-      commissionAgentName: form.commissionAgentName || undefined,
-      commissionAgentAmount: Number(form.commissionAgentAmount) || undefined,
-      commissionAgentRetentionPercentage: Number(form.commissionAgentRetentionPercentage) || undefined,
-      commissionAgentNetPayment: Number(form.commissionAgentNetPayment) || undefined,
-      isSettled: !!form.commissionAgentId ? false : undefined,
-      ta: Number(form.ta) || 0,
-      supplierCost: Number(form.supplierCost) || 0,
-      // El servidor enlaza la cotización dentro de la misma transacción de la venta.
-      quoteId: fromQuoteId ?? undefined,
-    };
-
-    // Los archivos no viajan en el JSON de la venta. Antes iban dentro, en
-    // base64, y el backend los ignoraba: ningún voucher adjunto llegaba a
-    // guardarse. Se suben después, uno por producto (ver `subirVouchers`).
-    for (const clave of Object.keys(saleData)) {
-      if (clave.endsWith("Data") && Array.isArray(saleData[clave])) {
-        saleData[clave] = saleData[clave].map(({ voucher, vouchers, ...resto }: any) => resto);
-      }
-    }
 
     try {
       // handleCreateSale ya refresca el listado; el dashboard se invalida aparte
       // porque sus cifras cambian con cada venta nueva.
       const creada = await handleCreateSale(saleData);
       invalidateDashboard();
-      borradoresEnMemoria.delete(draftKey);
-      localStorage.removeItem(draftKey);
+      removeLocalDraft(draftKey);
+      if (serverDraft) onDraftsChanged?.();
 
       const { subidos, fallidos, lineasParaEnviar } = await subirVouchers(creada);
       const venta = `Venta N.º ${formatSaleId(creada.numero ?? creada.id)}`;
@@ -647,6 +529,25 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
     }
   };
 
+  /**
+   * Guarda en el servidor lo que haya, sin exigir nada: en un borrador todo es opcional (spec 068). De paso lo marca
+   * «Listo para registrar» si ya pasa la validación con la que el asistente deja finalizar. Después se cierra.
+   */
+  const handleSaveDraft = async () => {
+    if (suplantando) return;
+    try {
+      const isReady = firstIncompleteStep(form, data, scopeOf("sales", "backdate") === "all") === null;
+      const { removedFiles } = await saveDraft(form, isReady);
+      removeLocalDraft(draftKey);
+      toastSuccess(removedFiles
+        ? "Borrador guardado sin los vouchers: se adjuntan al completar la venta"
+        : "Borrador guardado");
+      if (onDraftSaved) onDraftSaved(); else onClose();
+    } catch (err: any) {
+      toastError(err?.response?.data?.error?.message || "No se pudo guardar el borrador");
+    }
+  };
+
   // Cerrar no descarta: el borrador queda guardado para la próxima vez que se abra la venta.
   const handleCancel = () => {
     onClose();
@@ -659,7 +560,7 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
           en hexadecimal y no con `bg-primary`, que en oscuro es un gris claro. */}
       <div className="hidden sm:flex flex-col flex-shrink-0 w-64 bg-[#2B2D42]">
         <div className="px-6 pt-8 pb-6 border-b border-white/10 flex-shrink-0">
-          <p className="font-heading text-lg font-semibold text-white">Nueva venta</p>
+          <p className="font-heading text-lg font-semibold text-white">{serverDraft ? "Completar borrador" : "Nueva venta"}</p>
         </div>
 
         <ol className="flex-1 px-5 py-8 space-y-2">
@@ -774,12 +675,12 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
 
             {/* Footer */}
             <div className="flex-shrink-0 bg-white border-t border-gray-border px-5 sm:px-8 py-4">
-              <div className="flex justify-between items-center gap-3">
+              <div className="flex flex-wrap justify-between items-center gap-3">
                 <Button type="button" variant="outline" onClick={goBack} disabled={step === 1} className="gap-2 py-2.5">
                   <ChevronLeft size={16} aria-hidden="true" />
                   Anterior
                 </Button>
-                <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center justify-end gap-2.5">
                   <button
                     type="button"
                     onClick={handleCancel}
@@ -787,6 +688,21 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
                   >
                     Cancelar
                   </button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleSaveDraft}
+                    disabled={suplantando || isSavingDraft || isSubmitting}
+                    title={suplantando ? "Al suplantar no se guardan borradores" : undefined}
+                    aria-describedby={suplantando ? "draft-impersonating-hint" : undefined}
+                    className="gap-2 py-2.5"
+                  >
+                    {isSavingDraft ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Save size={16} aria-hidden="true" />}
+                    Guardar borrador
+                  </Button>
+                  {suplantando && (
+                    <span id="draft-impersonating-hint" className="sr-only">Al suplantar no se guardan borradores</span>
+                  )}
                   {step < 3 ? (
                     <Button
                       type="button"
@@ -808,7 +724,7 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId }: Props
                       {isSubmitting ? (
                         <>
                           <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                          Creando venta...
+                          Creando venta…
                         </>
                       ) : (
                         <>

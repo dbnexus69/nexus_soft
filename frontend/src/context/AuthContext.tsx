@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect, useMemo, ReactNode } from 'react';
 import { login as apiLogin, logout as apiLogout, getMe, getBranding } from '../api';
-import { olvidarBorradoresDe } from '../utils/borradoresVenta';
+import { forgetUserDrafts } from '../utils/saleDraftStorage';
 import { aplicarMarca, type Marca } from '../utils/marca';
 import { invalidateClientsCache } from '../utils/clientsCache';
 import { invalidateUsersCache } from '../utils/usersCache';
@@ -97,7 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = () => {
     apiLogout().catch(() => {});
-    if (user) olvidarBorradoresDe(user.id);
+    if (user) forgetUserDrafts(user.id);
     cerrarSesionLocal();
   };
 

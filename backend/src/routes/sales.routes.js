@@ -4,11 +4,12 @@ const router = Router();
 
 // Un id no numérico es un 400, no el 500 que salía de `parseInt` -> NaN -> Prisma.
 // `paymentId` y `detalleId` quedan fuera a propósito: son uuid.
-paramsNumericos(router, 'id', 'saleId', 'clientId', 'voucherId');
+paramsNumericos(router, 'id', 'saleId', 'clientId', 'voucherId', 'draftId');
 // Los productos y los pagos tienen id uuid. Con nombres distintos de `id`, que
 // es lo que hace que las dos comprobaciones puedan convivir en un router.
 paramsUuid(router, 'detalleId', 'paymentId', 'lineId');
 const salesController = require('../controllers/sales.controller');
+const saleDraftsController = require('../controllers/saleDrafts.controller');
 const productsController = require('../controllers/products.controller');
 const auth = require('../middleware/auth');
 const { authorize } = require('../middleware/authorize');
@@ -20,6 +21,7 @@ const {
   voidSaleSchema, reviewStatusSchema, listSalesQuerySchema, creditQuerySchema, correctLineSchema,
   sendVoucherSchema, voucherQuerySchema,
 } = require('../schemas/sales.schema');
+const { saveSaleDraftSchema } = require('../schemas/saleDrafts.schema');
 
 router.use(auth);
 
@@ -29,6 +31,13 @@ router.get('/credit', authorize('sales', 'view'), validateQuery(creditQuerySchem
 // Colección e ítem del mismo recurso. Va antes de '/:id': Express resuelve en
 // orden de declaración y '/:id' capturaría 'credit' como si fuera un id.
 router.get('/credit/:clientId', authorize('sales', 'view'), paginate, salesController.creditByClient);
+// Borradores de venta (spec 068): los propios, con el permiso de crear ventas. Antes de '/:id', que
+// capturaría 'drafts' como si fuera un id.
+router.get('/drafts', authorize('sales', 'create'), saleDraftsController.list);
+router.post('/drafts', authorize('sales', 'create'), validate(saveSaleDraftSchema), saleDraftsController.create);
+router.get('/drafts/:draftId', authorize('sales', 'create'), saleDraftsController.get);
+router.put('/drafts/:draftId', authorize('sales', 'create'), validate(saveSaleDraftSchema), saleDraftsController.update);
+router.delete('/drafts/:draftId', authorize('sales', 'create'), saleDraftsController.remove);
 router.get('/:id', authorize('sales', 'view'), salesController.getById);
 router.post('/', authorize('sales', 'create'), validate(createSaleSchema), salesController.create);
 router.put('/:id', authorize('sales', 'edit'), validate(updateSaleSchema), salesController.update);

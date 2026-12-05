@@ -18,6 +18,10 @@ export {
   getLineForCorrection, correctLine, listCorrections,
 } from './sales';
 export {
+  listSaleDrafts, getSaleDraft, createSaleDraft, updateSaleDraft, deleteSaleDraft,
+} from './saleDrafts';
+export type { SaleDraftSummary, SaleDraft, SavedSaleDraft } from './saleDrafts';
+export {
   listFlights, listCheckins, updateCheckin, cancelCheckin, listCruisesCalendar,
 } from './flights';
 export {

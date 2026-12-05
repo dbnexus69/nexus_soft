@@ -21,6 +21,7 @@ const { getCreditPortfolio, getClientCredits } = require('./ventasCartera');
 const { escribirProductos } = require('./saleProducts');
 const { idPorNombre } = require('../utils/idPorNombre');
 const { insensitiveEquals } = require('../utils/insensitiveEquals');
+const { consumeSaleDraft } = require('./saleDrafts');
 
 /**
  * La fecha anterior de una venta nueva y la de sus abonos (spec 047), o `null` si la venta es de hoy.
@@ -269,7 +270,7 @@ class SalesService {
       observations, products = [], responsableId,
       commissionAgentId, commissionAgentAmount, commissionAgentRetentionPercentage,
       ta = 0, supplierCost = 0,
-      ticketData = [], quoteId, saleDate,
+      ticketData = [], quoteId, draftId, saleDate,
     } = body;
 
     // Fecha anterior (spec 047): el día de la venta y el de cada abono, ya validados.
@@ -396,6 +397,12 @@ class SalesService {
         if (enlazada.count === 0) {
           throw new ConflictError('La cotización no está aceptada, ya tiene una venta o no se puede convertir');
         }
+      }
+
+      // Completar un borrador (spec 068): se borra aquí, así que si la venta falla sigue intacto y si se crea ya
+      // no está. Un borrador que ya no existe (completado en otra pestaña) es un 409 que la deshace entera.
+      if (draftId !== undefined && draftId !== null) {
+        await consumeSaleDraft(tx, draftId, alcance.user.id);
       }
 
       // Los productos y sus personas, a razón de una inserción por tabla (saleProducts.js).

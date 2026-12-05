@@ -2,7 +2,7 @@
 
 Documento vivo: describe cómo funciona hoy una venta, desde el asistente hasta su corrección, con sus servicios, vuelos y check-in. Cada regla cita la spec de donde sale; la historia y el detalle están en esa spec. El dinero (totales, IVA, cobros, comisiones, cartera) va en el documento de dinero e IVA; quién puede ver o tocar cada venta, en [multitenencia y permisos](multitenencia-y-permisos.md). Separación definida en la [spec 049](../specs/049-documentos-vivos/spec.md).
 
-Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [004](../specs/004-vuelos-y-checkin/spec.md), [012](../specs/012-tiquete-por-pasajero/spec.md), [014](../specs/014-ajustes-del-asistente-de-venta/spec.md), [016](../specs/016-filtros-de-ventas-sin-siigo/spec.md), [039](../specs/039-revision-de-logica-y-permisos/spec.md), [042](../specs/042-cruceros/spec.md), [045](../specs/045-corregir-servicios-venta/spec.md), [047](../specs/047-venta-con-fecha-anterior/spec.md) y [058](../specs/058-notificaciones/spec.md). Reglas de código en `backend/CLAUDE.md`.
+Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [004](../specs/004-vuelos-y-checkin/spec.md), [012](../specs/012-tiquete-por-pasajero/spec.md), [014](../specs/014-ajustes-del-asistente-de-venta/spec.md), [016](../specs/016-filtros-de-ventas-sin-siigo/spec.md), [039](../specs/039-revision-de-logica-y-permisos/spec.md), [042](../specs/042-cruceros/spec.md), [045](../specs/045-corregir-servicios-venta/spec.md), [047](../specs/047-venta-con-fecha-anterior/spec.md), [058](../specs/058-notificaciones/spec.md) y [068](../specs/068-sale-drafts/spec.md). Reglas de código en `backend/CLAUDE.md`.
 
 ## Crear una venta
 
@@ -17,11 +17,22 @@ Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [004](..
 ## El asistente de venta
 
 - Tiene tres pasos: Cliente, Productos y Pago (014, 047).
-- Cerrar el asistente con X o «Cancelar» no borra el borrador; solo lo borra registrar la venta. El borrador se separa por agencia y usuario, y se guarda también en memoria para que un voucher grande que no cabe en `localStorage` no se pierda al cambiar de módulo. Si falla la escritura en `localStorage`, se borra esa clave para no restaurar una versión vieja (014). No hay botón para descartar el borrador, y se deja así (014; decisión del usuario, 2026-11-20).
+- Cerrar el asistente con X o «Cancelar» no borra el borrador; solo lo borra registrar la venta. El borrador se separa por agencia, usuario y, desde la 068, por borrador del servidor (`utils/saleDraftStorage.ts`), y se guarda también en memoria para que un voucher grande que no cabe en `localStorage` no se pierda al cambiar de módulo. Si falla la escritura en `localStorage`, se borra esa clave para no restaurar una versión vieja (014). No hay botón para descartar el borrador, y se deja así (014; decisión del usuario, 2026-11-20).
 - Al cerrar sesión a mano se borran los borradores; al caducar por inactividad se conservan (039 H14).
 - El formulario de cada servicio tiene sus botones solo en la barra inferior (014).
 - El paso de productos muestra la venta total y su composición: costo de proveedor, ganancia e IVA. El paso de pago muestra el IVA en su resumen (014).
 - El selector de asesor solo sale con ver ventas en `all`; con `own`, el asesor es quien registra (025 H2).
+
+## Borradores de venta
+
+- «Guardar borrador» en el asistente guarda en el servidor la venta a medias, sin validar nada: en un borrador todo es opcional (068).
+- Un borrador no es una venta: vive en `sale_drafts`, no tiene número y no aparece en el listado, la cartera, las estadísticas ni las comisiones. La venta nace al completarlo, en `POST /sales` con `draftId`, que borra el borrador en la misma transacción; si la venta falla, el borrador sigue, y completarlo dos veces es un 409 (068).
+- Solo lo ve y lo completa quien lo creó, con el permiso de crear ventas; suplantando no se guardan. Cada usuario tiene como mucho 20 (068).
+- «Guardar borrador» cierra el asistente y abre la pestaña «Borradores». Suplantando, el botón está deshabilitado con su motivo (068).
+- Se ven en la pestaña «Borradores» de Ventas, con «Continuar» y «Descartar» (borrado real, con confirmación); no caducan (068).
+- Al guardarlo, el asistente marca el borrador «Lista para registrar» si pasa la validación con la que deja finalizar (`is_ready`; es solo una indicación). En uno listo, «Registrar venta» crea la venta desde la pestaña, tras confirmar y volver a validar (si algo falta, abre el asistente en ese paso), y «Continuar» lo abre en «Pago». Las dos vías y el asistente arman la venta con `wizard/buildSalePayload.ts` (068).
+- Los vouchers no se guardan en el borrador: se adjuntan al completar la venta. La venta es del día en que se completa (068, 047).
+- Cada borrador tiene su copia local en el navegador. Al abrirlo gana esa copia si se hizo sobre la versión que el servidor sigue teniendo; si se guardó después desde otro equipo, gana la del servidor. Si dos pestañas guardan el mismo borrador, gana el último guardado (068).
 
 ## Servicios (categorías)
 

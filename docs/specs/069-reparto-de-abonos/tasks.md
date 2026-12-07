@@ -23,3 +23,4 @@
   - `test:payment-allocations`, `test:payment-allocation-rules` y `pnpm build` correctos.
 - [x] T11 Con BD tras T10 (usuario, 2026-12-07): pasan `test:revision-039` y `test:correccion-venta-api`.
 - [x] T12 Revisión en pantalla: cobrar una venta antigua sin desglose y quitar un servicio con abonos en el asistente. Comprobada por el usuario (2026-12-07).
+- [x] T13 Migración `20261207120000_sale_payment_allocations` aplicada en producción (`db:migrate:produ`, usuario, 2026-12-07).

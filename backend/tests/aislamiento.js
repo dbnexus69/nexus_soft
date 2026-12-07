@@ -221,9 +221,9 @@ async function main() {
   // proveedor/usuario, `paquetes` y `prod_planes`→documento), +2 en spec 061 (`vouchers_linea`→línea/usuario) y −4
   // en spec 063 (se retiró `documentos_proveedor` con sus cuatro claves), +3 en spec 065 (vuelve
   // `documentos_proveedor`→proveedor/usuario y `paquetes`→documento; `prod_planes` ya no lo lleva), +1 en spec 068
-  // (`sale_drafts`→usuario).
+  // (`sale_drafts`→usuario), +2 en spec 069 (`sale_payment_allocations`→abono/línea).
   // Una clave compuesta nueva sube este número; una que desaparece lo baja y pone esto en rojo.
-  const ESPERADAS = 74;
+  const ESPERADAS = 76;
   comprobar('siguen las claves ajenas compuestas', compuestas === ESPERADAS, `${compuestas} de ${ESPERADAS}`);
 
   // ── 4c. El número propio de cada agencia

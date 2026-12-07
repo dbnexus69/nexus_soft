@@ -27,6 +27,8 @@ export interface PaymentData {
   reference: string;
   /** Spec 047: el día del abono en una venta con fecha anterior; vacío = el de la venta. */
   date?: string;
+  /** Spec 069: el reparto entre servicios. `lineKey` es `<lista del cuerpo>:<posición>` (`allocationLines.ts`). */
+  allocations?: Array<{ lineKey: string; supplierAmount: number; agencyAmount: number }>;
 }
 
 export interface WizardFormData {

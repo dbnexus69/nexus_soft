@@ -47,6 +47,7 @@ router.post('/:id/cancellation', authorize('sales', 'delete'), validate(voidSale
 router.post('/:id/payments', authorize('sales', 'edit'), validate(registerPaymentSchema), salesController.registerPayment);
 router.delete('/:saleId/payments/:paymentId', authorize('sales', 'edit'), salesController.deletePayment);
 router.get('/:id/payments', authorize('sales', 'view'), salesController.listPayments);
+router.get('/:id/payment-lines', authorize('sales', 'view'), salesController.listPaymentLines);
 
 // Corregir un servicio (spec 045): su propio permiso (`sales.correct`), no `sales.edit`. Antes que
 // `/:id/products/:category`, aunque no chocan: las dos de la línea tienen otro número de segmentos o

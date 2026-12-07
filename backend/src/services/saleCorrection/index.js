@@ -18,6 +18,7 @@ const { ventaVisible, esDeOtro } = require('../ventasAlcance');
 const { normalizarDocumento } = require('../../utils/datosPersona');
 const { momentFields } = require('../../utils/fechas');
 const rules = require('./rules');
+const { loadLineBalances } = require('../paymentAllocations');
 
 const invalido = (titulo, detalles) => new AppError(
   `${titulo}: ${detalles.map(d => `${d.field}: ${d.message}`).join('; ')}`, 422, 'VALIDATION_ERROR', detalles,
@@ -240,6 +241,8 @@ class SaleCorrectionService {
         total: cabecera.monto_total, paid: cabecera.monto_pagado_credito,
         taTotal: cabecera.ta_total, grossCommission: venta.monto_comision_bruto,
       });
+      // Spec 069: y el servicio corregido, contra lo ya abonado a su proveedor y a la agencia.
+      dinero.push(...rules.allocationViolations((await loadLineBalances(tx, venta.id)).get(loaded.id)));
       if (dinero.length) throw new BadRequestError(dinero.join('. '));
 
       // Corregida, deja de estar revisada: vuelve a "pendiente de revisión".

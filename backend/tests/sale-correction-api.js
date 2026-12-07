@@ -9,7 +9,7 @@
  *
  * Levanta su propio servidor y solo toca agencias cuyo slug empieza por `prueba-corr045-`.
  */
-const { admin, CLAVE, comprobar, pedir, entrar, levantarServidor, montarAgencia, montarSuperadmin, ejecutar, uniqueDoc } = require('./montaje');
+const { admin, CLAVE, comprobar, pedir, entrar, levantarServidor, montarAgencia, montarSuperadmin, ejecutar, uniqueDoc, abonoRepartido } = require('./montaje');
 
 const PREFIJO = 'prueba-corr045-';
 const h = (dia, hora) => `2027-03-${String(dia).padStart(2, '0')}T${hora}:00-05:00`;
@@ -69,11 +69,11 @@ async function main() {
     hotelData: [{ hotelName: 'Hotel Sol', destination: 'Medellín', startDate: h(1, '15:00'), endDate: h(4, '12:00'), supplierCost: 300000, ta: 50000 }],
   });
   const tA = linea(vA, 'ticket');
-  await preparar('abono del asesor', pedir('POST', `/sales/${vA.ventaId}/payments`, tokAsesor, { amount: 200000 }));
+  await preparar('abono del asesor', pedir('POST', `/sales/${vA.ventaId}/payments`, tokAsesor, await abonoRepartido(vA.ventaId, tokAsesor, 200000)));
   // Venta del freelancer: pagada y revisada.
   const vF = await crear(tokFree, { restaurantData: [{ reservationName: 'Cena', peopleCount: 2, supplierCost: 1000, ta: 500 }] });
   // `amount` es obligatorio aunque `isTotal` salde lo que queda (registerPaymentSchema).
-  await preparar('pago total del freelancer', pedir('POST', `/sales/${vF.ventaId}/payments`, tokFree, { amount: 1, isTotal: true }));
+  await preparar('pago total del freelancer', pedir('POST', `/sales/${vF.ventaId}/payments`, tokFree, { ...(await abonoRepartido(vF.ventaId, tokFree)), isTotal: true }));
   await preparar('marcar revisada', pedir('PATCH', `/sales/${vF.ventaId}/review-status`, tokAdmin, { isReviewed: true }));
 
   console.log('  Permiso y alcance');
@@ -124,7 +124,7 @@ async function main() {
   comprobar('8. …y la venta no cambia', cabecera8.monto_total === cabeceraAntes.monto_total && cabecera8.ta_total === cabeceraAntes.ta_total);
   await admin.ventas.update({ where: { id: vA.ventaId }, data: { monto_comision_bruto: 0 } });
   // El hotel de la venta vale 359.500: con 600.000 abonados, bajar el tiquete a 1 deja el total por debajo de lo pagado.
-  await preparar('abono hasta 600.000', pedir('POST', `/sales/${vA.ventaId}/payments`, tokAdmin, { amount: 400000 }));
+  await preparar('abono hasta 600.000', pedir('POST', `/sales/${vA.ventaId}/payments`, tokAdmin, await abonoRepartido(vA.ventaId, tokAdmin, 400000)));
   a = (await abrir(tokAdmin, vA.ventaId, tA)).json.data;
   const p9 = await guardar(tokAdmin, vA.ventaId, tA, a.version, { ...a.item, supplierCost: 1, ta: 0 }); // el costo tiene que ser > 0
   comprobar('9. total por debajo de lo abonado: 400', p9.status === 400, `HTTP ${p9.status} ${JSON.stringify(p9.json?.error || '')}`);
@@ -135,6 +135,18 @@ async function main() {
   comprobar('18. subir la TA en 100: la línea sube 119 (con IVA)', p18.status === 200 && Math.round(lineaA.subtotal - lineaAntes.subtotal) === 119,
     `HTTP ${p18.status} ${JSON.stringify(p18.json?.error || '')} ${lineaAntes?.subtotal} → ${lineaA?.subtotal}`);
   comprobar('18. …y el total de la venta, igual', Math.round(cabecera18.monto_total - cabeceraAntes.monto_total) === 119, `${cabeceraAntes.monto_total} → ${cabecera18.monto_total}`);
+
+  // Spec 069: el servicio que más recibió del proveedor en los abonos de arriba no puede bajar su costo por debajo de eso.
+  const porLinea = await admin.sale_payment_allocations.groupBy({
+    by: ['detalle_venta_id'], where: { detalle_venta: { venta_id: vA.ventaId } }, _sum: { supplier_amount: true },
+  });
+  const masAbonada = porLinea.sort((x, y) => y._sum.supplier_amount - x._sum.supplier_amount)[0];
+  const abonadoProveedor = masAbonada?._sum.supplier_amount || 0;
+  a = (await abrir(tokAdmin, vA.ventaId, masAbonada?.detalle_venta_id)).json.data;
+  const p069 = await guardar(tokAdmin, vA.ventaId, masAbonada?.detalle_venta_id, a.version, { ...a.item, supplierCost: abonadoProveedor - 1 });
+  comprobar('069. costo del proveedor por debajo de lo ya abonado al proveedor: 400',
+    abonadoProveedor > 0 && p069.status === 400 && /abonado al proveedor/.test(p069.json?.error?.message || ''),
+    `abonado ${abonadoProveedor}, HTTP ${p069.status} ${JSON.stringify(p069.json?.error || '')}`);
 
   console.log('\n  Venta pagada y revisada');
   const f = (await abrir(tokAdmin, vF.ventaId, linea(vF, 'restaurant'))).json.data;
@@ -147,7 +159,7 @@ async function main() {
 
   console.log('\n  Concurrencia');
   a = (await abrir(tokAdmin, vA.ventaId, tA)).json.data;
-  await pedir('POST', `/sales/${vA.ventaId}/payments`, tokAdmin, { amount: 1000 });
+  await pedir('POST', `/sales/${vA.ventaId}/payments`, tokAdmin, await abonoRepartido(vA.ventaId, tokAdmin, 1000));
   const p11 = await guardar(tokAdmin, vA.ventaId, tA, a.version, { ...a.item, observations: 'Tarde' });
   comprobar('11. un pago entre abrir y guardar: 409', p11.status === 409 && p11.json?.error?.code === 'SALE_VERSION_CONFLICT', `HTTP ${p11.status} ${JSON.stringify(p11.json?.error)}`);
 

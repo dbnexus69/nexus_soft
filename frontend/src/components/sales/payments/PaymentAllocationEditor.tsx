@@ -1,0 +1,110 @@
+import { CurrencyInput } from "../../ui/Form";
+import {
+  type AllocationDraft, type AllocationLine,
+  cents, draftTotal, fillPending, formatPesos,
+} from "../../../utils/paymentAllocation";
+
+interface Props {
+  lines: AllocationLine[];
+  value: AllocationDraft;
+  onChange: (next: AllocationDraft) => void;
+  /** El problema que impide enviar (`draftProblem`), si ya se mostró. */
+  error?: string | null;
+  disabled?: boolean;
+}
+
+/**
+ * El reparto de un abono entre los servicios de la venta (spec 069): por servicio, cuánto va al proveedor y cuánto a
+ * la agencia (TA + IVA). El monto del abono es la suma; no se escribe aparte. Lo usan el asistente, la ventana de
+ * abonos y el cobro desde la cartera.
+ */
+export function PaymentAllocationEditor({ lines, value, onChange, error, disabled }: Props) {
+  const total = draftTotal(value);
+  const pendiente = cents(lines.reduce((s, l) => s + l.supplierPending + l.agencyPending, 0));
+
+  const set = (key: string, part: "supplier" | "agency", val: string) => {
+    const actual = value[key] || { supplier: "", agency: "" };
+    onChange({ ...value, [key]: { ...actual, [part]: val } });
+  };
+
+  if (lines.length === 0) {
+    return <p className="text-xs text-slate-500 dark:text-slate-400">La venta no tiene servicios a los que abonar.</p>;
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="overflow-x-auto rounded-lg border border-gray-border">
+        <table className="w-full min-w-[32rem] border-collapse text-left text-xs">
+          <thead>
+            <tr className="border-b border-gray-border font-semibold text-slate-500 dark:text-slate-400">
+              <th scope="col" className="px-3 py-2">Servicio</th>
+              <th scope="col" className="w-44 px-3 py-2">Al proveedor</th>
+              <th scope="col" className="w-44 px-3 py-2">A la agencia</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            {lines.map((l) => {
+              const v = value[l.key] || { supplier: "", agency: "" };
+              const pasaProveedor = cents(v.supplier) > cents(l.supplierPending);
+              const pasaAgencia = cents(v.agency) > cents(l.agencyPending);
+              return (
+                <tr key={l.key}>
+                  <th scope="row" className="px-3 py-2 align-top font-normal">
+                    <span className="block font-semibold text-slate-700 dark:text-slate-200">{l.name}</span>
+                    {l.detail && <span className="block text-slate-500 dark:text-slate-400">{l.detail}</span>}
+                  </th>
+                  <td className="px-3 py-2 align-top">
+                    <CurrencyInput
+                      value={v.supplier}
+                      onChange={(val: string) => set(l.key, "supplier", val)}
+                      placeholder="0"
+                      disabled={disabled || l.supplierPending <= 0}
+                      aria-label={`${l.name}: al proveedor`}
+                      error={pasaProveedor ? "Supera lo que falta" : undefined}
+                    />
+                    <span className={`mt-1 block tabular-nums ${pasaProveedor ? "font-semibold text-red-600" : "text-slate-500 dark:text-slate-400"}`}>
+                      Falta {formatPesos(l.supplierPending)}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2 align-top">
+                    <CurrencyInput
+                      value={v.agency}
+                      onChange={(val: string) => set(l.key, "agency", val)}
+                      placeholder="0"
+                      disabled={disabled || l.agencyPending <= 0}
+                      aria-label={`${l.name}: a la agencia`}
+                      error={pasaAgencia ? "Supera lo que falta" : undefined}
+                    />
+                    <span className={`mt-1 block tabular-nums ${pasaAgencia ? "font-semibold text-red-600" : "text-slate-500 dark:text-slate-400"}`}>
+                      Falta {formatPesos(l.agencyPending)}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {/* Saldar del todo es el caso frecuente: se ofrece hecho, con los céntimos exactos de cada parte. */}
+        <button
+          type="button"
+          onClick={() => onChange(fillPending(lines))}
+          disabled={disabled || pendiente <= 0}
+          className="text-xs font-semibold text-primary underline-offset-2 hover:underline disabled:opacity-50 dark:text-accent"
+        >
+          Saldar todo lo pendiente ({formatPesos(pendiente)})
+        </button>
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          Monto del abono{" "}
+          <span className="font-bold tabular-nums text-slate-900 dark:text-white">{formatPesos(total)}</span>
+        </p>
+      </div>
+
+      {error && (
+        <p role="alert" className="text-xs font-semibold text-red-600">{error}</p>
+      )}
+    </div>
+  );
+}

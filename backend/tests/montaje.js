@@ -169,6 +169,37 @@ const ventaMinima = (clienteId, extra = {}) => ({
   ...extra,
 });
 
+/**
+ * Spec 069: el reparto de un abono, llenando primero al proveedor y luego a la agencia de cada servicio, hasta `monto`
+ * (sin `monto`, todo lo pendiente). `lineas` son las de `GET /sales/:id/payment-lines`.
+ */
+function repartoDe(lineas, monto = Infinity) {
+  let queda = monto;
+  const reparto = [];
+  for (const l of lineas) {
+    const proveedor = Math.min(queda, Math.max(0, l.supplierTotal - l.paidSupplier));
+    queda = Math.round((queda - proveedor) * 100) / 100;
+    const agencia = Math.min(queda, Math.max(0, l.agencyTotal - l.paidAgency));
+    queda = Math.round((queda - agencia) * 100) / 100;
+    if (proveedor + agencia > 0) reparto.push({ lineId: l.id, supplierAmount: proveedor, agencyAmount: agencia });
+  }
+  return reparto;
+}
+
+/** Un abono repartido sobre una venta que ya existe: pide sus servicios con `token` y reparte `monto` (o todo). */
+async function abonoRepartido(ventaId, token, monto) {
+  const lineas = (await pedir('GET', `/sales/${ventaId}/payment-lines`, token)).json?.data || [];
+  const allocations = repartoDe(lineas, monto);
+  const total = Math.round(allocations.reduce((s, a) => s + a.supplierAmount + a.agencyAmount, 0) * 100) / 100;
+  return { amount: monto ?? total, allocations };
+}
+
+/** El reparto de un abono al crear una `ventaMinima` (su único servicio: costo 1000, TA 500, IVA 95). */
+const repartoMinimo = (monto) => {
+  const proveedor = Math.min(monto, 1000);
+  return [{ lineRef: { field: 'restaurantData', index: 0 }, supplierAmount: proveedor, agencyAmount: Math.round((monto - proveedor) * 100) / 100 }];
+};
+
 /** Todo lo que cuelga de las agencias de prueba, y los ficheros que subieron. */
 async function desmontar(prefijo) {
   const empresas = await admin.empresas.findMany({ where: { slug: { startsWith: prefijo } }, select: { id: true, slug: true } });
@@ -242,4 +273,5 @@ const uniqueDoc = () => ({ docType: 'CC', docNumber: `8${String(Date.now()).slic
 module.exports = {
   admin, BASE, API, CLAVE, comprobar, pedir, entrar, una, uniqueDoc,
   levantarServidor, montarAgencia, montarSuperadmin, ventaMinima, ejecutar, WEBP, PNG_DANADO,
+  repartoDe, abonoRepartido, repartoMinimo,
 };

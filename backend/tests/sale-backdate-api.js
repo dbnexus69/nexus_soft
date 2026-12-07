@@ -8,7 +8,7 @@
  *
  * Levanta su propio servidor y solo toca agencias cuyo slug empieza por `prueba-fecha047-`.
  */
-const { admin, CLAVE, comprobar, pedir, entrar, levantarServidor, montarAgencia, ventaMinima, ejecutar } = require('./montaje');
+const { admin, CLAVE, comprobar, pedir, entrar, levantarServidor, montarAgencia, ventaMinima, ejecutar, repartoMinimo } = require('./montaje');
 const { fechaEnColombia } = require('../src/utils/fechas');
 
 const PREFIJO = 'prueba-fecha047-';
@@ -32,7 +32,7 @@ async function main() {
   console.log('  Venta con fecha anterior y sus abonos');
   const saleDate = daysAgo(40);
   const payDate = daysAgo(20);
-  const r = await crear(tokAdmin, { saleDate, payments: [{ amount: 300 }, { amount: 200, date: payDate }] });
+  const r = await crear(tokAdmin, { saleDate, payments: [{ amount: 300, allocations: repartoMinimo(300) }, { amount: 200, date: payDate, allocations: repartoMinimo(200) }] });
   comprobar('admin: venta con fecha anterior, 201', r.status === 201, `HTTP ${r.status} ${JSON.stringify(r.json?.error || '')}`);
   const id = r.json?.data?.id;
   const fila = await admin.ventas.findUnique({ where: { id } });
@@ -65,7 +65,7 @@ async function main() {
   comprobar('abono con fecha en una venta de hoy: 422', deHoy.status === 422, `HTTP ${deHoy.status}`);
 
   console.log('\n  Sin fecha anterior, todo igual que antes');
-  const normal = await crear(tokAsesor, { payments: [{ amount: 100 }] });
+  const normal = await crear(tokAsesor, { payments: [{ amount: 100, allocations: repartoMinimo(100) }] });
   comprobar('asesor sin saleDate: 201', normal.status === 201, `HTTP ${normal.status} ${JSON.stringify(normal.json?.error || '')}`);
   const filaNormal = await admin.ventas.findUnique({ where: { id: normal.json?.data?.id } });
   comprobar('…con fecha de hoy y sin ajuste', fechaEnColombia(filaNormal?.creado_at) === today && filaNormal?.fecha_ajustada_por_id === null);

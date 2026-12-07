@@ -12,6 +12,11 @@ import type { AppData } from "../../../types";
 import { usePermissions } from "../../../context/PermissionsContext";
 import { Badge } from "../../ui/Badge";
 import { saleStatusFromPayments, saleStatusLabel } from "../../../utils/saleStatus";
+import { PaymentAllocationEditor } from "../payments/PaymentAllocationEditor";
+import { wizardAllocationLines } from "../wizard/allocationLines";
+import {
+  type AllocationDraft, cents, draftProblem, draftToItems, draftTotal, fillPending, formatPesos,
+} from "../../../utils/paymentAllocation";
 
 interface Props { form: WizardFormData; set: SetField; data: AppData; errors: Record<string, string> }
 
@@ -34,7 +39,8 @@ export function Step3Payment({ form, set, data, errors }: Props) {
 
   // Local state for the new payment item being added
   const [payMethodId, setPayMethodId] = useState("");
-  const [payAmount, setPayAmount] = useState("");
+  // Spec 069: el abono se escribe repartido por servicio; su monto es la suma del reparto.
+  const [allocDraft, setAllocDraft] = useState<AllocationDraft>({});
   const [payReference, setPayReference] = useState("");
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
   const [isTouched, setIsTouched] = useState(false);
@@ -45,53 +51,34 @@ export function Step3Payment({ form, set, data, errors }: Props) {
   const remaining = totalSale - totalPaid;
   const estado = saleStatusFromPayments(totalPaid, totalSale);
   const aCredito = estado !== "pagado";
+  // Lo que le falta a cada servicio, descontados los abonos ya agregados.
+  const lines = wizardAllocationLines(form);
 
-  // Autofill amount with remaining balance when payment method is selected (triggered once per selection)
+  // Al elegir la forma de cobro, si aún no se repartió nada, se propone saldar todo (antes se rellenaba el monto).
   useEffect(() => {
-    if (payMethodId && remaining > 0) {
-      setPayAmount(remaining.toString());
-      setIsTouched(true); // User selected a method, start live validation
+    if (payMethodId && draftTotal(allocDraft) === 0 && remaining > 0) {
+      setAllocDraft(fillPending(lines));
+      setIsTouched(true);
     }
   }, [payMethodId]);
 
-  // Live real-time validation
-  useEffect(() => {
-    if (!isTouched) return;
-
+  const validar = (): Record<string, string> => {
     const newErrors: Record<string, string> = {};
-    if (!payMethodId) {
-      newErrors.method = "Seleccione una forma de cobro.";
-    }
+    if (!payMethodId) newErrors.method = "Seleccione una forma de cobro.";
+    const problema = draftProblem(lines, allocDraft);
+    if (problema) newErrors.amount = problema;
+    return newErrors;
+  };
 
-    const amt = Number(payAmount) || 0;
-    if (!payAmount) {
-      newErrors.amount = "El monto es obligatorio.";
-    } else if (amt <= 0) {
-      newErrors.amount = "El monto debe ser mayor a cero.";
-    } else if (amt > remaining + 0.01) {
-      newErrors.amount = `El monto no puede superar el saldo restante ($${remaining.toLocaleString("es-CO")}).`;
-    }
-
-    setLocalErrors(newErrors);
-  }, [payAmount, payMethodId, remaining, isTouched]);
-
+  // Validación en vivo, una vez que se empezó a llenar.
+  useEffect(() => {
+    if (isTouched) setLocalErrors(validar());
+  }, [allocDraft, payMethodId, form.payments, isTouched]);
 
   const handleAddPayment = () => {
     setIsTouched(true);
-
-    const newErrors: Record<string, string> = {};
-    if (!payMethodId) {
-      newErrors.method = "Seleccione una forma de cobro.";
-    }
-
-    const amt = Number(payAmount) || 0;
-    if (!payAmount) {
-      newErrors.amount = "El monto es obligatorio.";
-    } else if (amt <= 0) {
-      newErrors.amount = "El monto debe ser mayor a cero.";
-    } else if (amt > remaining + 0.01) {
-      newErrors.amount = `El monto no puede superar el saldo restante ($${remaining.toLocaleString("es-CO")}).`;
-    }
+    const newErrors = validar();
+    const amt = draftTotal(allocDraft);
 
     if (Object.keys(newErrors).length > 0) {
       setLocalErrors(newErrors);
@@ -104,6 +91,9 @@ export function Step3Payment({ form, set, data, errors }: Props) {
 
     const newPayment = {
       amount: amt,
+      allocations: draftToItems(allocDraft).map(a => ({
+        lineKey: a.key, supplierAmount: a.supplierAmount, agencyAmount: a.agencyAmount,
+      })),
       methodId: payMethodId,
       methodName: selectedMethod ? selectedMethod.name : "Otro",
       reference: payReference,
@@ -114,7 +104,7 @@ export function Step3Payment({ form, set, data, errors }: Props) {
 
     // Reset local inputs
     setPayMethodId("");
-    setPayAmount("");
+    setAllocDraft({});
     setPayReference("");
     setPayDate("");
     setIsTouched(false);
@@ -148,6 +138,10 @@ export function Step3Payment({ form, set, data, errors }: Props) {
           Distribución de pagos del cliente
         </SectionHeading>
 
+        {errors.payments && (
+          <p role="alert" className="text-xs font-semibold text-red-600">{errors.payments}</p>
+        )}
+
         {/* Tabla de Pagos Agregados */}
         {paymentsList.length > 0 ? (
           <div className="bg-white rounded-lg border border-gray-border overflow-x-auto">
@@ -157,6 +151,7 @@ export function Step3Payment({ form, set, data, errors }: Props) {
                   <th className="px-4 py-3 text-left">Forma de cobro</th>
                   <th className="px-4 py-3 text-left">Referencia</th>
                   {isBackdated && <th className="px-4 py-3 text-left">Fecha</th>}
+                  <th className="px-4 py-3 text-left">Reparto</th>
                   <th className="px-4 py-3 text-left">Monto</th>
                   <th className="px-4 py-3 text-right">Acción</th>
                 </tr>
@@ -173,6 +168,16 @@ export function Step3Payment({ form, set, data, errors }: Props) {
                     {isBackdated && (
                       <td className="px-4 py-3 text-xs text-slate-600">{formatDate(p.date || form.saleDate)}</td>
                     )}
+                    <td className="px-4 py-3 text-xs text-slate-600 tabular-nums">
+                      {(p.allocations || []).length === 0 ? (
+                        <span className="font-semibold text-amber-700">Sin repartir</span>
+                      ) : (
+                        <>
+                          <span className="block">Proveedor {formatPesos((p.allocations || []).reduce((s: number, a: any) => s + cents(a.supplierAmount), 0))}</span>
+                          <span className="block">Agencia {formatPesos((p.allocations || []).reduce((s: number, a: any) => s + cents(a.agencyAmount), 0))}</span>
+                        </>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-emerald-700 dark:text-emerald-400 font-semibold tabular-nums">
                       ${p.amount.toLocaleString("es-CO")}
                     </td>
@@ -222,18 +227,6 @@ export function Step3Payment({ form, set, data, errors }: Props) {
                 />
               </FormField>
 
-              <FormField label="Monto" error={localErrors.amount}>
-                <CurrencyInput
-                  value={payAmount}
-                  onChange={(val) => {
-                    setPayAmount(val);
-                    setIsTouched(true);
-                  }}
-                  placeholder="Ej. 500.000"
-                  error={localErrors.amount}
-                />
-              </FormField>
-
               <FormField label={<span>Ref. / comprobante <span className="font-normal text-xs text-slate-500">(Opcional)</span></span>}>
                 <Input
                   value={payReference}
@@ -254,6 +247,16 @@ export function Step3Payment({ form, set, data, errors }: Props) {
                   />
                 </FormField>
               )}
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-slate-600 dark:text-slate-300">Reparto entre proveedor y agencia</p>
+              <PaymentAllocationEditor
+                lines={lines}
+                value={allocDraft}
+                onChange={(next) => { setAllocDraft(next); setIsTouched(true); }}
+                error={isTouched ? localErrors.amount : null}
+              />
             </div>
 
             <div className="flex justify-end pt-1">

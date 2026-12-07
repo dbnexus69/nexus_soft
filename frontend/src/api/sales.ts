@@ -1,5 +1,5 @@
 import api from './client';
-import type { Sale, PaymentRecord, LineCorrection, CorrectionResult, CorrectionEntry, ProductVoucher } from '../types';
+import type { Sale, PaymentRecord, PaymentLine, LineCorrection, CorrectionResult, CorrectionEntry, ProductVoucher } from '../types';
 import type { Pagina, Recurso } from './tipos';
 import type { ClienteEnCartera, Credito } from '../components/sales/credit/ClientCreditRow';
 import type { TotalesCartera } from '../components/sales/credit/aging';
@@ -84,6 +84,12 @@ export async function deletePayment(saleId: number, paymentId: string, body?: Re
 
 export async function getSalePayments(saleId: number) {
   const res = await api.get<Recurso<PaymentRecord[]>>(`/sales/${saleId}/payments`);
+  return res.data.data;
+}
+
+/** Spec 069: los servicios de la venta con lo ya abonado al proveedor y a la agencia, para repartir un abono. */
+export async function getSalePaymentLines(saleId: number) {
+  const res = await api.get<Recurso<PaymentLine[]>>(`/sales/${saleId}/payment-lines`);
   return res.data.data;
 }
 

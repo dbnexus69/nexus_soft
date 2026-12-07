@@ -155,6 +155,7 @@ model detalle_venta {
   prod_visas               prod_visas?
   correcciones_venta       correcciones_venta[]
   vouchers_linea           vouchers_linea[]
+  payment_allocations      sale_payment_allocations[]
 
   empresa_id Int      @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
   empresas   empresas @relation(fields: [empresa_id], references: [id])
@@ -272,6 +273,7 @@ model empresas {
   cliente_destinos          cliente_destinos[]
   correcciones_venta        correcciones_venta[]
   vouchers_linea            vouchers_linea[]
+  sale_payment_allocations  sale_payment_allocations[]
 }
 
 enum EstadoEmpresa {
@@ -387,12 +389,35 @@ model pagos_venta {
   fecha_pago     DateTime      @default(now())
   metodos_pago   metodos_pago? @relation(fields: [metodo_pago_id], references: [id])
   ventas         ventas        @relation(fields: [venta_id], references: [id])
+  /// Spec 069: a qué servicios fue y en qué partes. Vacío en los abonos anteriores («sin repartir»).
+  allocations    sale_payment_allocations[]
 
   empresa_id Int      @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
   empresas   empresas @relation(fields: [empresa_id], references: [id])
 
+  // Necesario para la clave ajena compuesta de `sale_payment_allocations` (spec 069).
+  @@unique([id, empresa_id])
   @@index([empresa_id])
   @@index([venta_id])
+}
+
+/// Reparto de un abono del cliente entre los servicios de su venta (spec 069): cuánto fue al proveedor (hasta el
+/// `costo_proveedor` del servicio) y cuánto a la agencia (hasta su `ta + iva`). La suma de las filas de un abono es
+/// su monto. Nombres en inglés, como `sale_drafts` (spec 068).
+model sale_payment_allocations {
+  id               Int           @id @default(autoincrement())
+  payment_id       String
+  detalle_venta_id String
+  supplier_amount  Float         @default(0)
+  agency_amount    Float         @default(0)
+  pagos_venta      pagos_venta   @relation(fields: [payment_id], references: [id], onDelete: Cascade)
+  detalle_venta    detalle_venta @relation(fields: [detalle_venta_id], references: [id], onDelete: Restrict)
+  empresa_id       Int           @default(dbgenerated("NULLIF(current_setting('app.empresa_id', true), '')::integer"))
+  empresas         empresas      @relation(fields: [empresa_id], references: [id])
+
+  @@unique([payment_id, detalle_venta_id])
+  @@index([detalle_venta_id])
+  @@index([empresa_id])
 }
 
 model paquete_asistencia_medica {

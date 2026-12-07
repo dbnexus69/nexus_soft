@@ -143,7 +143,7 @@ exports.voidSale = async (req, res, next) => {
 exports.registerPayment = async (req, res, next) => {
   try {
     const id = parseInt(req.params.id);
-    const result = await salesService.registerPayment(id, req.body, alcanceDe(req));
+    const result = await salesService.registerPayment(id, req.validatedBody, alcanceDe(req));
     success(res, result);
   } catch (err) {
     next(err);
@@ -169,6 +169,17 @@ exports.updateReviewStatus = async (req, res, next) => {
     const saleId = parseInt(req.params.id);
     const result = await salesService.updateReviewStatus(saleId, req.body.isReviewed, alcanceDe(req));
     success(res, result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Spec 069: los servicios de la venta con lo ya abonado a proveedor y agencia, para repartir un abono.
+exports.listPaymentLines = async (req, res, next) => {
+  try {
+    const saleId = parseInt(req.params.id);
+    const data = await salesService.listPaymentLines(saleId, alcanceDe(req));
+    success(res, data);
   } catch (err) {
     next(err);
   }

@@ -11,7 +11,7 @@
  * Las salidas y los vencimientos exactos se fijan en la base con el rol de migraciones (la API no deja crear
  * un crédito vencido); todo lo demás va por la API. Solo toca agencias cuyo slug empieza por `prueba-avisos058-`.
  */
-const { admin, BASE, CLAVE, comprobar, pedir, entrar, uniqueDoc, levantarServidor, montarAgencia, ventaMinima, ejecutar } = require('./montaje');
+const { admin, BASE, CLAVE, comprobar, pedir, entrar, uniqueDoc, levantarServidor, montarAgencia, ventaMinima, ejecutar, abonoRepartido } = require('./montaje');
 const crypto = require('crypto');
 const { fechaEnColombia } = require('../src/utils/fechas');
 
@@ -187,7 +187,7 @@ async function main() {
   comprobar('el panel del dashboard cuenta el mismo vencido (hoy de Bogotá en los dos)', panel.json?.data?.overdueCredit?.count === 1,
     JSON.stringify(panel.json?.data?.overdueCredit));
 
-  const pago = await pedir('POST', `/sales/${cPagado}/payments`, tokA, { amount: 1, isTotal: true });
+  const pago = await pedir('POST', `/sales/${cPagado}/payments`, tokA, { ...(await abonoRepartido(cPagado, tokA)), isTotal: true });
   r = await avisos(tokA);
   comprobar('pagar el saldo quita el aviso', [200, 201].includes(pago.status) && !ventasAvisadas(r.data).includes(cPagado) && r.data?.credits?.dueSoon?.count === 3,
     `HTTP ${pago.status}, dueSoon ${r.data?.credits?.dueSoon?.count}`);

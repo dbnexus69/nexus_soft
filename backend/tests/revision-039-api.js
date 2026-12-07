@@ -12,7 +12,7 @@
 const { PrismaClient } = require('@prisma/client');
 const {
   admin, CLAVE, comprobar, pedir, entrar,
-  levantarServidor, montarAgencia, montarSuperadmin, ventaMinima, ejecutar, uniqueDoc,
+  levantarServidor, montarAgencia, montarSuperadmin, ventaMinima, ejecutar, uniqueDoc, repartoMinimo,
 } = require('./montaje');
 
 const PREFIJO = 'prueba-rev039-';
@@ -95,7 +95,7 @@ async function main() {
   console.log('\n  H12 · pago con un método que no existe');
   const cliA = (await pedir('POST', '/clients', tokA, { firstName: 'Cliente', lastName: 'Rev', docType: 'CC', docNumber: '959000001' })).json?.data;
   const ventaPago = (await pedir('POST', '/sales', tokA, ventaMinima(cliA.id))).json?.data;
-  comprobar('un id de método inexistente: 400', (await pedir('POST', `/sales/${ventaPago.id}/payments`, tokA, { amount: 1, method: 999999 })).status === 400);
+  comprobar('un id de método inexistente: 400', (await pedir('POST', `/sales/${ventaPago.id}/payments`, tokA, { amount: 1, method: 999999, allocations: [{ lineId: 'cualquiera', supplierAmount: 1 }] })).status === 400);
   comprobar('…y no se guardó ningún pago', (await admin.pagos_venta.count({ where: { venta_id: ventaPago.id } })) === 0);
 
   console.log('\n  H17 · editar un paquete es todo o nada');
@@ -219,12 +219,14 @@ async function main() {
 
   console.log('\n  H9 y H16 · borrar abonos');
   const idPagoDe = async (idVenta, tok) => (await pedir('GET', `/sales/${idVenta}/payments`, tok)).json?.data?.[0]?.id;
-  const abonada = (await pedir('POST', '/sales', tokAsesor, ventaMinima(cliAsesor.id, { payments: [{ amount: 500 }] }))).json?.data;
+  const abonada = (await pedir('POST', '/sales', tokAsesor, ventaMinima(cliAsesor.id, { payments: [{ amount: 500, allocations: repartoMinimo(500) }] }))).json?.data;
   const pagoAbonada = await idPagoDe(abonada.id, tokAsesor);
   comprobar('un asesor no borra un abono de su venta: 403', (await estadoDe('DELETE', `/sales/${abonada.id}/payments/${pagoAbonada}`, tokAsesor)) === 403);
   comprobar('…y el abono sigue', (await admin.pagos_venta.count({ where: { venta_id: abonada.id } })) === 1);
+  comprobar('el abono se guardó con su reparto (spec 069)', (await admin.sale_payment_allocations.count({ where: { payment_id: pagoAbonada } })) === 1);
   comprobar('un admin sí: 200', (await estadoDe('DELETE', `/sales/${abonada.id}/payments/${pagoAbonada}`, tokA)) === 200);
-  const pagada = (await pedir('POST', '/sales', tokA, ventaMinima(cliA.id, { payments: [{ amount: 1595 }] }))).json?.data;
+  comprobar('…y su reparto se fue con él', (await admin.sale_payment_allocations.count({ where: { payment_id: pagoAbonada } })) === 0);
+  const pagada = (await pedir('POST', '/sales', tokA, ventaMinima(cliA.id, { payments: [{ amount: 1595, allocations: repartoMinimo(1595) }] }))).json?.data;
   const pagoPagada = await idPagoDe(pagada.id, tokA);
   comprobar('de una venta pagada no se borra: 400', (await estadoDe('DELETE', `/sales/${pagada.id}/payments/${pagoPagada}`, tokA)) === 400);
   await pedir('PATCH', `/sales/${pagada.id}/review-status`, tokA, { isReviewed: true });
@@ -232,7 +234,7 @@ async function main() {
   const filaPagada = await admin.ventas.findUnique({ where: { id: pagada.id } });
   comprobar('…y sigue pagada y revisada', filaPagada.status === 'pagado' && filaPagada.is_reviewed === true, `${filaPagada.status}/${filaPagada.is_reviewed}`);
   // Una anulada conserva sus pagos: registran dinero que entró, y devolverlo es otra operación.
-  const anulada = (await pedir('POST', '/sales', tokA, ventaMinima(cliA.id, { payments: [{ amount: 500 }] }))).json?.data;
+  const anulada = (await pedir('POST', '/sales', tokA, ventaMinima(cliA.id, { payments: [{ amount: 500, allocations: repartoMinimo(500) }] }))).json?.data;
   const pagoAnulada = await idPagoDe(anulada.id, tokA);
   await pedir('POST', `/sales/${anulada.id}/cancellation`, tokA, { reason: 'Prueba de abonos de una anulada' });
   comprobar('de una venta anulada no se borra: 400', (await estadoDe('DELETE', `/sales/${anulada.id}/payments/${pagoAnulada}`, tokA)) === 400);

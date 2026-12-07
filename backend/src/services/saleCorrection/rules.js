@@ -152,6 +152,22 @@ function moneyViolations({ total, paid, taTotal, grossCommission }) {
   return errores;
 }
 
+/**
+ * Spec 069: un servicio no puede quedar valiendo menos que lo ya abonado a cada parte. `line` trae `supplierCap`,
+ * `agencyCap`, `paidSupplier` y `paidAgency` (`paymentAllocations.loadLineBalances`). `string[]`.
+ */
+function allocationViolations(line) {
+  const errores = [];
+  if (!line) return errores;
+  if (aCentimos(line.supplierCap) < aCentimos(line.paidSupplier)) {
+    errores.push(`El costo del proveedor (${pesos(line.supplierCap)}) quedaría por debajo de lo ya abonado al proveedor en este servicio (${pesos(line.paidSupplier)})`);
+  }
+  if (aCentimos(line.agencyCap) < aCentimos(line.paidAgency)) {
+    errores.push(`La TA con IVA (${pesos(line.agencyCap)}) quedaría por debajo de lo ya abonado a la agencia en este servicio (${pesos(line.paidAgency)})`);
+  }
+  return errores;
+}
+
 // Un valor sin la contabilidad de la pantalla, para guardarlo en el historial.
 function limpio(v) {
   if (Array.isArray(v)) return v.map(limpio);
@@ -316,4 +332,6 @@ function planRowViolations(guardada, nueva, lock) {
     .map(sentido => ({ field: 'item', message: `El cambio alteraría el vuelo de ${sentido}, que tiene el check-in hecho o cancelado: devuélvelo a pendiente primero` }));
 }
 
-module.exports = { LOCKED_CHECKIN, lockState, lockViolations, planRowViolations, moneyViolations, formDiff };
+module.exports = {
+  LOCKED_CHECKIN, lockState, lockViolations, planRowViolations, moneyViolations, allocationViolations, formDiff,
+};

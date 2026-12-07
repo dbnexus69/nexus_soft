@@ -1,6 +1,7 @@
 import { todayStr } from "../../../utils/formatters";
 import { saleStatusFromPayments } from "../../../utils/saleStatus";
 import type { WizardFormData } from "../wizardData";
+import { lineRefOf } from "./allocationLines";
 
 /** Lo que la venta toma de fuera del formulario: quién registra, qué puede ver y qué enlaza. */
 export interface SalePayloadContext {
@@ -58,6 +59,10 @@ export function buildSalePayload(form: WizardFormData, { user, showResponsables,
       reference: p.reference,
       // Spec 047: solo en una venta con fecha anterior.
       ...(p.date ? { date: p.date } : {}),
+      // Spec 069: el reparto entre servicios, nombrados por su lista y posición en este mismo cuerpo.
+      allocations: (p.allocations || []).map(a => ({
+        lineRef: lineRefOf(a.lineKey), supplierAmount: a.supplierAmount, agencyAmount: a.agencyAmount,
+      })),
     })),
     // Spec 047: el día de la venta si es anterior a hoy; el servidor exige el permiso. No es el `date` de arriba.
     ...(form.saleDate ? { saleDate: form.saleDate } : {}),

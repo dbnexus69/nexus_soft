@@ -21,7 +21,7 @@
  */
 const {
   admin, BASE, API, CLAVE, comprobar, pedir, entrar, una,
-  levantarServidor, montarAgencia, montarSuperadmin, ventaMinima, ejecutar, uniqueDoc,
+  levantarServidor, montarAgencia, montarSuperadmin, ventaMinima, ejecutar, uniqueDoc, abonoRepartido,
 } = require('./montaje');
 
 const PREFIJO = 'prueba-api-';
@@ -131,7 +131,7 @@ async function main() {
   comprobar('borrar la venta de otra agencia: 403 o 404', una((await pedir('DELETE', `/sales/${ventaA.id}`, tokB)).status, 403, 404));
   comprobar('los productos de la venta de otra agencia: 404', (await pedir('GET', `/sales/${ventaA.id}/products`, tokB)).status === 404);
   comprobar('abonar en la venta de otra agencia: 403 o 404',
-    una((await pedir('POST', `/sales/${ventaA.id}/payments`, tokB, { amount: 1 })).status, 400, 403, 404));
+    una((await pedir('POST', `/sales/${ventaA.id}/payments`, tokB, { amount: 1, allocations: [{ lineId: 'ajena', supplierAmount: 1 }] })).status, 400, 403, 404));
   comprobar('GET /clients/:id de otra agencia: 404', (await pedir('GET', `/clients/${cliA.id}`, tokB)).status === 404);
 
   const listaB = await pedir('GET', '/sales?perPage=100', tokB);
@@ -242,7 +242,7 @@ async function main() {
     una(await estadoAs('PUT', `/quotes/${cotA?.id}`, { observations: 'x' }), 403, 404));
 
   // 3. Cobrar una venta ajena.
-  const cobro = await estadoAs('POST', `/sales/${ventaA.id}/payments`, { amount: 1 });
+  const cobro = await estadoAs('POST', `/sales/${ventaA.id}/payments`, { amount: 1, allocations: [{ lineId: 'ajena', supplierAmount: 1 }] });
   comprobar('asesor: cobrar la venta del admin: 403 o 404', una(cobro, 403, 404), `HTTP ${cobro}`);
 
   // 4. Estadísticas con ámbito: el asesor suma solo lo suyo (una venta propia, dos del admin en la agencia).
@@ -255,7 +255,7 @@ async function main() {
 
   // 5. H1: marcar revisada es solo de quien edita ventas en 'all'.
   const ventaPagada = (await pedir('POST', '/sales', tokAsesor, ventaMinima(cliA.id))).json?.data;
-  const pago = await estadoAs('POST', `/sales/${ventaPagada?.id}/payments`, { amount: 1, isTotal: true });
+  const pago = await estadoAs('POST', `/sales/${ventaPagada?.id}/payments`, { ...(await abonoRepartido(ventaPagada?.id, tokAsesor)), isTotal: true });
   comprobar('el asesor salda una venta suya (queda pagada)', pago === 201 || pago === 200, `HTTP ${pago}`);
   const revAs = await estadoAs('PATCH', `/sales/${ventaPagada?.id}/review-status`, { isReviewed: true });
   comprobar('asesor: marcar revisada su propia venta pagada: 403', revAs === 403, `HTTP ${revAs}`);
@@ -392,7 +392,7 @@ async function main() {
   comprobar('el superadmin guarda "ver todas · editar las suyas · borrar ninguna"', r1.status === 200, `HTTP ${r1.status}`);
   comprobar('el asesor ve la venta del admin: 200', (await estado('GET', `/sales/${ventaA.id}`)) === 200);
   comprobar('…pero no la edita: 403', (await estado('PUT', `/sales/${ventaA.id}`, { observations: 'spec 020' })) === 403);
-  comprobar('…ni la cobra: 403', (await estado('POST', `/sales/${ventaA.id}/payments`, { amount: 1 })) === 403);
+  comprobar('…ni la cobra: 403', (await estado('POST', `/sales/${ventaA.id}/payments`, { amount: 1, allocations: [{ lineId: 'ajena', supplierAmount: 1 }] })) === 403);
   comprobar('…y eliminar ventas ya no existe: 404', (await estado('DELETE', `/sales/${ventaA.id}`)) === 404);
   comprobar('edita la suya: 200', (await estado('PUT', `/sales/${ventaPropia?.id}`, { observations: 'spec 020' })) === 200);
   comprobar('…tampoco la suya: 404', (await estado('DELETE', `/sales/${ventaPropia?.id}`)) === 404);

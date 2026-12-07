@@ -8,11 +8,16 @@ import {
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
-import { Input, Select, FormField, CurrencyInput } from "../ui/Form";
+import { Input, Select, FormField } from "../ui/Form";
 import * as api from "../../api";
 import { formatSaleId, formatCurrency, formatDate } from "../../utils/formatters";
 import { saleStatusFromPayments } from "../../utils/saleStatus";
 import { Sale, Client, PaymentRecord } from "../../types";
+import { PaymentAllocationEditor } from "./payments/PaymentAllocationEditor";
+import { usePaymentLines } from "./payments/usePaymentLines";
+import {
+  type AllocationDraft, cents, draftProblem, draftToItems, draftTotal, formatPesos,
+} from "../../utils/paymentAllocation";
 
 const ETIQUETA_ESTADO: Record<string, string> = {
   pagado: "Finalizada",
@@ -33,7 +38,8 @@ interface SalePaymentsModalProps {
   /** Editar ventas en 'all': el mismo permiso con el que el servidor deja borrar un abono. */
   puedeBorrarAbonos: boolean;
   onUpdateSale?: (id: number, data: any) => void;
-  onRegisterPayment: (saleId: number, amount: number, method?: string, reference?: string) => Promise<any>;
+  /** Spec 069: `{ amount, method, reference, allocations: [{ lineId, supplierAmount, agencyAmount }] }`. */
+  onRegisterPayment: (saleId: number, data: Record<string, unknown>) => Promise<any>;
   onDeletePayment: (saleId: number, paymentId: string) => Promise<void>;
   onDownloadVoucher: (sale: Sale) => void;
 }
@@ -115,15 +121,19 @@ export default function SalePaymentsModal({
 }: SalePaymentsModalProps) {
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [newPayment, setNewPayment] = useState({
-    amount: "",
     method: "Efectivo",
     reference: "",
   });
+  // Spec 069: el abono se escribe repartido por servicio; su monto es la suma del reparto.
+  const [reparto, setReparto] = useState<AllocationDraft>({});
+  const [errorAbono, setErrorAbono] = useState<string | null>(null);
+  const [registrando, setRegistrando] = useState(false);
   const [localCreditDueDate, setLocalCreditDueDate] = useState<string>("");
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
 
   const saleId = saleProp?.id ?? null;
+  const { lines, error: errorLineas, reload: recargarLineas } = usePaymentLines(saleId, isOpen);
 
   // Sync payments, status and credit limits from pre-loaded sale data
   useEffect(() => {
@@ -178,30 +188,41 @@ export default function SalePaymentsModal({
 
   const sale = saleProp;
 
-  const handleAddPayment = () => {
-    const amount = Number(newPayment.amount);
-    if (amount <= 0 || amount > remainingBalance) return;
-
-    // Optimistic: add to UI immediately with a temp id
-    const tempId = `temp_${Date.now()}`;
-    const optimisticPayment: PaymentRecord = {
-      id: tempId,
-      date: new Date().toISOString(),
-      amount,
-      method: newPayment.method,
-      reference: newPayment.reference,
-    };
-    setPayments(prev => [...prev, optimisticPayment]);
-    setNewPayment({ amount: "", method: "Efectivo", reference: "" });
-
-    // Fire-and-forget: sync with server in background
-    onRegisterPayment(sale.id, amount, newPayment.method, newPayment.reference).then(result => {
-      // Replace temp entry with real server data
-      setPayments(prev => prev.map(p => p.id === tempId ? result.payment : p));
-    }).catch(() => {
-      // Rollback on error
-      setPayments(prev => prev.filter(p => p.id !== tempId));
-    });
+  // Sin abono optimista: el reparto lo comprueba el servidor contra lo ya abonado a cada servicio, y un rechazo
+  // tiene que decir por qué en lugar de hacer desaparecer la fila.
+  const handleAddPayment = async () => {
+    const problema = draftProblem(lines, reparto);
+    if (problema) { setErrorAbono(problema); return; }
+    const amount = draftTotal(reparto);
+    if (amount > cents(remainingBalance)) {
+      setErrorAbono(`El abono supera el saldo restante de ${formatCurrency(remainingBalance)}.`);
+      return;
+    }
+    setRegistrando(true);
+    setErrorAbono(null);
+    try {
+      const result = await onRegisterPayment(sale.id, {
+        amount,
+        method: newPayment.method,
+        reference: newPayment.reference || undefined,
+        allocations: draftToItems(reparto).map(a => ({
+          lineId: a.key, supplierAmount: a.supplierAmount, agencyAmount: a.agencyAmount,
+        })),
+      });
+      const nombres = new Map(lines.map(l => [l.key, l.name]));
+      const pago: PaymentRecord = {
+        ...result.payment,
+        allocations: (result.payment?.allocations || []).map((a: any) => ({ ...a, lineName: nombres.get(a.lineId) })),
+      };
+      setPayments(prev => [...prev, pago]);
+      setNewPayment({ method: "Efectivo", reference: "" });
+      setReparto({});
+      recargarLineas();
+    } catch (err: any) {
+      setErrorAbono(err?.response?.data?.error?.message || "No se pudo registrar el abono.");
+    } finally {
+      setRegistrando(false);
+    }
   };
 
   const handleDeletePayment = (paymentId: string) => {
@@ -210,7 +231,7 @@ export default function SalePaymentsModal({
     setPayments(prev => prev.filter(p => p.id !== paymentId));
 
     // Fire-and-forget: sync with server
-    onDeletePayment(sale.id, paymentId).catch(() => {
+    onDeletePayment(sale.id, paymentId).then(recargarLineas).catch(() => {
       // Rollback on error
       if (removed) setPayments(prev => [...prev, removed].sort((a, b) =>
         new Date(a.date).getTime() - new Date(b.date).getTime()
@@ -420,78 +441,53 @@ export default function SalePaymentsModal({
                 <h4 className="text-sm font-bold text-gray-800 mb-4">
                   Registrar Nuevo Abono
                 </h4>
-                <div className="flex flex-col sm:flex-row items-end gap-3">
-                  <div className="flex-1 w-full">
-                    <label className="text-xs font-bold text-gray-600 mb-1 block">
-                      Monto
-                    </label>
-                    <CurrencyInput
-                      value={newPayment.amount}
-                      onChange={(val) =>
-                        setNewPayment({
-                          ...newPayment,
-                          amount: val,
-                        })
-                      }
-                      placeholder="Ej: 500.000"
-                    />
+                <div className="space-y-4">
+                  <div>
+                    <p className="text-xs font-bold text-gray-600 mb-2">Cuánto va al proveedor y cuánto a la agencia</p>
+                    {errorLineas ? (
+                      <p role="alert" className="text-xs font-semibold text-red-600">{errorLineas}</p>
+                    ) : (
+                      <PaymentAllocationEditor lines={lines} value={reparto} onChange={(v) => { setReparto(v); setErrorAbono(null); }} disabled={registrando} />
+                    )}
                   </div>
-                  <div className="flex-1 w-full">
-                    <label className="text-xs font-bold text-gray-600 mb-1 block">
-                      Método de pago
-                    </label>
-                    <Select
-                      value={newPayment.method}
-                      onChange={(e) =>
-                        setNewPayment({
-                          ...newPayment,
-                          method: e.target.value,
-                        })
-                      }
-                      options={[
-                        { value: "Efectivo", label: "Efectivo" },
-                        { value: "Transferencia", label: "Transferencia" },
-                        {
-                          value: "Tarjeta de Crédito",
-                          label: "Tarjeta de Crédito",
-                        },
-                      ]}
-                    />
+                  <div className="flex flex-col sm:flex-row items-end gap-3">
+                    <div className="flex-1 w-full">
+                      <label className="text-xs font-bold text-gray-600 mb-1 block">
+                        Método de pago
+                      </label>
+                      <Select
+                        value={newPayment.method}
+                        onChange={(e) => setNewPayment({ ...newPayment, method: e.target.value })}
+                        options={[
+                          { value: "Efectivo", label: "Efectivo" },
+                          { value: "Transferencia", label: "Transferencia" },
+                          { value: "Tarjeta de Crédito", label: "Tarjeta de Crédito" },
+                        ]}
+                      />
+                    </div>
+                    <div className="flex-1 w-full">
+                      <label className="text-xs font-bold text-gray-600 mb-1 block">
+                        Ref. / Comprobante <span className="font-normal text-xs text-gray-500">(Opcional)</span>
+                      </label>
+                      <Input
+                        value={newPayment.reference}
+                        onChange={(e) => setNewPayment({ ...newPayment, reference: e.target.value })}
+                        placeholder="Nro. Transferencia"
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      onClick={handleAddPayment}
+                      className="mb-0.5 w-full sm:w-auto whitespace-nowrap"
+                      disabled={registrando || draftTotal(reparto) <= 0}
+                    >
+                      {registrando ? "Registrando..." : `Registrar abono de ${formatPesos(draftTotal(reparto))}`}
+                    </Button>
                   </div>
-                  <div className="flex-1 w-full">
-                    <label className="text-xs font-bold text-gray-600 mb-1 block">
-                      Ref. / Comprobante <span className="font-normal text-xs text-gray-500">(Opcional)</span>
-                    </label>
-                    <Input
-                      value={newPayment.reference}
-                      onChange={(e) =>
-                        setNewPayment({
-                          ...newPayment,
-                          reference: e.target.value,
-                        })
-                      }
-                      placeholder="Nro. Transferencia"
-                    />
-                  </div>
-                  <Button
-                    type="button"
-                    onClick={handleAddPayment}
-                    className="mb-0.5 w-full sm:w-auto whitespace-nowrap"
-                    disabled={
-                      !newPayment.amount ||
-                      Number(newPayment.amount) <= 0 ||
-                      Number(newPayment.amount) > remainingBalance
-                    }
-                  >
-                    Registrar Abono
-                  </Button>
+                  {errorAbono && (
+                    <p role="alert" className="text-xs text-red-500 font-bold">{errorAbono}</p>
+                  )}
                 </div>
-                {Number(newPayment.amount) > remainingBalance && (
-                  <p className="text-xs text-red-500 font-bold mt-2">
-                    El abono supera el saldo restante de{" "}
-                    {formatCurrency(remainingBalance)}.
-                  </p>
-                )}
               </div>
             )}
 
@@ -518,6 +514,18 @@ export default function SalePaymentsModal({
                           <p className="text-xs font-bold text-gray-800">{p.method}</p>
                           {p.reference && (
                             <p className="text-xs text-gray-500">Ref: {p.reference}</p>
+                          )}
+                          {/* Spec 069: a qué servicios fue y en qué partes; los anteriores no tienen reparto. */}
+                          {(p.allocations || []).length === 0 ? (
+                            <p className="text-xs font-semibold text-amber-700">Sin repartir</p>
+                          ) : (
+                            <ul className="mt-1 space-y-0.5 text-xs text-gray-600 tabular-nums">
+                              {(p.allocations || []).map(a => (
+                                <li key={a.lineId}>
+                                  {a.lineName || "Servicio"}: proveedor {formatPesos(a.supplierAmount)} · agencia {formatPesos(a.agencyAmount)}
+                                </li>
+                              ))}
+                            </ul>
                           )}
                           <p className="text-xs text-gray-500">
                             {formatDate(p.date)}

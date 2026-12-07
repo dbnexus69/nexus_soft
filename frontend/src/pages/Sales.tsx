@@ -559,7 +559,7 @@ export default function Sales() {
         sale={paymentsSale}
         puedeBorrarAbonos={scopeOf("sales", "edit") === "all"}
         onUpdateSale={updateSale}
-        onRegisterPayment={(saleId, amount, method, reference) => registerCreditPayment(Number(saleId), { amount, method, reference })}
+        onRegisterPayment={(saleId, data) => registerCreditPayment(Number(saleId), data)}
         onDeletePayment={(saleId, paymentId) => deleteSalePayment(saleId, paymentId)}
         onDownloadVoucher={handleDownloadVoucher}
       />

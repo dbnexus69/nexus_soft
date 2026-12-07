@@ -3,6 +3,7 @@ import { documentoDePersonaInvalido } from "../documentosDeLaVenta";
 import { ticketSchema } from "../../../validations/sales/ticketSchema";
 import type { WizardFormData } from "../wizardData";
 import { saleStatusFromPayments } from "../../../utils/saleStatus";
+import { wizardAllocationProblem } from "./allocationLines";
 import type { SaleProductId } from "../../../types";
 
 /**
@@ -583,6 +584,10 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
     if (estado !== "credito" && !form.paymentMethod && !hasPayments) {
       errs.paymentMethod = "La forma de pago es obligatoria";
     }
+
+    // Spec 069: cada abono, repartido entre los servicios, y sin pasar lo que vale cada uno.
+    const reparto = wizardAllocationProblem(form);
+    if (reparto) errs.payments = reparto;
 
     // Mismo criterio que el backend: es un crédito si lo pagado no cubre el
     // total. Comprobarlo aquí evita que el asistente deje avanzar para recibir

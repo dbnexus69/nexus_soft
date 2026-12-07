@@ -22,6 +22,9 @@ const { escribirProductos } = require('./saleProducts');
 const { idPorNombre } = require('../utils/idPorNombre');
 const { insensitiveEquals } = require('../utils/insensitiveEquals');
 const { consumeSaleDraft } = require('./saleDrafts');
+const {
+  loadLineBalances, allocatePayment, linesResponse, ALLOCATIONS_SELECT, allocationsResponse,
+} = require('./paymentAllocations');
 
 /**
  * La fecha anterior de una venta nueva y la de sus abonos (spec 047), o `null` si la venta es de hoy.
@@ -414,15 +417,26 @@ class SalesService {
 
       // Los abonos, en un solo viaje. Un método que no consta se guarda como NULL (ya se comprobó que existe).
       if (payments.length) {
-        await tx.pagos_venta.createMany({
-          data: payments.map((p, i) => ({
-            id: uuidv4(), venta_id: ventaId,
-            ...(backdate ? { fecha_pago: backdate.paymentDates[i] } : {}),
-            monto: aCentimos(p.amount),
-            metodo_pago_id: metodosDeAbono.get(Number(p.method)) ?? null,
-            referencia: p.reference || null,
-          })),
-        });
+        const filasPago = payments.map((p, i) => ({
+          id: uuidv4(), venta_id: ventaId,
+          ...(backdate ? { fecha_pago: backdate.paymentDates[i] } : {}),
+          monto: aCentimos(p.amount),
+          metodo_pago_id: metodosDeAbono.get(Number(p.method)) ?? null,
+          referencia: p.reference || null,
+        }));
+        await tx.pagos_venta.createMany({ data: filasPago });
+
+        // Spec 069: cada abono, repartido entre los servicios recién escritos. El asistente nombra cada servicio
+        // por su lista y posición en el cuerpo (`lineRef`), y `escribirProductos` dejó en él su `_generatedId`.
+        const lineas = await loadLineBalances(tx, ventaId);
+        for (const [i, p] of payments.entries()) {
+          const allocations = (p.allocations || []).map(a => ({
+            lineId: body[a?.lineRef?.field]?.[a?.lineRef?.index]?._generatedId,
+            supplierAmount: a.supplierAmount,
+            agencyAmount: a.agencyAmount,
+          }));
+          await allocatePayment(tx, { paymentId: filasPago[i].id, amount: filasPago[i].monto, allocations, lines: lineas });
+        }
       }
 
       // Con los productos y los pagos ya escritos, la cabecera se deriva de
@@ -552,7 +566,9 @@ class SalesService {
         id: p.id,
         ...momentFields('date', p.fecha_pago),
         amount: p.monto,
-        method: p.metodos_pago?.nombre || null
+        method: p.metodos_pago?.nombre || null,
+        // Spec 069: vacío en los abonos anteriores, sin repartir.
+        allocations: allocationsResponse(p.allocations),
       }))
     };
   }
@@ -572,7 +588,7 @@ class SalesService {
           comisionistas: { include: { personas: true } },
           responsables: { include: { personas: true } },
           metodos_pago: true,
-          pagos_venta: { include: { metodos_pago: true } }
+          pagos_venta: { include: { metodos_pago: true, allocations: ALLOCATIONS_SELECT } }
         }
       }),
       // Inventario: solo productos de primer nivel. Los hijos de un plan
@@ -676,7 +692,7 @@ class SalesService {
     return { message: 'Venta anulada correctamente' };
   }
 
-  async registerPayment(id, { amount, isTotal, method, reference }, alcance = {}) {
+  async registerPayment(id, { amount, isTotal, method, reference, allocations }, alcance = {}) {
     await ventaVisible(id, alcance, { paraEscribir: true });
     const { randomUUID } = require('crypto');
     // `method` llega como NOMBRE ("Efectivo"): así lo envía el modal de venta y
@@ -730,6 +746,11 @@ class SalesService {
       const pago = await tx.pagos_venta.create({
         data: { id: randomUUID(), venta_id: id, monto, metodo_pago_id, referencia: reference || null },
       });
+      // Spec 069: el reparto entre servicios, comprobado contra lo que ya se abonó a cada uno (con la venta bloqueada).
+      const reparto = await allocatePayment(tx, {
+        paymentId: pago.id, amount: monto, allocations, lines: await loadLineBalances(tx, id),
+      });
+      pago.allocations = reparto;
 
       // El monto pagado y el estado salen de la suma de los pagos, no de un
       // acumulado que se va arrastrando y puede desviarse.
@@ -746,6 +767,9 @@ class SalesService {
         amount: resultado.pago.monto,
         method: method || null,
         reference: resultado.pago.referencia,
+        allocations: resultado.pago.allocations.map(a => ({
+          lineId: a.lineId, supplierAmount: a.supplierAmount, agencyAmount: a.agencyAmount,
+        })),
       },
     };
   }
@@ -926,7 +950,10 @@ class SalesService {
     // por el que una venta borrada seguía asomando.
     const payments = await prisma.pagos_venta.findMany({
       where: { venta_id: saleId, ventas: { deleted_at: null } },
-      select: { id: true, fecha_pago: true, monto: true, metodos_pago: { select: { nombre: true } } },
+      select: {
+        id: true, fecha_pago: true, monto: true, referencia: true, metodos_pago: { select: { nombre: true } },
+        allocations: ALLOCATIONS_SELECT,
+      },
       orderBy: { fecha_pago: 'asc' }
     });
 
@@ -934,8 +961,24 @@ class SalesService {
       id: p.id,
       ...momentFields('date', p.fecha_pago),
       amount: p.monto,
-      method: p.metodos_pago?.nombre || null
+      method: p.metodos_pago?.nombre || null,
+      reference: p.referencia,
+      allocations: allocationsResponse(p.allocations),
     }));
+  }
+
+  /**
+   * Los servicios de la venta con lo que vale cada parte y lo ya abonado a cada una (spec 069): lo que necesita la
+   * pantalla de cobro para repartir un abono. Los abonos sin repartir no cuentan aquí.
+   */
+  async listPaymentLines(saleId, alcance = {}) {
+    await ventaVisible(saleId, alcance);
+    const lineas = await prisma.transaccion(async (tx) => {
+      const venta = await tx.ventas.findFirst({ where: { id: saleId, deleted_at: null }, select: { id: true } });
+      if (!venta) throw new NotFoundError('Venta no encontrada');
+      return loadLineBalances(tx, saleId);
+    });
+    return linesResponse(lineas);
   }
 
 }

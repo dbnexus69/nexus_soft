@@ -1,10 +1,15 @@
 import { useState } from 'react';
 import { Modal } from '../../ui/Modal';
 import { Button } from '../../ui/Button';
-import { FormField, CurrencyInput, Select, Input } from '../../ui/Form';
+import { FormField, Select, Input } from '../../ui/Form';
 import { useData } from '../../../context/DataContext';
 import * as api from '../../../api';
 import { formatCurrency } from '../../../utils/formatters';
+import { PaymentAllocationEditor } from '../payments/PaymentAllocationEditor';
+import { usePaymentLines } from '../payments/usePaymentLines';
+import {
+  type AllocationDraft, cents, draftProblem, draftToItems, draftTotal, formatPesos,
+} from '../../../utils/paymentAllocation';
 
 export interface CreditoACobrar {
   saleId: number;
@@ -36,7 +41,8 @@ export function CollectPaymentDialog({
   onCobrado,
 }: CollectPaymentDialogProps) {
   const { data } = useData();
-  const [monto, setMonto] = useState('');
+  // Spec 069: el cobro se reparte por servicio entre proveedor y agencia; su monto es la suma del reparto.
+  const [reparto, setReparto] = useState<AllocationDraft>({});
   const [metodo, setMetodo] = useState('');
   const [referencia, setReferencia] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -44,17 +50,19 @@ export function CollectPaymentDialog({
 
   const abierto = credito !== null;
   const pendiente = credito?.pendingAmount ?? 0;
-  const valor = Number(monto) || 0;
+  const valor = draftTotal(reparto);
+  const { lines, error: errorLineas } = usePaymentLines(credito?.saleId ?? null, abierto);
 
   const cerrar = () => {
-    setMonto(''); setMetodo(''); setReferencia(''); setError(null);
+    setReparto({}); setMetodo(''); setReferencia(''); setError(null);
     onClose();
   };
 
   const enviar = async () => {
     if (!credito) return;
-    if (valor <= 0) { setError('Indica cuánto se está cobrando.'); return; }
-    if (valor > pendiente) {
+    const problema = draftProblem(lines, reparto);
+    if (problema) { setError(problema); return; }
+    if (valor > cents(pendiente)) {
       setError(`El cobro supera lo pendiente, que son ${formatCurrency(pendiente)}.`);
       return;
     }
@@ -63,6 +71,9 @@ export function CollectPaymentDialog({
     try {
       await api.registerPayment(credito.saleId, {
         amount: valor,
+        allocations: draftToItems(reparto).map(a => ({
+          lineId: a.key, supplierAmount: a.supplierAmount, agencyAmount: a.agencyAmount,
+        })),
         method: metodo || undefined,
         reference: referencia || undefined,
       });
@@ -80,14 +91,14 @@ export function CollectPaymentDialog({
       isOpen={abierto}
       onClose={cerrar}
       title={credito ? `Cobrar la venta #${credito.numero ?? '—'}` : ''}
-      size="sm"
+      size="lg"
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="secondary" size="sm" onClick={cerrar} disabled={enviando}>
             Cancelar
           </Button>
-          <Button size="sm" onClick={enviar} disabled={enviando}>
-            {enviando ? 'Registrando…' : 'Registrar cobro'}
+          <Button size="sm" onClick={enviar} disabled={enviando || valor <= 0}>
+            {enviando ? 'Registrando…' : `Registrar cobro de ${formatPesos(valor)}`}
           </Button>
         </div>
       }
@@ -101,19 +112,14 @@ export function CollectPaymentDialog({
           de esta venta.
         </p>
 
-        <FormField label="Cuánto se cobra">
-          <CurrencyInput value={monto} onChange={(val: string) => setMonto(val)} placeholder="0" />
-        </FormField>
-
-        {/* Saldar del todo es el caso frecuente: se ofrece hecho en vez de
-            obligar a teclear la cifra y arriesgar un céntimo de diferencia. */}
-        <button
-          type="button"
-          onClick={() => setMonto(String(pendiente))}
-          className="text-xs font-semibold text-primary underline-offset-2 hover:underline dark:text-accent"
-        >
-          Cobrar todo lo pendiente
-        </button>
+        <div className="space-y-2">
+          <p className="text-xs font-medium text-slate-600 dark:text-slate-300">Cuánto va al proveedor y cuánto a la agencia</p>
+          {errorLineas ? (
+            <p role="alert" className="text-xs font-medium text-red-600">{errorLineas}</p>
+          ) : (
+            <PaymentAllocationEditor lines={lines} value={reparto} onChange={setReparto} disabled={enviando} />
+          )}
+        </div>
 
         <FormField label="Forma de pago">
           <Select

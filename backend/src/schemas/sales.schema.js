@@ -18,8 +18,29 @@ const fecha = z.string().datetime({ offset: true }).or(z.string().min(1)).nullab
 // que no estén declaradas. El wizard envía `method` con el id del método de
 // pago, y al no figurar aquí se perdía en silencio: el pago se guardaba sin
 // método asociado.
+// Spec 069: el reparto de un abono entre servicios, con la parte del proveedor y la de la agencia. Que sume el monto
+// y quepa en cada servicio lo comprueba `services/paymentAllocations.js`, que conoce lo ya abonado.
+const MAX_ALLOCATIONS = 200;
+const allocationParts = {
+  supplierAmount: z.coerce.number().min(0, 'No puede ser negativo').default(0),
+  agencyAmount: z.coerce.number().min(0, 'No puede ser negativo').default(0),
+};
+// Al crear la venta las líneas aún no tienen id: se nombran por su lista del cuerpo y su posición.
+const newSaleAllocationSchema = z.object({
+  lineRef: z.object({
+    field: z.string().regex(/^[a-zA-Z]+Data$/, 'Lista de servicios inválida'),
+    index: z.number().int().min(0),
+  }),
+  ...allocationParts,
+});
+const allocationSchema = z.object({
+  lineId: z.string().min(1, 'Falta el servicio'),
+  ...allocationParts,
+});
+
 const paymentSchema = z.object({
   amount: z.coerce.number().positive('El monto debe ser mayor que cero'),
+  allocations: z.array(newSaleAllocationSchema).max(MAX_ALLOCATIONS).optional(),
   method: id,
   methodId: id,
   methodName: z.string().nullable().optional(),
@@ -138,6 +159,7 @@ const updateSaleSchema = z.object({
 
 const registerPaymentSchema = z.object({
   amount: z.coerce.number().positive('El monto debe ser mayor que cero'),
+  allocations: z.array(allocationSchema).min(1, 'Reparte el abono entre los servicios de la venta').max(MAX_ALLOCATIONS),
   isTotal: z.boolean().optional(),
   // Nombre o id del método de pago: el servicio acepta las dos formas.
   method: z.union([z.string(), z.number()]).nullable().optional(),

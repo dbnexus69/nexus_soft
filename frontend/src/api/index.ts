@@ -12,7 +12,7 @@ export {
 } from './responsables';
 export {
   listSales, getSale, getCreditPortfolio, getClientCredits, getSaleProducts, getSaleProductsByCategory, createSale, updateSale, voidSale,
-  registerPayment, deletePayment, getSalePayments,
+  registerPayment, deletePayment, getSalePayments, getSalePaymentLines,
   uploadProductVoucher, listProductVouchers, getProductVoucherUrl, deleteProductVoucher,
   sendVoucher, getVoucherUrl, updateReviewStatus,
   getLineForCorrection, correctLine, listCorrections,

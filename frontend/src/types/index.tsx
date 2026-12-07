@@ -854,6 +854,32 @@ export interface PaymentRecord {
   amount: number;
   method: string;
   reference?: string;
+  /** Spec 069: el reparto entre servicios; vacío en los abonos anteriores («sin repartir»). */
+  allocations?: PaymentAllocation[];
+}
+
+export interface PaymentAllocation {
+  lineId: string;
+  lineName?: string;
+  supplierAmount: number;
+  agencyAmount: number;
+}
+
+/** Un servicio de la venta para repartir un abono (spec 069, `GET /sales/:id/payment-lines`). */
+export interface PaymentLine {
+  id: string;
+  name: string;
+  category: string;
+  categoryLabel: string;
+  supplierName: string | null;
+  /** Origen → destino, si el servicio los tiene. */
+  route: string | null;
+  parentId: string | null;
+  /** Costo del proveedor y TA + IVA del servicio. */
+  supplierTotal: number;
+  agencyTotal: number;
+  paidSupplier: number;
+  paidAgency: number;
 }
 
 /**

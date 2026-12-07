@@ -1,0 +1,62 @@
+/**
+ * Reparto de un abono entre servicios (spec 069): cuánto va al proveedor y cuánto a la agencia (TA + IVA) en cada
+ * uno. Vista previa: las mismas reglas las comprueba el servidor (`services/paymentAllocations.js`) con lo ya
+ * abonado de verdad.
+ */
+
+/** Un servicio al que se le puede abonar, con lo que le falta a cada parte. */
+export interface AllocationLine {
+  key: string;
+  name: string;
+  detail?: string | null;
+  supplierPending: number;
+  agencyPending: number;
+}
+
+/** Lo que el usuario escribe por servicio, como texto de los campos de monto. */
+export type AllocationDraft = Record<string, { supplier: string; agency: string }>;
+
+/** Una fila del reparto ya lista para enviar. */
+export interface AllocationItem {
+  key: string;
+  supplierAmount: number;
+  agencyAmount: number;
+}
+
+export const cents = (n: unknown): number => Math.round((Number(n) || 0) * 100) / 100;
+
+/** Lo repartido en total. Es el monto del abono: no se escribe aparte. */
+export function draftTotal(draft: AllocationDraft): number {
+  return cents(Object.values(draft).reduce((s, v) => s + cents(v.supplier) + cents(v.agency), 0));
+}
+
+/** «Saldar todo»: cada servicio con lo que le falta a cada parte. */
+export function fillPending(lines: AllocationLine[]): AllocationDraft {
+  return Object.fromEntries(lines.map((l) => [l.key, {
+    supplier: l.supplierPending > 0 ? String(cents(l.supplierPending)) : '',
+    agency: l.agencyPending > 0 ? String(cents(l.agencyPending)) : '',
+  }]));
+}
+
+/** El primer problema del reparto, o `null` si se puede enviar. */
+export function draftProblem(lines: AllocationLine[], draft: AllocationDraft): string | null {
+  for (const l of lines) {
+    const v = draft[l.key];
+    if (!v) continue;
+    if (cents(v.supplier) > cents(l.supplierPending)) return `«${l.name}»: al proveedor le faltan solo ${formatPesos(l.supplierPending)}`;
+    if (cents(v.agency) > cents(l.agencyPending)) return `«${l.name}»: a la agencia le faltan solo ${formatPesos(l.agencyPending)}`;
+  }
+  if (draftTotal(draft) <= 0) return 'Escribe cuánto va al proveedor o a la agencia en al menos un servicio';
+  return null;
+}
+
+/** Las filas con algo, para enviar. */
+export function draftToItems(draft: AllocationDraft): AllocationItem[] {
+  return Object.entries(draft)
+    .map(([key, v]) => ({ key, supplierAmount: cents(v.supplier), agencyAmount: cents(v.agency) }))
+    .filter((a) => a.supplierAmount + a.agencyAmount > 0);
+}
+
+export function formatPesos(n: number): string {
+  return `$${cents(n).toLocaleString('es-CO')}`;
+}

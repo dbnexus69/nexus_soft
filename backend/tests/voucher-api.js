@@ -7,7 +7,7 @@
  */
 const {
   comprobar, pedir, entrar, CLAVE,
-  levantarServidor, montarAgencia, montarSuperadmin, ejecutar, WEBP, PNG_DANADO, uniqueDoc,
+  levantarServidor, montarAgencia, montarSuperadmin, ejecutar, WEBP, PNG_DANADO, uniqueDoc, abonoRepartido,
 } = require('./montaje');
 
 const { isDeepStrictEqual } = require('util');
@@ -162,7 +162,7 @@ async function main() {
   const url2 = (await pedir('GET', `/sales/${venta.id}/voucher`, tokA)).json?.data?.url || '';
   const ruta = (u) => u.split('?')[0];
   comprobar('sin cambios, el mismo objeto (caché)', url2 && ruta(url2) === ruta(url1));
-  await pedir('POST', `/sales/${venta.id}/payments`, tokA, { amount: 0.5, method: '' });
+  await pedir('POST', `/sales/${venta.id}/payments`, tokA, { ...(await abonoRepartido(venta.id, tokA, 0.5)), method: '' });
   const url3 = (await pedir('GET', `/sales/${venta.id}/voucher`, tokA)).json?.data?.url || '';
   comprobar('tras un abono, otro objeto', url3 && ruta(url3) !== ruta(url1));
   comprobar('B no obtiene el voucher de A: 404', (await pedir('GET', `/sales/${venta.id}/voucher`, tokB)).status === 404);

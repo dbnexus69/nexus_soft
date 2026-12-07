@@ -9,7 +9,7 @@ paths:
 
 - No ejecutes pruebas por rutina: elige la comprobación más pequeña que cubra el cambio, no repitas una ya hecha sin motivo y no afirmes resultados que no observaste. Cambios solo de documentación, comentarios o textos sin lógica no llevan pruebas.
 - Ejecuta desde `backend/` o `frontend/`, nunca desde la raíz. Qué cubre cada suite: `backend/tests/README.md` y `frontend/tests/README.md`.
-- **Sin permiso** (no tocan BD ni levantan servicios): `pnpm build` y todas las `test:*` del frontend (jsdom); en el backend, `check:prisma`, `test:validaciones`, `test:reglas-espejo`, `test:voucher-plantilla`, `test:correccion-venta`, `test:sale-wizard`, `test:sale-drafts`, `test:quote-filters`, `test:roles-schema`, `test:previous-period`, `test:ranking` y `test:local-setup`.
+- **Sin permiso** (no tocan BD ni levantan servicios): `pnpm build` y todas las `test:*` del frontend (jsdom); en el backend, `check:prisma`, `test:validaciones`, `test:reglas-espejo`, `test:voucher-plantilla`, `test:correccion-venta`, `test:sale-wizard`, `test:sale-drafts`, `test:payment-allocations`, `test:quote-filters`, `test:roles-schema`, `test:previous-period`, `test:ranking` y `test:local-setup`.
 - **Con permiso expreso**: el resto de suites del backend (BD local en Docker, spec 038; se niegan si la base o Storage no son locales), `db:seed:*`, `db:generate`, `prisma migrate status/deploy`, Prisma Studio, levantar servidores o abrir el navegador.
 
 ## Qué correr según el cambio
@@ -26,6 +26,7 @@ paths:
 | Validación del asistente de venta | `test:sale-wizard` | |
 | Venta con fecha anterior (047) | | `test:venta-fecha-anterior` |
 | Borradores de venta (068): servicio, rutas o `draftId` en `createSale` | `test:sale-drafts` | `test:sale-drafts-api` |
+| Reparto de abonos (069): reglas, cobro, alta o corrección | `test:payment-allocations` | `test:revision-039`, `test:correccion-venta-api`, `test:aislamiento-api` |
 | Copia local del asistente de venta (`saleDraftStorage.ts`) | `test:sale-draft-storage` | |
 | IVA opcional (041) | | `test:iva-opcional` |
 | Filtros de ventas o cartera | | `test:ventas-filtros` |

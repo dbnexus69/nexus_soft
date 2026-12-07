@@ -749,6 +749,8 @@ class SalesService {
       // Spec 069: el reparto entre servicios, comprobado contra lo que ya se abonó a cada uno (con la venta bloqueada).
       const reparto = await allocatePayment(tx, {
         paymentId: pago.id, amount: monto, allocations, lines: await loadLineBalances(tx, id),
+        // Una venta antigua sin desglose se cobra sin repartir; en el alta, el reparto es siempre obligatorio.
+        allowUnallocated: true,
       });
       pago.allocations = reparto;
 

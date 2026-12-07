@@ -1,22 +1,19 @@
-import React, { useState, useEffect, useRef } from "react";
-import {
-  Receipt, ShoppingBag, Wallet, Trash2,
-  Plane, Hotel, Shield, Package, CheckSquare, Globe,
-  Smartphone, Car, Home, Compass, Star, Utensils,
-  FileCheck, BookOpen, PawPrint
-} from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import { Trash2 } from "lucide-react";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
 import { Input, Select, FormField } from "../ui/Form";
 import * as api from "../../api";
-import { formatSaleId, formatCurrency, formatDate } from "../../utils/formatters";
+import { formatSaleId, formatCurrency, formatDate, todayInBogota } from "../../utils/formatters";
+import { DatePicker } from "./forms/TicketForm";
 import { saleStatusFromPayments } from "../../utils/saleStatus";
-import { Sale, Client, PaymentRecord } from "../../types";
+import { Sale, PaymentRecord } from "../../types";
 import { PaymentAllocationEditor } from "./payments/PaymentAllocationEditor";
 import { usePaymentLines } from "./payments/usePaymentLines";
+import { UnallocatedPaymentField } from "./payments/UnallocatedPaymentField";
 import {
-  type AllocationDraft, cents, draftProblem, draftToItems, draftTotal, formatPesos,
+  type AllocationDraft, cents, draftProblem, draftToItems, draftTotal, formatPesos, onlyUnclassifiedLeft,
 } from "../../utils/paymentAllocation";
 
 const ETIQUETA_ESTADO: Record<string, string> = {
@@ -41,73 +38,19 @@ interface SalePaymentsModalProps {
   /** Spec 069: `{ amount, method, reference, allocations: [{ lineId, supplierAmount, agencyAmount }] }`. */
   onRegisterPayment: (saleId: number, data: Record<string, unknown>) => Promise<any>;
   onDeletePayment: (saleId: number, paymentId: string) => Promise<void>;
-  onDownloadVoucher: (sale: Sale) => void;
 }
 
-// ── Mapa de iconos y colores por tipo de servicio ──────────────────────────
-const SERVICE_CONFIG: Record<string, { icon: React.ReactNode; bg: string; text: string; border: string }> = {
-  ticket:   { icon: <Plane size={13} />,       bg: 'bg-sky-50 dark:bg-sky-950/40',      text: 'text-sky-700 dark:text-sky-300',      border: 'border-sky-200 dark:border-sky-800/50' },
-  hotel:    { icon: <Hotel size={13} />,        bg: 'bg-amber-50 dark:bg-amber-950/40',    text: 'text-amber-700 dark:text-amber-300',    border: 'border-amber-200 dark:border-amber-800/50' },
-  seguros:      { icon: <Shield size={13} />,       bg: 'bg-green-50 dark:bg-green-950/40',    text: 'text-green-700 dark:text-green-300',    border: 'border-green-200 dark:border-green-800/50' },
-  plan:       { icon: <Package size={13} />,      bg: 'bg-purple-50 dark:bg-purple-950/40',   text: 'text-purple-700 dark:text-purple-300',   border: 'border-purple-200 dark:border-purple-800/50' },
-  checkin:      { icon: <CheckSquare size={13} />,  bg: 'bg-teal-50 dark:bg-teal-950/40',     text: 'text-teal-700 dark:text-teal-300',     border: 'border-teal-200 dark:border-teal-800/50' },
-  migracion:    { icon: <Globe size={13} />,        bg: 'bg-blue-50 dark:bg-blue-950/40',     text: 'text-blue-700 dark:text-blue-300',     border: 'border-blue-200 dark:border-blue-800/50' },
-  simcard:      { icon: <Smartphone size={13} />,   bg: 'bg-indigo-50 dark:bg-indigo-950/40',   text: 'text-indigo-700 dark:text-indigo-300',   border: 'border-indigo-200 dark:border-indigo-800/50' },
-  autos:        { icon: <Car size={13} />,          bg: 'bg-orange-50 dark:bg-orange-950/40',   text: 'text-orange-700 dark:text-orange-300',   border: 'border-orange-200 dark:border-orange-800/50' },
-  fincas:       { icon: <Home size={13} />,         bg: 'bg-lime-50 dark:bg-lime-950/40',     text: 'text-lime-700 dark:text-lime-300',     border: 'border-lime-200 dark:border-lime-800/50' },
-  tour:        { icon: <Compass size={13} />,      bg: 'bg-cyan-50 dark:bg-cyan-950/40',     text: 'text-cyan-700 dark:text-cyan-300',     border: 'border-cyan-200 dark:border-cyan-800/50' },
-  eventos:      { icon: <Star size={13} />,         bg: 'bg-yellow-50 dark:bg-yellow-950/40',   text: 'text-yellow-700 dark:text-yellow-300',   border: 'border-yellow-200 dark:border-yellow-800/50' },
-  restaurant: { icon: <Utensils size={13} />,     bg: 'bg-rose-50 dark:bg-rose-950/40',     text: 'text-rose-700 dark:text-rose-300',     border: 'border-rose-200 dark:border-rose-800/50' },
-  visas:        { icon: <FileCheck size={13} />,    bg: 'bg-violet-50 dark:bg-violet-950/40',   text: 'text-violet-700 dark:text-violet-300',   border: 'border-violet-200 dark:border-violet-800/50' },
-  pasaportes:   { icon: <BookOpen size={13} />,     bg: 'bg-fuchsia-50 dark:bg-fuchsia-950/40',  text: 'text-fuchsia-700 dark:text-fuchsia-300',  border: 'border-fuchsia-200 dark:border-fuchsia-800/50' },
-  mascotas:     { icon: <PawPrint size={13} />,     bg: 'bg-pink-50 dark:bg-pink-950/40',     text: 'text-pink-700 dark:text-pink-300',     border: 'border-pink-200 dark:border-pink-800/50' },
-};
-
-function ServicesList({ sale }: { sale: Sale }) {
+/** Los servicios en una línea de texto: aquí son contexto, el reparto ya los lista uno por uno. */
+function servicesText(sale: Sale): string | null {
   const services = sale.servicesSummary;
-
   if (services && services.length > 0) {
-    return (
-      <div className="flex flex-wrap gap-2 mt-1">
-        {services.map((s, i) => {
-          const cfg = SERVICE_CONFIG[s.tipo] ?? {
-            icon: <ShoppingBag size={13} />, bg: 'bg-gray-50', text: 'text-gray-700', border: 'border-gray-200'
-          };
-          return (
-            <div
-              key={i}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold ${cfg.bg} ${cfg.text} ${cfg.border}`}
-            >
-              <span className="shrink-0">{cfg.icon}</span>
-              <span>{s.label}</span>
-              {s.detail && <span className="font-normal opacity-70">· {s.detail}</span>}
-            </div>
-          );
-        })}
-      </div>
-    );
+    return services.map(s => (s.detail ? `${s.label} (${s.detail})` : s.label)).join(" · ");
   }
-
-  // Fallback a observaciones texto
-  if (sale.observations) {
-    return (
-      <div className="bg-white p-3 rounded-lg border border-gray-100 max-h-24 overflow-y-auto custom-scrollbar mt-1">
-        <ul className="space-y-1">
-          {sale.observations.split('\n').filter(l => l.trim()).map((line, i) => (
-            <li key={i} className="flex items-start gap-2 text-sm text-gray-700">
-              <div className="w-1.5 h-1.5 rounded-full bg-accent mt-1.5 shrink-0" />
-              <span>{line}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    );
-  }
-
-  return (
-    <p className="text-gray-500 italic text-sm mt-1">Sin servicios registrados</p>
-  );
+  const lineas = (sale.observations || "").split("\n").map(l => l.trim()).filter(Boolean);
+  return lineas.length > 0 ? lineas.join(" · ") : null;
 }
+
+const toDateInput = (d?: string | Date | null) => (d ? new Date(d).toISOString().split("T")[0] : "");
 
 export default function SalePaymentsModal({
   isOpen,
@@ -117,7 +60,6 @@ export default function SalePaymentsModal({
   onUpdateSale,
   onRegisterPayment,
   onDeletePayment,
-  onDownloadVoucher,
 }: SalePaymentsModalProps) {
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [newPayment, setNewPayment] = useState({
@@ -126,24 +68,36 @@ export default function SalePaymentsModal({
   });
   // Spec 069: el abono se escribe repartido por servicio; su monto es la suma del reparto.
   const [reparto, setReparto] = useState<AllocationDraft>({});
+  // Venta antigua sin desglose (decisión 5a): el monto se escribe directo y va sin repartir.
+  const [unallocatedAmount, setUnallocatedAmount] = useState("");
   const [errorAbono, setErrorAbono] = useState<string | null>(null);
   const [registrando, setRegistrando] = useState(false);
   const [localCreditDueDate, setLocalCreditDueDate] = useState<string>("");
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
+  // La fecha que hay guardada: el botón solo aparece si la del campo es otra, y tras guardar avisa sin cerrar.
+  const [savedDueDate, setSavedDueDate] = useState<string>("");
+  const [dueDateNotice, setDueDateNotice] = useState<string | null>(null);
 
   const saleId = saleProp?.id ?? null;
-  const { lines, error: errorLineas, reload: recargarLineas } = usePaymentLines(saleId, isOpen);
+  const { lines, error: errorLineas, loaded: linesLoaded, reload: recargarLineas } = usePaymentLines(saleId, isOpen);
+
+  // Un abono a medio escribir es de su venta: la ventana sigue montada al cerrarse, y sin esto el reparto de una
+  // venta pasaba a la siguiente con ids de servicios que no son suyos (400 al registrar).
+  useEffect(() => {
+    setReparto({});
+    setUnallocatedAmount("");
+    setNewPayment({ method: "Efectivo", reference: "" });
+    setErrorAbono(null);
+  }, [isOpen, saleId]);
 
   // Sync payments, status and credit limits from pre-loaded sale data
   useEffect(() => {
     if (saleProp) {
       setPayments((saleProp.payments as PaymentRecord[]) || []);
-      setLocalCreditDueDate(
-        saleProp.creditDueDate
-          ? new Date(saleProp.creditDueDate).toISOString().split("T")[0]
-          : ""
-      );
+      setLocalCreditDueDate(toDateInput(saleProp.creditDueDate));
+      setSavedDueDate(toDateInput(saleProp.creditDueDate));
+      setDueDateNotice(null);
       setLocalErrors({});
     }
   }, [saleProp]);
@@ -187,13 +141,21 @@ export default function SalePaymentsModal({
   if (!isOpen || !saleProp) return null;
 
   const sale = saleProp;
+  const servicesLine = servicesText(sale);
+  const dueDateChanged = localCreditDueDate !== savedDueDate;
+  // Con el estado de los abonos recién leídos, no con el de la fila del listado, que puede llevar minutos en memoria.
+  const canAddPayment = remainingBalance > 0 && estado !== "pagado";
+  const unallocated = linesLoaded && onlyUnclassifiedLeft(lines);
+  const paymentAmount = unallocated ? cents(unallocatedAmount) : draftTotal(reparto);
 
   // Sin abono optimista: el reparto lo comprueba el servidor contra lo ya abonado a cada servicio, y un rechazo
   // tiene que decir por qué en lugar de hacer desaparecer la fila.
   const handleAddPayment = async () => {
-    const problema = draftProblem(lines, reparto);
+    const problema = unallocated
+      ? (paymentAmount > 0 ? null : "Escribe el monto del abono")
+      : draftProblem(lines, reparto);
     if (problema) { setErrorAbono(problema); return; }
-    const amount = draftTotal(reparto);
+    const amount = paymentAmount;
     if (amount > cents(remainingBalance)) {
       setErrorAbono(`El abono supera el saldo restante de ${formatCurrency(remainingBalance)}.`);
       return;
@@ -205,7 +167,7 @@ export default function SalePaymentsModal({
         amount,
         method: newPayment.method,
         reference: newPayment.reference || undefined,
-        allocations: draftToItems(reparto).map(a => ({
+        allocations: unallocated ? [] : draftToItems(reparto).map(a => ({
           lineId: a.key, supplierAmount: a.supplierAmount, agencyAmount: a.agencyAmount,
         })),
       });
@@ -217,6 +179,7 @@ export default function SalePaymentsModal({
       setPayments(prev => [...prev, pago]);
       setNewPayment({ method: "Efectivo", reference: "" });
       setReparto({});
+      setUnallocatedAmount("");
       recargarLineas();
     } catch (err: any) {
       setErrorAbono(err?.response?.data?.error?.message || "No se pudo registrar el abono.");
@@ -241,7 +204,9 @@ export default function SalePaymentsModal({
 
   /**
    * Guarda lo único de la cabecera que se edita en esta ventana: la fecha de
-   * vencimiento del crédito.
+   * vencimiento del crédito. Los abonos no pasan por aquí: cada uno se guarda
+   * al registrarlo. Por eso el botón va junto a la fecha y no en el pie, donde
+   * parecía guardar los abonos.
    *
    * Antes mandaba `{ status, isCredit }` —los dos derivados— a un endpoint que
    * respondía 200 sin escribir. Y arrancaba con `if (payments.length === 0)
@@ -264,12 +229,13 @@ export default function SalePaymentsModal({
       if (onUpdateSale) {
         await onUpdateSale(sale.id, { creditDueDate: localCreditDueDate || null });
       }
-      onClose();
+      setSavedDueDate(localCreditDueDate);
+      setDueDateNotice("Fecha de vencimiento guardada");
     } catch (err) {
       // Antes era un `console.error`: la ventana se quedaba abierta sin decir
       // nada y no había forma de saber que había fallado.
       setLocalErrors({
-        general: err instanceof Error ? err.message : "No se pudo guardar el cambio",
+        general: (err as any)?.response?.data?.error?.message || "No se pudo guardar la fecha de vencimiento",
       });
     } finally {
       setIsSaving(false);
@@ -281,351 +247,230 @@ export default function SalePaymentsModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Gestión de Abonos y Pagos"
+      title="Abonos"
+      subtitle={`Venta #${formatSaleId(sale.numero ?? sale.id)} · ${sale.clientName}`}
       size="lg"
+      contentClassName="!p-0"
       footer={
-        <>
-           <Button 
-            variant="outline" 
-            onClick={onClose} 
-            className="px-8 border-gray-200 text-gray-500 hover:bg-gray-50 font-medium"
-            disabled={isSaving}
-          >
-            Cancelar
-          </Button>
-          <Button 
-            onClick={handleUpdate} 
-            className="px-8 font-medium bg-[#0b396b] hover:bg-[#072445] disabled:bg-slate-400 disabled:hover:bg-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
-            disabled={isSaving}
-          >
-            {isSaving ? "Actualizando..." : "Actualizar"}
-          </Button>
-        </>
+        <Button variant="outline" onClick={onClose} disabled={isSaving}>
+          Cerrar
+        </Button>
       }
     >
-      <div className="space-y-6">
-          {/* Sección Resumen Solo Lectura */}
-          <div className="bg-gray-50 p-5 rounded-xl border border-gray-200 shadow-sm">
-            <div className="flex justify-between items-center mb-4 pb-3 border-b border-gray-200">
-              <h4 className="font-bold text-primary flex items-center gap-2">
-                <Receipt size={18} /> Resumen de Venta #{formatSaleId(sale.numero ?? sale.id)}
-              </h4>
-              {/* El estado del listado puede llevar minutos en memoria; el
-                  derivado de los abonos que se están viendo, no. */}
-              <Badge variant={estado as typeof sale.status}>{ETIQUETA_ESTADO[estado]}</Badge>
+      <div className="divide-y divide-gray-border dark:divide-slate-800">
+
+        {/* ── Cuánto vale, cuánto se ha pagado y cuánto falta ─────────── */}
+        <header className="px-4 sm:px-6 py-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-sm text-accent dark:text-slate-400">
+                {formatDate(sale.date)}
+                <span className="mx-1.5">·</span>
+                {sale.asesorName}
+                {sale.commissionAgentName && (
+                  <>
+                    <span className="mx-1.5">·</span>
+                    Comisionista {sale.commissionAgentName}
+                  </>
+                )}
+              </p>
+              <p className="font-heading text-[2.125rem] leading-none font-bold text-primary dark:text-white tabular-nums mt-1.5">
+                {formatCurrency(totalSaleAmount)}
+              </p>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm">
-              <div>
-                <span className="text-gray-500 block text-xs font-medium mb-0.5">
-                  Fecha de Emisión
-                </span>
-                <span className="font-semibold text-gray-800">
-                  {formatDate(sale.date)}
-                </span>
-              </div>
-              <div>
-                <span className="text-gray-500 block text-xs font-medium mb-0.5">
-                  Cliente
-                </span>
-                <span className="font-semibold text-gray-800">
-                  {sale.clientName}
-                </span>
-              </div>
-              <div>
-                <span className="text-gray-500 block text-xs font-medium mb-0.5">
-                  Asesor
-                </span>
-                <span className="font-semibold text-gray-800">
-                  {sale.asesorName}
-                </span>
-              </div>
-              {sale.commissionAgentName && (
-                <div>
-                  <span className="text-gray-500 block text-xs font-medium mb-0.5">
-                    Comisionista
-                  </span>
-                  <span className="font-semibold text-gray-800">
-                    {sale.commissionAgentName}
-                  </span>
-                </div>
-              )}
-              <div className="col-span-2 sm:col-span-3 pt-3 mt-1 border-t border-gray-100">
-                <span className="text-gray-500 text-xs font-bold uppercase tracking-wider mb-2 flex items-center gap-1">
-                  <ShoppingBag size={14} className="text-accent" /> Servicios incluidos
-                </span>
-                <ServicesList sale={sale} />
-              </div>
-            </div>
+            {/* El estado del listado puede llevar minutos en memoria; el
+                derivado de los abonos que se están viendo, no. Lo calculan
+                los pagos: no se elige a mano. */}
+            <Badge variant={estado} className="mt-1">{ETIQUETA_ESTADO[estado]}</Badge>
           </div>
 
-          {/* Fila de Finanzas */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 bg-white dark:bg-slate-800/80 p-4 rounded-xl border border-gray-100 dark:border-slate-700 shadow-sm">
+          <div className="mt-4 flex flex-wrap items-baseline gap-x-6 gap-y-1 text-sm text-accent dark:text-slate-400">
+            <span>
+              Pagado <span className="font-semibold text-primary dark:text-white tabular-nums">{formatCurrency(totalPaidAmount)}</span>
+            </span>
+            {remainingBalance > 0 ? (
+              <span>
+                Falta <span className="font-semibold text-highlight tabular-nums">{formatCurrency(remainingBalance)}</span>
+              </span>
+            ) : (
+              <span className="font-medium text-success">Pagada por completo</span>
+            )}
+          </div>
+
+          <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:max-w-md">
             <div>
-              <p className="text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest">
-                Valor Final
-              </p>
-              <p className="text-lg font-black text-gray-800 dark:text-white">
-                {formatCurrency(sale.total)}
-              </p>
+              <dt className="text-xs text-accent dark:text-slate-400">Pago a proveedores</dt>
+              <dd className="font-medium text-primary dark:text-white tabular-nums">{formatCurrency(sale.supplierCost || 0)}</dd>
             </div>
             <div>
-              <p className="text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest">
-                Pago Proveedores
-              </p>
-              <p className="text-lg font-black text-rose-600 dark:text-rose-400">
-                {formatCurrency(sale.supplierCost || 0)}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest">
-                Ganancias Oficina
-              </p>
-              <p className="text-lg font-black text-emerald-600 dark:text-emerald-400">
+              <dt className="text-xs text-accent dark:text-slate-400">Ganancia de la oficina</dt>
+              <dd className="font-medium text-primary dark:text-white tabular-nums">
                 {formatCurrency(
                   // TA neta menos comisión, nunca TA+IVA: el IVA no es
                   // ingreso de la agencia, se traslada al Estado.
                   (sale.ta || 0) - (sale.commissionAgentNetPayment || 0),
                 )}
-              </p>
+              </dd>
             </div>
-            <div>
-              <p className="text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest">
-                Pagado por Cliente
-              </p>
-              <p className="text-lg font-black text-blue-600 dark:text-blue-400">
-                {formatCurrency(totalPaidAmount)}
-              </p>
-            </div>
-          </div>
+          </dl>
 
+          {servicesLine && (
+            <p className="mt-4 text-sm text-primary dark:text-slate-300">
+              <span className="text-accent dark:text-slate-400">Servicios: </span>{servicesLine}
+            </p>
+          )}
+        </header>
 
-          <div className="mt-2 border-t border-gray-200 dark:border-slate-700 pt-6 space-y-6">
-            <h3 className="text-lg font-black text-primary dark:text-white flex items-center gap-2">
-              <Wallet className="text-accent dark:text-teal-400" size={20} />
-              Gestión de Pagos y Abonos
+        {/* ── Registrar un abono, repartido por servicio (spec 069) ──── */}
+        {canAddPayment && (
+          <section className="px-4 sm:px-6 py-5" aria-labelledby="abono-nuevo">
+            <h3 id="abono-nuevo" className="font-heading text-sm font-semibold text-primary dark:text-white">
+              Registrar abono
             </h3>
-
-            <div className="grid grid-cols-3 gap-4">
-              <div className="bg-gray-50 dark:bg-slate-800/80 p-4 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm">
-                <p className="text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest">
-                  Valor a Pagar
-                </p>
-                <p className="text-xl font-black text-gray-800 dark:text-white mt-1">
-                  {formatCurrency(totalSaleAmount)}
-                </p>
+            {!unallocated && (
+              <p className="mt-0.5 mb-3 text-xs text-accent dark:text-slate-400">
+                Por cada servicio, cuánto va al proveedor y cuánto a la agencia. El abono es la suma.
+              </p>
+            )}
+            {errorLineas ? (
+              <p role="alert" className="text-sm font-medium text-danger">{errorLineas}</p>
+            ) : unallocated ? (
+              <div className="mt-1.5">
+                <UnallocatedPaymentField value={unallocatedAmount} onChange={(v) => { setUnallocatedAmount(v); setErrorAbono(null); }} pending={remainingBalance} disabled={registrando} />
               </div>
-              <div className="bg-blue-50 dark:bg-blue-950/30 p-4 rounded-xl border border-blue-100 dark:border-blue-900/40 shadow-sm">
-                <p className="text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-widest">
-                  Total Pagado
-                </p>
-                <p className="text-xl font-black text-blue-700 dark:text-blue-300 mt-1">
-                  {formatCurrency(totalPaidAmount)}
-                </p>
-              </div>
-              <div
-                className={`p-4 rounded-xl border shadow-sm ${remainingBalance > 0 ? "bg-red-50 dark:bg-red-950/30 border-red-100 dark:border-red-900/40" : "bg-green-50 dark:bg-green-950/30 border-green-100 dark:border-green-900/40"}`}
-              >
-                <p className={`text-xs font-bold uppercase tracking-widest ${remainingBalance > 0 ? "text-red-600 dark:text-red-400" : "text-green-600 dark:text-green-400"}`}>
-                  {remainingBalance > 0 ? "Pendiente por Pagar" : "Estado de Cobro"}
-                </p>
-                <p className={`text-xl font-black mt-1 ${remainingBalance > 0 ? "text-red-700 dark:text-red-300" : "text-green-700 dark:text-green-300"}`}>
-                  {remainingBalance > 0 ? formatCurrency(remainingBalance) : "Totalmente Pagado"}
-                </p>
-              </div>
-            </div>
-
-            {/* B. Formulario de Agregar Nuevo Abono */}
-            {remainingBalance > 0 && sale.status !== "pagado" && (
-              <div className="bg-white p-5 rounded-xl border border-blue-100 shadow-sm relative overflow-hidden">
-                <div className="absolute top-0 left-0 w-1 h-full bg-blue-500"></div>
-                <h4 className="text-sm font-bold text-gray-800 mb-4">
-                  Registrar Nuevo Abono
-                </h4>
-                <div className="space-y-4">
-                  <div>
-                    <p className="text-xs font-bold text-gray-600 mb-2">Cuánto va al proveedor y cuánto a la agencia</p>
-                    {errorLineas ? (
-                      <p role="alert" className="text-xs font-semibold text-red-600">{errorLineas}</p>
-                    ) : (
-                      <PaymentAllocationEditor lines={lines} value={reparto} onChange={(v) => { setReparto(v); setErrorAbono(null); }} disabled={registrando} />
-                    )}
-                  </div>
-                  <div className="flex flex-col sm:flex-row items-end gap-3">
-                    <div className="flex-1 w-full">
-                      <label className="text-xs font-bold text-gray-600 mb-1 block">
-                        Método de pago
-                      </label>
-                      <Select
-                        value={newPayment.method}
-                        onChange={(e) => setNewPayment({ ...newPayment, method: e.target.value })}
-                        options={[
-                          { value: "Efectivo", label: "Efectivo" },
-                          { value: "Transferencia", label: "Transferencia" },
-                          { value: "Tarjeta de Crédito", label: "Tarjeta de Crédito" },
-                        ]}
-                      />
-                    </div>
-                    <div className="flex-1 w-full">
-                      <label className="text-xs font-bold text-gray-600 mb-1 block">
-                        Ref. / Comprobante <span className="font-normal text-xs text-gray-500">(Opcional)</span>
-                      </label>
-                      <Input
-                        value={newPayment.reference}
-                        onChange={(e) => setNewPayment({ ...newPayment, reference: e.target.value })}
-                        placeholder="Nro. Transferencia"
-                      />
-                    </div>
-                    <Button
-                      type="button"
-                      onClick={handleAddPayment}
-                      className="mb-0.5 w-full sm:w-auto whitespace-nowrap"
-                      disabled={registrando || draftTotal(reparto) <= 0}
-                    >
-                      {registrando ? "Registrando..." : `Registrar abono de ${formatPesos(draftTotal(reparto))}`}
-                    </Button>
-                  </div>
-                  {errorAbono && (
-                    <p role="alert" className="text-xs text-red-500 font-bold">{errorAbono}</p>
-                  )}
-                </div>
-              </div>
+            ) : (
+              <PaymentAllocationEditor lines={lines} value={reparto} onChange={(v) => { setReparto(v); setErrorAbono(null); }} disabled={registrando} />
             )}
 
-            {/* C. Historial de Pagos */}
-            <div>
-              <h4 className="text-sm font-bold text-gray-700 mb-3">
-                Historial de Pagos
-              </h4>
-              <div className="space-y-2 max-h-48 overflow-y-auto pr-2 custom-scrollbar">
-                {payments.length > 0 ? (
-                  payments.map((p, i) => (
-                    <div
-                      key={i}
-                      className="flex items-center justify-between p-3 bg-gray-50 hover:bg-gray-100 transition-colors rounded-xl border border-gray-200"
-                    >
-                      <div className="flex items-center gap-4">
-                        <div className="bg-white p-2 rounded-lg border border-gray-200 text-gray-500">
-                          <Receipt size={16} />
-                        </div>
-                        <div className="flex flex-col">
-                          <span className="font-bold text-gray-800 text-sm">
-                            {formatCurrency(p.amount)}
-                          </span>
-                          <p className="text-xs font-bold text-gray-800">{p.method}</p>
-                          {p.reference && (
-                            <p className="text-xs text-gray-500">Ref: {p.reference}</p>
-                          )}
-                          {/* Spec 069: a qué servicios fue y en qué partes; los anteriores no tienen reparto. */}
-                          {(p.allocations || []).length === 0 ? (
-                            <p className="text-xs font-semibold text-amber-700">Sin repartir</p>
-                          ) : (
-                            <ul className="mt-1 space-y-0.5 text-xs text-gray-600 tabular-nums">
-                              {(p.allocations || []).map(a => (
-                                <li key={a.lineId}>
-                                  {a.lineName || "Servicio"}: proveedor {formatPesos(a.supplierAmount)} · agencia {formatPesos(a.agencyAmount)}
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                          <p className="text-xs text-gray-500">
-                            {formatDate(p.date)}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex gap-2 items-center mt-2 sm:mt-0">
-                        {puedeBorrarAbonos && sale.status !== "pagado" && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            type="button"
-                            className="text-xs py-1.5 px-2 h-auto border-red-200 text-red-500 hover:bg-red-50 hover:border-red-300"
-                            onClick={() => handleDeletePayment(p.id)}
-                            title="Eliminar abono"
-                          >
-                            <Trash2 size={14} />
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-sm text-gray-500 italic p-4 text-center bg-gray-50 rounded-xl border border-dashed border-gray-200">
-                    No hay pagos registrados para esta venta.
-                  </p>
-                )}
-              </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+              <FormField label="Método de pago" className="mb-0">
+                <Select
+                  value={newPayment.method}
+                  onChange={(e) => setNewPayment({ ...newPayment, method: e.target.value })}
+                  options={[
+                    { value: "Efectivo", label: "Efectivo" },
+                    { value: "Transferencia", label: "Transferencia" },
+                    { value: "Tarjeta de Crédito", label: "Tarjeta de Crédito" },
+                  ]}
+                />
+              </FormField>
+              <FormField label="Referencia (opcional)" className="mb-0">
+                <Input
+                  value={newPayment.reference}
+                  onChange={(e) => setNewPayment({ ...newPayment, reference: e.target.value })}
+                  placeholder="Nro. de transferencia"
+                />
+              </FormField>
+              <Button
+                type="button"
+                onClick={handleAddPayment}
+                className="whitespace-nowrap"
+                disabled={registrando || paymentAmount <= 0}
+              >
+                {registrando ? "Registrando..." : `Registrar ${formatPesos(paymentAmount)}`}
+              </Button>
             </div>
-            {/* Lo editable de la cabecera —la fecha de vencimiento— y el estado,
-                que se muestra porque lo calculan los pagos. */}
-            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 shadow-sm mb-4 space-y-4">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <span className="block text-xs font-medium text-gray-500 mb-0.5">
-                    Estado de la venta
-                  </span>
-                  <span className="font-semibold text-gray-800">{ETIQUETA_ESTADO[estado]}</span>
-                </div>
-                <span className="text-xs text-gray-500 text-right max-w-[14rem]">
-                  Lo calculan los pagos registrados; no se elige a mano.
-                </span>
-              </div>
+            {errorAbono && (
+              <p role="alert" className="mt-2 text-sm font-medium text-danger">{errorAbono}</p>
+            )}
+          </section>
+        )}
 
-              {remainingBalance > 0 && (
-                <FormField
-                  label="Vencimiento del crédito *"
-                  error={localErrors.creditDueDate}
-                >
-                  <Input
-                    type="date"
-                    value={localCreditDueDate}
-                    onChange={(e) => {
-                      setLocalCreditDueDate(e.target.value);
-                      if (localErrors.creditDueDate) setLocalErrors({});
-                    }}
-                    error={localErrors.creditDueDate}
-                  />
-                </FormField>
-              )}
-
-              {localErrors.general && (
-                <p role="alert" className="text-sm font-medium text-red-600">
-                  {localErrors.general}
-                </p>
+        {/* ── Vencimiento: con saldo pendiente es obligatorio ─────────── */}
+        {remainingBalance > 0 && (
+          <section className="px-4 sm:px-6 py-5">
+            <div className="flex flex-wrap items-end gap-3">
+              <FormField label="Vencimiento del crédito" required error={localErrors.creditDueDate} className="mb-0 w-full sm:w-64">
+                <DatePicker
+                  value={localCreditDueDate}
+                  onChange={(val) => {
+                    setLocalCreditDueDate(val);
+                    setDueDateNotice(null);
+                    if (localErrors.creditDueDate || localErrors.general) setLocalErrors({});
+                  }}
+                  min={todayInBogota()}
+                  fieldName="Vencimiento del crédito"
+                  textClassName=""
+                  disabled={isSaving}
+                />
+              </FormField>
+              {/* Solo con una fecha distinta de la guardada: si no, no hay nada que guardar. */}
+              {dueDateChanged && (
+                <Button variant="outline" onClick={handleUpdate} disabled={isSaving} className="mb-0.5">
+                  {isSaving ? "Guardando..." : "Guardar fecha"}
+                </Button>
               )}
             </div>
+            {dueDateNotice && (
+              <p role="status" className="mt-2 text-sm font-medium text-success">{dueDateNotice}</p>
+            )}
+            {localErrors.general && (
+              <p role="alert" className="mt-2 text-sm font-medium text-danger">{localErrors.general}</p>
+            )}
+          </section>
+        )}
 
-            {/* Barra de progreso de pago */}
-            {(() => {
-              const progress =
-                totalSaleAmount > 0
-                  ? Math.min(
-                      100,
-                      Math.round((totalPaidAmount / totalSaleAmount) * 100),
-                    )
-                  : 0;
-              return (
-                <div className="mt-5 pt-4 border-t border-gray-200">
-                  <div className="flex justify-between text-xs font-bold text-gray-500 mb-1.5 uppercase tracking-wider">
-                    <span>Progreso de Pago</span>
-                    <span
-                      className={
-                        progress === 100 ? "text-green-600" : "text-blue-600"
-                      }
-                    >
-                      {progress}%
-                    </span>
-                  </div>
-                  <div className="w-full bg-gray-200 rounded-full h-2.5 overflow-hidden">
-                    <div
-                      className={`h-full transition-all duration-500 ${progress === 100 ? "bg-green-500" : "bg-blue-500"}`}
-                      style={{ width: `${progress}%` }}
-                    ></div>
-                  </div>
-                </div>
-              );
-            })()}
+        {/* ── Lo ya abonado ──────────────────────────────────────────── */}
+        <section className="px-4 sm:px-6 py-5" aria-labelledby="abonos-registrados">
+          <div className="flex items-baseline justify-between mb-2">
+            <h3 id="abonos-registrados" className="font-heading text-sm font-semibold text-primary dark:text-white">
+              Abonos registrados
+            </h3>
+            {payments.length > 0 && (
+              <span className="text-xs text-accent dark:text-slate-400 tabular-nums">{payments.length}</span>
+            )}
           </div>
-        </div>
+          {payments.length > 0 ? (
+            <ul className="divide-y divide-gray-border dark:divide-slate-800">
+              {payments.map((p, i) => (
+                <li key={p.id || i} className="flex items-start justify-between gap-4 py-3">
+                  <div className="min-w-0 text-sm">
+                    <p className="text-primary dark:text-white">
+                      <span className="font-medium">{p.method}</span>
+                      <span className="mx-1.5 text-accent">·</span>
+                      <span className="text-accent dark:text-slate-400">{formatDate(p.date)}</span>
+                    </p>
+                    {p.reference && (
+                      <p className="text-xs text-accent dark:text-slate-400">Ref. {p.reference}</p>
+                    )}
+                    {/* Spec 069: a qué servicios fue y en qué partes; los anteriores no tienen reparto. */}
+                    {(p.allocations || []).length === 0 ? (
+                      <p className="mt-1 text-xs text-warning">Sin repartir</p>
+                    ) : (
+                      <ul className="mt-1 space-y-0.5 text-xs text-accent dark:text-slate-400 tabular-nums">
+                        {(p.allocations || []).map(a => (
+                          <li key={a.lineId}>
+                            <span className="text-primary dark:text-slate-300">{a.lineName || "Servicio"}</span>
+                            {": "}proveedor {formatPesos(a.supplierAmount)} · agencia {formatPesos(a.agencyAmount)}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span className="text-sm font-semibold text-primary dark:text-white tabular-nums">
+                      {formatCurrency(p.amount)}
+                    </span>
+                    {puedeBorrarAbonos && estado !== "pagado" && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePayment(p.id)}
+                        aria-label={`Eliminar abono de ${formatCurrency(p.amount)}`}
+                        title="Eliminar abono"
+                        className="p-1.5 rounded-md text-accent hover:text-danger hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight/50"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-accent dark:text-slate-400">Aún no hay abonos registrados.</p>
+          )}
+        </section>
+      </div>
     </Modal>
   );
 }

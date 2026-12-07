@@ -29,6 +29,17 @@ assert.equal(status(() => checkAllocations({ amount: 0.3, lines: lineas(), alloc
 
 // ── Lo que no ────────────────────────────────────────────────────────────────────────────────────────────────────
 assert.equal(status(() => checkAllocations({ amount: 100, lines: lineas(), allocations: [] })), 422, 'sin reparto');
+// Venta antigua: a sus servicios ya no les falta nada y lo pendiente es lo no desglosado; el abono va sin repartir.
+const settledLines = () => new Map([
+  ['a', { name: 'Tiquete', ...lineCaps({ costo_proveedor: 1000, ta: 200, iva: 38 }), paidSupplier: 1000, paidAgency: 238 }],
+]);
+assert.deepEqual(checkAllocations({ amount: 100, lines: settledLines(), allocations: [], allowUnallocated: true }), [], 'sin hueco en ningún servicio: sin reparto');
+assert.deepEqual(checkAllocations({ amount: 100, lines: new Map(), allocations: [], allowUnallocated: true }), [], 'venta sin servicios: sin reparto');
+assert.equal(status(() => checkAllocations({ amount: 100, lines: settledLines(), allocations: [] })), 422, 'en el alta, sin reparto nunca');
+assert.equal(status(() => checkAllocations({ amount: 100, lines: lineas(), allocations: [], allowUnallocated: true })), 422, 'con hueco en algún servicio, al cobrar también hay que repartir');
+assert.equal(status(() => checkAllocations({ amount: 100, lines: settledLines(), allowUnallocated: true, allocations: [
+  { lineId: 'a', supplierAmount: 100, agencyAmount: 0 },
+] })), 400, 'sin hueco, repartir a un servicio sigue pasándose de su tope');
 assert.equal(status(() => checkAllocations({ amount: 100, lines: lineas() })), 422, 'reparto ausente');
 assert.equal(status(() => checkAllocations({ amount: 100, lines: lineas(), allocations: [
   { lineId: 'a', supplierAmount: 90, agencyAmount: 0 },

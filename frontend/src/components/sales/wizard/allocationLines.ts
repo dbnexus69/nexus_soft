@@ -67,6 +67,37 @@ export function wizardAllocationLines(form: WizardFormData, except?: number): Al
 }
 
 /**
+ * Los abonos tras quitar un servicio de una lista (decisión 6a). Las claves son posiciones, así que al quitar el
+ * `index` los de detrás corren un puesto: sin esto, el reparto de un servicio borrado pasaba en silencio al siguiente.
+ * Los abonos repartidos al servicio quitado se vacían —`wizardAllocationProblem` pide rehacerlos— y en los demás se
+ * renumeran las claves de esa lista para que sigan en su servicio. `cleared` son los números (desde 1) vaciados.
+ */
+export function paymentsWithoutLine(
+  form: WizardFormData, formKey: keyof WizardFormData, index: number,
+): { payments: WizardFormData["payments"]; cleared: number[] } {
+  const payments = form.payments || [];
+  const field = LISTS.find(([key]) => key === formKey)?.[1];
+  if (!field) return { payments, cleared: [] };
+  const removed = `${field}:${index}`;
+  const cleared: number[] = [];
+  const next = payments.map((p, i) => {
+    const allocations = p.allocations || [];
+    if (allocations.some((a) => a.lineKey === removed)) {
+      cleared.push(i + 1);
+      return { ...p, allocations: [] };
+    }
+    return {
+      ...p,
+      allocations: allocations.map((a) => {
+        const ref = lineRefOf(a.lineKey);
+        return ref.field === field && ref.index > index ? { ...a, lineKey: `${field}:${ref.index - 1}` } : a;
+      }),
+    };
+  });
+  return { payments: next, cleared };
+}
+
+/**
  * El primer abono del asistente cuyo reparto ya no vale, o `null`. Un abono deja de valer si no tiene reparto (un
  * borrador de antes de la spec 069), si su suma no es su monto o si después se cambió o quitó un servicio.
  */

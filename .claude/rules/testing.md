@@ -26,7 +26,7 @@ paths:
 | Validación del asistente de venta | `test:sale-wizard` | |
 | Venta con fecha anterior (047) | | `test:venta-fecha-anterior` |
 | Borradores de venta (068): servicio, rutas o `draftId` en `createSale` | `test:sale-drafts` | `test:sale-drafts-api` |
-| Reparto de abonos (069): reglas, cobro, alta o corrección | `test:payment-allocations` | `test:revision-039`, `test:correccion-venta-api`, `test:aislamiento-api` |
+| Reparto de abonos (069): reglas, cobro, alta o corrección | `test:payment-allocations`; frontend `test:payment-allocation-rules` | `test:revision-039`, `test:correccion-venta-api`, `test:aislamiento-api` |
 | Copia local del asistente de venta (`saleDraftStorage.ts`) | `test:sale-draft-storage` | |
 | IVA opcional (041) | | `test:iva-opcional` |
 | Filtros de ventas o cartera | | `test:ventas-filtros` |

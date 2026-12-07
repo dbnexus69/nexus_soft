@@ -11,6 +11,7 @@
     "test:list-toolbar": "node tests/list-toolbar.cjs",
     "test:quotes-hook": "node tests/quotes-hook.cjs",
     "test:sale-draft-storage": "node tests/sale-draft-storage.cjs",
+    "test:payment-allocation-rules": "node tests/payment-allocation-rules.cjs",
     "test:package-document": "node tests/package-document.cjs",
     "test:sidebar": "node tests/sidebar.cjs",
     "test:config-sections": "node tests/config-sections.cjs",

@@ -50,6 +50,14 @@ export function draftProblem(lines: AllocationLine[], draft: AllocationDraft): s
   return null;
 }
 
+/**
+ * Si a ningún servicio le falta nada, lo pendiente es lo no desglosado de una venta antigua (su total pasa de la suma
+ * de sus servicios) y el abono se registra sin repartir. La misma regla aplica el servidor en `checkAllocations`.
+ */
+export function onlyUnclassifiedLeft(lines: AllocationLine[]): boolean {
+  return lines.every((l) => l.supplierPending <= 0 && l.agencyPending <= 0);
+}
+
 /** Las filas con algo, para enviar. */
 export function draftToItems(draft: AllocationDraft): AllocationItem[] {
   return Object.entries(draft)

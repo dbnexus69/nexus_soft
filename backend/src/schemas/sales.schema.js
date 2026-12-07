@@ -159,7 +159,8 @@ const updateSaleSchema = z.object({
 
 const registerPaymentSchema = z.object({
   amount: z.coerce.number().positive('El monto debe ser mayor que cero'),
-  allocations: z.array(allocationSchema).min(1, 'Reparte el abono entre los servicios de la venta').max(MAX_ALLOCATIONS),
+  // Vacío solo vale si a ningún servicio le falta nada (venta antigua sin desglose): lo decide `checkAllocations`.
+  allocations: z.array(allocationSchema).max(MAX_ALLOCATIONS),
   isTotal: z.boolean().optional(),
   // Nombre o id del método de pago: el servicio acepta las dos formas.
   method: z.union([z.string(), z.number()]).nullable().optional(),

@@ -23,10 +23,17 @@ function lineCaps(line) {
  * Comprueba un reparto contra el monto del abono y lo que cabe en cada servicio.
  *
  * `lines` es un `Map` de id de línea → `{ name, supplierCap, agencyCap, paidSupplier, paidAgency }`, con lo ya
- * abonado por los otros abonos. Devuelve el reparto limpio (céntimos, sin filas en cero) o lanza:
+ * abonado por los otros abonos. `allowUnallocated` (solo al cobrar una venta ya creada, no en el alta) admite un
+ * abono sin repartir cuando a ningún servicio le falta nada. Devuelve el reparto limpio (céntimos, sin filas en cero) o lanza:
  * 422 si la forma o la suma no cuadran, 400 si una línea no es de la venta o se pasa de su tope.
  */
-function checkAllocations({ amount, allocations, lines }) {
+function checkAllocations({ amount, allocations, lines, allowUnallocated = false }) {
+  // Sin nada que le falte a ningún servicio, lo pendiente es lo no desglosado de una venta antigua (su total pasa
+  // de la suma de sus servicios): no cabe en ninguna línea, así que ese abono va sin repartir. Con hueco en algún
+  // servicio, el reparto sigue siendo obligatorio, aunque además quede algo sin desglosar: ese pago se registra en
+  // dos abonos, uno repartido y otro sin repartir (decisión del usuario, revisión de la 069).
+  const noGapLeft = [...lines.values()].every(l => l.supplierCap - l.paidSupplier <= 0 && l.agencyCap - l.paidAgency <= 0);
+  if (allowUnallocated && noGapLeft && (!Array.isArray(allocations) || allocations.length === 0)) return [];
   if (!Array.isArray(allocations) || allocations.length === 0) {
     throw new AppError('Reparte el abono entre los servicios de la venta', 422, 'VALIDATION_ERROR',
       [{ field: 'allocations', message: 'Falta el reparto del abono' }]);
@@ -124,8 +131,8 @@ async function writeAllocations(tx, paymentId, allocations) {
 }
 
 /** Comprueba y escribe el reparto de un abono, sumándolo a lo abonado para el siguiente del mismo alta. */
-async function allocatePayment(tx, { paymentId, amount, allocations, lines }) {
-  const limpio = checkAllocations({ amount, allocations, lines });
+async function allocatePayment(tx, { paymentId, amount, allocations, lines, allowUnallocated = false }) {
+  const limpio = checkAllocations({ amount, allocations, lines, allowUnallocated });
   await writeAllocations(tx, paymentId, limpio);
   for (const a of limpio) {
     const l = lines.get(a.lineId);

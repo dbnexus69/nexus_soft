@@ -46,9 +46,16 @@ async function main() {
   comprobar('las líneas sin proveedor: falta 1800 y cobrado 1200 en 3 ventas', sin?.pending === 1800 && sin?.collected === 1200 && sin?.salesCount === 3, JSON.stringify(sin));
   comprobar('cuenta un proveedor', d?.suppliersCount === 1, String(d?.suppliersCount));
 
+  console.log('\n  Quién debe (mismas ventas que el total)');
+  const debtor = (d?.clients || [])[0];
+  comprobar('un cliente con todo el pendiente en 3 créditos', d?.clientsCount === 1 && debtor?.id === cliente.id && debtor?.pending === 3466 && debtor?.activeCredits === 3, JSON.stringify(d?.clients));
+  comprobar('sin vencimiento no hay mora', debtor?.overdue === 0, String(debtor?.overdue));
+  const future = (await pedir('GET', '/stats/credit-breakdown?dateFrom=2099-01-01&dateTo=2099-12-31', tokA)).json?.data;
+  comprobar('un rango sin ventas no trae clientes', future?.clientsCount === 0 && (future?.clients || []).length === 0, JSON.stringify(future?.clients));
+
   console.log('\n  Otra agencia');
   const b = (await pedir('GET', '/stats/credit-breakdown', tokB)).json?.data;
-  comprobar('B no ve nada de A', b?.pending === 0 && (b?.suppliers || []).length === 0, JSON.stringify(b));
+  comprobar('B no ve nada de A', b?.pending === 0 && (b?.suppliers || []).length === 0 && (b?.clients || []).length === 0, JSON.stringify(b));
 }
 
 ejecutar('Por cobrar con el reparto real (spec 070)', PREFIJO, main);

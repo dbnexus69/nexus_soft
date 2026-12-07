@@ -561,7 +561,6 @@ export default function Sales() {
         onUpdateSale={updateSale}
         onRegisterPayment={(saleId, data) => registerCreditPayment(Number(saleId), data)}
         onDeletePayment={(saleId, paymentId) => deleteSalePayment(saleId, paymentId)}
-        onDownloadVoucher={handleDownloadVoucher}
       />
 
       {/* ===== DETAIL MODAL (Ver Detalle) ===== */}

@@ -3,6 +3,8 @@ import { SectionHeading } from "../../ui/SectionHeading";
 import * as LuIcons from "react-icons/lu";
 import { SALE_PRODUCTS, SaleProductId, AppData } from "../../../types";
 import type { WizardFormData, SetField } from "../wizardData";
+import { paymentsWithoutLine } from "../wizard/allocationLines";
+import { useOptionalToast } from "../../../context/ToastContext";
 import { 
   INITIAL_TICKET, 
   INITIAL_HOTEL, 
@@ -47,6 +49,7 @@ interface Props {
 }
 
 export function Step2Products({ form, set, data, errors, toggleProduct, actions }: Props) {
+  const toast = useOptionalToast();
   const {
     showOtherProducts, setShowOtherProducts,
     activeForm, activeIdx,
@@ -356,6 +359,15 @@ export function Step2Products({ form, set, data, errors, toggleProduct, actions 
                             const nextItems = [...(form as any)[item.targetKey]];
                             nextItems.splice(item.idx, 1);
                             set(item.targetKey, nextItems);
+
+                            // Los abonos ya repartidos siguen a su servicio; los que iban a este se vacían (6a).
+                            const { payments, cleared } = paymentsWithoutLine(form, item.targetKey, item.idx);
+                            if ((form.payments || []).length > 0) set("payments", payments);
+                            if (cleared.length > 0) {
+                              toast?.info(cleared.length === 1
+                                ? `El abono ${cleared[0]} iba a este servicio: vuelve a repartirlo en el paso de pago.`
+                                : `Los abonos ${cleared.join(", ")} iban a este servicio: vuelve a repartirlos en el paso de pago.`);
+                            }
                             
                             // If it was the last item, deselect the product
                             if (nextItems.length === 0) {

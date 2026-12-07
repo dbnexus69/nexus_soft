@@ -11,6 +11,7 @@ En estas pruebas, los nodos se comparan con `assert.ok(a === b, mensaje)`, nunca
 - `test:config-sections` — que cada módulo de Configuración se monte con `key={section}` y una operación abierta no pase al siguiente.
 - `test:baggage-form` — `BaggageForm` (067): estado por pieza, «No incluido» vacía y bloquea el detalle, vista previa del nombre, aviso de repetido, política anterior sin estado y errores por campo conectados a su control.
 - `test:quotes-hook` — `useQuotes` (spec 051): recarga con los últimos parámetros, respuestas tardías descartadas y apertura desde la cotización completa.
+- `test:payment-allocation-rules` — reparto de abonos (spec 069): cuándo un abono va sin repartir (venta antigua sin desglose) y cómo quedan los abonos del asistente al quitar un servicio (`paymentsWithoutLine`). Funciones puras, sin jsdom.
 - `test:sale-draft-storage` — la copia local de los borradores de venta (spec 068, `utils/saleDraftStorage.ts`): una clave por venta en curso, qué copia gana al abrir un borrador, quitar los vouchers antes de guardarlo y olvidar las de un usuario al cerrar sesión.
 - `test:period-report` — `usePeriodReport` (spec 053) con la API simulada.
 - `test:package-document` — `PackageDocument`: imagen grande que abre el documento, PDF solo con el enlace, nada para un paquete «Propio», sin documento o borrado, y aviso si no se pudo firmar.

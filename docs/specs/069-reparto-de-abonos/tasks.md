@@ -8,3 +8,18 @@
 - [x] T6a Suites con BD adaptadas al reparto obligatorio (ayudas `repartoMinimo`, `abonoRepartido` y `repartoDe` en `tests/montaje.js`): `sale-backdate-api`, `revision-039-api` (más el reparto que se borra con su abono), `aislamiento-api`, `notificaciones-api`, `voucher-api` y `sale-correction-api` (más el caso 069 de la corrección). `aislamiento.js` espera 76 claves compuestas. Sin ejecutar.
 - [x] T6 `db:generate` y migración en local (`prisma migrate deploy`), ejecutadas por el usuario el 2026-12-07; `check:prisma` sin problemas. Pruebas con BD (usuario, 2026-12-07): pasan `test:payment-allocations`, `test:revision-039`, `test:correccion-venta-api`, `test:aislamiento` (76 de 76 claves compuestas), `test:aislamiento-api`, `test:venta-fecha-anterior`, `test:notificaciones` y `test:voucher`. En la primera pasada falló solo el caso 069 de la corrección, por un error de la prueba: suponía que el reparto llenaba primero el hotel, pero Postgres ordena `categoria` por el orden del enum y fue al tiquete. Ahora el caso usa el servicio con más abonado al proveedor.
 - [x] T7 Revisión en pantalla del asistente, la ventana de abonos y la cartera: comprobada por el usuario (2026-12-07).
+- [x] T8 Revisión de código (2026-12-07), decisiones del usuario:
+  - 5a: una venta antigua cuyos servicios ya no tienen hueco (lo pendiente es lo no desglosado) se cobra con un abono sin repartir. `checkAllocations` acepta `allocations: []` solo en ese caso y `registerPaymentSchema` ya no exige uno; la ventana de abonos y el cobro de la cartera piden el monto con `UnallocatedPaymentField` (`onlyUnclassifiedLeft`, `usePaymentLines().loaded`). Casos en `test:payment-allocations`.
+  - 6a: al quitar un servicio en el asistente, `paymentsWithoutLine` vacía los repartos que iban a él (con un aviso) y renumera los de los servicios posteriores de esa lista. Suite nueva `test:payment-allocation-rules` (frontend).
+  - Ventana de abonos: el reparto, el método y la referencia se reinician al abrir otra venta.
+  - `test:payment-allocations`, `test:payment-allocation-rules` y `pnpm build` correctos.
+- [x] T9 Con BD, tras T8 (usuario, 2026-12-07): pasan `test:revision-039` y `test:correccion-venta-api`.
+- [x] T10 Segunda revisión de código (2026-12-07):
+  - El abono sin repartir solo se admite al cobrar (`allowUnallocated` desde `registerPayment`), nunca en el alta.
+  - Caso mixto (a un servicio le falta algo y queda parte sin desglosar): se registra en dos abonos, uno repartido y otro sin repartir. Decisión del usuario: opción a, sin cambiar la regla.
+  - `usePaymentLines` liga lo cargado a su venta, y al abrir otra no se usan sus servicios ni un render.
+  - La ventana de abonos decide si se puede abonar o borrar con el estado derivado de los abonos recién leídos, no con el `status` de la fila del listado.
+  - Nombres nuevos en inglés.
+  - `test:payment-allocations`, `test:payment-allocation-rules` y `pnpm build` correctos.
+- [x] T11 Con BD tras T10 (usuario, 2026-12-07): pasan `test:revision-039` y `test:correccion-venta-api`.
+- [x] T12 Revisión en pantalla: cobrar una venta antigua sin desglose y quitar un servicio con abonos en el asistente. Comprobada por el usuario (2026-12-07).

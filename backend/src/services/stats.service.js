@@ -244,7 +244,8 @@ class StatsService {
     // Sin ningún reparto, `fraccion` es pendiente / total y sale el reparto proporcional de siempre.
     const lineasPendientes = `
       ventas_v AS (
-        SELECT v.id, v.monto_total, app_sale_pending_balance(v.monto_total, v.monto_pagado_credito) AS pendiente
+        SELECT v.id, v.cliente_id, v.fecha_vence_credito, v.monto_total,
+               app_sale_pending_balance(v.monto_total, v.monto_pagado_credito) AS pendiente
         FROM ventas v
         WHERE ${vigencia}
       ),
@@ -279,7 +280,7 @@ class StatsService {
         FROM por_venta pv
       )`;
 
-    const [compositionRows, supplierRows] = await prisma.transaccion(async (tx) => {
+    const [compositionRows, supplierRows, clientRows] = await prisma.transaccion(async (tx) => {
       return Promise.all([
         tx.$queryRawUnsafe(`
           WITH ${lineasPendientes}
@@ -322,6 +323,38 @@ class StatsService {
           ORDER BY pending DESC, "salesCount" DESC
           LIMIT $${params.length + 1}
         `, ...params, tope),
+
+        // Quién debe: de las MISMAS ventas (mismo filtro, rango y alcance), así que suman el pendiente de arriba.
+        // Salían de `/sales/credit`, que se acota con el permiso de ver ventas y no con el del dashboard: con
+        // alcances distintos, la lista contradecía al total, y sin permiso de ventas tumbaba la ventana entera.
+        // La mora es la de la cartera: vencida antes de hoy en Bogotá.
+        tx.$queryRawUnsafe(`
+          WITH ${lineasPendientes},
+          por_cliente AS (
+            SELECT vv.cliente_id,
+                   SUM(vv.pendiente) AS pendiente,
+                   SUM(vv.pendiente) FILTER (
+                     WHERE vv.fecha_vence_credito IS NOT NULL
+                       AND vv.fecha_vence_credito::date < (now() AT TIME ZONE 'America/Bogota')::date
+                   ) AS mora,
+                   COUNT(*) AS creditos
+            FROM ventas_v vv
+            WHERE vv.pendiente > 0
+            GROUP BY vv.cliente_id
+          )
+          SELECT
+            pc.cliente_id AS id,
+            cp.nombres || ' ' || cp.apellidos AS name,
+            pc.pendiente::float AS pending,
+            COALESCE(pc.mora, 0)::float AS overdue,
+            pc.creditos::int AS "activeCredits",
+            COUNT(*) OVER ()::int AS "totalClients"
+          FROM por_cliente pc
+          JOIN clientes c ON c.id = pc.cliente_id
+          JOIN personas cp ON cp.id = c.persona_id
+          ORDER BY pending DESC, pc.cliente_id ASC
+          LIMIT $${params.length + 1}
+        `, ...params, tope),
       ]);
     });
 
@@ -360,6 +393,14 @@ class StatsService {
         pending: Math.round(p.pending),
         collected: Math.round(p.collected),
         salesCount: p.salesCount,
+      })),
+      clientsCount: clientRows[0]?.totalClients || 0,
+      clients: clientRows.map(cl => ({
+        id: cl.id,
+        name: cl.name,
+        pending: Math.round(cl.pending),
+        overdue: Math.round(cl.overdue),
+        activeCredits: cl.activeCredits,
       })),
     };
   }

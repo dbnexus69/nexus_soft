@@ -7,8 +7,9 @@ import * as api from '../../../api';
 import { formatCurrency } from '../../../utils/formatters';
 import { PaymentAllocationEditor } from '../payments/PaymentAllocationEditor';
 import { usePaymentLines } from '../payments/usePaymentLines';
+import { UnallocatedPaymentField } from '../payments/UnallocatedPaymentField';
 import {
-  type AllocationDraft, cents, draftProblem, draftToItems, draftTotal, formatPesos,
+  type AllocationDraft, cents, draftProblem, draftToItems, draftTotal, formatPesos, onlyUnclassifiedLeft,
 } from '../../../utils/paymentAllocation';
 
 export interface CreditoACobrar {
@@ -43,6 +44,8 @@ export function CollectPaymentDialog({
   const { data } = useData();
   // Spec 069: el cobro se reparte por servicio entre proveedor y agencia; su monto es la suma del reparto.
   const [reparto, setReparto] = useState<AllocationDraft>({});
+  // Venta antigua sin desglose (decisión 5a): el monto se escribe directo y va sin repartir.
+  const [unallocatedAmount, setUnallocatedAmount] = useState('');
   const [metodo, setMetodo] = useState('');
   const [referencia, setReferencia] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -50,17 +53,20 @@ export function CollectPaymentDialog({
 
   const abierto = credito !== null;
   const pendiente = credito?.pendingAmount ?? 0;
-  const valor = draftTotal(reparto);
-  const { lines, error: errorLineas } = usePaymentLines(credito?.saleId ?? null, abierto);
+  const { lines, error: errorLineas, loaded: linesLoaded } = usePaymentLines(credito?.saleId ?? null, abierto);
+  const unallocated = linesLoaded && onlyUnclassifiedLeft(lines);
+  const valor = unallocated ? cents(unallocatedAmount) : draftTotal(reparto);
 
   const cerrar = () => {
-    setReparto({}); setMetodo(''); setReferencia(''); setError(null);
+    setReparto({}); setUnallocatedAmount(''); setMetodo(''); setReferencia(''); setError(null);
     onClose();
   };
 
   const enviar = async () => {
     if (!credito) return;
-    const problema = draftProblem(lines, reparto);
+    const problema = unallocated
+      ? (valor > 0 ? null : 'Escribe el monto del cobro')
+      : draftProblem(lines, reparto);
     if (problema) { setError(problema); return; }
     if (valor > cents(pendiente)) {
       setError(`El cobro supera lo pendiente, que son ${formatCurrency(pendiente)}.`);
@@ -71,7 +77,7 @@ export function CollectPaymentDialog({
     try {
       await api.registerPayment(credito.saleId, {
         amount: valor,
-        allocations: draftToItems(reparto).map(a => ({
+        allocations: unallocated ? [] : draftToItems(reparto).map(a => ({
           lineId: a.key, supplierAmount: a.supplierAmount, agencyAmount: a.agencyAmount,
         })),
         method: metodo || undefined,
@@ -113,9 +119,13 @@ export function CollectPaymentDialog({
         </p>
 
         <div className="space-y-2">
-          <p className="text-xs font-medium text-slate-600 dark:text-slate-300">Cuánto va al proveedor y cuánto a la agencia</p>
+          {!unallocated && (
+            <p className="text-xs font-medium text-slate-600 dark:text-slate-300">Cuánto va al proveedor y cuánto a la agencia</p>
+          )}
           {errorLineas ? (
             <p role="alert" className="text-xs font-medium text-red-600">{errorLineas}</p>
+          ) : unallocated ? (
+            <UnallocatedPaymentField value={unallocatedAmount} onChange={setUnallocatedAmount} pending={pendiente} disabled={enviando} />
           ) : (
             <PaymentAllocationEditor lines={lines} value={reparto} onChange={setReparto} disabled={enviando} />
           )}

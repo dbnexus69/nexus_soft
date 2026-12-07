@@ -210,7 +210,7 @@ const FRAGMENTOS_PERMITIDOS = new Set([
   'whereLiq',                                         // commissions.service.js
   'baseResumenSql', 'readySql', 'LISTO',              // commissions.service.js: el CTE del listado, sin datos del usuario
   'sqlOrderBy', 'orderDirection',                     // responsables.service.js, salesList.js: de listas cerradas
-  'vigencia', 'sqlPendienteProveedor',                // stats.service.js: SQL fijo
+  'vigencia', 'lineasPendientes',                     // stats.service.js: SQL fijo (el CTE de «Por cobrar», spec 070)
   'baseSql', 'filtroSql', 'ordenSql', 'CTE_POR_CLIENTE', // ventasCartera.js
   'fromSql',                                          // salesList.js
 ]);

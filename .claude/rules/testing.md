@@ -37,6 +37,7 @@ paths:
 | Límite de usuarios | | `test:limite-usuarios` |
 | Imágenes de cotización | | `test:cotizacion-imagenes` |
 | Filtros de cotizaciones | `test:quote-filters`; frontend `test:quotes-hook` | `test:quote-filters-api` |
+| «Por cobrar» del dashboard (070) | | `test:credit-breakdown-api` |
 | Informe de Estadísticas (053) | `test:previous-period`, `test:ranking`; frontend `test:period-report` | `test:estadisticas-api` |
 | `localOnly` o preparación de buckets | `test:local-setup` | |
 | Cualquier cambio del frontend | `pnpm build` | |

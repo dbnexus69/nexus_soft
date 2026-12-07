@@ -43,7 +43,7 @@ Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [005](..
 - El servidor comprueba el reparto con la venta bloqueada (`services/paymentAllocations.js`): que sume el monto en céntimos (422), que cada servicio sea de la venta (400) y que lo abonado al proveedor no pase del costo ni lo abonado a la agencia de la TA + IVA, contando los abonos anteriores (400) (069).
 - Corregir un servicio no puede dejar su costo por debajo de lo ya abonado al proveedor, ni su TA + IVA por debajo de lo abonado a la agencia (069, sobre 045).
 - Borrar un abono borra su reparto. Los abonos anteriores a la spec 069 no tienen reparto: se muestran «Sin repartir» y no cuentan para los topes (069).
-- El pagado y el estado de la venta siguen saliendo de la suma de los abonos. El dashboard, la cartera y la ganancia del freelancer todavía no leen el reparto: siguen proporcionales (069, fuera de alcance).
+- El pagado y el estado de la venta siguen saliendo de la suma de los abonos. La cartera, «Ingresado en el periodo» y la ganancia del freelancer todavía no leen el reparto: siguen proporcionales (069, 070).
 
 ## Formas de cobro y medios de pago de la agencia
 
@@ -87,6 +87,7 @@ Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [005](..
 - Las fechas del dashboard son días de Bogotá (`rangoDeDias`), como el listado de ventas (039 H18).
 - «IVA del periodo» suma el `iva_total` de todas las ventas vigentes del rango, pagadas o no, porque el IVA se causa al registrar la venta. Su ventana de detalle lista esas ventas paginadas, y los totales son del rango entero. Con alcance `own`, solo las propias (013).
 - «Tiquetes emitidos» cuenta pasajeros por tiquete (1 si no hay pasajeros registrados), incluidos los tiquetes dentro de un paquete. «Pólizas emitidas» cuenta seguros (productos), no asegurados, y se deja así (002 T22; decisión del usuario, 2026-11-20).
+- La ventana de «Por cobrar» (`GET /stats/credit-breakdown`) reparte lo pendiente con lo abonado de verdad a cada parte de cada servicio. Los abonos sin repartir se descuentan en proporción a lo que queda, y las tres partes (proveedores, agencia con TA + IVA, sin desglosar) suman siempre el pendiente. Por proveedor da lo que falta y lo ya cobrado en esas ventas (070).
 - Las cifras de dinero de los no admin nunca pasan de `own` (ver [multitenencia y permisos](multitenencia-y-permisos.md)).
 
 ## Facturación electrónica

@@ -49,6 +49,7 @@
     "test:roles-api": "node tests/roles-api.js",
     "test:sale-drafts": "node tests/sale-drafts.js",
     "test:payment-allocations": "node tests/payment-allocations.js",
+    "test:credit-breakdown-api": "node tests/credit-breakdown-api.js",
     "test:sale-drafts-api": "node tests/sale-drafts-api.js"
   },
   "keywords": [

@@ -11,6 +11,8 @@ interface Proveedor {
   id: number | null;
   name: string | null;
   pending: number;
+  /** Spec 070: lo ya cobrado al cliente para este proveedor en estas ventas (no lo que se le pagó). */
+  collected: number;
   salesCount: number;
 }
 
@@ -51,15 +53,15 @@ const PARTES = [
   {
     clave: 'supplier' as const,
     titulo: 'Para los proveedores',
-    apoyo: 'Coste de servicios ya comprados que habrá que pagarles.',
+    apoyo: 'Coste de servicios ya comprados que habrá que pagarles, según el reparto de cada abono.',
     barra: 'bg-slate-400 dark:bg-slate-500',
     punto: 'bg-slate-400 dark:bg-slate-500',
     texto: 'text-slate-700 dark:text-slate-200',
   },
   {
     clave: 'agency' as const,
-    titulo: 'Margen de la agencia',
-    apoyo: 'La única parte que se queda la oficina cuando se cobre.',
+    titulo: 'Para la agencia',
+    apoyo: 'La TA, que se queda la oficina, y su IVA, que se traslada al Estado.',
     barra: 'bg-highlight',
     punto: 'bg-highlight',
     texto: 'text-highlight-ink dark:text-highlight',
@@ -67,7 +69,7 @@ const PARTES = [
   {
     clave: 'unclassified' as const,
     titulo: 'Sin desglosar',
-    apoyo: 'Ventas cuyo precio se guardó sin separar coste y margen.',
+    apoyo: 'Ventas antiguas cuyo precio se guardó sin separar coste y margen.',
     barra: 'bg-amber-400 dark:bg-amber-500/80',
     punto: 'bg-amber-400 dark:bg-amber-500/80',
     texto: 'text-amber-700 dark:text-amber-300',
@@ -75,6 +77,7 @@ const PARTES = [
 ];
 
 const FILA = 'flex items-baseline justify-between gap-4 py-2.5';
+const PROVEEDORES_A_LA_VISTA = 6;
 const IMPORTE = 'shrink-0 tabular-nums font-semibold';
 
 export function CreditBreakdownModal({
@@ -86,6 +89,8 @@ export function CreditBreakdownModal({
   const [desglose, setDesglose] = useState<Desglose | null>(null);
   const [deudores, setDeudores] = useState<ClienteDeudor[]>([]);
   const [cargando, setCargando] = useState(false);
+  // Spec 070: se piden los 20 mayores (el tope del servidor) y se enseñan 6 hasta que se pide el detalle.
+  const [todosLosProveedores, setTodosLosProveedores] = useState(false);
   const peticion = useRef(0);
 
   // Se pide al abrir, no con el dashboard: es el detalle de una cifra y la
@@ -98,8 +103,9 @@ export function CreditBreakdownModal({
     if (!isOpen) return;
     const mia = ++peticion.current;
     setCargando(true);
+    setTodosLosProveedores(false);
     Promise.all([
-      api.getCreditBreakdown({ dateFrom, dateTo, limit: 6 }),
+      api.getCreditBreakdown({ dateFrom, dateTo, limit: 20 }),
       api.getCreditPortfolio({ perPage: 5, sortBy: 'pending', sortOrder: 'desc' }),
     ])
       .then(([d, cartera]: [Desglose, any]) => {
@@ -189,32 +195,49 @@ export function CreditBreakdownModal({
             {desglose.suppliers.length > 0 && (
               <section>
                 <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                  A quién se le debe más
+                  Por proveedor
                 </h3>
-                {desglose.suppliers.length < desglose.suppliersCount && (
-                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    Los {desglose.suppliers.length} mayores de {desglose.suppliersCount} proveedores.
-                  </p>
-                )}
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  Lo que falta cobrar a los clientes para cada proveedor, y lo ya cobrado en esas mismas ventas.
+                </p>
                 <ul className="mt-2 divide-y divide-slate-200 dark:divide-slate-800">
-                  {desglose.suppliers.map(p => (
+                  {(todosLosProveedores ? desglose.suppliers : desglose.suppliers.slice(0, PROVEEDORES_A_LA_VISTA)).map(p => (
                     <li key={p.id ?? 'sin-proveedor'} className={FILA}>
                       <div className="min-w-0">
                         <span className="block truncate text-sm text-slate-800 dark:text-slate-100">
                           {p.name || 'Sin proveedor asignado'}
                         </span>
                         {!p.id && (
-                          <span className="text-xs text-amber-700 dark:text-amber-300">
+                          <span className="block text-xs text-amber-700 dark:text-amber-300">
                             Estas líneas de venta no dicen a quién se le compró el servicio.
                           </span>
                         )}
+                        <span className="block text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                          Cobrado {formatCurrency(p.collected)} · {p.salesCount} {p.salesCount === 1 ? 'venta' : 'ventas'}
+                        </span>
                       </div>
                       <span className={`${IMPORTE} text-slate-700 dark:text-slate-200`}>
                         {formatCurrency(p.pending)}
+                        <span className="block text-right text-xs font-normal text-slate-500 dark:text-slate-400">falta</span>
                       </span>
                     </li>
                   ))}
                 </ul>
+                {desglose.suppliers.length > PROVEEDORES_A_LA_VISTA && (
+                  <button
+                    type="button"
+                    onClick={() => setTodosLosProveedores(v => !v)}
+                    aria-expanded={todosLosProveedores}
+                    className="mt-2 text-xs font-semibold text-primary underline-offset-2 hover:underline dark:text-accent"
+                  >
+                    {todosLosProveedores ? 'Ver menos' : `Ver los ${desglose.suppliers.length} proveedores`}
+                  </button>
+                )}
+                {todosLosProveedores && desglose.suppliers.length < desglose.suppliersCount && (
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    Los {desglose.suppliers.length} mayores de {desglose.suppliersCount} proveedores.
+                  </p>
+                )}
               </section>
             )}
 

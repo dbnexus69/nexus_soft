@@ -193,11 +193,11 @@ class StatsService {
    * que pagar a los proveedores—. Ver el pendiente sin ese reparto da una idea
    * equivocada de la caja disponible.
    *
-   * El reparto es PROPORCIONAL a lo que queda por cobrar: si de una venta se ha
-   * cobrado la mitad, se considera pendiente la mitad de su coste de proveedor y
-   * la mitad de su margen. Es el criterio neutro; imputar los cobros primero al
-   * proveedor o primero al margen serían decisiones contables distintas y
-   * ninguna está acordada.
+   * Desde la spec 070 el reparto sale de lo que de verdad se abonó a cada parte
+   * de cada servicio (spec 069). Los abonos anteriores, sin repartir, se
+   * descuentan en proporción a lo que queda, que era el criterio de siempre. La
+   * parte de la agencia es TA + IVA, la misma que reparte un abono; antes el IVA
+   * caía en «sin desglosar».
    *
    * Las tres partes SIEMPRE suman el pendiente. `unclassified` no es un relleno:
    * hay ventas cuyo `ta_total + costo_proveedor_total` no llega al total —datos
@@ -237,52 +237,88 @@ class StatsService {
       AND v.status IN ('credito', 'abonado')
       ${extraSql}`;
 
-    const sqlPendienteProveedor = `
-      d.costo_proveedor
-      * (app_sale_pending_balance(v.monto_total, v.monto_pagado_credito)
-         / NULLIF(v.monto_total, 0))`;
+    // Spec 070: lo que falta de cada servicio sale del reparto real de los abonos (spec 069). A cada servicio le
+    // queda su costo menos lo abonado al proveedor, y su TA + IVA menos lo abonado a la agencia; `resto` es lo que el
+    // total de la venta tiene de más sobre sus servicios (ventas antiguas sin desglose). Los abonos sin repartir
+    // (anteriores a la 069) se descuentan en proporción a lo que queda: `fraccion` = pendiente / lo que queda.
+    // Sin ningún reparto, `fraccion` es pendiente / total y sale el reparto proporcional de siempre.
+    const lineasPendientes = `
+      ventas_v AS (
+        SELECT v.id, v.monto_total, app_sale_pending_balance(v.monto_total, v.monto_pagado_credito) AS pendiente
+        FROM ventas v
+        WHERE ${vigencia}
+      ),
+      abonado AS (
+        SELECT a.detalle_venta_id, SUM(a.supplier_amount) AS proveedor, SUM(a.agency_amount) AS agencia
+        FROM sale_payment_allocations a
+        JOIN detalle_venta d ON d.id = a.detalle_venta_id
+        JOIN ventas_v vv ON vv.id = d.venta_id
+        GROUP BY a.detalle_venta_id
+      ),
+      lineas AS (
+        SELECT d.venta_id, d.proveedor_id,
+               COALESCE(d.costo_proveedor, 0) AS costo,
+               COALESCE(d.ta, 0) + COALESCE(d.iva, 0) AS agencia,
+               GREATEST(COALESCE(d.costo_proveedor, 0) - COALESCE(ab.proveedor, 0), 0) AS falta_proveedor,
+               GREATEST(COALESCE(d.ta, 0) + COALESCE(d.iva, 0) - COALESCE(ab.agencia, 0), 0) AS falta_agencia
+        FROM detalle_venta d
+        JOIN ventas_v vv ON vv.id = d.venta_id
+        LEFT JOIN abonado ab ON ab.detalle_venta_id = d.id
+      ),
+      por_venta AS (
+        SELECT vv.id, vv.pendiente,
+               COALESCE(SUM(l.falta_proveedor), 0) AS falta_proveedor,
+               COALESCE(SUM(l.falta_agencia), 0) AS falta_agencia,
+               GREATEST(vv.monto_total - COALESCE(SUM(l.costo + l.agencia), 0), 0) AS resto
+        FROM ventas_v vv
+        LEFT JOIN lineas l ON l.venta_id = vv.id
+        GROUP BY vv.id, vv.pendiente, vv.monto_total
+      ),
+      fracciones AS (
+        SELECT pv.*, pv.pendiente / NULLIF(pv.falta_proveedor + pv.falta_agencia + pv.resto, 0) AS fraccion
+        FROM por_venta pv
+      )`;
 
     const [compositionRows, supplierRows] = await prisma.transaccion(async (tx) => {
       return Promise.all([
         tx.$queryRawUnsafe(`
-          WITH pesos AS (
-            SELECT
-              app_sale_pending_balance(v.monto_total, v.monto_pagado_credito) AS pendiente,
-              COALESCE(v.ta_total, 0)              AS ta,
-              COALESCE(v.costo_proveedor_total, 0) AS cp,
-              GREATEST(v.monto_total - COALESCE(v.ta_total, 0) - COALESCE(v.costo_proveedor_total, 0), 0) AS resto
-            FROM ventas v
-            WHERE ${vigencia}
-          )
+          WITH ${lineasPendientes}
           SELECT
-            COALESCE(SUM(pendiente), 0)::float                                              AS "pending",
-            -- Se normaliza por la suma de los tres pesos, no por el total: así las
-            -- tres partes cierran exactamente contra el pendiente incluso cuando
-            -- ta + coste no coincide con el total de la venta.
-            COALESCE(SUM(pendiente * cp    / NULLIF(ta + cp + resto, 0)), 0)::float          AS "supplier",
-            COALESCE(SUM(pendiente * ta    / NULLIF(ta + cp + resto, 0)), 0)::float          AS "agency",
-            COALESCE(SUM(pendiente * resto / NULLIF(ta + cp + resto, 0)), 0)::float          AS "unclassified",
-            COUNT(*)::int                                                                    AS "salesCount",
-            COUNT(*) FILTER (WHERE resto > 0)::int                                           AS "salesWithoutBreakdown"
-          FROM pesos
+            COALESCE(SUM(pendiente), 0)::float                              AS "pending",
+            -- Las tres partes cierran contra el pendiente: se multiplican por la misma fracción que lo define.
+            COALESCE(SUM(falta_proveedor * fraccion), 0)::float             AS "supplier",
+            COALESCE(SUM(falta_agencia * fraccion), 0)::float               AS "agency",
+            COALESCE(SUM(resto * fraccion), 0)::float                       AS "unclassified",
+            COUNT(*)::int                                                   AS "salesCount",
+            -- Desde un peso: la suma de líneas en coma flotante puede dejar restos de céntimos.
+            COUNT(*) FILTER (WHERE resto >= 1)::int                         AS "salesWithoutBreakdown"
+          FROM fracciones
         `, ...params),
 
         tx.$queryRawUnsafe(`
+          WITH ${lineasPendientes},
+          por_proveedor AS (
+            SELECT l.proveedor_id,
+                   SUM(l.falta_proveedor * COALESCE(f.fraccion, 0)) AS pendiente,
+                   SUM(l.costo) AS costo,
+                   COUNT(DISTINCT l.venta_id) AS ventas
+            FROM lineas l
+            JOIN fracciones f ON f.id = l.venta_id
+            GROUP BY l.proveedor_id
+          )
           SELECT
-            d.proveedor_id AS id,
-            pr.nombre      AS name,
-            COALESCE(SUM(${sqlPendienteProveedor}), 0)::float   AS pending,
-            COUNT(DISTINCT v.id)::int AS "salesCount",
+            pp.proveedor_id AS id,
+            pr.nombre       AS name,
+            COALESCE(pp.pendiente, 0)::float AS pending,
+            -- Lo que ya se le cobró al cliente para ese proveedor en estas ventas (no lo que se le pagó).
+            GREATEST(COALESCE(pp.costo, 0) - COALESCE(pp.pendiente, 0), 0)::float AS collected,
+            pp.ventas::int AS "salesCount",
             -- Cuántos proveedores hay en total: el listado va topado y la pantalla no debe presentarlo como si
-            -- fuera la lista completa. La ventana se evalúa tras el HAVING y antes del LIMIT, así que cuenta
-            -- todos los grupos sin volver a recorrer las líneas en otra consulta.
+            -- fuera la lista completa. La ventana se evalúa tras el WHERE y antes del LIMIT.
             COUNT(*) OVER ()::int AS "totalSuppliers"
-          FROM detalle_venta d
-          JOIN ventas v ON v.id = d.venta_id
-          LEFT JOIN proveedores pr ON pr.id = d.proveedor_id
-          WHERE ${vigencia}
-          GROUP BY d.proveedor_id, pr.nombre
-          HAVING COALESCE(SUM(${sqlPendienteProveedor}), 0) > 0
+          FROM por_proveedor pp
+          LEFT JOIN proveedores pr ON pr.id = pp.proveedor_id
+          WHERE COALESCE(pp.pendiente, 0) > 0
           ORDER BY pending DESC, "salesCount" DESC
           LIMIT $${params.length + 1}
         `, ...params, tope),
@@ -322,6 +358,7 @@ class StatsService {
         id: p.id,
         name: p.name,
         pending: Math.round(p.pending),
+        collected: Math.round(p.collected),
         salesCount: p.salesCount,
       })),
     };

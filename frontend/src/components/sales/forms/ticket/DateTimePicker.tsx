@@ -64,10 +64,26 @@ export function DateTimePicker({
     const corregir = setTimeout(medir, 350);
     window.addEventListener("resize", medir);
     window.addEventListener("scroll", medir, true);
+    // El campo puede moverse sin `resize` ni `scroll` — un tramo que se agrega o se quita más
+    // arriba, un aviso que aparece debajo de otro campo — y entonces la zona activa de 32×32
+    // quedaba flotando sobre la posición vieja, abriendo el calendario sobre lo que haya ahí
+    // ahora (bug reportado: sobre «N° vuelo»). Un `MutationObserver` del documento entero, su
+    // callback coalescido al siguiente frame para no medir de más si varias cosas cambian juntas.
+    let programado = false;
+    const alCambiarDOM = () => {
+      if (programado) return;
+      programado = true;
+      requestAnimationFrame(() => { programado = false; medir(); });
+    };
+    // `jsdom` (las pruebas) no trae `MutationObserver`; sin él, el campo queda con la medición de
+    // siempre (montar + 350ms + resize/scroll), sin esta corrección de más.
+    const observador = typeof MutationObserver !== "undefined" ? new MutationObserver(alCambiarDOM) : null;
+    observador?.observe(document.body, { childList: true, subtree: true, attributes: true });
     return () => {
       clearTimeout(corregir);
       window.removeEventListener("resize", medir);
       window.removeEventListener("scroll", medir, true);
+      observador?.disconnect();
     };
   }, []);
 

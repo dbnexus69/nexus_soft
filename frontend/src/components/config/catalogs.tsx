@@ -273,6 +273,18 @@ export const CATALOGS: CatalogDefinition[] = [
     id: 'suppliers', propio: true, seccion: 'suppliers',
     etiqueta: 'Proveedores', singular: 'Proveedor', createLabel: 'Nuevo proveedor',
     desc: 'Hoteles, operadores y mayoristas',
+    // Mismas opciones que el `<Select>` de "Tipo" en el formulario (ConfigForms.tsx).
+    filtro: {
+      clave: 'type', etiqueta: 'Filtrar por tipo', todos: 'Todos los tipos',
+      opciones: [
+        { value: 'Hotel', label: 'Hotel' },
+        { value: 'Operador', label: 'Operador' },
+        { value: 'Operador Internacional', label: 'Operador Internacional' },
+        { value: 'Aerolinea', label: 'Aerolínea' },
+        { value: 'Consolidadores', label: 'Consolidadores' },
+        { value: 'Asistencia de viajes', label: 'Asistencia de Viajes' },
+      ],
+    },
     detalle: [
       { rotulo: 'Tipo', render: i => texto(i.type) },
       { rotulo: 'Correo', render: i => texto(i.email) },

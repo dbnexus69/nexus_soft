@@ -48,6 +48,12 @@ const PICK_AIRLINE = 'Elige la aerolínea de la lista';
 const PICK_BAGGAGE_PLAN = 'Elige un plan de equipaje de la lista';
 /** Tipos de medio de pago de la agencia (`PaymentSourceType`). Los usan el formulario y el filtro. */
 const TIPOS_DE_MEDIO = ['credit_card', 'debit_card', 'bank_account', 'cash', 'other'];
+/**
+ * Tipos de proveedor: lista cerrada solo en el `<Select>` del formulario (`ConfigForms.tsx`); el
+ * campo en sí (`proveedores.tipo`) sigue siendo texto libre, así que una fila vieja puede traer otra
+ * cosa. Se usa aquí solo para el filtro del listado (`?type=`), no para validar al crear/editar.
+ */
+const TIPOS_DE_PROVEEDOR = ['Hotel', 'Operador', 'Operador Internacional', 'Aerolinea', 'Consolidadores', 'Asistencia de viajes'];
 
 /**
  * Spec 067: si cada pieza va incluida, con costo o no incluida. Al editar se acepta sin estado (`null`), porque
@@ -195,4 +201,4 @@ const ESQUEMAS_ALTA = {
   }),
 };
 
-module.exports = { ESQUEMAS, ESQUEMAS_ALTA, TIPOS_DE_MEDIO };
+module.exports = { ESQUEMAS, ESQUEMAS_ALTA, TIPOS_DE_MEDIO, TIPOS_DE_PROVEEDOR };

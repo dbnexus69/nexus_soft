@@ -35,5 +35,5 @@ Se carga al trabajar dentro de `backend/`; el `CLAUDE.md` raíz y `.claude/rules
 
 - El límite de usuarios de un plan se controla solo en `users.service.js::_comprobarLimiteDeUsuarios(tx)`, dentro de la transacción de toda escritura que deja a alguien activo, tras `SELECT … FOR UPDATE` sobre la agencia.
 - Cuentas protegidas: `users.service.js::comprobarEdicion` y `_ensureAnotherActiveSuperadmin` (contado dentro de la transacción, tras bloquear la agencia).
-- `proveedores` es por agencia, nunca global. Aerolíneas, aeropuertos, equipaje y tipos de documento los escribe solo el superadmin.
+- `proveedores` es por agencia, nunca global. Aerolíneas, aeropuertos, equipaje y tipos de documento son comunes a todas las agencias: cualquiera con `config.edit` los crea, pero solo el superadmin los edita o borra.
 - Una venta no se elimina: se anula.

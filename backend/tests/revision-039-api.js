@@ -166,11 +166,19 @@ async function main() {
   console.log('\n  H15 · catálogos compartidos');
   const unaAerolinea = await admin.aerolineas.findFirst({ select: { id: true } });
   const estadoDe = async (metodo, ruta, tok, cuerpo) => (await pedir(metodo, ruta, tok, cuerpo)).status;
-  comprobar('un admin no crea una aerolínea: 403', (await estadoDe('POST', '/config/airlines', tokA, { name: 'Aerolinea Rev', code: 'Q7' })) === 403);
-  comprobar('…ni un aeropuerto: 403', (await estadoDe('POST', '/config/airports', tokA, { name: 'Aeropuerto Rev', abbreviation: 'ZZQ' })) === 403);
-  comprobar('…ni un tipo de documento: 403', (await estadoDe('POST', '/config/document-types', tokA, { name: 'Tipo Rev', abbreviation: 'R39' })) === 403);
-  comprobar('…ni edita uno: 403', (await estadoDe('PUT', `/config/airlines/${unaAerolinea.id}`, tokA, { name: 'Cambiada' })) === 403);
-  comprobar('…ni lo borra: 403', (await estadoDe('DELETE', `/config/airlines/${unaAerolinea.id}`, tokA)) === 403);
+  // Crear es de cualquiera con `config.edit` y lo creado lo ven todas las agencias; editar y borrar, solo el superadmin.
+  const deA = await pedir('POST', '/config/airlines', tokA, { name: 'Aerolinea Rev', code: 'Q7' });
+  comprobar('un admin crea una aerolínea: 201', deA.status === 201, `HTTP ${deA.status} ${JSON.stringify(deA.json?.error || '')}`);
+  comprobar('…y la ve otra agencia: 200', (await estadoDe('GET', `/config/airlines/${deA.json?.data?.id}`, tokB)) === 200);
+  const aeropuertoA = await pedir('POST', '/config/airports', tokA, { name: 'Aeropuerto Rev', abbreviation: 'ZZQ' });
+  comprobar('…y un aeropuerto: 201', aeropuertoA.status === 201, `HTTP ${aeropuertoA.status}`);
+  const tipoA = await pedir('POST', '/config/document-types', tokA, { name: 'Tipo Rev', abbreviation: 'R39' });
+  comprobar('…y un tipo de documento: 201', tipoA.status === 201, `HTTP ${tipoA.status}`);
+  comprobar('…pero no edita una aerolínea: 403', (await estadoDe('PUT', `/config/airlines/${unaAerolinea.id}`, tokA, { name: 'Cambiada' })) === 403);
+  comprobar('…ni la borra, aunque la haya creado: 403', (await estadoDe('DELETE', `/config/airlines/${deA.json?.data?.id}`, tokA)) === 403);
+  await admin.aerolineas.deleteMany({ where: { id: deA.json?.data?.id ?? -1 } });
+  await admin.aeropuertos.deleteMany({ where: { id: aeropuertoA.json?.data?.id ?? -1 } });
+  await admin.tipos_documento.deleteMany({ where: { id: tipoA.json?.data?.id ?? -1 } });
   comprobar('leerlos sigue abierto: 200', (await estadoDe('GET', '/config/airlines', tokA)) === 200);
   comprobar('sus proveedores, que son suyos, sí: 201', (await estadoDe('POST', '/config/suppliers', tokA, { name: 'Proveedor Rev' })) === 201);
   const creada = await pedir('POST', '/config/airlines', tokS, { name: 'Aerolinea Rev', code: 'Q7' });
@@ -181,8 +189,11 @@ async function main() {
     const [{ n }] = await app.$queryRawUnsafe('SELECT count(*)::int AS n FROM aerolineas');
     comprobar('en la base, el rol de la aplicación las lee', n > 0, String(n));
     let rechazo = '';
-    await app.$executeRawUnsafe(`INSERT INTO aerolineas (nombre, codigo_iata) VALUES ('Sin permiso', 'Q8')`).catch((e) => { rechazo = e.message; });
-    comprobar('…y sin ser superadmin la base rechaza escribir', /row-level security/i.test(rechazo), rechazo.slice(0, 120));
+    await app.$executeRawUnsafe(`INSERT INTO aerolineas (nombre, codigo_iata) VALUES ('Sin superadmin', 'Q8')`).catch((e) => { rechazo = e.message; });
+    comprobar('…sin ser superadmin la base deja insertar', rechazo === '', rechazo.slice(0, 120));
+    const cambiadas = await app.$executeRawUnsafe(`UPDATE aerolineas SET nombre = 'Cambiada' WHERE nombre = 'Sin superadmin'`);
+    comprobar('…pero no actualizar', cambiadas === 0, String(cambiadas));
+    await admin.aerolineas.deleteMany({ where: { nombre: 'Sin superadmin' } });
   } finally {
     await app.$disconnect();
   }

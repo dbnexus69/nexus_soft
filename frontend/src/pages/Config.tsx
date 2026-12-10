@@ -156,7 +156,8 @@ function ConfigCatalog({ section }: { section?: string }) {
   const { user } = useAuth();
   const def = CATALOGO_POR_ID[currentSection];
   const createLabel = def.createLabel;
-  // Los catálogos comunes a todas las agencias solo los escribe el superadministrador (spec 039).
+  // Los catálogos comunes a todas las agencias: cualquiera con permiso los amplía, pero editar o borrar
+  // lo que usan las demás agencias sigue siendo del superadministrador (spec 039).
   const soloLectura = !def.propio && user?.role !== 'superadmin';
 
   // Orden: sin elegir manda el del servidor, que cada catálogo declara.
@@ -387,7 +388,7 @@ function ConfigCatalog({ section }: { section?: string }) {
         <ListToolbar
           title={def.etiqueta}
           search={{ value: searchTerm, onChange: setSearchTerm, placeholder: `Buscar en ${def.etiqueta.toLowerCase()}` }}
-          actions={!soloLectura && <CreateButton label={createLabel} onClick={() => handleOpenModal()} />}
+          actions={<CreateButton label={createLabel} onClick={() => handleOpenModal()} />}
           filters={(def.vista === 'fichas' || soloLectura || def.filtro) && <>
             {def.filtro && (
               <select
@@ -425,7 +426,7 @@ function ConfigCatalog({ section }: { section?: string }) {
               })}
             </div>
           )}
-            {soloLectura && <span className="text-xs text-slate-500 dark:text-slate-400">Catálogo común a todas las agencias. Si falta algo, pídeselo a soporte.</span>}
+            {soloLectura && <span className="text-xs text-slate-500 dark:text-slate-400">Catálogo común a todas las agencias: lo que crees lo verán todas. Para corregir o borrar un registro, pídeselo a soporte.</span>}
           </>}
         />
 
@@ -466,7 +467,7 @@ function ConfigCatalog({ section }: { section?: string }) {
                 <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                   {searchTerm.trim()
                     ? 'Prueba con otro término.'
-                    : soloLectura ? 'Este catálogo todavía no tiene registros.' : `Crea el primer registro con "${createLabel}".`}
+                    : `Crea el primer registro con "${createLabel}".`}
                 </p>
               </div>
             ) : (
@@ -551,7 +552,7 @@ function ConfigCatalog({ section }: { section?: string }) {
             ? `Nada coincide con "${searchTerm.trim()}"${filtroActivo ? ` entre los de ${filtroActivo}` : ''}. Prueba con otro término.`
             : filtroActivo
               ? `No hay ${def.etiqueta.toLowerCase()} de ${filtroActivo}. Elige otro tipo o «${def.filtro?.todos}».`
-              : `Aún no hay ${def.etiqueta.toLowerCase()}.${soloLectura ? '' : ` Crea el primer registro con "${createLabel}".`}`}
+              : `Aún no hay ${def.etiqueta.toLowerCase()}. Crea el primer registro con "${createLabel}".`}
         >
           {paginatedData.map((item: any) => (
             <TableRow

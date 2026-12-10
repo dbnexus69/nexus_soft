@@ -61,13 +61,17 @@ const flush = async () => { for (let i = 0; i < 5; i += 1) await act(async () =>
 const saved = [];
 let pending = null;
 let failNext = null;
+// Cambia una fila como si la lista se hubiera vuelto a leer (la pone `Page`).
+let updateRow = () => {};
 function Page({ canEdit }) {
   const [slot, setSlot] = React.useState(null);
   const value = React.useMemo(() => ({ container: slot, setOpen: () => {} }), [slot]);
   const panel = useDetailPanel(true);
-  const debtor = debtors.find(d => d.id === panel.selectedId) ?? null;
+  const [rows, setRows] = React.useState(debtors);
+  updateRow = (id, changes) => setRows(prev => prev.map(r => (r.id === id ? { ...r, ...changes } : r)));
+  const debtor = rows.find(d => d.id === panel.selectedId) ?? null;
   return React.createElement(React.Fragment, null,
-    ...debtors.flatMap(d => [
+    ...rows.flatMap(d => [
       React.createElement('button', { key: `ver-${d.id}`, type: 'button', onClick: () => panel.open(d) }, `ver ${d.firstName}`),
       React.createElement('button', { key: `editar-${d.id}`, type: 'button', onClick: () => panel.open(d, canEdit) }, `editar ${d.firstName}`),
     ]),
@@ -200,6 +204,18 @@ const click = async el => { await act(async () => { el.click(); }); await flush(
   // El lápiz de otra fila sin cambios abre directo en edición.
   await click(button(c, 'editar Ana'));
   assert.ok(field(c, 'Nombres').value === 'Ana', 'El lápiz abre al deudor ya editando');
+
+  // El lápiz pone el foco en el primer campo, no en el título.
+  assert.ok(document.activeElement === c.querySelector('aside input, aside select'), 'Al abrir con el lápiz, el foco va al primer campo y no al título');
+  // La fila cambia mientras se edita (la lista se relee con lo que guardó una edición ya dejada): sin tocar nada, el
+  // formulario pasa a lo nuevo; con algo escrito, no se pisa.
+  await act(async () => { updateRow(ana.id, { phone: '3009998877' }); });
+  await flush();
+  assert.ok(field(c, 'Teléfono').value === '3009998877', `Sin tocar, la edición pasa a lo que trae la fila: ${field(c, 'Teléfono').value}`);
+  type(field(c, 'Correo'), 'escrito@prueba.local');
+  await act(async () => { updateRow(ana.id, { phone: '3001112233' }); });
+  await flush();
+  assert.ok(field(c, 'Teléfono').value === '3009998877' && field(c, 'Correo').value === 'escrito@prueba.local', 'Con algo escrito, la fila nueva no pisa la edición');
   view.unmount();
 
   console.log('Panel de deudor: editar en el panel, validación, error por campo, descartar cambios, campos bloqueados al guardar, datos limpios y cambiar de deudor desde la tabla, correcto.');

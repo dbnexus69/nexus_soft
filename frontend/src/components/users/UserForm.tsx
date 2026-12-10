@@ -91,6 +91,17 @@ export function useUserForm({ user, documentTypes, existingUsers, onSave, resetK
     // `user` entra por su id: la lista se recarga tras guardar y no debe borrar lo que se está escribiendo.
   }, [user?.id, resetKey, documentTypes]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // El usuario cambió en la lista (terminó un guardado de una edición ya dejada) y aquí no se ha tocado nada: se parte
+  // de él. Si no, la edición nueva enseñaría los datos viejos y al guardarla pisaría lo que se acaba de guardar.
+  const userKey = JSON.stringify(initialData(user, documentTypes));
+  const untouched = JSON.stringify(formData) === JSON.stringify(initial.current);
+  useEffect(() => {
+    if (!untouched || userKey === JSON.stringify(initial.current)) return;
+    const data = initialData(user, documentTypes);
+    initial.current = data;
+    setFormData(data);
+  }, [userKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Desmontar también termina la edición: un guardado que acaba después avisa por `onStaleError` si falló.
   useEffect(() => () => { session.current += 1; }, []);
 

@@ -69,6 +69,16 @@ export function useClientForm({ client, documentTypes, onSave, resetKey, onStale
     setErrors({});
     // `client` entra por su id: la lista se relee tras guardar y no debe borrar lo que se está escribiendo.
   }, [client?.id, resetKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // El cliente cambió (terminó un guardado de una edición ya dejada) y aquí no se ha tocado nada: se parte de ella.
+  // Si no, la edición nueva enseñaría los datos viejos y al guardarla pisaría lo que se acaba de guardar.
+  const sourceKey = JSON.stringify(initialData(client));
+  const untouched = JSON.stringify(formData) === JSON.stringify(initial.current);
+  useEffect(() => {
+    if (!untouched || sourceKey === JSON.stringify(initial.current)) return;
+    const data = initialData(client);
+    initial.current = data;
+    setFormData(data);
+  }, [sourceKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => () => { session.current += 1; }, []);
 

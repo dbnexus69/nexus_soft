@@ -82,24 +82,33 @@ function Harness({ user, canEdit }) {
 }
 
 // Como `Users.tsx`: el ojo y el lápiz de cada fila, `useUserPanel` y un panel por usuario (`key`). `pendingSaves`
-// guarda los guardados en curso para terminarlos cuando la prueba quiera.
+// guarda los guardados en curso para terminarlos cuando la prueba quiera; al terminar bien, la fila toma lo guardado,
+// como hace `UsersContext`.
 const pendingSaves = [];
 const backgroundErrors = [];
-function Page({ users }) {
+function Page({ users: initialUsers }) {
   const [slot, setSlot] = React.useState(null);
+  const [users, setUsers] = React.useState(initialUsers);
   const value = React.useMemo(() => ({ container: slot, setOpen: () => {} }), [slot]);
   const panel = useUserPanel(true);
   const user = users.find(u => u.id === panel.userId) ?? null;
   return React.createElement(React.Fragment, null,
-    ...users.flatMap(u => [
-      React.createElement('button', { key: `ver-${u.id}`, type: 'button', onClick: () => panel.open(u) }, `ver ${u.firstName}`),
-      React.createElement('button', { key: `editar-${u.id}`, type: 'button', onClick: () => panel.open(u, true) }, `editar ${u.firstName}`),
-    ]),
+    // Los botones se rotulan con el nombre inicial: guardar cambia el de la fila y la prueba los busca por él.
+    ...users.flatMap(u => {
+      const label = initialUsers.find(i => i.id === u.id).firstName;
+      return [
+        React.createElement('button', { key: `ver-${u.id}`, type: 'button', onClick: () => panel.open(u) }, `ver ${label}`),
+        React.createElement('button', { key: `editar-${u.id}`, type: 'button', onClick: () => panel.open(u, true) }, `editar ${label}`),
+      ];
+    }),
     React.createElement('aside', { ref: setSlot }),
     React.createElement(RightPanelContext.Provider, { value },
       React.createElement(UserDetailPanel, {
         key: user?.id ?? 'none', isOpen: user != null, onClose: panel.close, user, documentTypes, existingUsers: users,
-        onSave: () => new Promise((resolve, reject) => pendingSaves.push({ resolve, reject })),
+        onSave: updates => new Promise((resolve, reject) => pendingSaves.push({
+          resolve: () => { setUsers(prev => prev.map(u => (u.id === user.id ? { ...u, ...updates } : u))); resolve(); },
+          reject,
+        })),
         onBackgroundSaveError: message => backgroundErrors.push(message),
         ...panel.panelProps,
       })));
@@ -204,6 +213,7 @@ const click = async el => { await act(async () => { el.click(); }); await flush(
 
   // El ojo del mismo usuario no toca el modo: ni sale de editar ni pregunta.
   await click(button(p, 'editar Ana'));
+  assert.ok(document.activeElement === field(p, 'Nombres'), 'Al abrir con el lápiz, el foco va al primer campo y no al título');
   await click(button(p, 'ver Ana'));
   assert.ok(button(p, 'Guardar cambios'), 'El ojo del usuario abierto, sin cambios, no sale de editar');
   type(field(p, 'Nombres'), 'ana maria');
@@ -269,8 +279,24 @@ const click = async el => { await act(async () => { el.click(); }); await flush(
   await flush();
   assert.ok(!p.textContent.includes('El servidor no respondió') && button(p, 'Guardar cambios'),
     'El fallo del guardado anterior no se pinta en la edición nueva ni la cierra');
-  assert.ok(backgroundErrors.length === 1 && backgroundErrors[0] === 'No se guardaron los cambios de Beto Gil. El servidor no respondió',
+  assert.ok(backgroundErrors.length === 1 && backgroundErrors[0] === 'No se guardaron los cambios de Beto Jose Gil. El servidor no respondió',
     `Y se avisa aparte: ${JSON.stringify(backgroundErrors)}`);
+
+  // Salir de editar mientras guarda y volver a entrar: cuando el guardado termina, el formulario sin tocar pasa a lo
+  // guardado. Si no, enseñaría los datos viejos y guardarlo pisaría lo que se acaba de guardar.
+  pendingSaves.length = 0;
+  await click(button(p, 'Cancelar'));
+  await click(button(p, 'ver Ana'));
+  await click(button(p, 'editar Ana'));
+  type(field(p, 'Nombres'), 'ana sofia');
+  await click(button(p, 'Guardar cambios'));
+  await act(async () => { field(p, 'Nombres').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  await flush();
+  await click(button(p, 'Editar'));
+  assert.ok(field(p, 'Nombres').value !== 'Ana Sofia', 'Mientras guarda, la edición nueva aún parte de la fila anterior');
+  await act(async () => { pendingSaves[0].resolve(); });
+  await flush();
+  assert.ok(field(p, 'Nombres').value === 'Ana Sofia', `La edición sin tocar pasa a lo guardado: ${field(p, 'Nombres').value}`);
   view.unmount();
 
   console.log('Panel de usuario: editar en el panel, guardar, error por campo, descartar cambios, cuenta protegida, cambiar de usuario desde la tabla, guardado tardío, campos bloqueados al guardar, ediciones separadas y solicitudes de cambio que no quedan colgadas, correcto.');

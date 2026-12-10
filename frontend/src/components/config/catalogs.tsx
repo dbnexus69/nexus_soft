@@ -199,12 +199,7 @@ export const CATALOGS: CatalogDefinition[] = [
     etiqueta: 'Medios de pago de la agencia', singular: 'Medio de pago', createLabel: 'Nuevo medio de pago',
     desc: 'De dónde sale el dinero para pagar a proveedores y comisionistas',
     filtro: { clave: 'type', etiqueta: 'Filtrar por tipo', todos: 'Todos los tipos', opciones: PAYMENT_SOURCE_TYPES },
-    detalle: [
-      { rotulo: 'Tipo', render: i => texto(paymentSourceTypeLabel(i.type)) },
-      { rotulo: 'Terminación', render: i => (i.lastFourDigits ? <span className="font-mono tabular-nums">•••• {i.lastFourDigits}</span> : <Vacio />) },
-      { rotulo: 'Estado', render: i => <Estado valor={i.status} /> },
-      { rotulo: 'Descripción', ancho: true, render: i => texto(i.description) },
-    ],
+    // Sin `detalle`: se ve y se edita en su panel lateral (`PaymentSourceDetailPanel`).
     columnas: [
       COL_ID,
       COL_NOMBRE,

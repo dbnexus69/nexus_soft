@@ -40,10 +40,13 @@ import { Pagination } from "../components/ui/Pagination";
 type ConfigSection = 'cards' | 'paymentMethods' | 'documentTypes' | 'airlines' | 'suppliers' | 'airports' | 'baggage' | 'packages';
 
 import { CatalogDetailModal } from '../components/config/CatalogDetailModal';
+import { PaymentSourceDetailPanel } from '../components/config/PaymentSourceDetailPanel';
 import { PackageDetail, packageSubtitle } from '../components/config/PackageDetail';
 import { PackageClientPrice } from '../components/config/PackageForm';
 import { CATALOGS, CATALOGO_POR_ID } from '../components/config/catalogs';
 import { getLinkIcon } from '../components/layout/navigation';
+import { useDetailPanel } from '../components/layout/useDetailPanel';
+import { useToast } from '../context/ToastContext';
 
 /**
  * Los catálogos, su rótulo, su singular y sus columnas viven en
@@ -143,7 +146,7 @@ function ConfigCatalog({ section }: { section?: string }) {
       setOpeningDocument(false);
     }
   };
-  const [viendoItem, setViendoItem] = useState<any>(null);
+  const [viewingItem, setViewingItem] = useState<any>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [avisoBorrado, setAvisoBorrado] = useState<string | null>(null);
@@ -159,6 +162,38 @@ function ConfigCatalog({ section }: { section?: string }) {
   // Los catálogos comunes a todas las agencias: cualquiera con permiso los amplía, pero editar o borrar
   // lo que usan las demás agencias sigue siendo del superadministrador (spec 039).
   const soloLectura = !def.propio && user?.role !== 'superadmin';
+
+  // Los medios de pago se ven y se editan en el panel derecho, como un usuario: el ojo lo abre y el
+  // lápiz lo abre ya editando. Se recuerda la fila de cada uno que se abrió por si deja de estar en la
+  // página; mientras esté, manda la de la lista, que refleja lo que se acaba de guardar.
+  const usesSourcePanel = currentSection === 'cards';
+  // Editar en el panel exige el permiso de editar Configuración, además de que el catálogo no sea de solo lectura.
+  const { canEdit } = usePermissions();
+  const canEditSources = canEdit('config') && !soloLectura;
+  const sourcePanel = useDetailPanel(canEditSources);
+  const openedSources = useRef<Record<number, any>>({});
+  const openSource = (item: any, edit = false) => {
+    openedSources.current[item.id] = item;
+    sourcePanel.open(item, edit);
+  };
+  const { error: toastError } = useToast();
+  const openDetail = (item: any) => {
+    if (def.conDetalle) openPackageDetail(item);
+    else if (usesSourcePanel) openSource(item);
+    else setViewingItem(item);
+  };
+  const sourceId = sourcePanel.selectedId;
+  const sourceRow = sourceId == null
+    ? null
+    : paginatedData.find(row => row.id === sourceId) ?? openedSources.current[sourceId] ?? null;
+  const saveSource = async (changes: any) => {
+    if (sourceId == null) return;
+    // Se relanza el error original: el formulario del panel lee `error.details` para pintar cada campo.
+    const updated = await updateConfigItem('cards', sourceId, changes);
+    openedSources.current[sourceId] = { ...openedSources.current[sourceId], ...changes, ...updated };
+    setPaginatedData(prev => prev.map(row => row.id === sourceId ? { ...row, ...changes, ...updated } : row));
+    fetchConfig();
+  };
 
   // Orden: sin elegir manda el del servidor, que cada catálogo declara.
   const [orden, setOrden] = useState<{ por: string | null; sentido: 'asc' | 'desc' }>(
@@ -356,6 +391,7 @@ function ConfigCatalog({ section }: { section?: string }) {
       setIsDeleting(true);
       try {
         await deleteConfigItem(currentSection as ConfigSection, deleteTarget.id);
+        if (sourceId === deleteTarget.id) sourcePanel.close();
         cargarSeccion();
         fetchConfig();
         setDeleteTarget(null);
@@ -502,7 +538,7 @@ function ConfigCatalog({ section }: { section?: string }) {
                     <div className="flex shrink-0 gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
                       <button
                         type="button"
-                        onClick={() => setViendoItem(item)}
+                        onClick={() => setViewingItem(item)}
                         title="Ver detalle"
                         aria-label={`Ver el detalle de ${itemName(item)}`}
                         disabled={isOptimisticId(item)}
@@ -573,10 +609,10 @@ function ConfigCatalog({ section }: { section?: string }) {
               ))}
               <TableCell>
                 <div className="flex justify-end gap-1">
-                  {(def.detalle || def.conDetalle) && (
+                  {(def.detalle || def.conDetalle || usesSourcePanel) && (
                     <button
                       type="button"
-                      onClick={() => (def.conDetalle ? openPackageDetail(item) : setViendoItem(item))}
+                      onClick={() => openDetail(item)}
                       title="Ver detalle"
                       aria-label={`Ver el detalle de ${itemName(item)}`}
                       disabled={isOptimisticId(item)}
@@ -588,7 +624,7 @@ function ConfigCatalog({ section }: { section?: string }) {
                   {!soloLectura && (<>
                   <button
                     type="button"
-                    onClick={() => openEditModal(item)}
+                    onClick={() => (usesSourcePanel ? openSource(item, true) : openEditModal(item))}
                     title="Editar"
                     aria-label={`Editar ${itemName(item)}`}
                     disabled={isOptimisticId(item)}
@@ -633,9 +669,20 @@ function ConfigCatalog({ section }: { section?: string }) {
 
       <CatalogDetailModal
         def={def}
-        item={viendoItem}
-        onClose={() => setViendoItem(null)}
+        item={viewingItem}
+        onClose={() => setViewingItem(null)}
         onEditar={soloLectura ? undefined : handleOpenModal}
+      />
+
+      {/* `key`: otro medio de pago es otro panel, sin nada del anterior. */}
+      <PaymentSourceDetailPanel
+        key={sourceId ?? 'none'}
+        isOpen={sourceRow != null}
+        onClose={sourcePanel.close}
+        item={sourceRow}
+        onSave={canEditSources ? saveSource : undefined}
+        onBackgroundSaveError={toastError}
+        {...sourcePanel.panelProps}
       />
 
       <Modal

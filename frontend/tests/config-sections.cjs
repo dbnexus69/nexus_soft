@@ -42,6 +42,7 @@ const stubs = {
     useData: () => ({ data: { config: {} }, fetchConfig: async () => {} }),
   },
   [src('context/AuthContext.tsx')]: { useAuth: () => ({ user: { role: 'admin' } }) },
+  [src('context/ToastContext.tsx')]: { useToast: () => ({ success: () => {}, error: () => {}, info: () => {} }) },
   [src('context/PermissionsContext.tsx')]: { usePermissions: () => ({ canView: () => true, canCreate: () => true, canEdit: () => true, canDelete: () => true }) },
 };
 const originalLoad = Module._load;

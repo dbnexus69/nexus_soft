@@ -59,11 +59,12 @@ const SECTION_MAP = {
   // cuando solo eran tarjetas (docs/designs/medios-de-pago-de-la-agencia.md).
   'cards': {
     model: 'tarjetas_agencia', idField: 'id', include: { metodos_pago: true },
-    // Tiene estado: un medio en uso se desactiva en vez de borrarse.
     hasStatus: true,
+    // Un medio de pago no se borra nunca: `DELETE` lo desactiva. Así la venta o la liquidación que se
+    // pagó con él conserva de dónde salió el dinero, y se puede reactivar editándolo.
+    deactivateOnDelete: true,
     buscarEn: ['nombre', 'ultimos_cuatro'],
-    // Un medio con el que ya se pagó a un proveedor o a un comisionista no se
-    // borra: la venta o la liquidación perdería de dónde salió el dinero.
+    // Lo que el panel de detalle enseña como uso del medio.
     usos: [
       { etiqueta: 'servicios de venta', modelo: 'detalle_venta', campo: 'tarjeta_proveedor_id' },
       { etiqueta: 'liquidaciones de comisión', modelo: 'liquidaciones_comision', campo: 'medio_pago_id' },
@@ -633,6 +634,11 @@ class ConfigService {
     const config = SECTION_MAP[section];
     if (!config) throw new NotFoundError('Sección no encontrada');
 
+    if (config.deactivateOnDelete) {
+      await this._setStatus(config, id, 'inactive');
+      return true;
+    }
+
     let archivoHuerfano = null;
     await prisma.transaccion(async (tx) => {
       // Un catálogo compartido solo ve los usos de la agencia de quien borra (RLS); los de otra los
@@ -673,6 +679,23 @@ class ConfigService {
         .catch(err => console.warn('[SUPPLIER_DOCUMENT_FILE_DELETE_FAILED]', err.message));
     }
     return true;
+  }
+
+  /** Vuelve a activar lo que `deleteItem` desactivó. Solo existe en los catálogos con `deactivateOnDelete`. */
+  async reactivateItem(section, id) {
+    const config = SECTION_MAP[section];
+    if (!config?.deactivateOnDelete) throw new NotFoundError('Sección no encontrada');
+    await this._setStatus(config, id, 'active');
+    return { id: Number(id), status: 'Activo' };
+  }
+
+  /** Cambia solo el estado. `updateMany`: la RLS deja fuera las filas de otra agencia, y ninguna fila es un 404, no un 500. */
+  async _setStatus(config, id, status) {
+    const { count } = await prisma.transaccion(tx => tx[config.model].updateMany({
+      where: { [config.idField]: Number(id) },
+      data: { status },
+    }));
+    if (count === 0) throw new NotFoundError('Registro no encontrado');
   }
 
   /** Las relaciones propias del paquete (hotel, vuelo, tarifas, asistencia, proveedor). Al editar y al borrar. */

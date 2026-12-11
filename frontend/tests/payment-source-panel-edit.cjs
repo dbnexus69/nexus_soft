@@ -139,7 +139,7 @@ usageById[7] = [{ etiqueta: 'servicios de venta', count: 12 }, { etiqueta: 'liqu
   assert.ok(panel.textContent.includes('Activo: se ofrece al registrar pagos'), 'El estado dice lo que implica');
   assert.ok(panel.textContent.includes('Pagos a mayoristas'), 'La descripción se muestra');
   assert.ok(panel.textContent.includes('12 servicios de venta y 1 liquidación de comisión'), `El uso se resume en una frase: ${panel.textContent}`);
-  assert.ok(panel.textContent.includes('No se puede eliminar'), 'Con usos, avisa de que no se puede eliminar');
+  assert.ok(panel.textContent.includes('Desactivarlo no cambia esos pagos'), 'Con usos, avisa de que desactivarlo conserva lo pagado');
 
   // Otro medio: sin dígitos, sin descripción, inactivo y sin usos.
   await click(button(c, 'ver Caja oficina'));
@@ -147,7 +147,7 @@ usageById[7] = [{ etiqueta: 'servicios de venta', count: 12 }, { etiqueta: 'liqu
   assert.ok(panel.textContent.includes('Efectivo') && !panel.textContent.includes('terminada'), 'Sin dígitos, solo el tipo');
   assert.ok(panel.textContent.includes('Inactivo: no se ofrece al registrar pagos nuevos'), 'Inactivo dice que no se ofrece');
   assert.ok(panel.textContent.includes('Sin descripción.'), 'Sin descripción lo dice');
-  assert.ok(panel.textContent.includes('Todavía no se ha pagado nada con él'), 'Sin usos dice que se puede eliminar');
+  assert.ok(panel.textContent.includes('Todavía no se ha pagado nada con él'), 'Sin usos dice que no se ha pagado nada con él');
 
   // Escape cierra el panel.
   await escape(panel.querySelector('h3'));

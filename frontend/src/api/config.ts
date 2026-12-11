@@ -47,6 +47,13 @@ export async function deleteConfigItem(section: string, id: number) {
   await api.delete(`/config/${urlSection}/${id}`);
 }
 
+/** La inversa de `deleteConfigItem` en los catálogos que desactivan en vez de borrar (medios de pago): solo cambia el estado. */
+export async function reactivateConfigItem(section: string, id: number) {
+  const urlSection = SECTION_MAP[section] || section;
+  const res = await api.post(`/config/${urlSection}/${id}/reactivate`);
+  return res.data.data;
+}
+
 export interface SupplierDocument {
   id: number;
   name: string;

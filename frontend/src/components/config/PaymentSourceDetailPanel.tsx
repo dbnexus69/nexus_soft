@@ -45,7 +45,7 @@ const usageSentence = (usage: Usage[]) => {
  *
  * La ficha se lee como se diría en voz alta —«Tarjeta de crédito terminada en 1234»— en vez de una rejilla de rótulos
  * y valores para tres datos. El estado dice lo que implica (si se ofrece o no al registrar un pago), la descripción va
- * como texto, y el uso se resume en una frase: es lo que hay que saber antes de desactivarlo o borrarlo.
+ * como texto, y el uso se resume en una frase: es lo que hay que saber antes de desactivarlo.
  *
  * - Los campos se leen de la fila de la lista, que `Config.tsx` actualiza al guardar; el item completo
  *   (`GET /config/cards/:id`) aporta los usos, y se vuelve a pedir tras guardar.
@@ -222,12 +222,12 @@ export function PaymentSourceDetailPanel({
                   <div className={`${SKELETON} mt-2 h-4 w-3/4`} />
                 ) : usage.length === 0 ? (
                   <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                    Todavía no se ha pagado nada con él: eliminarlo no afecta a ninguna venta ni liquidación.
+                    Todavía no se ha pagado nada con él.
                   </p>
                 ) : (
                   <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
                     Con él se han pagado <span className="font-semibold tabular-nums text-primary dark:text-white">{usageSentence(usage)}</span>.
-                    {' '}No se puede eliminar; si ya no se usa, desactívalo.
+                    {' '}Desactivarlo no cambia esos pagos.
                   </p>
                 )}
               </section>

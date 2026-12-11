@@ -8,6 +8,8 @@ import { SKELETON } from '../components/ui/Skeleton';
 import { 
   Pencil, 
   Trash2,
+  Power,
+  PowerOff,
   ListTree, 
   Database, 
   Boxes, 
@@ -34,7 +36,7 @@ import ConfigForms from '../components/config/ConfigForms';
 import { findDuplicatePaymentMethod } from '../components/config/PaymentMethodForm';
 import { findDuplicateBaggagePlan, baggagePlanName } from '../components/config/BaggageForm';
 
-import { getConfigSection, getConfigItem, updateConfigItem, createConfigItem as addConfigItem, deleteConfigItem, getSupplierDocumentUrl } from '../api/config';
+import { getConfigSection, getConfigItem, updateConfigItem, createConfigItem as addConfigItem, deleteConfigItem, reactivateConfigItem, getSupplierDocumentUrl } from '../api/config';
 import { Pagination } from "../components/ui/Pagination";
 
 type ConfigSection = 'cards' | 'paymentMethods' | 'documentTypes' | 'airlines' | 'suppliers' | 'airports' | 'baggage' | 'packages';
@@ -381,6 +383,28 @@ function ConfigCatalog({ section }: { section?: string }) {
   // «Aerolínea - Tarifa», también para distinguir dos planes de la misma aerolínea con el lector de pantalla.
   const itemName = (item: any): string => item.name || baggagePlanName(item.airlineName, item.fareType) || def.singular;
 
+  // Un medio de pago no se borra: el servidor lo desactiva (`DELETE` en `cards`). Reactivarlo es editarlo.
+  const deactivates = currentSection === 'cards';
+  const [reactivatingId, setReactivatingId] = useState<number | null>(null);
+  // Mientras un medio se edita en el panel, su estado lo decide ese formulario: cambiarlo desde la fila
+  // lo desharía el guardado del panel, que manda el estado con el que se abrió.
+  const editingInPanel = (item: any) => sourceId === item.id && sourcePanel.panelProps.editing;
+  const reactivate = async (item: any) => {
+    setReactivatingId(item.id);
+    try {
+      // Solo el estado: reenviar la fila de la lista pisaría lo que otro editó después de cargarla.
+      const updated = await reactivateConfigItem('cards', item.id);
+      if (openedSources.current[item.id]) openedSources.current[item.id] = { ...openedSources.current[item.id], ...updated };
+      setPaginatedData(prev => prev.map(row => row.id === item.id ? { ...row, ...updated } : row));
+      fetchConfig();
+    } catch (err: any) {
+      console.error('[PAYMENT_SOURCE_REACTIVATE_FAILED]', err?.message);
+      toastError(err?.response?.data?.error?.message || `No se pudo reactivar «${item.name}».`);
+    } finally {
+      setReactivatingId(null);
+    }
+  };
+
   const handleDelete = (item: any) => {
     setAvisoBorrado(null);
     setDeleteTarget({ id: item.id, name: itemName(item) });
@@ -391,13 +415,20 @@ function ConfigCatalog({ section }: { section?: string }) {
       setIsDeleting(true);
       try {
         await deleteConfigItem(currentSection as ConfigSection, deleteTarget.id);
-        if (sourceId === deleteTarget.id) sourcePanel.close();
-        cargarSeccion();
+        if (deactivates) {
+          // Sigue en la lista, ahora inactivo; el panel abierto lo refleja sin cerrarse.
+          const id = deleteTarget.id;
+          if (openedSources.current[id]) openedSources.current[id] = { ...openedSources.current[id], status: 'Inactivo' };
+          setPaginatedData(prev => prev.map(row => row.id === id ? { ...row, status: 'Inactivo' } : row));
+        } else {
+          if (sourceId === deleteTarget.id) sourcePanel.close();
+          cargarSeccion();
+        }
         fetchConfig();
         setDeleteTarget(null);
       } catch (err: any) {
         console.error(err);
-        setAvisoBorrado(mostrarErrorDelServidor(err, "No se pudo eliminar."));
+        setAvisoBorrado(mostrarErrorDelServidor(err, deactivates ? 'No se pudo desactivar.' : 'No se pudo eliminar.'));
       } finally {
         setIsDeleting(false);
       }
@@ -632,6 +663,7 @@ function ConfigCatalog({ section }: { section?: string }) {
                   >
                     <Pencil size={14} />
                   </button>
+                  {!deactivates ? (
                   <button
                     type="button"
                     onClick={() => handleDelete(item)}
@@ -642,6 +674,29 @@ function ConfigCatalog({ section }: { section?: string }) {
                   >
                     <Trash2 size={14} />
                   </button>
+                  ) : item.status === 'Inactivo' ? (
+                  <button
+                    type="button"
+                    onClick={() => reactivate(item)}
+                    title={editingInPanel(item) ? 'Termina de editarlo en el panel para reactivarlo' : 'Reactivar'}
+                    aria-label={`Reactivar ${itemName(item)}`}
+                    disabled={isOptimisticId(item) || reactivatingId === item.id || editingInPanel(item)}
+                    className="rounded-lg p-1.5 text-slate-500 hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-40 dark:hover:bg-emerald-950/40 dark:hover:text-emerald-400"
+                  >
+                    <Power size={14} />
+                  </button>
+                  ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(item)}
+                    title={editingInPanel(item) ? 'Termina de editarlo en el panel para desactivarlo' : 'Desactivar'}
+                    aria-label={`Desactivar ${itemName(item)}`}
+                    disabled={isOptimisticId(item) || editingInPanel(item)}
+                    className="rounded-lg p-1.5 text-slate-500 hover:bg-amber-50 hover:text-amber-700 disabled:opacity-40 dark:hover:bg-amber-950/40 dark:hover:text-amber-400"
+                  >
+                    <PowerOff size={14} />
+                  </button>
+                  )}
                   </>)}
                 </div>
               </TableCell>
@@ -723,22 +778,36 @@ function ConfigCatalog({ section }: { section?: string }) {
       <Modal
         isOpen={deleteTarget !== null}
         onClose={() => setDeleteTarget(null)}
-        title={`Eliminar ${def.singular.toLowerCase()}`}
+        title={`${deactivates ? 'Desactivar' : 'Eliminar'} ${def.singular.toLowerCase()}`}
         footer={
           <>
             <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={isDeleting}>Cancelar</Button>
-            <Button variant="danger" onClick={confirmDelete} disabled={isDeleting}>
-              {isDeleting ? 'Eliminando…' : 'Eliminar'}
-            </Button>
+            {deactivates ? (
+              <Button onClick={confirmDelete} disabled={isDeleting}>
+                {isDeleting ? 'Desactivando…' : 'Desactivar'}
+              </Button>
+            ) : (
+              <Button variant="danger" onClick={confirmDelete} disabled={isDeleting}>
+                {isDeleting ? 'Eliminando…' : 'Eliminar'}
+              </Button>
+            )}
           </>
         }
       >
         {/* Por su nombre, no por su id: en los catálogos comunes el id no le dice nada a nadie. Si algo lo usa,
             el servidor responde 409 y el motivo sale en `avisoBorrado`. */}
-        <p className="text-sm text-slate-700 dark:text-slate-200">
-          Se eliminará <strong className="font-semibold text-slate-900 dark:text-white">«{deleteTarget?.name}»</strong> del
-          catálogo de {def.etiqueta.toLowerCase()}. No se puede deshacer.
-        </p>
+        {deactivates ? (
+          <p className="text-sm text-slate-700 dark:text-slate-200">
+            <strong className="font-semibold text-slate-900 dark:text-white">«{deleteTarget?.name}»</strong> dejará de
+            ofrecerse al registrar pagos a proveedores y comisionistas. Lo ya pagado con él se conserva, y puedes
+            reactivarlo cuando quieras.
+          </p>
+        ) : (
+          <p className="text-sm text-slate-700 dark:text-slate-200">
+            Se eliminará <strong className="font-semibold text-slate-900 dark:text-white">«{deleteTarget?.name}»</strong> del
+            catálogo de {def.etiqueta.toLowerCase()}. No se puede deshacer.
+          </p>
+        )}
         {avisoBorrado && (
           <p role="alert" className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
             {avisoBorrado}

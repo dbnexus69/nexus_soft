@@ -46,5 +46,8 @@ router.post('/:section', authorize('config', 'edit'), validateBySection(ESQUEMAS
 router.put('/:section/:id', authorize('config', 'edit'), superadminForSharedCatalog, validateBySection(ESQUEMAS), configController.updateItem);
 router.patch('/:section/:id', authorize('config', 'edit'), superadminForSharedCatalog, validateBySection(ESQUEMAS), configController.updateItem);
 router.delete('/:section/:id', authorize('config', 'edit'), superadminForSharedCatalog, configController.removeItem);
+// La inversa de `DELETE` en los catálogos que desactivan en vez de borrar (medios de pago): solo toca el
+// estado, para no reescribir con datos viejos lo que otro editó mientras tanto.
+router.post('/:section/:id/reactivate', authorize('config', 'edit'), superadminForSharedCatalog, configController.reactivateItem);
 
 module.exports = router;

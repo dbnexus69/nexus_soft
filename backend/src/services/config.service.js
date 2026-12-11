@@ -1,6 +1,6 @@
 const prisma = require('../config/db');
 const { AppError, NotFoundError, BadRequestError, ConflictError } = require('../errors/AppError');
-const { TIPOS_DE_MEDIO } = require('../schemas/config.schema');
+const { TIPOS_DE_MEDIO, TIPOS_DE_PROVEEDOR } = require('../schemas/config.schema');
 const { buildMeta } = require('../utils/paginationHelper');
 const { idPorNombre } = require('../utils/idPorNombre');
 const { insensitiveEquals } = require('../utils/insensitiveEquals');
@@ -148,6 +148,9 @@ const SECTION_MAP = {
       { etiqueta: 'paquetes', modelo: 'paquete_proveedor', campo: 'proveedor_id' },
     ],
     orden: { defecto: 'name', campos: { name: 'nombre', type: 'tipo', id: 'id' } },
+    // `?type=Hotel` deja solo los proveedores de ese tipo (la lista cerrada del `<Select>` del
+    // formulario; el campo en sí sigue siendo texto libre, ver `TIPOS_DE_PROVEEDOR`).
+    filtros: { type: { campo: 'tipo', valores: TIPOS_DE_PROVEEDOR } },
     transform: (r) => ({
       id: r.id, numero: r.numero, name: r.nombre, type: r.tipo, email: r.email_contacto, phone: r.telefono, website: r.web,
       observations: r.observaciones || '',

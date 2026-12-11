@@ -56,23 +56,70 @@ function asientosAlDia(item) {
   };
 }
 
-/** Valida el servicio igual que la creación de la venta; los campos del 422 van con `item.`. */
-async function validar(slug, item) {
+/**
+ * Los campos cuyo formato se endureció después de que existieran ventas (reserva de 3 a 8, número de tiquete y de
+ * vuelo, números del paquete y correo). Una línea guardada antes puede no cumplirlo: al corregirla, la regla se exige
+ * solo si ese campo cambia, para que corregir el precio no obligue a rehacer un dato que ya estaba.
+ */
+const STRICTER_FORMAT_FIELDS = new Set(['nroReserva', 'nroTiquete', 'flightNumber', 'ticketNumber', 'confirmationNumber', 'email']);
+const valueAt = (obj, path) => path.reduce((o, k) => (o === null || o === undefined ? undefined : o[k]), obj);
+const sinValor = (v) => (v === undefined || v === null || (typeof v === 'string' && !v.trim()) ? null : v);
+// Obligatorios en una venta desde la misma fecha (`validarTiquetes`). La reserva del titular ya lo era: esa no se exime.
+const NEWLY_REQUIRED_TICKET_FIELDS = new Set(['nroTiquete', 'flightNumber']);
+const keptFromStored = (path, item, previous, fields = STRICTER_FORMAT_FIELDS) => !!previous
+  && fields.has(String(path[path.length - 1]))
+  && sinValor(valueAt(item, path)) === sinValor(valueAt(previous, path));
+const withoutAt = (obj, path) => {
+  const copia = structuredClone(obj);
+  const padre = valueAt(copia, path.slice(0, -1));
+  if (padre && typeof padre === 'object') delete padre[path[path.length - 1]];
+  return copia;
+};
+
+/**
+ * Valida el servicio igual que la creación de la venta; los campos del 422 van con `item.`. `previous` es la línea
+ * guardada en la forma del formulario: lo que no cambia de ella no se juzga con las reglas más estrictas.
+ */
+async function validar(slug, item, previous = null) {
   const cat = CATEGORY_BY_SLUG[slug];
   const limpio = slug === 'ticket' ? asientosAlDia(item) : item;
-  const esquema = esquemaDeCategoria(slug).safeParse(limpio);
+  let esquema = esquemaDeCategoria(slug).safeParse(limpio);
   if (!esquema.success) {
-    throw invalido('Datos inválidos', esquema.error.issues.map(i => ({ field: ['item', ...i.path].join('.'), message: i.message })));
+    const conservados = esquema.error.issues.filter(i => keptFromStored(i.path, limpio, previous));
+    const resto = esquema.error.issues.filter(i => !conservados.includes(i));
+    if (resto.length) {
+      throw invalido('Datos inválidos', resto.map(i => ({ field: ['item', ...i.path].join('.'), message: i.message })));
+    }
+    // Solo fallan datos que ya estaban: se valida el resto sin ellos y se devuelven tal como venían.
+    const sinConservados = conservados.reduce((obj, i) => withoutAt(obj, i.path), limpio);
+    esquema = esquemaDeCategoria(slug).safeParse(sinConservados);
+    if (!esquema.success) {
+      throw invalido('Datos inválidos', esquema.error.issues.map(i => ({ field: ['item', ...i.path].join('.'), message: i.message })));
+    }
+    for (const i of conservados) {
+      const padre = valueAt(esquema.data, i.path.slice(0, -1));
+      if (padre && typeof padre === 'object') padre[i.path[i.path.length - 1]] = valueAt(limpio, i.path);
+    }
   }
   const datos = esquema.data;
   const cuerpo = { [cat.campo]: [datos] };
   const catalogos = await productValidation.precargarCatalogos(cuerpo);
+  const prefijo = new RegExp(`^(ticketData|${cat.campo})\\.0`);
   try {
-    if (slug === 'ticket') productValidation.validarTiquetes([datos], catalogos);
+    if (slug === 'ticket') {
+      try {
+        productValidation.validarTiquetes([datos], catalogos);
+      } catch (err) {
+        if (!Array.isArray(err.details)) throw err;
+        // El número de tiquete del titular y el vuelo de cada tramo son obligatorios desde hace poco: una línea
+        // guardada sin ellos se corrige igual mientras no se toquen.
+        const resto = err.details.filter(d => !keptFromStored(d.field.replace(/^ticketData\.0\./, '').split('.').map(k => (/^\d+$/.test(k) ? Number(k) : k)), datos, previous, NEWLY_REQUIRED_TICKET_FIELDS));
+        if (resto.length) throw invalido('Datos de vuelo inválidos', resto);
+      }
+    }
     productValidation.validarPersonas(cuerpo, catalogos);
   } catch (err) {
     if (!Array.isArray(err.details)) throw err;
-    const prefijo = new RegExp(`^(ticketData|${cat.campo})\\.0`);
     err.details = err.details.map(d => ({ ...d, field: d.field.replace(prefijo, 'item') }));
     throw err;
   }
@@ -135,7 +182,9 @@ class SaleCorrectionService {
     if (!linea) throw new NotFoundError('Servicio no encontrado en esta venta');
     const slug = linea.categoria;
     const cat = CATEGORY_BY_SLUG[slug];
-    const { datos, catalogos, tarjetaId } = await validar(slug, item);
+    // La línea tal como está guardada: lo que la corrección no cambia no se juzga con reglas posteriores a ella.
+    const stored = await cargarLinea(prisma, visible.id, lineId);
+    const { datos, catalogos, tarjetaId } = await validar(slug, item, stored ? lineToForm(slug, stored) : null);
     const ctx = rowsContext(catalogos, {
       tarjetaDe: () => tarjetaId,
       planEquipajeId: (v) => productValidation.planEquipajeId(v, catalogos),

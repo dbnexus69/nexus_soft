@@ -184,7 +184,6 @@ interface FinancialSectionProps {
   /** Si este servicio lleva IVA (spec 041); por defecto sí, como siempre. */
   incluyeIva?: boolean;
   supplierPaymentMethod?: string;
-  isPaymentMethodRequired?: boolean;
   paymentMethods?: ConfigData['cards'];
   suppliers?: { id: number; name: string }[];
   onChange: (updates: { supplierName?: string; supplierCost?: number; ta?: number; incluyeIva?: boolean; supplierPaymentMethod?: string }) => void;
@@ -195,7 +194,7 @@ interface FinancialSectionProps {
   cotizando?: boolean;
 }
 
-export function FinancialSection({ supplierName, supplierCost, ta, incluyeIva = true, supplierPaymentMethod, isPaymentMethodRequired, paymentMethods = [], suppliers = [], onChange, cotizando = false }: FinancialSectionProps) {
+export function FinancialSection({ supplierName, supplierCost, ta, incluyeIva = true, supplierPaymentMethod, paymentMethods = [], suppliers = [], onChange, cotizando = false }: FinancialSectionProps) {
   // Un id por instancia: con dos servicios iguales en pantalla, un id fijo hacía que el texto del segundo marcara el primero.
   const idIva = useId();
   const supplierOptions = suppliers.map(s => ({ value: s.name, label: s.name }));
@@ -252,7 +251,7 @@ export function FinancialSection({ supplierName, supplierCost, ta, incluyeIva = 
           </div>
         </FormField>
         {!cotizando && (
-        <FormField label={`Pagado al proveedor con${isPaymentMethodRequired ? ' *' : ''}`}>
+        <FormField label="Pagado al proveedor con">
           <div className="relative group">
             <LuCreditCard className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 z-10" size={16} />
             <Combobox
@@ -260,7 +259,7 @@ export function FinancialSection({ supplierName, supplierCost, ta, incluyeIva = 
               onChange={(val) => onChange({ supplierPaymentMethod: val })}
               options={paymentSourceOptions(paymentMethods, supplierPaymentMethod)}
               placeholder="Seleccionar medio de pago..."
-              inputClassName={`pl-8 ${isPaymentMethodRequired && !supplierPaymentMethod ? 'border-amber-400 dark:border-amber-500/60' : ''}`}
+              inputClassName="pl-8"
               preventNumbers={false}
               direction="up"
             />

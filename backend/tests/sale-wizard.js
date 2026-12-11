@@ -110,4 +110,40 @@ assert(check({ ...supplierPlan, plans: [{ ...supplierPlan.plans[0], supplier: ''
 const creditErrors = validateStep(3, { saleDate: '2000-01-01', total: 10, creditDueDate: oldDay }, data, () => {}, true);
 assert(creditErrors.creditDueDate, 'El vencimiento del crédito conserva el mínimo');
 
-console.log('Asistente: ventas históricas, permiso, orden de fechas y seis exclusiones, en orden.');
+// Las reglas que comparte con el servidor: costo 0, medio de pago opcional, ganancia 0, correo con dominio y crucero.
+const future = '2999-01-02';
+const hotel = { ...fixtures[0][2], startDate: future, endDate: future };
+assert.deepEqual(check({ selectedProducts: ['hotel'], hotels: [{ ...hotel, supplierCost: 0, supplierPaymentMethod: '' }] }, false).errors, {}, 'hotel: costo 0 y sin medio de pago al proveedor avanza');
+assert.notDeepEqual(check({ selectedProducts: ['hotel'], hotels: [{ ...hotel, supplierCost: -1 }] }, false).errors, {}, 'hotel: un costo negativo se rechaza');
+const restaurant = { ...fixtures[7][2], date: future };
+assert.deepEqual(check({ selectedProducts: ['restaurant'], restaurants: [{ ...restaurant, ta: 0 }] }, false).errors, {}, 'restaurante: ganancia 0 avanza');
+const visa = { fullName: 'Ana Perez', birthDate: '1990-01-01', nationality: 'Colombiana', docType: 'CC', docNumber: '12345678', countryApplying: 'Canada' };
+for (const email of ['ana@empresa.co', 'ana@gmail.com.co', '']) {
+  assert.deepEqual(check({ selectedProducts: ['visa'], visas: [{ ...visa, email }] }, false).errors, {}, `visa: el correo "${email}" vale`);
+}
+for (const email of ['ana@empresa', 'ana@empresa.c', 'ana empresa.com']) {
+  assert(check({ selectedProducts: ['visa'], visas: [{ ...visa, email }] }, false).messages.some(text => text.includes('Correo electrónico inválido')), `visa: el correo "${email}" se rechaza`);
+}
+const cruise = { nights: 7, adultsCount: 2, childrenCount: 0, itinerary: [{ port: 'Cartagena', date: future }], supplierCost: 0, ta: 0 };
+assert.deepEqual(check({ selectedProducts: ['cruise'], cruises: [cruise] }, false).errors, {}, 'crucero válido avanza');
+for (const [updates, message] of [[{ adultsCount: 21 }, 'Número de adultos'], [{ adultsCount: 0 }, 'Número de adultos'], [{ childrenCount: 21 }, 'Número de niños'], [{ nights: 366 }, 'Noches']]) {
+  assert(check({ selectedProducts: ['cruise'], cruises: [{ ...cruise, ...updates }] }, false).messages.some(text => text.includes(message)), `crucero: ${JSON.stringify(updates)} se rechaza`);
+}
+
+// Tiquete: reserva de 3 a 8, tiquete de 8 a 16 y vuelo de 3 a 6, como el servidor; costo 0 y medio de pago opcionales.
+const { ticketSchema } = loadSource(path.join(sourceRoot, 'validations/sales/ticketSchema.ts'));
+const leg = { origin: 'BOG', destination: 'MDE', flightNumber: 'AV123', date: future, arrivalDate: future };
+const ticket = { airline: 'Avianca', supplier: 'Proveedor', flightMode: 'one_way', legs: [leg], supplierCost: 0, ta: 0,
+  passengers: [{ name: 'Ana Perez', esTitular: true, nroReserva: 'ABC', nroTiquete: '12345678' }, { name: 'Luis Gomez' }] };
+assert(ticketSchema.safeParse(ticket).success, 'tiquete: costo 0, sin medio de pago y reserva de 3 avanza');
+for (const [updates, label] of [
+  [{ passengers: [{ ...ticket.passengers[0], nroReserva: 'AB' }] }, 'reserva de 2'],
+  [{ passengers: [{ ...ticket.passengers[0], nroReserva: 'ABCDEFGHI' }] }, 'reserva de 9'],
+  [{ passengers: [ticket.passengers[0], { name: 'Luis Gomez', nroReserva: 'X1' }] }, 'reserva corta de otro pasajero'],
+  [{ passengers: [{ ...ticket.passengers[0], nroTiquete: '1234567' }] }, 'tiquete de 7'],
+  [{ legs: [{ ...leg, flightNumber: 'AV12345' }] }, 'vuelo de 7'],
+]) {
+  assert(!ticketSchema.safeParse({ ...ticket, ...updates }).success, `tiquete: ${label} se rechaza`);
+}
+
+console.log('Asistente: ventas históricas, permiso, orden de fechas, seis exclusiones y reglas compartidas con el servidor, en orden.');

@@ -381,6 +381,11 @@ export function Step3Payment({ form, set, data, errors }: Props) {
                 onChange={(e) => {
                   let val = e.target.value;
                   let retention = parseFloat(val) || 0;
+                  // Entre 0 y 100, como el servidor (`commissionAgentRetentionPercentage`).
+                  if (retention < 0) {
+                    retention = 0;
+                    val = "0";
+                  }
                   if (retention > 100) {
                     retention = 100;
                     val = "100";

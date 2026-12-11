@@ -18,6 +18,7 @@ const prisma = require('../src/config/db');
 const { conEmpresa } = require('../src/config/tenant');
 const clientsService = require('../src/services/clients.service');
 const salesService = require('../src/services/sales.service');
+const { registerSplitPayment } = require('./seedPayments');
 const { recalcularProducto } = require('../src/services/flights.service');
 const { createClientSchema } = require('../src/schemas/clients.schema');
 const { createSaleSchema } = require('../src/schemas/sales.schema');
@@ -32,7 +33,7 @@ const leg = (origin, destination, departure, arrival, flightNumber) => ({
   origin, destination, date: departure, arrivalDate: arrival, flightNumber, airline: '', baggagePlan: '',
 });
 const passenger = (name, docNumber, extra = {}) => ({
-  name, docType: 'CC', docNumber, esTitular: false, nroReserva: 'SEED045', nroTiquete: '', ...extra,
+  name, docType: 'CC', docNumber, esTitular: false, nroReserva: 'SEED045', nroTiquete: '12345678', ...extra,
 });
 
 // Ida con escala: dos tramos, cada pasajero con su asiento en cada uno.
@@ -110,7 +111,7 @@ async function main() {
       const free = await ensureSale('libre', 'Tiquete con escala y 2 pasajeros + hotel, abono de 200.000: todo editable', {
         ticketData: [oneWayWithStop()], hotelData: [hotel],
       });
-      if (!(free.monto_pagado_credito > 0)) await salesService.registerPayment(free.id, { amount: 200000 }, scope);
+      if (!(free.monto_pagado_credito > 0)) await registerSplitPayment(salesService, free.id, scope, 200000);
 
       // 2. Ida con check-in realizado: la ida queda bloqueada y no se pueden agregar ni quitar pasajeros.
       const done = await ensureSale('ida-realizada', 'Ida y regreso con check-in de la ida realizado: ida bloqueada', {
@@ -126,7 +127,7 @@ async function main() {
 
       // 4. Pagada y revisada: corregirla la devuelve a «pendiente de revisión».
       let reviewed = await ensureSale('revisada', 'Tiquete pagado y revisado: corregir quita la revisión', { ticketData: [oneWayWithStop()] });
-      if (reviewed.status !== 'pagado') await salesService.registerPayment(reviewed.id, { amount: 1, isTotal: true }, scope);
+      if (reviewed.status !== 'pagado') await registerSplitPayment(salesService, reviewed.id, scope);
       reviewed = await prisma.ventas.findUnique({ where: { id: reviewed.id } });
       if (!reviewed.is_reviewed) await salesService.updateReviewStatus(reviewed.id, true, scope);
 

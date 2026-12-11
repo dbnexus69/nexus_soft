@@ -17,6 +17,7 @@ const { PrismaClient, Prisma } = require('@prisma/client');
 const { assertLocal } = require('../scripts/localOnly');
 const companiesService = require('../src/services/companies.service');
 const { sinEmpresa } = require('../src/config/tenant');
+const { splitPayment } = require('../prisma/seedPayments');
 
 const PUERTO = Number(process.env.TEST_PORT) || 3917;
 const BASE = `http://127.0.0.1:${PUERTO}`;
@@ -164,27 +165,17 @@ const PNG_DANADO = Buffer.concat([
 ]);
 
 const ventaMinima = (clienteId, extra = {}) => ({
-  clientId: clienteId, total: 1, status: 'credito', creditDueDate: '2027-12-31T00:00:00.000Z',
+  clientId: clienteId, total: 1, status: 'credito', creditDueDate: '2027-12-31',
   restaurantData: [{ reservationName: 'Prueba', peopleCount: 2, supplierCost: 1000, ta: 500 }],
   ...extra,
 });
 
 /**
  * Spec 069: el reparto de un abono, llenando primero al proveedor y luego a la agencia de cada servicio, hasta `monto`
- * (sin `monto`, todo lo pendiente). `lineas` son las de `GET /sales/:id/payment-lines`.
+ * (sin `monto`, todo lo pendiente). `lineas` son las de `GET /sales/:id/payment-lines`. Es el mismo reparto que
+ * usan las semillas locales (`prisma/seedPayments.js`).
  */
-function repartoDe(lineas, monto = Infinity) {
-  let queda = monto;
-  const reparto = [];
-  for (const l of lineas) {
-    const proveedor = Math.min(queda, Math.max(0, l.supplierTotal - l.paidSupplier));
-    queda = Math.round((queda - proveedor) * 100) / 100;
-    const agencia = Math.min(queda, Math.max(0, l.agencyTotal - l.paidAgency));
-    queda = Math.round((queda - agencia) * 100) / 100;
-    if (proveedor + agencia > 0) reparto.push({ lineId: l.id, supplierAmount: proveedor, agencyAmount: agencia });
-  }
-  return reparto;
-}
+const repartoDe = (lineas, monto) => splitPayment(lineas, monto);
 
 /** Un abono repartido sobre una venta que ya existe: pide sus servicios con `token` y reparte `monto` (o todo). */
 async function abonoRepartido(ventaId, token, monto) {

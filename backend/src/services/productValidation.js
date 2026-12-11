@@ -133,9 +133,9 @@ function planEquipajeId(valor, catalogos) {
 // Los aeropuertos y los planes de equipaje de los tiquetes, comprobados ANTES de
 // guardar: un aeropuerto que no existe no se crea como "UNK", es un 422 con su campo.
 //
-// `exigirReserva`: la reserva del titular es obligatoria en una venta, pero una
-// cotización no es una venta —todavía no hay reserva hecha— así que `quotes.service.js`
-// llama esto con `false` y se salta solo esa regla; el resto (aeropuertos y plan de
+// `exigirReserva`: la reserva y el número de tiquete del titular y el vuelo de cada tramo
+// son obligatorios en una venta, pero una cotización no es una venta —todavía no hay
+// reserva hecha— así que `quotes.service.js` llama esto con `false` y se salta esas reglas; el resto (aeropuertos y plan de
 // equipaje reales si se mandaron) sigue comprobándose igual en los dos casos.
 function validarTiquetes(ticketData, catalogos, { exigirReserva = true } = {}) {
   const detalles = [];
@@ -146,6 +146,13 @@ function validarTiquetes(ticketData, catalogos, { exigirReserva = true } = {}) {
       detalles.push({
         field: `ticketData.${i}.passengers.${pasajeros.indexOf(titular)}.nroReserva`,
         message: 'El número de reserva del titular es obligatorio',
+      });
+    }
+    // Como en el asistente (`ticketSchema.ts`): el titular lleva su número de tiquete. El formato lo comprueba el schema.
+    if (exigirReserva && titular && !String(titular.nroTiquete || '').trim()) {
+      detalles.push({
+        field: `ticketData.${i}.passengers.${pasajeros.indexOf(titular)}.nroTiquete`,
+        message: 'El número de tiquete del titular es obligatorio',
       });
     }
     const nTramos = (t.legs || []).length + (t.outboundStops || []).length + (t.returnLeg ? 1 : 0) + (t.returnStops || []).length;
@@ -161,6 +168,10 @@ function validarTiquetes(ticketData, catalogos, { exigirReserva = true } = {}) {
       ...(t.returnStops || []).map((l, j) => [`returnStops.${j}`, l]),
     ];
     for (const [ruta, leg] of tramos) {
+      // Cada tramo de una venta lleva su número de vuelo, como en el asistente; el formato lo comprueba el schema.
+      if (exigirReserva && leg && !String(leg.flightNumber || '').trim()) {
+        detalles.push({ field: `ticketData.${i}.${ruta}.flightNumber`, message: 'El número de vuelo es obligatorio' });
+      }
       if (!leg || !leg.origin || !leg.destination) continue;
       for (const campo of ['origin', 'destination']) {
         const codigo = String(leg[campo]).trim().toUpperCase();

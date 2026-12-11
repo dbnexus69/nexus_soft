@@ -1083,7 +1083,10 @@ export function TicketForm({
                     />
                   </FormField>
                   
-                  <FormField label={pax.esTitular ? <span>N° reserva (PNR) <span className="text-red-500">*</span></span> : "N° Reserva (PNR)"}>
+                  <FormField
+                    label={pax.esTitular ? <span>N° reserva (PNR) <span className="text-red-500">*</span></span> : "N° Reserva (PNR)"}
+                    error={pax.nroReserva && pax.nroReserva.trim().length > 0 && pax.nroReserva.trim().length < 3 ? "Debe tener entre 3 y 8 caracteres" : undefined}
+                  >
                     <Input
                       value={pax.nroReserva || ""}
                       onChange={(e) => {
@@ -1092,7 +1095,7 @@ export function TicketForm({
                         onChange({ passengers: updatedPax });
                       }}
                       placeholder={pax.esTitular ? "Ej: AB12CD" : "Igual al titular"}
-                      maxLength={10}
+                      maxLength={8}
                     />
                   </FormField>
 

@@ -200,7 +200,6 @@ export function ConventionForm({ convention, client, suppliers, paymentMethods, 
         supplierName={convention.supplierName}
         supplierCost={convention.supplierCost}
         supplierPaymentMethod={convention.supplierPaymentMethod}
-        isPaymentMethodRequired={true}
         paymentMethods={paymentMethods}
         ta={convention.ta}
         incluyeIva={convention.incluyeIva}

@@ -104,7 +104,6 @@ export function PassportForm({ passport, client, suppliers, paymentMethods, onCh
         supplierName={passport.supplierName}
         supplierCost={passport.supplierCost}
         supplierPaymentMethod={passport.supplierPaymentMethod}
-        isPaymentMethodRequired={false}
         paymentMethods={paymentMethods}
         ta={passport.ta}
         incluyeIva={passport.incluyeIva}

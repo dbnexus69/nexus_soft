@@ -148,7 +148,7 @@ async function main() {
   console.log('\n  Voucher');
   const cliente = (await pedir('POST', '/clients', tokA, { firstName: 'Cliente', lastName: 'Voucher', docType: 'CC', docNumber: '940000001' })).json?.data;
   const venta = (await pedir('POST', '/sales', tokA, {
-    clientId: cliente.id, total: 1, status: 'credito', creditDueDate: '2027-12-31T00:00:00.000Z',
+    clientId: cliente.id, total: 1, status: 'credito', creditDueDate: '2027-12-31',
     restaurantData: [{ reservationName: 'Prueba', peopleCount: 2, supplierCost: 1000, ta: 500 }],
   })).json?.data;
   const pdfDe = async (url) => { const r = await fetch(url); return { status: r.status, cuerpo: Buffer.from(await r.arrayBuffer()) }; };

@@ -137,7 +137,6 @@ export function CheckInForm({ checkIn, client, suppliers, baggage, paymentMethod
         supplierName={checkIn.supplierName}
         supplierCost={checkIn.supplierCost}
         supplierPaymentMethod={checkIn.supplierPaymentMethod}
-        isPaymentMethodRequired={true}
         paymentMethods={paymentMethods}
         ta={checkIn.ta}
         incluyeIva={checkIn.incluyeIva}

@@ -229,7 +229,6 @@ export function TourForm({ tour, mainClient, data, onChange, triggerError, cotiz
         supplierName={tour.supplierName}
         supplierCost={tour.supplierCost}
         supplierPaymentMethod={tour.supplierPaymentMethod}
-        isPaymentMethodRequired={true}
         paymentMethods={data.config.cards}
         ta={tour.ta}
         incluyeIva={tour.incluyeIva}

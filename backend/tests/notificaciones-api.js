@@ -55,8 +55,8 @@ async function main() {
     const venta = await vender(token, clienteId, {
       restaurantData: undefined,
       ticketData: [{ ta: 50000, supplierCost: 300000, flightMode: 'one_way', reservationNumber: reserva,
-        legs: [{ origin: 'BOG', destination: 'MDE', date: diaLejano, departureTime: '08:00' }],
-        passengers: [{ name: `Viajero ${pnr} Avisos`, docType: 'CC', docNumber: String(1058100 + pnr), esTitular: true }] }],
+        legs: [{ origin: 'BOG', destination: 'MDE', date: diaLejano, departureTime: '08:00', flightNumber: 'AV101' }],
+        passengers: [{ name: `Viajero ${pnr} Avisos`, docType: 'CC', docNumber: String(1058100 + pnr), esTitular: true, nroTiquete: String(13058100 + pnr) }] }],
     });
     const tramo = await admin.tramos_vuelo.findFirst({ where: { empresa_id: { in: [A.id, B.id] }, prod_tiqueteria: { nro_reserva: reserva } }, select: { id: true } });
     await admin.tramos_vuelo.update({ where: { id: tramo.id }, data: { salida: new Date(Date.now() + horasDesdeAhora * HORA) } });

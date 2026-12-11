@@ -38,25 +38,31 @@ export const ticketSchema = z.object({
   returnStops: z.array(flightLegSchema).optional(),
   supplierCost: z.number().min(0, "Obligatorio"),
   ta: z.number().min(0, "Obligatorio"),
-  supplierPaymentMethod: z.string().min(1, "Obligatorio"),
+  // Opcional: el servidor lo acepta vacío.
+  supplierPaymentMethod: z.string().optional(),
 }).superRefine((data, ctx) => {
-  // Validar titularidad y tiquete
+  // Las mismas reglas que el servidor (`products.schema.js` y `productValidation.js::validarTiquetes`): la reserva
+  // y el tiquete del titular son obligatorios; los de los demás pasajeros, si se escriben, con el mismo formato.
   const titular = data.passengers.find(p => p.esTitular) || data.passengers[0];
-  // La reserva va por pasajero (spec 012): la del titular es obligatoria; los demás heredan la suya.
-  if (!titular.nroReserva || !/^[A-Z0-9]{5,10}$/.test(titular.nroReserva.trim())) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: "N° de reserva del titular inválido (5-10 letras o números)",
-      path: ["passengers", "titular", "nroReserva"]
-    });
-  }
-  if (!titular.nroTiquete || titular.nroTiquete.trim().length < 8 || titular.nroTiquete.trim().length > 16) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: "Nro de tiquete del titular inválido (8-16 caracteres)",
-      path: ["passengers", "titular", "nroTiquete"]
-    });
-  }
+  data.passengers.forEach((p, i) => {
+    const esTitular = p === titular;
+    const reserva = p.nroReserva?.trim() || "";
+    if ((esTitular || reserva) && !/^[A-Z0-9]{3,8}$/.test(reserva)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `N° de reserva ${esTitular ? "del titular" : `del pasajero ${i + 1}`} inválido (3 a 8 letras mayúsculas o números)`,
+        path: ["passengers", i, "nroReserva"]
+      });
+    }
+    const tiquete = p.nroTiquete?.trim() || "";
+    if ((esTitular || tiquete) && (tiquete.length < 8 || tiquete.length > 16)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `N° de tiquete ${esTitular ? "del titular" : `del pasajero ${i + 1}`} inválido (8 a 16 caracteres)`,
+        path: ["passengers", i, "nroTiquete"]
+      });
+    }
+  });
 
   if (data.hasStops && (!data.outboundStops || data.outboundStops.length === 0)) {
     ctx.addIssue({

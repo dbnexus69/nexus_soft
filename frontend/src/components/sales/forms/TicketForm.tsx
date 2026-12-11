@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useRef, useId } from "react";
+import React, { useState, useEffect, useRef, useId } from "react";
 import { createPortal } from "react-dom";
 import Datepicker from "react-tailwindcss-datepicker";
 import dayjs from "dayjs";
@@ -6,6 +6,7 @@ import { Plane, MapPin, User, Briefcase, Trash2, PlusCircle, ArrowRight, ArrowLe
 import { FormField, Input, Combobox, Select, CurrencyInput } from "../../ui/Form";
 import { Button } from "../../ui/Button";
 import { ImagesField } from "./VoucherField";
+import { usePopoverAnchor } from "./ticket/usePopoverAnchor";
 import { TicketData, FlightLeg } from "../../../types";
 import type { CorrectionLock } from "../../../types";
 import { DateTimePicker } from "./ticket/DateTimePicker";
@@ -98,10 +99,6 @@ interface DatePickerProps {
   disabled?: boolean;
 }
 
-// Alto aproximado del calendario de un mes (cabecera + días + margen), para
-// decidir de qué lado abrirlo cuando nadie fija `popoverDirection`.
-const ALTO_CALENDARIO = 340;
-
 export function DatePicker({
   value,
   onChange,
@@ -127,72 +124,11 @@ export function DatePicker({
   };
   const idAviso = useId();
   const wrapperRef = useRef<HTMLDivElement>(null);
-  // Cuando nadie fija `popoverDirection`, la librería decide con
-  // `window.screen.height` —el alto FÍSICO de la pantalla, no el de la
-  // ventana del navegador— así que en una ventana no maximizada cree que
-  // sobra espacio abajo y nunca voltea el calendario hacia arriba. Dentro de
-  // un modal con scroll (`overflow-y-auto`) eso deja el calendario medio
-  // tapado: "por debajo de la modal y no se ve completo". Se mide aquí con
-  // `getBoundingClientRect`, que sí es el viewport real, y se fuerza SIEMPRE
-  // una dirección explícita (nunca `undefined`) para que la librería no
-  // vuelva a aplicar su propia cuenta.
-  const [direccionAuto, setDireccionAuto] = useState<"up" | "down">("down");
-  // Dónde pintar, en coordenadas de ventana, la zona activa de 32×32 que abre
-  // el calendario (el icono visible se queda donde está; ver más abajo).
-  const [posicionActiva, setPosicionActiva] = useState<{ top: number; left: number } | null>(null);
-
-  // Se mide al montar, al cambiar el tamaño de la ventana y al hacer scroll
-  // (en captura, para enterarse también del scroll del cuerpo de una modal,
-  // que no burbujea hasta `window`) — nunca al abrir el calendario: la
-  // librería lee `popoverDirection` para decidir sus clases de posición en el
-  // mismo instante síncrono en que el foco lo abre, así que calcularla justo
-  // ahí llegaría tarde (el estado de React no se aplica hasta el siguiente
-  // render). Midiendo antes, cuando el usuario por fin hace clic ya está
-  // resuelta.
-  useLayoutEffect(() => {
-    const medir = () => {
-      const rect = wrapperRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      // 32×32, igual que el icono que se ve: 4px del borde derecho y
-      // centrado en el alto del campo.
-      setPosicionActiva({ top: rect.top + (rect.height - 32) / 2, left: rect.right - 36 });
-      if (popoverDirection) return; // quien lo use ya decidió la dirección
-      const espacioAbajo = window.innerHeight - rect.bottom;
-      const espacioArriba = rect.top;
-      setDireccionAuto(espacioAbajo < ALTO_CALENDARIO && espacioArriba > espacioAbajo ? "up" : "down");
-    };
-    medir();
-    // El campo suele montar dentro de la animación de entrada del modal
-    // (`animate-modal-in`, 150 ms): mientras escala, su posición real
-    // en la ventana no es la que tendrá en reposo. Una segunda medición tras
-    // la animación corrige esa primera lectura, sin que se note: el
-    // calendario todavía no está abierto.
-    const corregir = setTimeout(medir, 350);
-    window.addEventListener("resize", medir);
-    window.addEventListener("scroll", medir, true);
-    // El campo puede moverse sin `resize` ni `scroll` — un tramo que se agrega o se quita más
-    // arriba, un aviso que aparece debajo de otro campo — y entonces la zona activa de 32×32
-    // quedaba flotando sobre la posición vieja, abriendo el calendario sobre lo que haya ahí
-    // ahora (bug reportado: sobre «N° vuelo» en Tiquetería). Un `MutationObserver` del documento
-    // entero, su callback coalescido al siguiente frame para no medir de más si varias cosas
-    // cambian juntas.
-    let programado = false;
-    const alCambiarDOM = () => {
-      if (programado) return;
-      programado = true;
-      requestAnimationFrame(() => { programado = false; medir(); });
-    };
-    // `jsdom` (las pruebas) no trae `MutationObserver`; sin él, el campo queda con la medición de
-    // siempre (montar + 350ms + resize/scroll), sin esta corrección de más.
-    const observador = typeof MutationObserver !== "undefined" ? new MutationObserver(alCambiarDOM) : null;
-    observador?.observe(document.body, { childList: true, subtree: true, attributes: true });
-    return () => {
-      clearTimeout(corregir);
-      window.removeEventListener("resize", medir);
-      window.removeEventListener("scroll", medir, true);
-      observador?.disconnect();
-    };
-  }, [popoverDirection]);
+  // Cuando nadie fija `popoverDirection`, la librería decide con `window.screen.height` —el alto FÍSICO de la
+  // pantalla, no el de la ventana— y dentro de una modal con scroll el calendario quedaba medio tapado. Por eso la
+  // dirección se mide con el viewport real y se le pasa SIEMPRE explícita. Se mide antes de abrir, nunca al abrir:
+  // la librería la lee en el mismo instante síncrono en que el foco abre el calendario (`usePopoverAnchor`).
+  const { anchor: posicionActiva, direction } = usePopoverAnchor(wrapperRef, { fixedDirection: popoverDirection });
 
   const isoToDisplay = (iso: string): string => {
     if (!iso) return "";
@@ -324,11 +260,11 @@ export function DatePicker({
           className="z-[300] cursor-pointer [&>div]:w-full [&>div]:h-full [&_input]:w-full [&_input]:h-full [&_input]:cursor-pointer [&_input]:opacity-0 [&_input]:absolute [&_input]:inset-0 [&_div.absolute]:right-0 [&_div.absolute]:left-auto"
         >
           <Datepicker
-            popoverDirection={popoverDirection ?? direccionAuto}
+            popoverDirection={direction}
             // El campo de la librería es `absolute` dentro de la zona activa, así que no ocupa sitio y el
             // calendario se pintaba desde el borde de arriba de la zona: tapaba el propio campo y su fecha.
             // Hacia abajo, `top-full` lo baja al borde inferior; hacia arriba la librería ya pone `bottom-full`.
-            popupClassName={(base: string) => ((popoverDirection ?? direccionAuto) === "down" ? `${base} top-full` : base)}
+            popupClassName={(base: string) => (direction === "down" ? `${base} top-full` : base)}
             asSingle={true}
             useRange={false}
             // El calendario no ofrece días fuera del rango (antes `min`/`max` no se le pasaban).

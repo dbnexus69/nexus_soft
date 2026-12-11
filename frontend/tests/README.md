@@ -16,6 +16,7 @@ En estas pruebas, los nodos se comparan con `assert.ok(a === b, mensaje)`, nunca
 - `test:period-report` — `usePeriodReport` (spec 053) con la API simulada.
 - `test:package-document` — `PackageDocument`: imagen grande que abre el documento, PDF solo con el enlace, nada para un paquete «Propio», sin documento o borrado, y aviso si no se pudo firmar.
 - `test:date-pickers-disabled` — `DatePicker` y `DateTimePicker` con `disabled`: campo bloqueado y sin zona de calendario (spec 045).
+- `test:popover-anchor` — la zona que abre el calendario (`usePopoverAnchor`): un solo observador para todos los campos, que vuelve a medir al cambiar la página sin bucle y se suelta al desmontar el último.
 - `test:company-profile-tabs` — pestañas de Mi empresa: colores en Voucher y adónde llevan sus errores, el realce en la vista previa, cláusulas plegables con el foco al moverlas y avisos con su unidad.
 - `test:brand-color-picker` — `BrandColorPicker`: código con y sin `#`, código a medias, vuelta al último válido, selector del sistema y muestra del voucher.
 - `test:company-panel-edit` — panel de una agencia: editar, guardar, error por campo, descartar, otra agencia, campos bloqueados, ediciones separadas, lo escrito pendiente mientras sube el logo y la lista releída al terminar. También la edición sin tocar que pasa a la ficha releída, sin pisar lo escrito.

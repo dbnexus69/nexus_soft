@@ -4,6 +4,7 @@ import { PaymentMethodForm } from './PaymentMethodForm';
 import { PaymentSourceForm } from './PaymentSourceForm';
 import { PackageForm } from './PackageForm';
 import { BaggageForm } from './BaggageForm';
+import { SUPPLIER_TYPES } from '../../utils/supplierTypes';
 
 export default function ConfigForms({ section, formData, setFormData, errors, setErrors, data }: { section: string; formData: any; setFormData: (v: any) => void; errors: Record<string, string>; setErrors: (v: Record<string, string>) => void; data: Pick<AppData, 'config'> }) {
   switch (section) {
@@ -96,15 +97,7 @@ export default function ConfigForms({ section, formData, setFormData, errors, se
                 setFormData({ ...formData, type: e.target.value });
                 if (errors.type) setErrors({ ...errors, type: '' });
               }}
-              options={[
-                { value: '', label: 'Seleccione un tipo' },
-                { value: 'Hotel', label: 'Hotel' }, 
-                { value: 'Operador', label: 'Operador' }, 
-                { value: 'Operador Internacional', label: 'Operador Internacional' },
-                { value: 'Aerolinea', label: 'Aerolínea' },
-                { value: 'Consolidadores', label: 'Consolidadores' },
-                { value: 'Asistencia de viajes', label: 'Asistencia de Viajes' }
-              ]}
+              options={[{ value: '', label: 'Seleccione un tipo' }, ...SUPPLIER_TYPES]}
               error={errors.type}
             />
           </FormField>

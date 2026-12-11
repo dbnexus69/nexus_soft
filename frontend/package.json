@@ -25,6 +25,7 @@
     "test:brand-color-picker": "node tests/brand-color-picker.cjs",
     "test:company-profile-tabs": "node tests/company-profile-tabs.cjs",
     "test:date-pickers-disabled": "node tests/date-pickers-disabled.cjs",
+    "test:popover-anchor": "node tests/popover-anchor.cjs",
     "test:period-report": "node tests/period-report.cjs",
     "preview": "vite preview"
   },

@@ -1,12 +1,9 @@
-import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import Datepicker from "react-tailwindcss-datepicker";
 import dayjs from "dayjs";
 import { Calendar } from "lucide-react";
-
-// Alto aproximado del calendario de un mes (cabecera + días + margen), igual que en `DatePicker` de
-// `TicketForm.tsx` — ver el comentario de ahí: mismo truco, mismo motivo.
-const ALTO_CALENDARIO = 340;
+import { usePopoverAnchor } from "./usePopoverAnchor";
 
 export interface DateTimePickerProps {
   /** Spec 048: el día (`AAAA-MM-DD`) y la hora (`HH:mm`) de Bogotá, en dos campos. */
@@ -47,45 +44,8 @@ export function DateTimePicker({
   // scroll, el calendario de la librería quedaba recortado por el borde del contenedor y el clic en
   // algunos días no llegaba a nada clickeable — escribir la fecha a mano sí funcionaba porque no
   // depende de esto. Se saca del árbol de la modal con un portal, igual que allá.
-  const [direccionAuto, setDireccionAuto] = useState<"up" | "down">(popoverDirection);
-  const [posicionActiva, setPosicionActiva] = useState<{ top: number; left: number } | null>(null);
-
-  useLayoutEffect(() => {
-    const medir = () => {
-      const rect = wrapperRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      // 32×32, el mismo tamaño de la zona activa de siempre: 4px del borde derecho, centrada en alto.
-      setPosicionActiva({ top: rect.top + (rect.height - 32) / 2, left: rect.right - 36 });
-      const espacioAbajo = window.innerHeight - rect.bottom;
-      const espacioArriba = rect.top;
-      setDireccionAuto(espacioAbajo < ALTO_CALENDARIO && espacioArriba > espacioAbajo ? "up" : "down");
-    };
-    medir();
-    const corregir = setTimeout(medir, 350);
-    window.addEventListener("resize", medir);
-    window.addEventListener("scroll", medir, true);
-    // El campo puede moverse sin `resize` ni `scroll` — un tramo que se agrega o se quita más
-    // arriba, un aviso que aparece debajo de otro campo — y entonces la zona activa de 32×32
-    // quedaba flotando sobre la posición vieja, abriendo el calendario sobre lo que haya ahí
-    // ahora (bug reportado: sobre «N° vuelo»). Un `MutationObserver` del documento entero, su
-    // callback coalescido al siguiente frame para no medir de más si varias cosas cambian juntas.
-    let programado = false;
-    const alCambiarDOM = () => {
-      if (programado) return;
-      programado = true;
-      requestAnimationFrame(() => { programado = false; medir(); });
-    };
-    // `jsdom` (las pruebas) no trae `MutationObserver`; sin él, el campo queda con la medición de
-    // siempre (montar + 350ms + resize/scroll), sin esta corrección de más.
-    const observador = typeof MutationObserver !== "undefined" ? new MutationObserver(alCambiarDOM) : null;
-    observador?.observe(document.body, { childList: true, subtree: true, attributes: true });
-    return () => {
-      clearTimeout(corregir);
-      window.removeEventListener("resize", medir);
-      window.removeEventListener("scroll", medir, true);
-      observador?.disconnect();
-    };
-  }, []);
+  // La dirección se calcula siempre (la prop es solo la de antes de medir); `usePopoverAnchor` explica el porqué.
+  const { anchor: posicionActiva, direction: direccionAuto } = usePopoverAnchor(wrapperRef, { initialDirection: popoverDirection });
 
   // Un valor del formato anterior (un instante con zona, de un borrador viejo) se parte aquí en día y hora.
   const toParts = (d: string, t: string): { day: string; hhmm: string } => {

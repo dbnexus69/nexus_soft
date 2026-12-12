@@ -24,6 +24,7 @@ Se carga al trabajar dentro de `backend/`; el `CLAUDE.md` raíz y `.claude/rules
 - Cotizaciones y ventas comparten `schemas/productArrays.js` y `services/productValidation.js`; solo las cotizaciones pasan `{ relajado: true }`/`{ exigirReserva: false }`, que quitan obligatoriedad, no corrección.
 - Fotos de cotización: solo las escriben `quotes.service.js::addLineImage`/`removeLineImage`; `updateQuote` no toma imágenes del body tal cual (`imagenesConocidas`). Se guardan rutas del bucket, nunca base64 ni URLs firmadas.
 - `updateQuote` reescribe todas las líneas en cada guardado: ningún id de línea sobrevive, por eso el enlace a un paquete viaja como `linkedToPlanIndex` y `lineasDe` da `creado_at` crecientes.
+- **Pendiente de implementar** — spec 071 (diseño aprobado, nada de código todavía): saldo a favor del cliente. Relaja la regla de la 069 de que el reparto de un abono tiene que sumar exacto al monto (va a admitir que quede algo sin aplicar); ese sobrante se convierte en saldo del cliente, usable después en la venta de cualquier otro. Lee `docs/specs/071-saldo-a-favor-del-cliente/` antes de tocar `paymentAllocations.js` o `registerPayment`.
 
 ## Documentos y correo
 

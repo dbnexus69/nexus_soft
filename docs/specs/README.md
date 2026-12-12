@@ -76,3 +76,4 @@ El estado de cada spec se copia literal de la primera línea de su `spec.md`; si
 | [068](068-sale-drafts/spec.md) | Borradores de venta | implementada; migraciones aplicadas en local, pruebas en verde y revisada en pantalla (2026-12-05) | Ventas |
 | [069](069-reparto-de-abonos/spec.md) | Reparto de abonos entre proveedor y agencia | completada (2026-12-07): migración aplicada en local, pruebas en verde y confirmada en pantalla por el usuario; pendiente la migración en producción | Ventas |
 | [070](070-por-cobrar-con-reparto/spec.md) | «Por cobrar» con el reparto real de los abonos | completada (2026-12-07): `test:credit-breakdown-api`, `test:estadisticas-api`, `check:prisma` y build correctos; confirmada en pantalla por el usuario | Dashboard |
+| [071](071-saldo-a-favor-del-cliente/spec.md) | Saldo a favor del cliente | diseño aprobado por el usuario (2026-12-11), sin implementar | Ventas |

@@ -2,9 +2,9 @@
 
 Plan de implementación en `plan.md`, con el detalle de cada tarea. Ninguna tarea empezada. Requiere permiso expreso para migrar, levantar servicios o correr pruebas con BD, como siempre. Los commits solo si el usuario los pide.
 
-- [ ] T1 Migración y esquema Prisma (`check:prisma`).
-- [ ] T2 Aritmética pura de saldos y `test:balances` (escenarios de la spec y los cinco puntos de Review Focus).
-- [ ] T3 Lectura de saldos desde la base (`services/balances.js`).
+- [ ] T1 Migración, esquema Prisma y funciones almacenadas de saldo y validación (`check:prisma`).
+- [ ] T2 Pruebas de las funciones contra la base (`test:balances`: escenarios de la spec y los cinco puntos de Review Focus). **Con permiso.**
+- [ ] T3 Envoltorios del backend sobre las funciones (`services/balances.js`).
 - [ ] T4 Ingresos, devoluciones en efectivo y con saldo, anulaciones y reversión de devoluciones (`services/cashReceipts.js`).
 - [ ] T5 Préstamos entre ventas y su reversión (`services/balanceLoans.js`).
 - [ ] T6 Alta y cobro con ingreso y aplicación separados; `checkAllocations` a `suma <= monto`; quitar `DELETE` de abono.

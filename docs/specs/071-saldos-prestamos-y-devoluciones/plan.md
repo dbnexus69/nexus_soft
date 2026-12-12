@@ -4,30 +4,33 @@
 
 **Goal:** separar ingreso, aplicación y préstamo de dinero entre ventas, con devoluciones, reversiones y anulaciones que no borran nada.
 
-**Architecture:** `pagos_venta` sigue siendo lo aplicado a servicios; el dinero recibido y no aplicado vive en `cash_receipts`; los préstamos entre ventas viven en `balance_loans`. Sin aplicar, prestado y tope se calculan con sumas por venta, nunca con contadores guardados.
+**Architecture:** `pagos_venta` sigue siendo lo aplicado a servicios; el dinero recibido y no aplicado vive en `cash_receipts`; los préstamos entre ventas viven en `balance_loans`. Los cálculos de saldo, tope y validación viven en funciones almacenadas de PostgreSQL dentro de la migración; el backend solo las llama dentro de la transacción.
 
-**Tech Stack:** Express 5, Prisma 6 y PostgreSQL con RLS (backend, JavaScript CommonJS); React 19, TypeScript y Tailwind (frontend); pruebas como scripts de Node con `node:assert/strict`, sin framework.
+**Tech Stack:** PostgreSQL (funciones `plpgsql`, RLS), Prisma 6 y Express 5 (backend, JavaScript CommonJS); React 19, TypeScript y Tailwind (frontend); pruebas como scripts de Node con `node:assert/strict`, sin framework.
 
 **Spec:** [spec.md](spec.md) (reglas de negocio, aprobadas el 2026-12-12). Este plan sigue sus reglas y no las cambia.
 
 ## Global Constraints
 
-- Montos con dos decimales. Las columnas nuevas son `NUMERIC(14,2)`; las sumas se hacen en SQL con `ROUND(SUM(...)::numeric, 2)`; en JavaScript se comparan en centavos con `aCentimos` (`services/saleTotals.js`).
+- Los cálculos de dinero (sin aplicar, prestado pendiente, pendiente de venta, saldo de cliente, topes y validaciones de cada operación) se hacen en la base, con funciones almacenadas de la migración. El backend no repite esa aritmética en JavaScript; si otro cálculo es más seguro o correcto en la base, también va a la base.
+- Si la normalización de los datos exige otra base de datos, se crea. Eso se decide cuando aparezca la necesidad concreta, se registra en la spec y en `tasks.md`, y su plan propio cubre cómo se conecta, cómo se mantiene la atomicidad entre dos bases y cómo se aplica la RLS.
+- Montos con dos decimales. Las columnas nuevas son `NUMERIC(14,2)`; las funciones redondean con `ROUND(..., 2)`.
 - Tope por venta: `aplicado + sinAplicar + prestadoPendiente <= monto_total`, validado en cada ingreso, aplicación, préstamo, traslado y devolución.
 - Sin aplicar, prestado y pendiente no se guardan: se calculan. Solo cuentan filas con `estado = 'vigente'`.
 - Nada se borra: toda corrección es una reversión (`revertido`) o una anulación (`anulado`).
 - Motivo obligatorio en reversiones y anulaciones: texto de 3 a 255 caracteres, con espacios de los lados quitados (el mismo criterio que `voidSaleSchema`).
-- Cada operación corre en `prisma.transaccion`, bloquea las ventas que toca con `bloquearVenta` en orden ascendente de id, y lee los importes después del cerrojo.
-- Multitenencia: toda tabla nueva lleva `empresa_id` con RLS `empresa_aislada` y claves ajenas compuestas con `(id, empresa_id)`, como `sale_payment_allocations` (migración `20261207120000_sale_payment_allocations`).
+- Cada operación corre en `prisma.transaccion`, bloquea las ventas que toca con `bloquearVenta` en orden ascendente de id, y llama a las funciones después del cerrojo.
+- Errores de dinero: las funciones lanzan `RAISE EXCEPTION` con un SQLSTATE de la clase `SA` (`SA400` para reglas de negocio, `SA409` para conflictos de estado). El backend traduce esos códigos a 400 y 409 con el mensaje de la base.
+- Multitenencia: toda tabla nueva lleva `empresa_id` con RLS `empresa_aislada` y claves ajenas compuestas con `(id, empresa_id)`, como `sale_payment_allocations` (migración `20261207120000_sale_payment_allocations`). Las funciones son `SECURITY INVOKER`, para que la RLS se aplique.
 - Cualquier asesor de la empresa puede operar con cualquier cliente y venta de su empresa. No hay alcance `own` en estas operaciones.
 - Los comandos que tocan BD, levantan servicios o abren el navegador requieren permiso expreso del usuario. Los commits solo se hacen si el usuario los pide.
 
 ## Review Focus
 
-1. Devolución mayor que el pendiente después de devoluciones parciales previas. Debe rechazarse. Prueba en la tarea 2.
-2. Préstamo o aplicación de saldo sobre una venta sin pendiente, o por más del sin aplicar disponible. Debe rechazarse. Prueba en la tarea 2.
-3. Reversión de una devolución que no es la más reciente del préstamo. Debe rechazarse. Prueba en la tarea 4.
-4. Centavos: sumar 0,1 y 0,2 no debe dar 0,30000000000000004. Prueba en la tarea 2.
+1. Devolución mayor que el pendiente después de devoluciones parciales previas. Debe rechazarse con `SA400`. Prueba en la tarea 2.
+2. Préstamo o aplicación de saldo sobre una venta sin pendiente, o por más del sin aplicar disponible. Debe rechazarse con `SA400`. Prueba en la tarea 2.
+3. Reversión de una devolución que no es la más reciente del préstamo. Debe rechazarse con `SA409`. Prueba en la tarea 4.
+4. Centavos: `0,1 + 0,2` en la base debe dar exactamente `0.30`. Prueba en la tarea 2.
 5. Ventas legadas (pagos sin `ingreso_id`): no deben restar del sin aplicar ni aparecer como ingreso. Prueba en la tarea 2.
 
 ---
@@ -40,102 +43,97 @@ Tabla `balance_loans`: `id` int, `empresa_id`, `venta_origen_id`, `venta_destino
 
 Cambios en `pagos_venta`: `ingreso_id` → `cash_receipts` (nulo en legado y en préstamos), `prestamo_id` → `balance_loans` (nulo salvo la aplicación que crea un préstamo), `estado` `vigente` | `revertido` con default `vigente`. Sin backfill: el legado cuenta como aplicado y no tiene sin aplicar.
 
-Cálculos por venta `v`:
+Funciones almacenadas (en la migración):
 
-- `aplicado(v)` = Σ `pagos_venta.monto` vigentes de `v`.
-- `sinAplicar(v)` = Σ `cash_receipts` vigentes con `venta_id = v` − Σ `pagos_venta` vigentes con `ingreso_id` cuyo ingreso es de `v` − Σ `cash_receipts` vigentes con `venta_origen_id = v` − Σ `balance_loans` vigentes con `venta_origen_id = v`.
-- `prestadoPendiente(v)` = Σ `balance_loans` vigentes con `venta_origen_id = v` − Σ `cash_receipts` vigentes con `prestamo_id` de esos préstamos.
+- `saldos_venta(p_venta int) RETURNS TABLE(total, aplicado, sin_aplicar, prestado_pendiente, pendiente)`: cada cifra es una suma de filas vigentes, redondeada a dos decimales. `pendiente = total − aplicado`.
+- `saldos_cliente(p_cliente int) RETURNS TABLE(disponible, pendiente_recuperar)`: suma de las cifras de sus ventas.
+- `validar_tope_venta(p_venta int)`: `RAISE EXCEPTION` `SA400` si `aplicado + sin_aplicar + prestado_pendiente > total`.
+- `validar_prestamo(p_origen int, p_destino int, p_monto numeric)`: rechaza origen = destino, monto > sin aplicar de origen, pendiente de destino = 0 o monto > pendiente de destino.
+- `validar_devolucion(p_prestamo int, p_monto numeric)`: rechaza monto > pendiente del préstamo (original − devuelto vigente).
+- `validar_anulacion_ingreso(p_ingreso uuid)`: rechaza si tiene aplicaciones o préstamos vinculados, o si `sin_aplicar − monto < 0`.
+- `es_devolucion_mas_reciente(p_devolucion uuid) RETURNS boolean`.
 
-Por cliente: saldo disponible = Σ `sinAplicar` de sus ventas; pendiente de recuperar = Σ `prestadoPendiente` de sus ventas.
+Las funciones leen con `estado = 'vigente'` y `deleted_at IS NULL`.
+
+Por cliente: saldo disponible = Σ `sin_aplicar` de sus ventas; pendiente de recuperar = Σ `prestado_pendiente` de sus ventas.
 
 ---
 
 ## Tareas
 
-### Tarea 1: Migración y esquema Prisma
+### Tarea 1: Migración, esquema Prisma y funciones almacenadas
 
 **Files:**
-- Create: `backend/prisma/migrations/20261212120000_saldos_prestamos/migration.sql`
+- Create: `backend/prisma/migrations/20261212120000_saldos_prestamos/migration.sql` (tablas, columnas, RLS, grants y funciones)
 - Modify: `backend/prisma/schema.prisma` (modelos `cash_receipts`, `balance_loans`; campos nuevos en `pagos_venta`)
 
 **Interfaces:**
 - Consumes: `pagos_venta` (`id` TEXT, `@@unique([id, empresa_id])`), `ventas` (`@@unique([id, empresa_id])`), `clientes`, `metodos_pago`, `usuarios`, `empresas`.
-- Produces: tablas `cash_receipts` y `balance_loans`; `pagos_venta.ingreso_id`, `pagos_venta.prestamo_id`, `pagos_venta.estado`.
+- Produces: tablas `cash_receipts` y `balance_loans`; `pagos_venta.ingreso_id`, `pagos_venta.prestamo_id`, `pagos_venta.estado`; las funciones de la arquitectura con esos nombres y firmas.
 
-- [ ] **Paso 1: Escribir la migración** siguiendo el patrón de `20261207120000_sale_payment_allocations`: `CREATE UNIQUE INDEX` de `(id, empresa_id)` en `cash_receipts` y `balance_loans`; columnas nuevas en `pagos_venta` con defaults que no cambian filas existentes (`estado DEFAULT 'vigente'`); claves ajenas simples y compuestas con `empresa_id`; `CHECK`s de la sección de arquitectura; RLS `ENABLE` + `FORCE` + `empresa_aislada`; `REVOKE ALL ... FROM anon, authenticated`; `GRANT SELECT, INSERT, UPDATE, DELETE ... TO app_nexus` y el `GRANT` de la secuencia de `balance_loans`.
+- [ ] **Paso 1: Escribir la migración** siguiendo el patrón de `20261207120000_sale_payment_allocations`: índices únicos `(id, empresa_id)`; columnas nuevas en `pagos_venta` con defaults que no cambian filas existentes; claves ajenas simples y compuestas; `CHECK`s de la arquitectura; RLS `ENABLE` + `FORCE` + `empresa_aislada`; `REVOKE ALL ... FROM anon, authenticated`; `GRANT` a `app_nexus` de las tablas y de sus secuencias; y, al final, las funciones de la lista (`CREATE OR REPLACE FUNCTION ... LANGUAGE plpgsql STABLE` para lectura, `VOLATILE` para validaciones que lanzan).
 - [ ] **Paso 2: Actualizar `schema.prisma`** con los dos modelos y las columnas nuevas, con los mismos nombres de campo que la migración y `@@index([empresa_id])` en cada tabla.
-- [ ] **Paso 3: Verificar** con `pnpm check:prisma` desde `backend/`. Esperado: sin errores de validación ni de esquema. Esta comprobación no toca BD.
+- [ ] **Paso 3: Verificar** con `pnpm check:prisma` desde `backend/`. Esperado: sin errores de validación de esquema. Esta comprobación no toca BD.
 - [ ] **Paso 4: Commit** solo si el usuario lo pide.
 
-### Tarea 2: Aritmética pura de saldos
+### Tarea 2: Pruebas de las funciones de saldo contra la base
 
 **Files:**
-- Create: `backend/src/services/balanceMath.js`
-- Create: `backend/tests/balances.js`
+- Create: `backend/tests/balances.js` (pruebas de las funciones, con la BD local)
 - Modify: `backend/package.json` (añadir `"test:balances": "node tests/balances.js"`)
 
 **Interfaces:**
-- Produces:
-  - `aCents(n: number): number` redondea a centavos (`Math.round(n * 100) / 100`).
-  - `sinAplicar({ recibido, aplicadoDeIngresos, trasladosSalida, prestamosSalida }): number`.
-  - `prestadoPendiente({ prestado, devuelto }): number`.
-  - `cabeEnTope({ aplicado, sinAplicar, prestadoPendiente, total }): boolean`.
-  - `puedePrestar({ sinAplicarOrigen, monto }): boolean` y `puedeAplicarA({ pendienteVenta, sinAplicarOrigen, monto }): boolean`.
-  - `puedeDevolver({ pendiente, monto }): boolean` (`monto <= pendiente`, con centavos).
-  - `esLaMasReciente({ devoluciones, devolucionId }): boolean`, donde `devoluciones` es la lista vigente ordenada por `creado_at` descendente.
+- Consumes: las funciones de la tarea 1.
+- Produces: el script `test:balances`, que siembra una empresa de prueba y llama a las funciones.
 
-El implementador escribe los cuerpos: son sumas y comparaciones en centavos. Todas las comparaciones pasan por `aCents`.
+- [ ] **Paso 1: Escribir `tests/balances.js`** con `node:assert/strict`. Cada caso siembra su venta y sus filas en la BD local y comprueba el resultado de `saldos_venta`, `saldos_cliente`, `validar_*` y `es_devolucion_mas_reciente`. Casos, con los números de la spec:
+  - Escenario 1: venta de 1.100.000 con ingreso de 800.000 y aplicación de 500.000 → `sin_aplicar = 300000`, `pendiente = 600000`.
+  - Escenario 2: préstamo de 500.000 desde A → `sin_aplicar = 300000`, `prestado_pendiente = 500000`; B recibe aplicado 500.000.
+  - Escenario 3: devolución de 200.000 → `prestado_pendiente = 300000`, `sin_aplicar = 500000`.
+  - Escenario 4: devoluciones hasta completar 500.000 → `prestado_pendiente = 0`.
+  - Escenario 6: `validar_prestamo` o `validar_tope_venta` con pendiente 0 → `SA400`.
+  - Escenario 7: préstamo de 900.000 con sin aplicar de 800.000 → `SA400`.
+  - Escenario 8: devolución de 400.000 con pendiente 300.000 → `SA400`; de 300.000 → pasa.
+  - Review Focus 1: tras devolver 200.000 y 100.000 de 500.000, devolver 300.000 → pasa; 300.001 → `SA400`.
+  - Review Focus 3: con dos devoluciones, revertir la antigua → `SA409`.
+  - Review Focus 4: sumar `0.1 + 0.2` en la base da `0.30`.
+  - Review Focus 5: una venta con pago legado (sin `ingreso_id`) tiene `sin_aplicar = 0`.
+  - Tope: venta de 700.000 con sin aplicar 300.000 y prestado 500.000 → `validar_tope_venta` lanza `SA400`.
+- [ ] **Paso 2: Ejecutar** `pnpm test:balances`. **Requiere permiso expreso** (BD local en Docker). Sin permiso, no se ejecuta; queda anotado en `tasks.md`. Esperado con la tarea 1 aplicada: PASS.
+- [ ] **Paso 3: Commit** solo si el usuario lo pide.
 
-- [ ] **Paso 1: Escribir `tests/balances.js`** con `node:assert/strict`. Casos, con los números de la spec:
-  - Escenario 1: `sinAplicar({ recibido: 800000, aplicadoDeIngresos: 500000, trasladosSalida: 0, prestamosSalida: 0 }) === 300000`.
-  - Escenario 2: tras prestar 500.000 desde A, `sinAplicar({ recibido: 800000, aplicadoDeIngresos: 0, trasladosSalida: 0, prestamosSalida: 500000 }) === 300000` y `prestadoPendiente({ prestado: 500000, devuelto: 0 }) === 500000`.
-  - Escenario 3: `prestadoPendiente({ prestado: 500000, devuelto: 200000 }) === 300000`; `sinAplicar({ recibido: 1000000, aplicadoDeIngresos: 0, trasladosSalida: 0, prestamosSalida: 500000 }) === 500000`.
-  - Escenario 4: tras las tres devoluciones (200.000, 100.000 y 200.000), `prestadoPendiente({ prestado: 500000, devuelto: 500000 }) === 0`.
-  - Escenario 6: `puedeAplicarA({ pendienteVenta: 0, sinAplicarOrigen: 800000, monto: 1 })` es `false`.
-  - Escenario 7: `puedePrestar({ sinAplicarOrigen: 800000, monto: 900000 })` es `false`.
-  - Escenario 8: `puedeDevolver({ pendiente: 300000, monto: 400000 })` es `false`, y `puedeDevolver({ pendiente: 300000, monto: 300000 })` es `true`.
-  - Review Focus 1: después de devolver 200.000 y 100.000 de 500.000, `puedeDevolver({ pendiente: 200000, monto: 300000 })` es `false`.
-  - Review Focus 3: `esLaMasReciente` solo acepta la devolución con `creado_at` mayor.
-  - Review Focus 4: `aCents(0.1 + 0.2) === 0.3`.
-  - Review Focus 5: `sinAplicar` ignora pagos sin ingreso, porque solo recibe `aplicadoDeIngresos`. Un caso con legado da el mismo resultado que sin legado.
-  - Tope: `cabeEnTope({ aplicado: 0, sinAplicar: 300000, prestadoPendiente: 500000, total: 1100000 })` es `true`, y con `total: 700000` es `false`.
-- [ ] **Paso 2: Ejecutar** `pnpm test:balances` desde `backend/`. Esperado: FAIL porque `balanceMath.js` no existe.
-- [ ] **Paso 3: Implementar** `balanceMath.js` con las firmas de arriba.
-- [ ] **Paso 4: Ejecutar** `pnpm test:balances`. Esperado: PASS, sin salida de error.
-- [ ] **Paso 5: Commit** solo si el usuario lo pide.
-
-### Tarea 3: Lectura de saldos desde la base
+### Tarea 3: Envoltorios del backend sobre las funciones
 
 **Files:**
 - Create: `backend/src/services/balances.js`
 
 **Interfaces:**
-- Consumes: `balanceMath.js` (tarea 2); `cash_receipts`, `balance_loans`, `pagos_venta` (tarea 1).
+- Consumes: funciones de la tarea 1, vía `tx.$queryRaw`.
 - Produces:
-  - `saldosVenta(tx, ventaId: number): Promise<{ total, aplicado, sinAplicar, prestadoPendiente, pendiente, prestamos: [...] }>`, donde `pendiente = total − aplicado`.
-  - `saldosCliente(tx, clienteId: number): Promise<{ disponible, pendienteRecuperar, ventas: [...] }>`.
-  - `validarTope(tx, ventaId: number, cambio?: { aplicado?, sinAplicar?, prestadoPendiente? }): Promise<void>`: lanza `BadRequestError` si el tope no cabe.
+  - `saldosVenta(tx, ventaId: number): Promise<{ total, aplicado, sinAplicar, prestadoPendiente, pendiente }>`.
+  - `saldosCliente(tx, clienteId: number): Promise<{ disponible, pendienteRecuperar }>`.
+  - `validarTope(tx, ventaId: number): Promise<void>`: llama a `validar_tope_venta`.
 
-Cada cifra sale de una consulta `SUM` con `ROUND(...::numeric, 2)`, en la forma descrita en la arquitectura. Los `WHERE` filtran `estado = 'vigente'` y `deleted_at IS NULL` en la venta.
+Cada función es una sola llamada a la base. El backend no suma ni compara importes en JavaScript.
 
-- [ ] **Paso 1: Implementar** `balances.js` con las tres funciones. Sin test sin BD: su verificación real es la tarea 8.
-- [ ] **Paso 2: Verificar** con `pnpm check:prisma` y lectura del código. No ejecutar contra BD sin permiso.
+- [ ] **Paso 1: Implementar** las tres funciones. Traducir `SA400` a `BadRequestError` (400) y `SA409` a `ConflictError` (409), con el mensaje de la base, en `errors/AppError.js` o en `balances.js`.
+- [ ] **Paso 2: Verificar** con `pnpm check:prisma` y lectura del código. La prueba real llega con la tarea 2.
 - [ ] **Paso 3: Commit** solo si el usuario lo pide.
 
-### Tarea 4: Ingresos, devoluciones en efectivo y saldo, y anulaciones
+### Tarea 4: Ingresos, devoluciones en efectivo y saldo, anulaciones y reversión de devoluciones
 
 **Files:**
 - Create: `backend/src/services/cashReceipts.js`
 
 **Interfaces:**
-- Consumes: `balances.js` (tarea 3), `balanceMath.js` (tarea 2), `bloquearVenta` (`services/saleTotals.js`).
+- Consumes: `balances.js` (tarea 3), `bloquearVenta` (`services/saleTotals.js`).
 - Produces:
   - `registrarIngreso(tx, { ventaId, clienteId, monto, metodoPagoId, referencia, actorId }): Promise<CashReceipt>`.
-  - `registrarDevolucion(tx, { prestamoId, fuente: 'efectivo' | 'saldo', monto, metodoPagoId?, referencia?, ventaFuenteId?, actorId })`: en efectivo crea un `cash_receipts` `devolucion_prestamo` con `venta_id` = origen del préstamo; con saldo crea un `traslado_saldo` con `venta_origen_id` = `ventaFuenteId` y `venta_id` = origen del préstamo.
-  - `anularIngreso(tx, { id, motivo, actorId })`: solo si no tiene `pagos_venta` vinculados ni está en un préstamo, y si `sinAplicar(venta) − monto >= 0`.
-  - `revertirDevolucion(tx, { id, motivo, actorId })`: solo si es la más reciente vigente del préstamo (`esLaMasReciente`).
+  - `registrarDevolucion(tx, { prestamoId, fuente: 'efectivo' | 'saldo', monto, metodoPagoId?, referencia?, ventaFuenteId?, actorId })`: en efectivo, un `cash_receipts` `devolucion_prestamo` con `venta_id` = origen del préstamo; con saldo, un `traslado_saldo` con `venta_origen_id = ventaFuenteId` y `venta_id` = origen del préstamo. Llama a `validar_devolucion` antes de insertar.
+  - `anularIngreso(tx, { id, motivo, actorId })`: llama a `validar_anulacion_ingreso`, marca `anulado`.
+  - `revertirDevolucion(tx, { id, motivo, actorId })`: llama a `es_devolucion_mas_reciente` y marca `anulado`.
 
-- [ ] **Paso 1: Implementar** las cuatro funciones. Cada una bloquea las ventas que toca, en orden de id, antes de leer. Cada una valida el tope y rechaza con `BadRequestError` (400) con el mensaje en español de la spec.
+- [ ] **Paso 1: Implementar** las cuatro funciones. Cada una bloquea las ventas que toca, en orden de id, antes de llamar a la base. Después de insertar, llama a `validar_tope_venta`, para que el tope se cumpla con la fila nueva ya visible.
 - [ ] **Paso 2: Verificar** con `pnpm check:prisma` y lectura del código. La prueba con BD llega en la tarea 8.
 - [ ] **Paso 3: Commit** solo si el usuario lo pide.
 
@@ -145,12 +143,12 @@ Cada cifra sale de una consulta `SUM` con `ROUND(...::numeric, 2)`, en la forma 
 - Create: `backend/src/services/balanceLoans.js`
 
 **Interfaces:**
-- Consumes: `balances.js`, `balanceMath.js`, `cashReceipts.js` (tarea 4), `paymentAllocations.js` (`checkAllocations`, `allocatePayment`, `loadLineBalances`).
+- Consumes: `balances.js`, `cashReceipts.js` (tarea 4), `paymentAllocations.js` (`checkAllocations`, `allocatePayment`, `loadLineBalances`).
 - Produces:
-  - `prestarSaldo(tx, { ventaOrigenId, ventaDestinoId, monto, allocations, actorId }): Promise<BalanceLoan>`. Crea el préstamo, la aplicación en destino (`pagos_venta` con `prestamo_id`, `monto = suma del reparto`), el reparto por servicio con `allocatePayment` y valida el tope de ambas ventas. Rechaza `ventaOrigenId === ventaDestinoId`.
-  - `revertirPrestamo(tx, { id, motivo, actorId })`: solo si no tiene devoluciones vigentes. Marca el préstamo `revertido`, marca la aplicación de destino `estado = 'revertido'` (sus `sale_payment_allocations` quedan fuera de los lectores por el filtro de la tarea 7), y devuelve el monto al sin aplicar de origen.
+  - `prestarSaldo(tx, { ventaOrigenId, ventaDestinoId, monto, allocations, actorId }): Promise<BalanceLoan>`. Llama a `validar_prestamo`, crea el préstamo, crea la aplicación en destino (`pagos_venta` con `prestamo_id`, `monto` = suma del reparto), reparte con `allocatePayment` y valida el tope de ambas ventas.
+  - `revertirPrestamo(tx, { id, motivo, actorId })`: rechaza con `SA409` si tiene devoluciones vigentes. Marca el préstamo `revertido` y la aplicación de destino `estado = 'revertido'`; sus `sale_payment_allocations` quedan fuera de los lectores por el filtro de la tarea 7.
 
-- [ ] **Paso 1: Implementar** las dos funciones en una sola transacción cada una. `revertirPrestamo` ejecuta todo en el mismo `tx`; si algo falla, no queda nada.
+- [ ] **Paso 1: Implementar** las dos funciones en una sola transacción cada una. Si algo falla, no queda nada.
 - [ ] **Paso 2: Verificar** con `pnpm check:prisma` y lectura del código.
 - [ ] **Paso 3: Commit** solo si el usuario lo pide.
 
@@ -158,18 +156,18 @@ Cada cifra sale de una consulta `SUM` con `ROUND(...::numeric, 2)`, en la forma 
 
 **Files:**
 - Modify: `backend/src/services/paymentAllocations.js` (`checkAllocations`: pasa de `suma === monto` a `suma <= monto`; sigue devolviendo el reparto limpio)
-- Modify: `backend/src/services/sales.service.js` (`createSale` ~líneas 330-430, bloque `filasPago`; `registerPayment` ~líneas 680-760; `deletePayment` ~línea 779)
-- Modify: `backend/src/schemas/sales.schema.js` (`registerPaymentSchema`: añadir `ingresoId` opcional, uuid)
+- Modify: `backend/src/services/sales.service.js` (`createSale`, bloque `filasPago` ~líneas 330-430; `registerPayment` ~líneas 680-760; `deletePayment` ~línea 779)
+- Modify: `backend/src/schemas/sales.schema.js` (`registerPaymentSchema`: `ingresoId` opcional, uuid)
 - Modify: `backend/src/routes/sales.routes.js` (quitar `DELETE /:saleId/payments/:paymentId`)
 
 **Interfaces:**
 - Consumes: `cashReceipts.registrarIngreso` (tarea 4).
 - Produces: `registerPayment` acepta `amount` (ingreso) y `allocations` (aplicado, suma ≤ `amount`), o `ingresoId` para aplicar sin aplicar de la misma venta. `pagos_venta.monto` = suma del reparto. Un reparto vacío sigue siendo válido solo en el legado (`allowUnallocated`).
 
-- [ ] **Paso 1: Escribir el caso en `tests/payment-allocations.js`** de que un reparto que suma menos que el monto es válido, y que su suma queda como `monto` del pago. Ejecutar `pnpm test:payment-allocations`. Esperado: FAIL.
+- [ ] **Paso 1: Escribir el caso en `tests/payment-allocations.js`** de que un reparto que suma menos que el monto es válido. Ejecutar `pnpm test:payment-allocations` desde `backend/`. Esperado: FAIL.
 - [ ] **Paso 2: Relajar `checkAllocations`** a `suma <= monto` y devolver el reparto limpio. Ejecutar `pnpm test:payment-allocations`. Esperado: PASS.
-- [ ] **Paso 3: Cambiar `createSale` y `registerPayment`** para crear primero el ingreso (`registrarIngreso`) por `amount` y después la aplicación por la suma del reparto, con `ingreso_id`. Ejecutar `pnpm check:prisma` y leer el diff. La prueba con BD llega en la tarea 8.
-- [ ] **Paso 4: Quitar `deletePayment` y su ruta.** Borrar un abono deja de existir. La sustitución es `anularIngreso` y `revertirPrestamo` (tarea 6 expone el endpoint, ver tarea 7).
+- [ ] **Paso 3: Cambiar `createSale` y `registerPayment`** para crear primero el ingreso (`registrarIngreso`) por `amount` y después la aplicación por la suma del reparto, con `ingreso_id`. Ejecutar `pnpm check:prisma` y leer el diff.
+- [ ] **Paso 4: Quitar `deletePayment` y su ruta.** Borrar un abono deja de existir; la sustitución son `anularIngreso` y `revertirPrestamo` (tarea 7 expone los endpoints).
 - [ ] **Paso 5: Commit** solo si el usuario lo pide.
 
 ### Tarea 7: Lectores de `pagos_venta` y endpoints nuevos
@@ -179,11 +177,13 @@ Cada cifra sale de una consulta `SUM` con `ROUND(...::numeric, 2)`, en la forma 
 - Modify: `backend/src/services/sales.service.js:565`, `:591`, `:953` (detalle, listado de abonos y reparto: solo `vigente`)
 - Modify: `backend/src/services/salesList.js:133` (SQL: `AND p.estado = 'vigente'`)
 - Modify: `backend/src/services/ventasCartera.js:431` (SQL: `AND p.estado = 'vigente'`)
-- Modify: `backend/src/services/paymentAllocations.js` (`loadLineBalances`: solo filas de pagos vigentes)
+- Modify: `backend/src/services/paymentAllocations.js` (`loadLineBalances`: solo pagos vigentes)
 - Create: `backend/src/schemas/balances.schema.js` (esquemas de préstamo, devolución, reversión y anulación; motivo 3 a 255)
 - Create: `backend/src/controllers/balances.controller.js`
 - Create: `backend/src/routes/balances.routes.js`
 - Modify: `backend/src/routes/index.js` (montar `/balance-loans`, `/cash-receipts`, y `/clients/:id/saldos`, `/sales/:id/saldos`)
+- Create: `backend/tests/balances-schemas.js` (sin BD: esquemas)
+- Modify: `backend/package.json` (`"test:balances-schemas": "node tests/balances-schemas.js"`)
 
 **Interfaces:**
 - Produces endpoints:
@@ -196,20 +196,20 @@ Cada cifra sale de una consulta `SUM` con `ROUND(...::numeric, 2)`, en la forma 
 
 Permisos: `authorize('sales', 'edit')` para escrituras y `authorize('sales', 'view')` para lecturas, igual que los pagos. Respuestas mínimas según `utils/respuestaMinima.js`.
 
-- [ ] **Paso 1: Añadir al test de la tarea 2** el parseo de los esquemas: un motivo de 2 caracteres falla; uno de 3 con espacios de los lados pasa, después de `trim`.
-- [ ] **Paso 2: Ejecutar** `pnpm test:balances`. Esperado: FAIL hasta crear el esquema.
-- [ ] **Paso 3: Implementar** los esquemas, controlador, rutas y filtros de lectura. Ejecutar `pnpm test:balances` y `pnpm check:prisma`. Esperado: PASS.
+- [ ] **Paso 1: Escribir `tests/balances-schemas.js`** (sin BD): un motivo de 2 caracteres falla; uno de 3 con espacios de los lados pasa, después de `trim`; `fuente` solo acepta `efectivo` o `saldo`; `ventaFuenteId` es obligatorio cuando `fuente` es `saldo`.
+- [ ] **Paso 2: Ejecutar** `pnpm test:balances-schemas` desde `backend/`. Esperado: FAIL hasta crear el esquema.
+- [ ] **Paso 3: Implementar** los esquemas, controlador, rutas, filtros de lectura y el mapeo de `SA400`/`SA409`. Ejecutar `pnpm test:balances-schemas` y `pnpm check:prisma`. Esperado: PASS.
 - [ ] **Paso 4: Commit** solo si el usuario lo pide.
 
-### Tarea 8: Pruebas con base de datos
+### Tarea 8: Pruebas de API con base de datos
 
 **Files:**
 - Create: `backend/tests/prestamos-api.js`
 - Modify: `backend/tests/revision-039-api.js`, `backend/tests/sale-correction-api.js` (cambian los supuestos de abono borrado)
 - Modify: `backend/package.json` (`"test:prestamos-api": "node tests/prestamos-api.js"`)
 
-- [ ] **Paso 1: Escribir `tests/prestamos-api.js`** con los escenarios 1 a 12 de la spec sobre la API: préstamo, devoluciones parciales y completa, devolución más de lo pendiente (400), reversión con devoluciones (409 hasta revertirlas), anulación de ingreso usado (409), dos préstamos simultáneos sobre el mismo saldo (solo uno pasa), y que la devolución no genera un abono en la venta de quien devuelve.
-- [ ] **Paso 2: Ejecutar** `pnpm test:prestamos-api`. **Requiere permiso expreso del usuario** (BD local en Docker). Sin permiso, no se ejecuta; se deja anotado en `tasks.md`.
+- [ ] **Paso 1: Escribir `tests/prestamos-api.js`** con los escenarios 1 a 12 de la spec sobre la API: préstamo, devoluciones parciales y completa, devolución de más (400), reversión con devoluciones (409 hasta revertirlas), anulación de ingreso usado (409), dos préstamos simultáneos sobre el mismo saldo (solo uno pasa), y que la devolución no genera un abono en la venta de quien devuelve.
+- [ ] **Paso 2: Ejecutar** `pnpm test:prestamos-api`. **Requiere permiso expreso** (BD local en Docker).
 - [ ] **Paso 3: Ajustar** `test:revision-039` y `test:correccion-venta-api` a la nueva forma de borrar. Mismo requisito de permiso.
 - [ ] **Paso 4: Commit** solo si el usuario lo pide.
 
@@ -226,7 +226,7 @@ Permisos: `authorize('sales', 'edit')` para escrituras y `authorize('sales', 'vi
 
 **Interfaces:**
 - Consumes: endpoints de la tarea 7.
-- Produces: no hay API nueva; los componentes consumen `saldosVenta` y `saldosCliente`.
+- Produces: ningún endpoint nuevo; los componentes consumen las respuestas de `saldos_venta` y `saldos_cliente` expuestas por `balances.js`.
 
 - [ ] **Paso 1: Actualizar `tests/payment-allocation-rules.cjs`** para el reparto parcial como advertencia. Ejecutar `pnpm test:payment-allocation-rules` desde `frontend/`. Esperado: FAIL.
 - [ ] **Paso 2: Implementar** los componentes y cambios. Ejecutar `pnpm test:payment-allocation-rules` y `pnpm build`. Esperado: PASS en ambos.
@@ -238,7 +238,7 @@ Permisos: `authorize('sales', 'edit')` para escrituras y `authorize('sales', 'vi
 - Modify: `docs/specs/071-saldos-prestamos-y-devoluciones/tasks.md` (marcar tareas)
 - Modify: `docs/architecture/ventas.md`, `docs/architecture/dinero-e-iva.md`
 
-- [ ] **Paso 1: Con permiso expreso**, aplicar la migración en local (`prisma migrate deploy` en local) y correr `test:balances`, `test:payment-allocations`, `test:payment-allocation-rules`, `test:revision-039`, `test:correccion-venta-api`, `test:prestamos-api`, `test:aislamiento` y `test:aislamiento-api`. Esperado: todas en PASS; cualquier fallo se reporta tal cual.
+- [ ] **Paso 1: Con permiso expreso**, aplicar la migración en local (`prisma migrate deploy` en local) y correr `test:balances`, `test:balances-schemas`, `test:payment-allocations`, `test:payment-allocation-rules`, `test:revision-039`, `test:correccion-venta-api`, `test:prestamos-api`, `test:aislamiento` y `test:aislamiento-api`. Esperado: todas en PASS; cualquier fallo se reporta tal cual.
 - [ ] **Paso 2: Revisión en pantalla** con el usuario, los escenarios 1 a 12 de la spec.
 - [ ] **Paso 3: Actualizar la documentación viva** en `docs/architecture/`.
 - [ ] **Paso 4: Producción** solo con orden expresa del usuario, para cada paso. Nunca por cuenta propia.
@@ -247,6 +247,8 @@ Permisos: `authorize('sales', 'edit')` para escrituras y `authorize('sales', 'vi
 
 ## Decisiones tomadas en este plan
 
-- Las cuatro decisiones abiertas de `plan.md` previo se toman con la propuesta: el sin aplicar es de la venta; `NUMERIC(14,2)` en tablas nuevas; se permite prestar entre ventas del mismo cliente; sin backfill del legado. Si el usuario quiere otra cosa, se ajusta antes de la tarea 1.
+- Las cuatro decisiones abiertas de la versión anterior se toman con la propuesta: el sin aplicar es de la venta; `NUMERIC(14,2)` en tablas nuevas; se permite prestar entre ventas del mismo cliente; sin backfill del legado.
+- Los cálculos de dinero van a funciones almacenadas de PostgreSQL. Consecuencia: `test:balances` necesita la BD local y ya no es una prueba sin base de datos. Las pruebas sin base quedan solo para los esquemas.
+- Si la normalización exige otra base de datos, se crea, pero solo cuando aparezca una necesidad concreta. Entonces se escribe su propio plan, porque entre dos bases la atomicidad no la da una sola transacción.
 - El motivo de reversión y anulación usa el criterio de `voidSaleSchema`: 3 a 255 caracteres.
 - Los commits no se hacen sin petición del usuario, por la regla del proyecto.

@@ -19,9 +19,9 @@ const PREFIJO = 'prueba-vue-';
 // El día de Bogotá a `n` días de hoy, 'AAAA-MM-DD'.
 const dia = (n) => new Date(Date.now() - 5 * 3600e3 + n * 86400e3).toISOString().slice(0, 10);
 const pax = (n, base) => Array.from({ length: n }, (_, i) => ({
-  name: `Viajero ${base}${i} Prueba`, docType: 'CC', docNumber: String(1040000000 + base * 10 + i), esTitular: i === 0,
+  name: `Viajero ${base}${i} Prueba`, docType: 'CC', docNumber: String(1040000000 + base * 10 + i), esTitular: i === 0, nroTiquete: String(1340000000 + base * 10 + i),
 }));
-const tramo = (origin, destination, n, hora = '08:00', extra = {}) => ({ origin, destination, date: dia(n), departureTime: hora, ...extra });
+const tramo = (origin, destination, n, hora = '08:00', extra = {}) => ({ origin, destination, date: dia(n), departureTime: hora, flightNumber: 'AV101', ...extra });
 const tiquete = (legs, extra = {}) => ({ ta: 50000, supplierCost: 300000, flightMode: 'one_way', reservationNumber: 'RES001', legs, passengers: pax(1, 1), ...extra });
 
 async function main() {
@@ -36,7 +36,7 @@ async function main() {
   const cliB = (await pedir('POST', '/clients', tokB, { firstName: 'Cliente', lastName: 'Ajeno', docTypeId: 1, docNumber: '930000002' })).json?.data;
   comprobar('cada agencia tiene su cliente (A, de momento, sin correo)', cliA?.id && cliB?.id);
   const vender = (tok, cliente, productos) => pedir('POST', '/sales', tok, {
-    clientId: cliente.id, total: 1, status: 'credito', creditDueDate: `${dia(60)}T00:00:00.000Z`, ...productos,
+    clientId: cliente.id, total: 1, status: 'credito', creditDueDate: dia(60), ...productos,
   });
 
   // ── 1. Alta de tiquetes validada (T2)
@@ -222,7 +222,7 @@ async function asientosYReserva(tokA, cliA, vender) {
   console.log('\n  Asientos y reserva por pasajero');
   const legs = [tramo('BOG', 'MDE', 30), tramo('MDE', 'BOG', 34, '18:00')];
   const pasajeros = [
-    { name: 'Titular Asientos Prueba', docType: 'CC', docNumber: '1040009901', esTitular: true, nroReserva: 'TIT123',
+    { name: 'Titular Asientos Prueba', docType: 'CC', docNumber: '1040009901', esTitular: true, nroReserva: 'TIT123', nroTiquete: '1340009901',
       asientos: [{ tramo: 1, asiento: '12a' }, { tramo: 2, asiento: '14B' }] },
     { name: 'Acompana Asientos Prueba', docType: 'CC', docNumber: '1040009902', asientos: [{ tramo: 1, asiento: '12C' }, { tramo: 2, asiento: '14C' }] },
   ];

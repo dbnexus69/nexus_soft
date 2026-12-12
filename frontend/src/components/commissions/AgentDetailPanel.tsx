@@ -240,11 +240,12 @@ export default function AgentDetailPanel({
   }, [isOpen]);
 
   // El foco va al título del nivel que se muestra (un fotograma después: el panel se hace visible en el mismo render).
+  // Si abre ya editando (el lápiz de la tabla), el foco es del primer campo, que pone el efecto de editar.
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || (isEditing && !openSale)) return;
     const frame = requestAnimationFrame(() => headingRef.current?.focus());
     return () => cancelAnimationFrame(frame);
-  }, [isOpen, agent?.id, openSale?.id]);
+  }, [isOpen, agent?.id, openSale?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const close = () => {
     onClose();

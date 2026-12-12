@@ -58,13 +58,17 @@ let changes = 0;
 const backgroundErrors = [];
 
 // Como `Companies.tsx`: una fila por agencia, `useCompanySelection` y un panel por agencia (`key`).
+// Vuelve a pedir la ficha de la agencia abierta, como tras un cambio en el servidor (la pone `Page`).
+let reloadCompany = () => {};
 function Page() {
   const selection = useCompanySelection();
+  const [refreshKey, setRefreshKey] = React.useState(0);
+  reloadCompany = () => setRefreshKey(k => k + 1);
   const selected = selection.selected;
   return React.createElement(React.Fragment, null,
     ...companies.map(c => React.createElement('button', { key: `fila-${c.id}`, type: 'button', onClick: () => selection.select(c) }, `fila ${c.nombre}`)),
     selected && React.createElement(CompanyPanel, {
-      key: `panel-${selected.id}`, company: selected, refreshKey: 0, isOwn: false, onClose: selection.close,
+      key: `panel-${selected.id}`, company: selected, refreshKey, isOwn: false, onClose: selection.close,
       onChanged: () => { changes += 1; }, onBackgroundSaveError: m => backgroundErrors.push(m),
       onImpersonate() {}, onSuspend() {}, onReactivate() {}, ...selection.panelProps,
     }));
@@ -223,6 +227,19 @@ const logoInput2 = () => document.querySelector('input[type=file]');
   await click(button(c, 'fila Mundo Tours'));
   await click(button(c, 'Descartar cambios'));
   assert.ok(heading(c) === 'Mundo Tours' && button(c, 'Editar'), '«Descartar cambios» abre la otra agencia, en su ficha');
+
+  // La ficha se relee mientras se edita (terminó el guardado de una edición ya dejada): sin tocar nada, el formulario
+  // pasa a lo nuevo; con algo escrito, no se pisa.
+  await click(button(c, 'Editar'));
+  companies[1].nombrePlan = 'Plan Pro';
+  await act(async () => { reloadCompany(); });
+  await flush();
+  assert.ok(field(c, 'Nombre del plan').value === 'Plan Pro', `Sin tocar, la edición pasa a la ficha releída: ${field(c, 'Nombre del plan').value}`);
+  type(field(c, 'Nombre del remitente'), 'Mundo');
+  companies[1].nombrePlan = 'Plan Max';
+  await act(async () => { reloadCompany(); });
+  await flush();
+  assert.ok(field(c, 'Nombre del plan').value === 'Plan Pro' && field(c, 'Nombre del remitente').value === 'Mundo', 'Con algo escrito, la ficha releída no pisa la edición');
 
   act(() => root.unmount());
   console.log('Panel de agencia: editar en el panel, guardar, error por campo, descartar cambios, otra agencia, campos bloqueados, ediciones separadas y logo, correcto.');

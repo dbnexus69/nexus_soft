@@ -43,9 +43,10 @@ paths:
 | Cualquier cambio del frontend | `pnpm build` | |
 | `ListToolbar`, `DataTable`, `PageHeader` | `test:list-toolbar`, `test:data-table`, `test:page-header` | |
 | Navegación o Configuración (también la modal de eliminar de `Config.tsx`) | `test:sidebar`, `test:config-sections` | |
+| Medios de pago de la agencia: `PaymentSourceDetailPanel`, `PaymentSourceForm` | `test:payment-source-panel-edit`, `test:config-sections` | |
 | Formulario de una política de equipaje (`BaggageForm`, 067) | `test:baggage-form` | `test:baggage-api` |
-| `DatePicker`/`DateTimePicker` o bloqueos de tramos | `test:date-pickers-disabled` | |
+| `DatePicker`/`DateTimePicker`, su zona de calendario (`usePopoverAnchor`) o bloqueos de tramos | `test:date-pickers-disabled`, `test:popover-anchor` | |
 | Mi empresa / `BrandColorPicker` | `test:company-profile-tabs` / `test:brand-color-picker` | |
 | Paneles: agencia, usuario, deudor, cliente, comisionista | `test:company-panel-edit`, `test:user-panel-edit`, `test:debtor-panel-edit`, `test:client-panel-edit`, `test:agent-panel-edit` | |
-| `useDetailPanel` | `test:user-panel-edit`, `test:debtor-panel-edit`, `test:agent-panel-edit`, `test:client-panel-edit` | |
+| `useDetailPanel` | `test:user-panel-edit`, `test:debtor-panel-edit`, `test:agent-panel-edit`, `test:client-panel-edit`, `test:payment-source-panel-edit` | |
 | Documento del paquete en una cotización | `test:package-document` | |

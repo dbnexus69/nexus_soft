@@ -24,6 +24,7 @@ const clientsService = require('../src/services/clients.service');
 const responsablesService = require('../src/services/responsables.service');
 const commissionsService = require('../src/services/commissions.service');
 const salesService = require('../src/services/sales.service');
+const { registerSplitPayment } = require('./seedPayments');
 const quotesService = require('../src/services/quotes.service');
 const configService = require('../src/services/config.service');
 const PdfPrinter = require('pdfmake');
@@ -81,8 +82,8 @@ function salesFor(doc, c) {
           legs: [leg('BOG', 'MDE', at(3, 2, '06:00'), at(3, 2, '07:00'), 'AV101')],
           outboundStops: [leg('MDE', 'SMR', at(3, 2, '09:00'), at(3, 2, '10:20'), 'AV102')],
           passengers: [
-            { ...guest(c[1], doc(1)), esTitular: true, nroReserva: 'AVX123', nroTiquete: '134-001', asientos: [{ tramo: 1, asiento: '3A' }, { tramo: 2, asiento: '4A' }] },
-            { ...guest('Laura Gómez', doc(10)), esTitular: false, nroReserva: 'AVX123', nroTiquete: '134-002', asientos: [{ tramo: 1, asiento: '3B' }] },
+            { ...guest(c[1], doc(1)), esTitular: true, nroReserva: 'AVX123', nroTiquete: '1340000001', asientos: [{ tramo: 1, asiento: '3A' }, { tramo: 2, asiento: '4A' }] },
+            { ...guest('Laura Gómez', doc(10)), esTitular: false, nroReserva: 'AVX123', nroTiquete: '1340000002', asientos: [{ tramo: 1, asiento: '3B' }] },
           ] }],
       },
     },
@@ -324,7 +325,7 @@ async function seedAgency(admin, agency, cfg) {
         counts.sales++;
       }
       if (s.pay && !(sale.monto_pagado_credito > 0)) {
-        await salesService.registerPayment(sale.id, s.pay === 'total' ? { amount: 1, isTotal: true } : { amount: s.pay }, scope);
+        await registerSplitPayment(salesService, sale.id, scope, s.pay === 'total' ? undefined : s.pay);
       }
       sale = await prisma.ventas.findUnique({ where: { id: sale.id } });
       if (s.review && sale.status === 'pagado' && !sale.is_reviewed) await salesService.updateReviewStatus(sale.id, true, scope);

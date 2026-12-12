@@ -168,7 +168,6 @@ export function FincaForm({ finca, client, suppliers, paymentMethods, documentTy
         supplierName={finca.supplierName}
         supplierCost={finca.supplierCost}
         supplierPaymentMethod={finca.supplierPaymentMethod}
-        isPaymentMethodRequired={true}
         paymentMethods={paymentMethods}
         ta={finca.ta}
         incluyeIva={finca.incluyeIva}

@@ -8,6 +8,8 @@ import { SKELETON } from '../components/ui/Skeleton';
 import { 
   Pencil, 
   Trash2,
+  Power,
+  PowerOff,
   ListTree, 
   Database, 
   Boxes, 
@@ -34,16 +36,19 @@ import ConfigForms from '../components/config/ConfigForms';
 import { findDuplicatePaymentMethod } from '../components/config/PaymentMethodForm';
 import { findDuplicateBaggagePlan, baggagePlanName } from '../components/config/BaggageForm';
 
-import { getConfigSection, getConfigItem, updateConfigItem, createConfigItem as addConfigItem, deleteConfigItem, getSupplierDocumentUrl } from '../api/config';
+import { getConfigSection, getConfigItem, updateConfigItem, createConfigItem as addConfigItem, deleteConfigItem, reactivateConfigItem, getSupplierDocumentUrl } from '../api/config';
 import { Pagination } from "../components/ui/Pagination";
 
 type ConfigSection = 'cards' | 'paymentMethods' | 'documentTypes' | 'airlines' | 'suppliers' | 'airports' | 'baggage' | 'packages';
 
 import { CatalogDetailModal } from '../components/config/CatalogDetailModal';
+import { PaymentSourceDetailPanel } from '../components/config/PaymentSourceDetailPanel';
 import { PackageDetail, packageSubtitle } from '../components/config/PackageDetail';
 import { PackageClientPrice } from '../components/config/PackageForm';
 import { CATALOGS, CATALOGO_POR_ID } from '../components/config/catalogs';
 import { getLinkIcon } from '../components/layout/navigation';
+import { useDetailPanel } from '../components/layout/useDetailPanel';
+import { useToast } from '../context/ToastContext';
 
 /**
  * Los catálogos, su rótulo, su singular y sus columnas viven en
@@ -143,7 +148,7 @@ function ConfigCatalog({ section }: { section?: string }) {
       setOpeningDocument(false);
     }
   };
-  const [viendoItem, setViendoItem] = useState<any>(null);
+  const [viewingItem, setViewingItem] = useState<any>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [avisoBorrado, setAvisoBorrado] = useState<string | null>(null);
@@ -156,8 +161,41 @@ function ConfigCatalog({ section }: { section?: string }) {
   const { user } = useAuth();
   const def = CATALOGO_POR_ID[currentSection];
   const createLabel = def.createLabel;
-  // Los catálogos comunes a todas las agencias solo los escribe el superadministrador (spec 039).
+  // Los catálogos comunes a todas las agencias: cualquiera con permiso los amplía, pero editar o borrar
+  // lo que usan las demás agencias sigue siendo del superadministrador (spec 039).
   const soloLectura = !def.propio && user?.role !== 'superadmin';
+
+  // Los medios de pago se ven y se editan en el panel derecho, como un usuario: el ojo lo abre y el
+  // lápiz lo abre ya editando. Se recuerda la fila de cada uno que se abrió por si deja de estar en la
+  // página; mientras esté, manda la de la lista, que refleja lo que se acaba de guardar.
+  const usesSourcePanel = currentSection === 'cards';
+  // Editar en el panel exige el permiso de editar Configuración, además de que el catálogo no sea de solo lectura.
+  const { canEdit } = usePermissions();
+  const canEditSources = canEdit('config') && !soloLectura;
+  const sourcePanel = useDetailPanel(canEditSources);
+  const openedSources = useRef<Record<number, any>>({});
+  const openSource = (item: any, edit = false) => {
+    openedSources.current[item.id] = item;
+    sourcePanel.open(item, edit);
+  };
+  const { error: toastError } = useToast();
+  const openDetail = (item: any) => {
+    if (def.conDetalle) openPackageDetail(item);
+    else if (usesSourcePanel) openSource(item);
+    else setViewingItem(item);
+  };
+  const sourceId = sourcePanel.selectedId;
+  const sourceRow = sourceId == null
+    ? null
+    : paginatedData.find(row => row.id === sourceId) ?? openedSources.current[sourceId] ?? null;
+  const saveSource = async (changes: any) => {
+    if (sourceId == null) return;
+    // Se relanza el error original: el formulario del panel lee `error.details` para pintar cada campo.
+    const updated = await updateConfigItem('cards', sourceId, changes);
+    openedSources.current[sourceId] = { ...openedSources.current[sourceId], ...changes, ...updated };
+    setPaginatedData(prev => prev.map(row => row.id === sourceId ? { ...row, ...changes, ...updated } : row));
+    fetchConfig();
+  };
 
   // Orden: sin elegir manda el del servidor, que cada catálogo declara.
   const [orden, setOrden] = useState<{ por: string | null; sentido: 'asc' | 'desc' }>(
@@ -345,6 +383,28 @@ function ConfigCatalog({ section }: { section?: string }) {
   // «Aerolínea - Tarifa», también para distinguir dos planes de la misma aerolínea con el lector de pantalla.
   const itemName = (item: any): string => item.name || baggagePlanName(item.airlineName, item.fareType) || def.singular;
 
+  // Un medio de pago no se borra: el servidor lo desactiva (`DELETE` en `cards`). Reactivarlo es editarlo.
+  const deactivates = currentSection === 'cards';
+  const [reactivatingId, setReactivatingId] = useState<number | null>(null);
+  // Mientras un medio se edita en el panel, su estado lo decide ese formulario: cambiarlo desde la fila
+  // lo desharía el guardado del panel, que manda el estado con el que se abrió.
+  const editingInPanel = (item: any) => sourceId === item.id && sourcePanel.panelProps.editing;
+  const reactivate = async (item: any) => {
+    setReactivatingId(item.id);
+    try {
+      // Solo el estado: reenviar la fila de la lista pisaría lo que otro editó después de cargarla.
+      const updated = await reactivateConfigItem('cards', item.id);
+      if (openedSources.current[item.id]) openedSources.current[item.id] = { ...openedSources.current[item.id], ...updated };
+      setPaginatedData(prev => prev.map(row => row.id === item.id ? { ...row, ...updated } : row));
+      fetchConfig();
+    } catch (err: any) {
+      console.error('[PAYMENT_SOURCE_REACTIVATE_FAILED]', err?.message);
+      toastError(err?.response?.data?.error?.message || `No se pudo reactivar «${item.name}».`);
+    } finally {
+      setReactivatingId(null);
+    }
+  };
+
   const handleDelete = (item: any) => {
     setAvisoBorrado(null);
     setDeleteTarget({ id: item.id, name: itemName(item) });
@@ -355,12 +415,20 @@ function ConfigCatalog({ section }: { section?: string }) {
       setIsDeleting(true);
       try {
         await deleteConfigItem(currentSection as ConfigSection, deleteTarget.id);
-        cargarSeccion();
+        if (deactivates) {
+          // Sigue en la lista, ahora inactivo; el panel abierto lo refleja sin cerrarse.
+          const id = deleteTarget.id;
+          if (openedSources.current[id]) openedSources.current[id] = { ...openedSources.current[id], status: 'Inactivo' };
+          setPaginatedData(prev => prev.map(row => row.id === id ? { ...row, status: 'Inactivo' } : row));
+        } else {
+          if (sourceId === deleteTarget.id) sourcePanel.close();
+          cargarSeccion();
+        }
         fetchConfig();
         setDeleteTarget(null);
       } catch (err: any) {
         console.error(err);
-        setAvisoBorrado(mostrarErrorDelServidor(err, "No se pudo eliminar."));
+        setAvisoBorrado(mostrarErrorDelServidor(err, deactivates ? 'No se pudo desactivar.' : 'No se pudo eliminar.'));
       } finally {
         setIsDeleting(false);
       }
@@ -387,7 +455,7 @@ function ConfigCatalog({ section }: { section?: string }) {
         <ListToolbar
           title={def.etiqueta}
           search={{ value: searchTerm, onChange: setSearchTerm, placeholder: `Buscar en ${def.etiqueta.toLowerCase()}` }}
-          actions={!soloLectura && <CreateButton label={createLabel} onClick={() => handleOpenModal()} />}
+          actions={<CreateButton label={createLabel} onClick={() => handleOpenModal()} />}
           filters={(def.vista === 'fichas' || soloLectura || def.filtro) && <>
             {def.filtro && (
               <select
@@ -425,7 +493,7 @@ function ConfigCatalog({ section }: { section?: string }) {
               })}
             </div>
           )}
-            {soloLectura && <span className="text-xs text-slate-500 dark:text-slate-400">Catálogo común a todas las agencias. Si falta algo, pídeselo a soporte.</span>}
+            {soloLectura && <span className="text-xs text-slate-500 dark:text-slate-400">Catálogo común a todas las agencias: lo que crees lo verán todas. Para corregir o borrar un registro, pídeselo a soporte.</span>}
           </>}
         />
 
@@ -466,7 +534,7 @@ function ConfigCatalog({ section }: { section?: string }) {
                 <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                   {searchTerm.trim()
                     ? 'Prueba con otro término.'
-                    : soloLectura ? 'Este catálogo todavía no tiene registros.' : `Crea el primer registro con "${createLabel}".`}
+                    : `Crea el primer registro con "${createLabel}".`}
                 </p>
               </div>
             ) : (
@@ -501,7 +569,7 @@ function ConfigCatalog({ section }: { section?: string }) {
                     <div className="flex shrink-0 gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
                       <button
                         type="button"
-                        onClick={() => setViendoItem(item)}
+                        onClick={() => setViewingItem(item)}
                         title="Ver detalle"
                         aria-label={`Ver el detalle de ${itemName(item)}`}
                         disabled={isOptimisticId(item)}
@@ -551,7 +619,7 @@ function ConfigCatalog({ section }: { section?: string }) {
             ? `Nada coincide con "${searchTerm.trim()}"${filtroActivo ? ` entre los de ${filtroActivo}` : ''}. Prueba con otro término.`
             : filtroActivo
               ? `No hay ${def.etiqueta.toLowerCase()} de ${filtroActivo}. Elige otro tipo o «${def.filtro?.todos}».`
-              : `Aún no hay ${def.etiqueta.toLowerCase()}.${soloLectura ? '' : ` Crea el primer registro con "${createLabel}".`}`}
+              : `Aún no hay ${def.etiqueta.toLowerCase()}. Crea el primer registro con "${createLabel}".`}
         >
           {paginatedData.map((item: any) => (
             <TableRow
@@ -572,10 +640,10 @@ function ConfigCatalog({ section }: { section?: string }) {
               ))}
               <TableCell>
                 <div className="flex justify-end gap-1">
-                  {(def.detalle || def.conDetalle) && (
+                  {(def.detalle || def.conDetalle || usesSourcePanel) && (
                     <button
                       type="button"
-                      onClick={() => (def.conDetalle ? openPackageDetail(item) : setViendoItem(item))}
+                      onClick={() => openDetail(item)}
                       title="Ver detalle"
                       aria-label={`Ver el detalle de ${itemName(item)}`}
                       disabled={isOptimisticId(item)}
@@ -587,7 +655,7 @@ function ConfigCatalog({ section }: { section?: string }) {
                   {!soloLectura && (<>
                   <button
                     type="button"
-                    onClick={() => openEditModal(item)}
+                    onClick={() => (usesSourcePanel ? openSource(item, true) : openEditModal(item))}
                     title="Editar"
                     aria-label={`Editar ${itemName(item)}`}
                     disabled={isOptimisticId(item)}
@@ -595,6 +663,7 @@ function ConfigCatalog({ section }: { section?: string }) {
                   >
                     <Pencil size={14} />
                   </button>
+                  {!deactivates ? (
                   <button
                     type="button"
                     onClick={() => handleDelete(item)}
@@ -605,6 +674,29 @@ function ConfigCatalog({ section }: { section?: string }) {
                   >
                     <Trash2 size={14} />
                   </button>
+                  ) : item.status === 'Inactivo' ? (
+                  <button
+                    type="button"
+                    onClick={() => reactivate(item)}
+                    title={editingInPanel(item) ? 'Termina de editarlo en el panel para reactivarlo' : 'Reactivar'}
+                    aria-label={`Reactivar ${itemName(item)}`}
+                    disabled={isOptimisticId(item) || reactivatingId === item.id || editingInPanel(item)}
+                    className="rounded-lg p-1.5 text-slate-500 hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-40 dark:hover:bg-emerald-950/40 dark:hover:text-emerald-400"
+                  >
+                    <Power size={14} />
+                  </button>
+                  ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(item)}
+                    title={editingInPanel(item) ? 'Termina de editarlo en el panel para desactivarlo' : 'Desactivar'}
+                    aria-label={`Desactivar ${itemName(item)}`}
+                    disabled={isOptimisticId(item) || editingInPanel(item)}
+                    className="rounded-lg p-1.5 text-slate-500 hover:bg-amber-50 hover:text-amber-700 disabled:opacity-40 dark:hover:bg-amber-950/40 dark:hover:text-amber-400"
+                  >
+                    <PowerOff size={14} />
+                  </button>
+                  )}
                   </>)}
                 </div>
               </TableCell>
@@ -632,9 +724,20 @@ function ConfigCatalog({ section }: { section?: string }) {
 
       <CatalogDetailModal
         def={def}
-        item={viendoItem}
-        onClose={() => setViendoItem(null)}
+        item={viewingItem}
+        onClose={() => setViewingItem(null)}
         onEditar={soloLectura ? undefined : handleOpenModal}
+      />
+
+      {/* `key`: otro medio de pago es otro panel, sin nada del anterior. */}
+      <PaymentSourceDetailPanel
+        key={sourceId ?? 'none'}
+        isOpen={sourceRow != null}
+        onClose={sourcePanel.close}
+        item={sourceRow}
+        onSave={canEditSources ? saveSource : undefined}
+        onBackgroundSaveError={toastError}
+        {...sourcePanel.panelProps}
       />
 
       <Modal
@@ -675,22 +778,36 @@ function ConfigCatalog({ section }: { section?: string }) {
       <Modal
         isOpen={deleteTarget !== null}
         onClose={() => setDeleteTarget(null)}
-        title={`Eliminar ${def.singular.toLowerCase()}`}
+        title={`${deactivates ? 'Desactivar' : 'Eliminar'} ${def.singular.toLowerCase()}`}
         footer={
           <>
             <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={isDeleting}>Cancelar</Button>
-            <Button variant="danger" onClick={confirmDelete} disabled={isDeleting}>
-              {isDeleting ? 'Eliminando…' : 'Eliminar'}
-            </Button>
+            {deactivates ? (
+              <Button onClick={confirmDelete} disabled={isDeleting}>
+                {isDeleting ? 'Desactivando…' : 'Desactivar'}
+              </Button>
+            ) : (
+              <Button variant="danger" onClick={confirmDelete} disabled={isDeleting}>
+                {isDeleting ? 'Eliminando…' : 'Eliminar'}
+              </Button>
+            )}
           </>
         }
       >
         {/* Por su nombre, no por su id: en los catálogos comunes el id no le dice nada a nadie. Si algo lo usa,
             el servidor responde 409 y el motivo sale en `avisoBorrado`. */}
-        <p className="text-sm text-slate-700 dark:text-slate-200">
-          Se eliminará <strong className="font-semibold text-slate-900 dark:text-white">«{deleteTarget?.name}»</strong> del
-          catálogo de {def.etiqueta.toLowerCase()}. No se puede deshacer.
-        </p>
+        {deactivates ? (
+          <p className="text-sm text-slate-700 dark:text-slate-200">
+            <strong className="font-semibold text-slate-900 dark:text-white">«{deleteTarget?.name}»</strong> dejará de
+            ofrecerse al registrar pagos a proveedores y comisionistas. Lo ya pagado con él se conserva, y puedes
+            reactivarlo cuando quieras.
+          </p>
+        ) : (
+          <p className="text-sm text-slate-700 dark:text-slate-200">
+            Se eliminará <strong className="font-semibold text-slate-900 dark:text-white">«{deleteTarget?.name}»</strong> del
+            catálogo de {def.etiqueta.toLowerCase()}. No se puede deshacer.
+          </p>
+        )}
         {avisoBorrado && (
           <p role="alert" className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
             {avisoBorrado}

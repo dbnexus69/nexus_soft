@@ -144,7 +144,6 @@ export function SimCardForm({ sim, client, suppliers, paymentMethods, documentTy
         supplierName={sim.supplierName}
         supplierCost={sim.supplierCost}
         supplierPaymentMethod={sim.supplierPaymentMethod}
-        isPaymentMethodRequired={true}
         paymentMethods={paymentMethods}
         ta={sim.ta}
         incluyeIva={sim.incluyeIva}

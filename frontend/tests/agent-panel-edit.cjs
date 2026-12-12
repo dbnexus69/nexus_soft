@@ -68,13 +68,17 @@ const saved = [];
 const backgroundErrors = [];
 let pending = null;
 let failNext = null;
+// Cambia una fila como si la lista se hubiera vuelto a leer (la pone `Page`).
+let updateRow = () => {};
 function Page({ canEdit }) {
   const [slot, setSlot] = React.useState(null);
   const value = React.useMemo(() => ({ container: slot, setOpen: () => {} }), [slot]);
   const panel = useDetailPanel(canEdit);
-  const agent = agents.find(a => a.id === panel.selectedId) ?? null;
+  const [rows, setRows] = React.useState(agents);
+  updateRow = (id, changes) => setRows(prev => prev.map(r => (r.id === id ? { ...r, ...changes } : r)));
+  const agent = rows.find(a => a.id === panel.selectedId) ?? null;
   return React.createElement(React.Fragment, null,
-    ...agents.flatMap(a => [
+    ...rows.flatMap(a => [
       React.createElement('button', { key: `ver-${a.id}`, type: 'button', onClick: () => panel.open(a) }, `ver ${a.name}`),
       React.createElement('button', { key: `editar-${a.id}`, type: 'button', onClick: () => panel.open(a, true) }, `editar ${a.name}`),
     ]),
@@ -225,6 +229,18 @@ const escape = async el => { await act(async () => { el.dispatchEvent(new window
   // «Editar» de otra tarjeta sin cambios abre directo en edición, con sus datos.
   await click(button(c, 'editar Ana Ruiz'));
   assert.ok(field(c, 'Nombre o razón social').value === 'Ana Ruiz' && field(c, 'Correo').value === 'ana@prueba.local', 'Abre al comisionista ya editando, sin lo descartado');
+
+  // El lápiz pone el foco en el primer campo, no en el título.
+  assert.ok(document.activeElement === c.querySelector('aside input, aside select'), 'Al abrir con el lápiz, el foco va al primer campo y no al título');
+  // La fila cambia mientras se edita (la lista se relee con lo que guardó una edición ya dejada): sin tocar nada, el
+  // formulario pasa a lo nuevo; con algo escrito, no se pisa.
+  await act(async () => { updateRow(ana.id, { phone: '3009998877' }); });
+  await flush();
+  assert.ok(field(c, 'Teléfono').value === '3009998877', `Sin tocar, la edición pasa a lo que trae la fila: ${field(c, 'Teléfono').value}`);
+  type(field(c, 'Correo'), 'escrito@prueba.local');
+  await act(async () => { updateRow(ana.id, { phone: '3001112233' }); });
+  await flush();
+  assert.ok(field(c, 'Teléfono').value === '3009998877' && field(c, 'Correo').value === 'escrito@prueba.local', 'Con algo escrito, la fila nueva no pisa la edición');
   view.unmount();
 
   console.log('Panel de comisionista: editar en el panel, validación, error por campo, descartar cambios, campos bloqueados al guardar, solo sus campos y limpios, guardado tardío y cambiar de comisionista, correcto.');

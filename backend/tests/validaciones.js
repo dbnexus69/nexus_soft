@@ -146,12 +146,13 @@ comprobar('sin mayúscula se rechaza', !clave('prueba-api-1!'));
 comprobar('sin símbolo se rechaza', !clave('PruebaApi12'));
 comprobar('más de 72 caracteres se rechaza (tope de bcrypt)', !clave('Aa1!' + 'x'.repeat(70)));
 
-// ── Productos: el costo del proveedor es obligatorio en ticket, hotel, seguro y plan
+// ── Productos: el costo del proveedor es obligatorio en ticket, hotel, seguro y plan; puede ser 0, no negativo
 const { esquemaDeCategoria } = require('../src/schemas/products.schema');
 const conCosto = (slug, supplierCost) => esquemaDeCategoria(slug).safeParse({ ta: 1000, supplierCost, flightMode: 'one_way', hotelType: 'hotel', travelers: 1 });
 for (const slug of ['ticket', 'hotel', 'insurance', 'plan']) {
   comprobar(`${slug} sin costo del proveedor se rechaza`, !conCosto(slug, undefined).success);
-  comprobar(`${slug} con costo 0 se rechaza`, !conCosto(slug, 0).success);
+  comprobar(`${slug} con costo 0 pasa`, !(conCosto(slug, 0).error?.issues || []).some(i => i.path[0] === 'supplierCost'));
+  comprobar(`${slug} con costo negativo se rechaza`, !conCosto(slug, -1).success);
   comprobar(`${slug} con costo en texto "1500" pasa`, !(conCosto(slug, '1500').error?.issues || []).some(i => i.path[0] === 'supplierCost'));
 }
 

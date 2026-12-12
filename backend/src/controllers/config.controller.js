@@ -64,6 +64,12 @@ exports.removeItem = async (req, res, next) => {
   } catch (err) { next(err); }
 };
 
+exports.reactivateItem = async (req, res, next) => {
+  try {
+    success(res, await configService.reactivateItem(req.params.section, req.params.id));
+  } catch (err) { next(err); }
+};
+
 // Documentos de proveedor (spec 060): viven dentro del formulario de Paquetes, no en su propia sección.
 exports.listSupplierDocuments = async (req, res, next) => {
   try {

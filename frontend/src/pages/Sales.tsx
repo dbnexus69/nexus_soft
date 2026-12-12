@@ -182,6 +182,14 @@ export default function Sales() {
   const [voidConfirm, setVoidConfirm] = useState<Sale | null>(null);
   const [voidReason, setVoidReason] = useState("");
   const [isVoiding, setIsVoiding] = useState(false);
+  // El motivo, de 3 a 255 caracteres sin contar los espacios de los lados: la misma regla que `voidSaleSchema`.
+  const voidReasonLength = voidReason.trim().length;
+  const voidReasonValid = voidReasonLength >= VOID_REASON_MIN && voidReasonLength <= VOID_REASON_MAX;
+  const closeVoidConfirm = () => {
+    if (isVoiding) return;
+    setVoidConfirm(null);
+    setVoidReason("");
+  };
   const [voucherSale, setVoucherSale] = useState<Sale | null>(null);
   const [isPdfGenerating, setIsPdfGenerating] = useState(false);
   const [isSendingVoucher, setIsSendingVoucher] = useState(false);
@@ -321,19 +329,18 @@ export default function Sales() {
   };
 
   const handleVoidSale = async () => {
-    if (!voidConfirm || !voidReason.trim() || isVoiding) return;
+    if (!voidConfirm || !voidReasonValid || isVoiding) return;
     setIsVoiding(true);
     try {
-      await voidSale(voidConfirm.id, voidReason);
+      await voidSale(voidConfirm.id, voidReason.trim());
       setSuccessMessage(`Venta #${formatSaleId(voidConfirm.numero ?? voidConfirm.id)} anulada correctamente`);
       setShowSuccess(true);
       setTimeout(() => setShowSuccess(false), 3000);
       setVoidConfirm(null);
       setVoidReason("");
-    } catch {
-      setSuccessMessage(`Error al anular la venta #${formatSaleId(voidConfirm.numero ?? voidConfirm.id)}`);
-      setShowSuccess(true);
-      setTimeout(() => setShowSuccess(false), 3000);
+    } catch (err: any) {
+      // Un aviso de error, no el de «Operación Exitosa»; el diálogo sigue abierto con el motivo para corregirlo.
+      toastError(`No se pudo anular la venta #${formatSaleId(voidConfirm.numero ?? voidConfirm.id)}: ${err?.response?.data?.error?.message || "error desconocido"}`);
     } finally {
       setIsVoiding(false);
     }
@@ -575,7 +582,7 @@ export default function Sales() {
       {/* ===== CONFIRMAR ANULACIÓN ===== */}
       <Modal
         isOpen={!!voidConfirm}
-        onClose={() => setVoidConfirm(null)}
+        onClose={closeVoidConfirm}
         title="Anular Venta"
         size="md"
         footer={
@@ -583,7 +590,7 @@ export default function Sales() {
             <Button
               variant="outline"
               className="border-none"
-              onClick={() => setVoidConfirm(null)}
+              onClick={closeVoidConfirm}
               disabled={isVoiding}
             >
               Cancelar
@@ -591,7 +598,7 @@ export default function Sales() {
             <Button
               className="bg-red-600 hover:bg-red-700 text-white flex items-center gap-2"
               onClick={handleVoidSale}
-              disabled={!voidReason.trim() || isVoiding}
+              disabled={!voidReasonValid || isVoiding}
             >
               {isVoiding && <Loader2 size={16} className="animate-spin" />}
               {isVoiding ? "Anulando..." : "Anular Venta"}
@@ -605,15 +612,23 @@ export default function Sales() {
             El registro se conservará pero su estado pasará a "Anulado".
           </p>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="void-reason" className="block text-sm font-medium text-gray-700 mb-1">
               Motivo de anulación <span className="text-red-500">*</span>
             </label>
             <textarea
+              id="void-reason"
               className="w-full text-sm border border-gray-border rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 min-h-[100px]"
               placeholder="Escribe la razón detallada para anular esta venta..."
               value={voidReason}
               onChange={(e) => setVoidReason(e.target.value)}
+              maxLength={VOID_REASON_MAX}
+              aria-describedby="void-reason-hint"
+              aria-invalid={voidReasonLength > 0 && voidReasonLength < VOID_REASON_MIN}
+              disabled={isVoiding}
             />
+            <p id="void-reason-hint" className={`mt-1 text-right text-xs tabular-nums ${voidReasonLength > 0 && voidReasonLength < VOID_REASON_MIN ? "font-medium text-red-600 dark:text-red-300" : "text-gray-500 dark:text-slate-400"}`}>
+              {voidReasonLength}/{VOID_REASON_MAX}
+            </p>
           </div>
         </div>
       </Modal>
@@ -691,6 +706,10 @@ export default function Sales() {
     </div>
   );
 }
+
+// El largo del motivo de anulación, el mismo que exige el servidor (`sales.schema.js::voidSaleSchema`).
+const VOID_REASON_MIN = 3;
+const VOID_REASON_MAX = 255;
 
 // Los tipos que se pueden enviar al cliente, los mismos del servidor (`services/voucher/index.js::SENDABLE_MIME_TYPES`).
 const SENDABLE_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];

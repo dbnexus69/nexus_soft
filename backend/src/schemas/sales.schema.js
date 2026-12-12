@@ -1,6 +1,6 @@
 const { z } = require('zod');
 const { dayQuery, dayOnly, idQuery } = require('./common.schema');
-const { diaDeColombia } = require('../utils/fechas');
+const { diaDeColombia, fechaEnColombia, storedDay } = require('../utils/fechas');
 // La misma regla de precio que usa la venta al guardar: si aquí se calculara
 // aparte, la validación podría discrepar de lo que acaba en la base.
 const { precioProducto } = require('../services/saleTotals');
@@ -12,7 +12,19 @@ const idRequerido = (que) => z.union([z.string().min(1), z.number()], {
   errorMap: () => ({ message: `${que} es obligatorio` }),
 });
 const dinero = z.coerce.number().min(0, 'No puede ser negativo').optional();
-const fecha = z.string().datetime({ offset: true }).or(z.string().min(1)).nullable().optional();
+/**
+ * El vencimiento de un crédito: un día `AAAA-MM-DD` que exista, y no anterior a hoy en Bogotá, como en el asistente
+ * y en el cobro. Antes valía cualquier texto: uno que no fuera fecha llegaba a Prisma como `Invalid Date`. Al editar,
+ * `null` (o vacío) lo quita, y el servicio decide si la venta puede quedar sin él.
+ *
+ * Un instante con hora (`2027-12-31T00:00:00.000Z`), como lo aceptaba el contrato anterior, se reduce al día con que
+ * se lee la columna (`storedDay`), así que se guarda y se enseña igual que antes.
+ */
+const aDiaGuardado = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v.trim()) && storedDay(v.trim())) || v;
+const vencimientoCredito = z.preprocess(aDiaGuardado, z.union([z.null(), dayOnly])).refine(
+  v => !v || v >= fechaEnColombia(new Date()),
+  'La fecha de vencimiento no puede ser anterior a hoy',
+);
 
 // passthrough, igual que el schema de la venta: sin él Zod recorta las claves
 // que no estén declaradas. El wizard envía `method` con el id del método de
@@ -78,7 +90,7 @@ const baseSale = {
     errorMap: () => ({ message: 'Estado inválido. Una venta se anula con POST /sales/:id/cancellation' }),
   }).optional(),
   isCredit: z.boolean().optional(),
-  creditDueDate: fecha,
+  creditDueDate: vencimientoCredito,
   observations: z.string().nullable().optional(),
   commissionAgentId: id,
   commissionAgentAmount: dinero,
@@ -153,7 +165,7 @@ const updateSaleSchema = z.object({
   commissionAgentRetentionPercentage: z.coerce.number().min(0).max(100).optional(),
   commissionAgentNetPayment: dinero,
   isCredit: z.boolean().optional(),
-  creditDueDate: fecha,
+  creditDueDate: vencimientoCredito,
   observations: z.string().nullable().optional(),
 }).passthrough();
 
@@ -170,8 +182,11 @@ const registerPaymentSchema = z.object({
   // cifras de dinero decididas por el cliente; el contrato deja de anunciarlas.
 });
 
+// Sin contar los espacios de los lados, que se quitan: «   a» no es un motivo.
 const voidSaleSchema = z.object({
-  reason: z.string().min(3, 'Indica el motivo de la anulación'),
+  reason: z.string({ required_error: 'Indica el motivo de la anulación' }).trim()
+    .min(3, 'El motivo de la anulación lleva al menos 3 caracteres')
+    .max(255, 'El motivo de la anulación no puede pasar de 255 caracteres'),
 });
 
 const reviewStatusSchema = z.object({

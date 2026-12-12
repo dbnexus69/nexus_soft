@@ -461,13 +461,21 @@ async function main() {
   const usoMedio = (await pedir('GET', `/config/cards/${medioA?.id}`, tokA)).json?.data;
   comprobar('el medio usado en una liquidación no figura como libre para borrar',
     usoMedio?.unused === false && usoMedio?.usage?.some(u => u.etiqueta === 'liquidaciones de comisión'), JSON.stringify(usoMedio?.usage));
-  const borrarUsado = await pedir('DELETE', `/config/cards/${medioA?.id}`, tokA);
-  comprobar('borrar un medio ya usado: 409 IN_USE, y la liquidación lo conserva',
-    borrarUsado.status === 409 && borrarUsado.json?.error?.code === 'IN_USE'
+  // Un medio de pago no se borra: `DELETE` lo desactiva, esté usado o no.
+  const desactivarUsado = await pedir('DELETE', `/config/cards/${medioA?.id}`, tokA);
+  const medioDesactivado = (await pedir('GET', `/config/cards/${medioA?.id}`, tokA)).json?.data;
+  comprobar('desactivar un medio ya usado: 204, queda inactivo y la liquidación lo conserva',
+    desactivarUsado.status === 204 && medioDesactivado?.status === 'Inactivo'
       && (await pedir('GET', '/commissions/settlements', tokA)).json?.data?.[0]?.paymentSource === 'Cuenta A',
-    `HTTP ${borrarUsado.status}, ${borrarUsado.json?.error?.message}`);
-  const libre = (await pedir('POST', '/config/cards', tokA, { name: 'Sin usar', type: 'other' })).json?.data;
-  comprobar('borrar un medio sin usar: 204', (await pedir('DELETE', `/config/cards/${libre?.id}`, tokA)).status === 204);
+    `HTTP ${desactivarUsado.status}, ${medioDesactivado?.status}`);
+  comprobar('B no desactiva un medio de A: 404', (await pedir('DELETE', `/config/cards/${medioA?.id}`, tokB)).status === 404);
+  comprobar('B no reactiva un medio de A: 404', (await pedir('POST', `/config/cards/${medioA?.id}/reactivate`, tokB)).status === 404);
+  const reactivar = await pedir('POST', `/config/cards/${medioA?.id}/reactivate`, tokA);
+  const medioReactivado = (await pedir('GET', `/config/cards/${medioA?.id}`, tokA)).json?.data;
+  comprobar('reactivarlo: 200, vuelve a activo y conserva el nombre',
+    reactivar.status === 200 && reactivar.json?.data?.status === 'Activo' && medioReactivado?.status === 'Activo' && medioReactivado?.name === 'Cuenta A',
+    `HTTP ${reactivar.status}, ${medioReactivado?.status}, ${medioReactivado?.name}`);
+  comprobar('reactivar en un catálogo sin desactivación: 404', (await pedir('POST', '/config/payment-methods/1/reactivate', tokA)).status === 404);
   comprobar('liquidar otra vez, sin ventas pendientes, no es 201', liqA.status === 201 && (await pedir('POST', '/commissions/settlements', tokA, { agentId: agente.id, paymentSourceId: medioA?.id })).status !== 201);
   comprobar('B no ve la liquidación de A',
     (await pedir('GET', '/commissions/settlements', tokB)).json?.meta?.total === 0);
@@ -612,9 +620,9 @@ async function main() {
 
   // ── 5c. El dashboard de B (agencia sin más ventas que las de esta sección y la mínima de arriba)
   console.log('\n  Dashboard');
-  const pax = (n) => Array.from({ length: n }, (_, k) => ({ name: `Viajero ${k} Prueba`, docType: 'CC', docNumber: String(1030000000 + k) }));
+  const pax = (n) => Array.from({ length: n }, (_, k) => ({ name: `Viajero ${k} Prueba`, docType: 'CC', docNumber: String(1030000000 + k), nroTiquete: String(4400000000000 + k) }));
   const tiquete = (pasajeros) => ({ ta: 50000, supplierCost: 300000, flightMode: 'one_way', reservationNumber: 'DASH01',
-    legs: [{ origin: 'BOG', destination: 'MDE', date: '2027-03-10', departureTime: '08:00' }], passengers: pasajeros });
+    legs: [{ origin: 'BOG', destination: 'MDE', date: '2027-03-10', departureTime: '08:00', flightNumber: 'AV101' }], passengers: pasajeros });
   const dashAntes = (await pedir('GET', '/stats/dashboard', tokB)).json?.data;
   const vTiq = await pedir('POST', '/sales', tokB, ventaMinima(cliB.id, {
     restaurantData: undefined,

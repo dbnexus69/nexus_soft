@@ -159,7 +159,6 @@ export function MigrationForm({ migration, client, suppliers, paymentMethods, on
         supplierName={migration.supplierName}
         supplierCost={migration.supplierCost}
         supplierPaymentMethod={migration.supplierPaymentMethod}
-        isPaymentMethodRequired={false}
         paymentMethods={paymentMethods}
         ta={migration.ta}
         incluyeIva={migration.incluyeIva}

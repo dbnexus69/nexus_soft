@@ -36,13 +36,13 @@ const dinero = z.union([z.string(), z.number()]).nullable().optional()
     'debe ser un número no negativo');
 
 /**
- * Costo del proveedor obligatorio y mayor que cero. El asistente ya lo exige en tiquetes, hoteles,
- * seguros y paquetes (`NewSaleWizard`); el servidor no lo comprobaba, así que la misma venta hecha por la
- * API entraba con costo 0 y un margen inventado. En el resto de categorías (visas, tours…) puede ser 0.
+ * Costo del proveedor obligatorio, en tiquetes, hoteles, seguros y paquetes: tiene que venir, y puede ser 0 (un
+ * servicio sin costo para la agencia). El asistente aplica la misma regla (`validateStep.ts`). En el resto de
+ * categorías (visas, tours…) es dinero opcional.
  */
 const costoObligatorio = z.union([z.string(), z.number()], {
   errorMap: () => ({ message: 'el costo del proveedor es obligatorio' }),
-}).refine(v => !vacio(v) && Number.isFinite(Number(v)) && Number(v) > 0, 'el costo del proveedor debe ser mayor que 0');
+}).refine(v => !vacio(v) && Number.isFinite(Number(v)) && Number(v) >= 0, 'el costo del proveedor es obligatorio y no puede ser negativo');
 
 /** Cantidad libre (peso, noches, personas): número, y no negativo. */
 const cantidad = dinero;
@@ -69,6 +69,14 @@ const integer = (min, max) => z.union([z.string().trim(), z.number()]).nullable(
   .refine(v => vacio(v) ||
     ((typeof v !== 'string' || /^\d+$/.test(v)) && Number.isInteger(Number(v)) && Number(v) >= min && Number(v) <= max),
     `debe ser un número entero entre ${min} y ${max}`);
+
+/**
+ * Correo con un dominio válido (`nombre@dominio.tld`, con un TLD de al menos dos letras). La misma expresión vive en
+ * `frontend/src/components/sales/wizard/validateStep.ts` (`EMAIL_PATTERN`): cambia las dos a la vez.
+ */
+const EMAIL_PATTERN = /^(?!\.)(?!.*\.\.)[A-Za-z0-9_'+.-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/;
+const correo = z.string().nullable().optional()
+  .refine(v => vacio(v) || (v.trim().length <= 180 && EMAIL_PATTERN.test(v.trim())), 'no es un correo válido (nombre@dominio.com)');
 
 const texto = (max) => z.string().max(max, `no puede pasar de ${max} caracteres`).nullable().optional();
 
@@ -162,10 +170,57 @@ const asientos = z.array(z.object({
 })).nullable().optional()
   .refine(l => !l || new Set(l.map(a => Number(a.tramo))).size === l.length, 'un tramo tiene un solo asiento por pasajero');
 
+/**
+ * Los números de un tiquete, con las reglas del asistente (`ticketSchema.ts`): la reserva de 3 a 8 letras mayúsculas
+ * o números, el tiquete de 8 a 16 caracteres y el vuelo de 3 a 6. Aquí solo el formato de lo que se escribe; que el
+ * titular y cada tramo los lleven en una venta lo exige `productValidation.js::validarTiquetes`.
+ */
+const RESERVA_TIQUETE = /^[A-Z0-9]{3,8}$/;
+const reservaTiquete = z.string().nullable().optional()
+  .refine(v => vacio(v) || RESERVA_TIQUETE.test(v.trim()), 'la reserva lleva de 3 a 8 letras mayúsculas o números');
+const numeroTiquete = z.string().nullable().optional()
+  .refine(v => vacio(v) || (v.trim().length >= 8 && v.trim().length <= 16), 'el número de tiquete lleva de 8 a 16 caracteres');
+const tramoTiquete = tramo.extend({
+  flightNumber: z.string().nullable().optional()
+    .refine(v => vacio(v) || (v.length >= 3 && v.length <= 6), 'el número de vuelo lleva de 3 a 6 caracteres'),
+});
+
+/**
+ * Los números de un paquete propio (no «por proveedor»), con las reglas del asistente: son opcionales, pero si se
+ * escriben conservan su formato. En transporte terrestre el vuelo es la placa y el tiquete el puesto: texto libre.
+ */
+function numerosDePaquete(x, ctx) {
+  // Con un paquete del catálogo y sin tipo, el tipo lo decide el servidor después (spec 060): podría ser «por
+  // proveedor», que no lleva estos números, así que no se le exigen.
+  if (x.packageType === 'supplier' || (!x.packageType && !vacio(x.packageId))) return;
+  const fallo = (campo, message) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [campo], message });
+  const soloEspacios = (v) => typeof v === 'string' && v !== '' && !v.trim();
+  const aereo = x.transportType !== 'Terrestre';
+  if (soloEspacios(x.flightNumber)) fallo('flightNumber', 'no puede ser solo espacios');
+  else if (aereo && !vacio(x.flightNumber) && !/^[A-Z0-9]{1,8}$/.test(String(x.flightNumber))) {
+    fallo('flightNumber', 'el número de vuelo lleva hasta 8 letras mayúsculas o números, sin espacios');
+  }
+  if (soloEspacios(x.ticketNumber)) fallo('ticketNumber', 'no puede ser solo espacios');
+  else if (aereo && !vacio(x.ticketNumber) && !/^\d{13,14}$/.test(String(x.ticketNumber))) {
+    fallo('ticketNumber', 'el número de tiquete lleva de 13 a 14 dígitos');
+  }
+  const confirmacion = x.confirmationNumber == null ? '' : String(x.confirmationNumber);
+  if (confirmacion.trim() && !/^[A-Z0-9]{6}$/.test(confirmacion)) {
+    fallo('confirmationNumber', 'la confirmación lleva exactamente 6 letras mayúsculas o números');
+  }
+}
+
+/** Reglas de una categoría que miran varios campos a la vez. */
+const REGLAS_DE_CATEGORIA = { plan: numerosDePaquete };
+
 const EXTRAS = {
   ticket: {
     flightMode: valorEnum('FlightMode'), supplierCost: costoObligatorio,
-    passengers: z.array(z.object({ asientos }).passthrough()).nullable().optional(),
+    passengers: z.array(z.object({ asientos, nroReserva: reservaTiquete, nroTiquete: numeroTiquete }).passthrough()).nullable().optional(),
+    legs: z.array(tramoTiquete).max(24, 'demasiados tramos').nullable().optional(),
+    outboundStops: z.array(tramoTiquete).max(24, 'demasiados tramos').nullable().optional(),
+    returnLeg: tramoTiquete.nullable().optional(),
+    returnStops: z.array(tramoTiquete).max(24, 'demasiados tramos').nullable().optional(),
   },
   // `finca` era el valor que mandaba el formulario (el enum dice `fincas`); se
   // acepta por los borradores guardados antes de corregirlo, y `createSale` lo
@@ -176,7 +231,9 @@ const EXTRAS = {
   insurance: { travelers: cantidad, supplierCost: costoObligatorio },
   // `packageType` (spec 060): con un paquete del catálogo lo decide el servidor (su origen); sin él, el asistente.
   plan: { supplierCost: costoObligatorio, packageType: z.enum(['own', 'supplier'], { errorMap: () => ({ message: 'el tipo de paquete es own o supplier' }) }).optional() },
-  simcard: { dataAmount: cantidad, days: cantidad },
+  simcard: { dataAmount: cantidad, days: cantidad, email: correo },
+  migration: { email: correo },
+  visa: { email: correo },
   car: { days: cantidad },
   finca: { nights: cantidad, guestCount: cantidad },
   tour: { people: cantidad },
@@ -184,7 +241,7 @@ const EXTRAS = {
     itinerary: z.array(z.object({ port: texto(120), date: cruiseStopDate }).strict('solo se permiten port y date en una parada')).max(30, 'demasiadas paradas').nullable().optional(),
     nights: integer(0, 365).refine(v => v === undefined || (v !== null && v !== ''), 'omite las noches si no están informadas'), adultsCount: integer(1, 20), childrenCount: integer(0, 20),
   },
-  convention: { attendees: cantidad },
+  convention: { attendees: cantidad, email: correo },
   restaurant: { people: cantidad },
 };
 
@@ -204,17 +261,23 @@ function precioCuadra(x, ctx) {
   }
 }
 
+/** Lo que se comprueba sobre el servicio entero: el precio y las reglas propias de su categoría. */
+const reglasDe = (slug) => (x, ctx) => {
+  precioCuadra(x, ctx);
+  REGLAS_DE_CATEGORIA[slug]?.(x, ctx);
+};
+
 const ESQUEMAS = Object.fromEntries(
   Object.keys(require('../catalog/products').CATALOG).map(slug => [
     slug,
-    z.object({ ...SOBRE, ...(EXTRAS[slug] || {}) }).passthrough().superRefine(precioCuadra),
+    z.object({ ...SOBRE, ...(EXTRAS[slug] || {}) }).passthrough().superRefine(reglasDe(slug)),
   ])
 );
 
 /**
  * La misma forma por categoría, pero sin nada obligatorio (spec 007): una cotización
  * no es una venta, así que el costo del proveedor —lo único que `EXTRAS` exige
- * (`costoObligatorio`, > 0)— vuelve a ser dinero opcional como cualquier otro campo.
+ * (`costoObligatorio`, >= 0)— vuelve a ser dinero opcional como cualquier otro campo.
  * El resto de `EXTRAS` (enums, cantidades) ya era opcional y se queda igual: una
  * categoría o un valor fuera de catálogo sigue rechazándose si se manda, solo que
  * nada se exige por mandar.
@@ -228,7 +291,7 @@ const EXTRAS_RELAJADOS = Object.fromEntries(
 const ESQUEMAS_RELAJADOS = Object.fromEntries(
   Object.keys(require('../catalog/products').CATALOG).map(slug => [
     slug,
-    z.object({ ...SOBRE, ...(EXTRAS_RELAJADOS[slug] || {}) }).passthrough().superRefine(precioCuadra),
+    z.object({ ...SOBRE, ...(EXTRAS_RELAJADOS[slug] || {}) }).passthrough().superRefine(reglasDe(slug)),
   ])
 );
 

@@ -165,11 +165,12 @@ export default function ClientDetailPanel({
     else setOpenSale(null);
   }, [isOpen]);
 
+  // Si abre ya editando (el lápiz de la tabla), el foco es del primer campo, que pone el efecto de editar.
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || (isEditing && !openSale)) return;
     const frame = requestAnimationFrame(() => headingRef.current?.focus());
     return () => cancelAnimationFrame(frame);
-  }, [isOpen, client?.id, openSale?.id]);
+  }, [isOpen, client?.id, openSale?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!isOpen || !client) { setSales([]); return; }

@@ -13,8 +13,8 @@ const { admin, CLAVE, comprobar, pedir, entrar, levantarServidor, montarAgencia,
 
 const PREFIJO = 'prueba-corr045-';
 const h = (dia, hora) => `2027-03-${String(dia).padStart(2, '0')}T${hora}:00-05:00`;
-const tramo = (origin, destination, salida, llegada) => ({ origin, destination, date: salida, arrivalDate: llegada, flightNumber: 'AV1', airline: '', baggagePlan: '' });
-const pasajero = (name, doc, extra = {}) => ({ name, docType: 'CC', docNumber: doc, esTitular: false, nroReserva: 'RES045', nroTiquete: '', ...extra });
+const tramo = (origin, destination, salida, llegada) => ({ origin, destination, date: salida, arrivalDate: llegada, flightNumber: 'AV101', airline: '', baggagePlan: '' });
+const pasajero = (name, doc, extra = {}) => ({ name, docType: 'CC', docNumber: doc, esTitular: false, nroReserva: 'RES045', nroTiquete: '12345678', ...extra });
 const tiquete = (extra = {}) => ({
   supplierCost: 800000, ta: 100000, flightMode: 'one_way', observations: 'Inicial',
   legs: [tramo('BOG', 'MDE', h(1, '06:00'), h(1, '07:00'))],
@@ -22,7 +22,7 @@ const tiquete = (extra = {}) => ({
   passengers: [pasajero('Ana Ruiz', '1045001', { esTitular: true, asientos: [{ tramo: 1, asiento: '1A' }, { tramo: 2, asiento: '2B' }] })],
   ...extra,
 });
-const venta = (clienteId, productos) => ({ clientId: clienteId, total: 1, status: 'credito', creditDueDate: '2027-12-31T00:00:00.000Z', ...productos });
+const venta = (clienteId, productos) => ({ clientId: clienteId, total: 1, status: 'credito', creditDueDate: '2027-12-31', ...productos });
 
 async function main() {
   const A = await montarAgencia(PREFIJO, 'a');
@@ -220,6 +220,25 @@ async function main() {
   const p20 = await guardar(tokAdmin, vV.ventaId, tV, v.version, v.item);
   comprobar('20. sin la reserva del titular y sin cambios: 422 con el campo',
     p20.status === 422 && (p20.json?.error?.details || []).some(d => d.field.endsWith('nroReserva')), `HTTP ${p20.status} ${JSON.stringify(p20.json?.error)}`);
+
+  // Una venta guardada con las reglas anteriores (PNR de 10, sin tiquete del titular ni vuelo en un tramo): se
+  // corrige el precio sin rehacer esos datos, pero si se tocan, valen las reglas de hoy.
+  const vL = await crear(tokAdmin, { ticketData: [tiquete()] });
+  const tL = linea(vL, 'ticket');
+  await admin.pasajeros_detalle.updateMany({ where: { detalle_venta_id: tL }, data: { nro_reserva: 'ABCDEFGHIJ', nro_tiquete: null } });
+  await admin.prod_tiqueteria.updateMany({ where: { detalle_venta_id: tL }, data: { nro_reserva: 'ABCDEFGHIJ' } });
+  await admin.tramos_vuelo.updateMany({ where: { prod_tiqueteria: { detalle_venta_id: tL } }, data: { nro_vuelo_tramo: null } });
+  const l = (await abrir(tokAdmin, vL.ventaId, tL)).json.data;
+  const p21 = await guardar(tokAdmin, vL.ventaId, tL, l.version, { ...l.item, ta: Number(l.item.ta) + 100 });
+  comprobar('21. venta antigua (PNR de 10, sin tiquete ni vuelo): corregir el precio, 200', p21.status === 200, `HTTP ${p21.status} ${JSON.stringify(p21.json?.error)}`);
+  const l2 = (await abrir(tokAdmin, vL.ventaId, tL)).json.data;
+  const conPnr = (nroReserva) => ({ ...l2.item, passengers: l2.item.passengers.map((p, i) => (i === 0 ? { ...p, nroReserva } : p)) });
+  const p21b = await guardar(tokAdmin, vL.ventaId, tL, l2.version, conPnr('ABCDEFGHIK'));
+  comprobar('21. …cambiar el PNR a otro de 10: 422 en su campo',
+    p21b.status === 422 && (p21b.json?.error?.details || []).some(d => d.field === 'item.passengers.0.nroReserva'), `HTTP ${p21b.status} ${JSON.stringify(p21b.json?.error)}`);
+  const p21c = await guardar(tokAdmin, vL.ventaId, tL, l2.version, { ...l2.item, legs: l2.item.legs.map(leg => ({ ...leg, flightNumber: 'A1' })) });
+  comprobar('21. …escribir un vuelo de 2 caracteres: 422 en su campo',
+    p21c.status === 422 && (p21c.json?.error?.details || []).some(d => d.field === 'item.legs.0.flightNumber'), `HTTP ${p21c.status} ${JSON.stringify(p21c.json?.error)}`);
 
   console.log('\n  Venta anulada, historial y otra agencia');
   const vN = await crear(tokAdmin, { restaurantData: [{ reservationName: 'Anulada', peopleCount: 2, supplierCost: 1000, ta: 500 }] });

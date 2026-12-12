@@ -172,7 +172,6 @@ export function VisaForm({ visa, client, suppliers, paymentMethods, onChange, tr
         supplierName={visa.supplierName}
         supplierCost={visa.supplierCost}
         supplierPaymentMethod={visa.supplierPaymentMethod}
-        isPaymentMethodRequired={false}
         paymentMethods={paymentMethods}
         ta={visa.ta}
         incluyeIva={visa.incluyeIva}

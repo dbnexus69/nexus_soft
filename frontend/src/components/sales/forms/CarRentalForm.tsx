@@ -146,7 +146,6 @@ export function CarRentalForm({ car, client, suppliers, paymentMethods, onChange
         supplierName={car.supplierName}
         supplierCost={car.supplierCost}
         supplierPaymentMethod={car.supplierPaymentMethod}
-        isPaymentMethodRequired={true}
         paymentMethods={paymentMethods}
         ta={car.ta}
         incluyeIva={car.incluyeIva}

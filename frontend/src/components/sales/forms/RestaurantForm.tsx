@@ -130,7 +130,6 @@ export function RestaurantForm({ restaurant, client, suppliers, paymentMethods, 
         supplierName={restaurant.supplierName}
         supplierCost={restaurant.supplierCost}
         supplierPaymentMethod={restaurant.supplierPaymentMethod}
-        isPaymentMethodRequired={false}
         paymentMethods={paymentMethods}
         ta={restaurant.ta}
         incluyeIva={restaurant.incluyeIva}

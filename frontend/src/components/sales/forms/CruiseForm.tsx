@@ -207,7 +207,6 @@ export function CruiseForm({ cruise, mainClient, data, onChange, triggerError, c
         supplierName={cruise.supplierName}
         supplierCost={cruise.supplierCost}
         supplierPaymentMethod={cruise.supplierPaymentMethod}
-        isPaymentMethodRequired={true}
         paymentMethods={data.config.cards}
         ta={cruise.ta}
         incluyeIva={cruise.incluyeIva}

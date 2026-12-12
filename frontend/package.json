@@ -17,6 +17,7 @@
     "test:config-sections": "node tests/config-sections.cjs",
     "test:baggage-form": "node tests/baggage-form.cjs",
     "test:user-panel-edit": "node tests/user-panel-edit.cjs",
+    "test:payment-source-panel-edit": "node tests/payment-source-panel-edit.cjs",
     "test:debtor-panel-edit": "node tests/debtor-panel-edit.cjs",
     "test:agent-panel-edit": "node tests/agent-panel-edit.cjs",
     "test:client-panel-edit": "node tests/client-panel-edit.cjs",
@@ -24,6 +25,7 @@
     "test:brand-color-picker": "node tests/brand-color-picker.cjs",
     "test:company-profile-tabs": "node tests/company-profile-tabs.cjs",
     "test:date-pickers-disabled": "node tests/date-pickers-disabled.cjs",
+    "test:popover-anchor": "node tests/popover-anchor.cjs",
     "test:period-report": "node tests/period-report.cjs",
     "preview": "vite preview"
   },

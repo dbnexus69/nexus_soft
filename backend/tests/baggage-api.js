@@ -22,8 +22,8 @@ const describe = (r) => `HTTP ${r.status} ${JSON.stringify(r.json?.error ?? r.js
 const bogotaDay = (n) => new Date(Date.now() - 5 * 3600e3 + n * 86400e3).toISOString().slice(0, 10);
 const ticket = (baggagePlan) => ({
   ta: 50000, supplierCost: 300000, flightMode: 'one_way', reservationNumber: 'EQP001', baggagePlan,
-  legs: [{ origin: 'BOG', destination: 'MDE', date: bogotaDay(10), departureTime: '08:00' }],
-  passengers: [{ name: 'Viajero Equipaje Prueba', docType: 'CC', docNumber: '1040009901', esTitular: true }],
+  legs: [{ origin: 'BOG', destination: 'MDE', date: bogotaDay(10), departureTime: '08:00', flightNumber: 'AV101' }],
+  passengers: [{ name: 'Viajero Equipaje Prueba', docType: 'CC', docNumber: '1040009901', esTitular: true, nroTiquete: '1340009901' }],
 });
 
 /**
@@ -81,9 +81,18 @@ async function main() {
     comprobar('«_» no es comodín: «a-b» no choca con «a_b», pero «A_B» sí',
       r.status === 201 && withHyphen.status === 201 && duplicateUnderscore.status === 422 && errorField(duplicateUnderscore) === 'fareType',
       `HTTP ${r.status}, ${withHyphen.status} y ${duplicateUnderscore.status}`);
+    // Crear en el catálogo común es de cualquiera con `config.edit`, y lo ven todas las agencias; editar y borrar,
+    // solo el superadministrador (spec 039, H15).
     r = await pedir('POST', '/config/baggage', tokB, { ...STATUSES, airlineId: airline.id, fareType: `${FARE} B` });
-    comprobar('el admin de una agencia no da de alta planes: 403 que dice que el catálogo es común',
+    const planB = r.json?.data;
+    comprobar('el admin de una agencia da de alta un plan: 201', r.status === 201 && planB?.id, describe(r));
+    r = await pedir('GET', `/config/baggage/${planB?.id}`, tokSuper);
+    comprobar('…y lo ve otra agencia: 200', r.status === 200, describe(r));
+    r = await pedir('PUT', `/config/baggage/${planB?.id}`, tokB, { ...planB, notes: 'Cambiado por la agencia' });
+    comprobar('…pero no lo edita, aunque lo haya creado: 403 que dice que el catálogo es común',
       r.status === 403 && /común a todas las agencias/.test(r.json?.error?.message || ''), describe(r));
+    r = await pedir('DELETE', `/config/baggage/${planB?.id}`, tokB);
+    comprobar('…ni lo borra: 403', r.status === 403, describe(r));
 
     console.log('\n  Editar un plan');
     r = await pedir('PUT', `/config/baggage/${plan2.id}`, tokSuper, { ...plan2, fareType: FARE.toLowerCase() });
@@ -168,7 +177,7 @@ async function main() {
     const plan3 = (await pedir('POST', '/config/baggage', tokSuper, { ...STATUSES, airlineId: airline.id, fareType: `${FARE} Tres` })).json?.data;
     const clientB = (await pedir('POST', '/clients', tokB, { firstName: 'Cliente', lastName: 'Equipaje', docTypeId: 1, docNumber: '930009901' })).json?.data;
     r = await pedir('POST', '/sales', tokB, {
-      clientId: clientB?.id, total: 1, status: 'credito', creditDueDate: `${bogotaDay(60)}T00:00:00.000Z`, ticketData: [ticket(String(plan3?.id))],
+      clientId: clientB?.id, total: 1, status: 'credito', creditDueDate: bogotaDay(60), ticketData: [ticket(String(plan3?.id))],
     });
     comprobar('B vende un tiquete con ese plan', r.status === 201, describe(r));
     r = await pedir('DELETE', `/config/baggage/${plan3?.id}`, tokSuper);

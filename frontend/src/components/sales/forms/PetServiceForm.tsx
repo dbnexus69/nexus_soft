@@ -204,7 +204,6 @@ export function PetServiceForm({ pet, client, suppliers, paymentMethods, onChang
         supplierName={pet.supplierName}
         supplierCost={pet.supplierCost}
         supplierPaymentMethod={pet.supplierPaymentMethod}
-        isPaymentMethodRequired={true}
         paymentMethods={paymentMethods}
         ta={pet.ta}
         incluyeIva={pet.incluyeIva}

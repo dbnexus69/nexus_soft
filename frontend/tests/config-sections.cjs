@@ -11,6 +11,9 @@ const { JSDOM } = require('jsdom');
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
+// El panel lateral enfoca su título en el siguiente fotograma.
+globalThis.requestAnimationFrame = cb => setTimeout(cb, 0);
+globalThis.cancelAnimationFrame = id => clearTimeout(id);
 
 const React = require('react');
 const { act } = React;
@@ -42,6 +45,7 @@ const stubs = {
     useData: () => ({ data: { config: {} }, fetchConfig: async () => {} }),
   },
   [src('context/AuthContext.tsx')]: { useAuth: () => ({ user: { role: 'admin' } }) },
+  [src('context/ToastContext.tsx')]: { useToast: () => ({ success: () => {}, error: () => {}, info: () => {} }) },
   [src('context/PermissionsContext.tsx')]: { usePermissions: () => ({ canView: () => true, canCreate: () => true, canEdit: () => true, canDelete: () => true }) },
 };
 const originalLoad = Module._load;
@@ -54,6 +58,11 @@ Module._load = function (request, parent, isMain) {
 };
 
 const Config = require('../src/pages/Config.tsx').default;
+const { RightPanelContext } = require('../src/components/layout/RightPanel.tsx');
+// El hueco del panel lateral que en la aplicación pone `Layout`.
+const panelSlot = document.createElement('aside');
+document.body.appendChild(panelSlot);
+const panelContext = { container: panelSlot, setOpen: () => {} };
 
 let navigate;
 function NavigateHandle() {
@@ -63,26 +72,37 @@ function NavigateHandle() {
 
 const flush = async () => { for (let i = 0; i < 5; i += 1) await act(async () => { await Promise.resolve(); }); };
 const byLabel = label => document.querySelector(`[aria-label="${label}"]`);
-const confirmButton = () => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Eliminar');
+const buttonWithText = text => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === text);
+const confirmButton = () => buttonWithText('Eliminar');
 
 (async () => {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
-  act(() => root.render(React.createElement(MemoryRouter, { initialEntries: ['/config/cards'] },
-    React.createElement(NavigateHandle),
-    React.createElement(Routes, null, React.createElement(Route, { path: '/config/:section', element: React.createElement(Config) })))));
+  act(() => root.render(React.createElement(RightPanelContext.Provider, { value: panelContext },
+    React.createElement(MemoryRouter, { initialEntries: ['/config/cards'] },
+      React.createElement(NavigateHandle),
+      React.createElement(Routes, null, React.createElement(Route, { path: '/config/:section', element: React.createElement(Config) }))))));
   await flush();
 
-  // Se pide eliminar la tarjeta 7 y, sin confirmar, se cambia a Formas de pago (submenú o Atrás).
-  assert.ok(byLabel('Eliminar Visa') !== null, 'Se pinta el catálogo de tarjetas');
-  act(() => byLabel('Eliminar Visa').click());
-  assert.ok(confirmButton() !== undefined, 'Se abre la confirmación');
+  // Un medio de pago no se elimina: se desactiva. Se pide desactivar el 7 y, sin confirmar, se cambia a
+  // Formas de pago (submenú o Atrás).
+  assert.ok(byLabel('Desactivar Visa') !== null && byLabel('Eliminar Visa') === null, 'Los medios de pago se desactivan, no se eliminan');
+  // Mientras se edita en el panel, la fila no cambia su estado: el guardado del panel lo desharía.
+  act(() => byLabel('Editar Visa').click());
+  await flush();
+  assert.ok(byLabel('Desactivar Visa').disabled === true, 'Editando en el panel, la fila no deja desactivar');
+  act(() => buttonWithText('Cancelar').click());
+  await flush();
+  assert.ok(byLabel('Desactivar Visa').disabled === false, 'Al dejar de editar, vuelve a dejar desactivar');
+
+  act(() => byLabel('Desactivar Visa').click());
+  assert.ok(buttonWithText('Desactivar') !== undefined, 'Se abre la confirmación de desactivar');
   await act(async () => navigate('/config/payment-methods'));
   await flush();
 
   assert.ok(byLabel('Eliminar Efectivo') !== null, 'Se pinta el catálogo de formas de pago');
-  assert.ok(confirmButton() === undefined, 'La confirmación de la tarjeta no sobrevive al cambio de módulo');
+  assert.ok(buttonWithText('Desactivar') === undefined, 'La confirmación del medio de pago no sobrevive al cambio de módulo');
   assert.deepEqual(deletes, [], 'No se borra nada sin una confirmación nueva');
 
   // Una eliminación pedida en el módulo nuevo va contra ese módulo.
@@ -92,5 +112,5 @@ const confirmButton = () => [...document.querySelectorAll('button')].find(button
   assert.deepEqual(deletes, [['paymentMethods', 7]]);
 
   act(() => root.unmount());
-  console.log('Configuración: cambiar de módulo descarta la operación abierta del anterior, correcto.');
+  console.log('Configuración: medios de pago se desactivan (y no mientras se editan en el panel), y cambiar de módulo descarta la operación abierta del anterior, correcto.');
 })().catch(error => { console.error(error); process.exit(1); });

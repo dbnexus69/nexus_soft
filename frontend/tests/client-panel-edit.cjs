@@ -80,13 +80,17 @@ const flush = async () => { for (let i = 0; i < 6; i += 1) await act(async () =>
 const saved = [];
 let pending = null;
 let failNext = null;
+// Cambia una fila como si la lista se hubiera vuelto a leer (la pone `Page`).
+let updateRow = () => {};
 function Page({ canEdit }) {
   const [slot, setSlot] = React.useState(null);
   const value = React.useMemo(() => ({ container: slot, setOpen: () => {} }), [slot]);
   const panel = useDetailPanel(true);
-  const client = clients.find(c => c.id === panel.selectedId) ?? null;
+  const [rows, setRows] = React.useState(clients);
+  updateRow = (id, changes) => setRows(prev => prev.map(r => (r.id === id ? { ...r, ...changes } : r)));
+  const client = rows.find(c => c.id === panel.selectedId) ?? null;
   return React.createElement(React.Fragment, null,
-    ...clients.flatMap(c => [
+    ...rows.flatMap(c => [
       React.createElement('button', { key: `ver-${c.id}`, type: 'button', onClick: () => panel.open(c) }, `ver ${c.firstName}`),
       React.createElement('button', { key: `editar-${c.id}`, type: 'button', onClick: () => panel.open(c, canEdit) }, `editar ${c.firstName}`),
     ]),
@@ -209,6 +213,19 @@ const calendar = () => document.querySelector('[data-calendar]');
   assert.ok(c.textContent.includes('Hay cambios sin guardar en Carolina Pérez.') && field(c, 'Apellidos').value === 'Pérez Gómez', 'Abrir a otro con cambios pregunta y no cambia');
   await click(button(c, 'Descartar cambios'));
   assert.ok(c.textContent.includes('Diego Ruiz') && !c.querySelector('input'), 'Descartar abre al otro cliente en su ficha');
+  await click(button(c, 'Cerrar el detalle'));
+  await click(button(c, 'editar Diego'));
+  // El lápiz pone el foco en el primer campo, no en el título.
+  assert.ok(document.activeElement === c.querySelector('aside input, aside select'), 'Al abrir con el lápiz, el foco va al primer campo y no al título');
+  // La fila cambia mientras se edita (la lista se relee con lo que guardó una edición ya dejada): sin tocar nada, el
+  // formulario pasa a lo nuevo; con algo escrito, no se pisa.
+  await act(async () => { updateRow(diego.id, { phone: '3009998877' }); });
+  await flush();
+  assert.ok(field(c, 'Teléfono').value === '3009998877', `Sin tocar, la edición pasa a lo que trae la fila: ${field(c, 'Teléfono').value}`);
+  type(field(c, 'Correo'), 'escrito@prueba.local');
+  await act(async () => { updateRow(diego.id, { phone: '3001112233' }); });
+  await flush();
+  assert.ok(field(c, 'Teléfono').value === '3009998877' && field(c, 'Correo').value === 'escrito@prueba.local', 'Con algo escrito, la fila nueva no pisa la edición');
   view.unmount();
 
   console.log('Panel de cliente: ficha (comprado y anuladas, tipo por nombre, edad, destinos, compras con servicios y deuda), editar en el panel, validación, error por campo, descartar cambios, campos y calendario bloqueados al guardar, datos limpios y cambiar de cliente desde la tabla, correcto.');

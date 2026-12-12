@@ -14,13 +14,32 @@ const at = (day?: string | null, time?: string | null): Date =>
   new Date(!day ? NaN : day.includes('T') ? day : `${day}T${time || '00:00'}:00-05:00`);
 
 /**
+ * Correo con un dominio válido (`nombre@dominio.tld`, con un TLD de al menos dos letras). La misma expresión vive en
+ * `backend/src/schemas/products.schema.js` (`EMAIL_PATTERN`): cambia las dos a la vez.
+ */
+const EMAIL_PATTERN = /^(?!\.)(?!.*\.\.)[A-Za-z0-9_'+.-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/;
+const invalidEmail = (email?: string) => !!email?.trim() && (email.trim().length > 180 || !EMAIL_PATTERN.test(email.trim()));
+
+/** Costo del proveedor obligatorio que puede ser 0, como en el servidor (`products.schema.js::costoObligatorio`). */
+const missingCost = (cost: unknown) =>
+  cost === undefined || cost === null || cost === "" || !Number.isFinite(Number(cost)) || Number(cost) < 0;
+
+/** Un entero entre `min` y `max`, o vacío: lo mismo que `integer(min, max)` del servidor. */
+const optionalIntegerOutside = (value: unknown, min: number, max: number) =>
+  value !== undefined && value !== null && value !== "" &&
+  (!Number.isInteger(Number(value)) || Number(value) < min || Number(value) > max);
+
+/**
  * Las reglas de cada paso del asistente de venta, con los mismos criterios que el servidor (un 422 al final
  * del asistente es tarde). Devuelve los errores por campo; un objeto vacío es que el paso es válido.
  * `notify` muestra el mensaje largo de un producto concreto (los errores de formulario no caben en un campo).
  */
 export function validateStep(step: number, form: WizardFormData, data: any, notify: (message: string) => void, canBackdate = false): Record<string, string> {
   const errs: Record<string, string> = {};
-  const allowPastDates = canBackdate && !!form.saleDate && form.saleDate < todayInBogota();
+  const today = todayInBogota();
+  const allowPastDates = canBackdate && !!form.saleDate && form.saleDate < today;
+  // El comienzo de hoy en Bogotá, el mismo «hoy» del servidor, sea cual sea la zona del navegador.
+  const now = at(today);
   if (step === 1) {
     if (!form.clientId) errs.clientId = "El cliente es obligatorio";
     if (form.commissionAgentName && !form.commissionAgentId) {
@@ -72,18 +91,15 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
             if (!hotel.startDate || !hotel.endDate) return false;
             
             // Validar que fechas no sean del pasado
-            const now = new Date();
-            now.setHours(0, 0, 0, 0);
             if (!allowPastDates && (at(hotel.startDate, hotel.startTime) < now || at(hotel.endDate, hotel.endTime) < now)) return false;
 
-            if (hotel.supplierCost <= 0) return false;
+            if (missingCost(hotel.supplierCost)) return false;
             if (hotel.ta < 0) return false;
-            if (!hotel.supplierPaymentMethod) return false;
             return true;
           })();
 
           if (!isStrictlyValid) {
-            notify(`El servicio de hotelería #${i + 1} tiene campos requeridos vacíos o inválidos (el nombre de hotel debe tener entre 2 y 50 letras, la reserva máximo 20 caracteres y sin caracteres especiales, las fechas deben cumplir las condiciones de la venta y los montos son obligatorios). Por favor, edítalo.`);
+            notify(`El servicio de hotelería #${i + 1} tiene campos requeridos vacíos o inválidos (el nombre de hotel debe tener entre 2 y 50 letras, la reserva máximo 20 caracteres y sin caracteres especiales, las fechas deben cumplir las condiciones de la venta y los montos son obligatorios, aunque pueden ser 0). Por favor, edítalo.`);
             errs.hoteleriaValidation = "invalid";
             break;
           }
@@ -107,9 +123,8 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
             const cleanedPhone = ins.phone ? ins.phone.replace(/\D/g, "") : "";
             if (cleanedPhone.length < 7 || cleanedPhone.length > 15) return false;
 
-            // Validar financieros: obligatorios y mayores de 0
-            if (ins.supplierCost <= 0 || ins.ta < 0) return false;
-            if (!ins.supplierPaymentMethod) return false;
+            // Validar financieros: obligatorios y no negativos
+            if (missingCost(ins.supplierCost) || ins.ta < 0) return false;
 
             return true;
           })();
@@ -147,9 +162,8 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
         if (!plan.supplier || plan.supplier.trim().length === 0) errors.push("Proveedor (requerido)");
         // Los vouchers del proveedor son opcionales (spec 063): se pueden adjuntar después desde el detalle.
 
-        if (plan.supplierCost === undefined || plan.supplierCost <= 0) errors.push("Costo proveedor (> $0)");
+        if (missingCost(plan.supplierCost)) errors.push("Costo proveedor (>= $0)");
         if (plan.ta === undefined || plan.ta < 0) errors.push("Ganancia (>= $0)");
-        if (!plan.supplierPaymentMethod) errors.push("Pagado al proveedor con (requerido)");
 
       } else {
         // ── PAQUETE POR EMPRESA: validación completa ────────────────
@@ -195,8 +209,6 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
         if (!plan.flightDepartureArrivalDate) errors.push("Llegada ida (requerido)");
         if (!plan.flightReturnArrivalDate) errors.push("Llegada vuelta (requerido)");
 
-        const now = new Date();
-        now.setHours(0, 0, 0, 0);
         if (!allowPastDates && plan.flightDepartureDate && at(plan.flightDepartureDate, plan.flightDepartureTime) < now) errors.push("Fecha ida no puede ser anterior a la fecha actual");
         if (!allowPastDates && plan.flightReturnDate && at(plan.flightReturnDate, plan.flightReturnTime) < now) errors.push("Fecha vuelta no puede ser anterior a la fecha actual");
         if (!allowPastDates && plan.startDate && at(plan.startDate, plan.startTime) < now) errors.push("Ingreso hotel no puede ser anterior a la fecha actual");
@@ -217,9 +229,8 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
           errors.push("Salida hotel debe ser posterior al ingreso hotel");
         }
 
-        if (plan.supplierCost === undefined || plan.supplierCost <= 0) errors.push("Costo proveedor (> $0)");
+        if (missingCost(plan.supplierCost)) errors.push("Costo proveedor (>= $0)");
         if (plan.ta === undefined || plan.ta < 0) errors.push("Ganancia (>= $0)");
-        if (!plan.supplierPaymentMethod) errors.push("Pagado al proveedor con (requerido)");
       }
 
       // Integrantes: requeridos en ambos tipos
@@ -252,8 +263,6 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       if (!check.travelDate) errors.push("Fecha de viaje (requerido)");
       if (check.seat && check.seat.trim().length > 10) errors.push("Silla preferida (máx 10 chars)");
 
-      const now = new Date();
-      now.setHours(0, 0, 0, 0);
       if (!allowPastDates && check.travelDate && at(check.travelDate, check.travelTime) < now) errors.push("Fecha de viaje debe ser futura");
     });
 
@@ -267,17 +276,11 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       if (!mig.destinationCountry || mig.destinationCountry.trim().length === 0) errors.push("País de destino (requerido)");
       if (!mig.requestedDocType || mig.requestedDocType.trim().length === 0) errors.push("Trámite (requerido)");
       
-      if (mig.email) {
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailRegex.test(mig.email)) errors.push("Correo electrónico inválido");
-        if (!mig.email.endsWith(".com")) errors.push("Correo debe terminar en .com");
-      }
+      if (invalidEmail(mig.email)) errors.push("Correo electrónico inválido (nombre@dominio.com)");
 
-      const now = new Date();
-      now.setHours(0, 0, 0, 0);
       
-      if (mig.birthDate && new Date(mig.birthDate) > now) errors.push("Fecha de nacimiento no puede ser futura");
-      if (mig.passportExpiry && new Date(mig.passportExpiry) < now) errors.push("Vencimiento de documento no puede ser pasado");
+      if (mig.birthDate && at(mig.birthDate) > now) errors.push("Fecha de nacimiento no puede ser futura");
+      if (mig.passportExpiry && at(mig.passportExpiry) < now) errors.push("Vencimiento de documento no puede ser pasado");
     });
 
     revisar("simcard", form.simCards, "Debes configurar al menos una SIM card", "SIM card inválida", "El servicio de SIM card", "simCardValidation", (sim, errors) => {
@@ -286,14 +289,8 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       if (!sim.arrivalDate) errors.push("Fecha de llegada (requerida)");
       if (!sim.tripDuration || isNaN(Number(sim.tripDuration)) || Number(sim.tripDuration) <= 0) errors.push("Duración del viaje (mayor a 0)");
       
-      if (sim.email) {
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailRegex.test(sim.email)) errors.push("Correo electrónico inválido");
-        if (!sim.email.endsWith(".com")) errors.push("Correo debe terminar en .com");
-      }
+      if (invalidEmail(sim.email)) errors.push("Correo electrónico inválido (nombre@dominio.com)");
 
-      const now = new Date();
-      now.setHours(0, 0, 0, 0);
       
       if (!allowPastDates && sim.arrivalDate && at(sim.arrivalDate, sim.arrivalTime) < now) errors.push("Fecha de llegada no puede ser pasada");
     });
@@ -316,8 +313,6 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
         errors.push("Tarjeta de garantía (exactamente 4 dígitos)");
       }
 
-      const now = new Date();
-      now.setHours(0, 0, 0, 0);
       
       if (!allowPastDates && car.pickupDate && at(car.pickupDate, car.pickupTime) < now) errors.push("Recogida no puede ser pasada");
       if (!allowPastDates && car.returnDate && at(car.returnDate, car.returnTime) < now) errors.push("Devolución no puede ser pasada");
@@ -335,13 +330,10 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       if (finca.adultsCount === undefined || isNaN(Number(finca.adultsCount)) || Number(finca.adultsCount) < 0 || Number(finca.adultsCount) > 999) errors.push("Número de adultos (0-999)");
       if (finca.childrenCount === undefined || isNaN(Number(finca.childrenCount)) || Number(finca.childrenCount) < 0 || Number(finca.childrenCount) > 999) errors.push("Número de niños (0-999)");
 
-      const now = new Date();
-      now.setHours(0, 0, 0, 0);
       
       if (!allowPastDates && finca.checkInDate && at(finca.checkInDate, finca.checkInTime) < now) errors.push("La entrada no puede ser pasada");
       if (!allowPastDates && finca.checkOutDate && at(finca.checkOutDate, finca.checkOutTime) < now) errors.push("La salida no puede ser pasada");
       if (finca.checkInDate && finca.checkOutDate && at(finca.checkOutDate, finca.checkOutTime) < at(finca.checkInDate, finca.checkInTime)) errors.push("La salida debe ser posterior a la entrada");
-      if (!finca.supplierPaymentMethod) errors.push("Pagado al proveedor con (requerido)");
     });
 
     revisar("tour", form.tours, "Debes configurar al menos un tour", "Tour inválido", "El servicio de tour", "tourValidation", (tour, errors) => {
@@ -353,7 +345,6 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       if (tour.adultsCount === undefined || isNaN(Number(tour.adultsCount)) || Number(tour.adultsCount) < 0 || Number(tour.adultsCount) > 999) errors.push("Número de adultos (0-999)");
       if (tour.childrenCount === undefined || isNaN(Number(tour.childrenCount)) || Number(tour.childrenCount) < 0 || Number(tour.childrenCount) > 999) errors.push("Número de niños (0-999)");
 
-      if (!tour.supplierPaymentMethod) errors.push("Pagado al proveedor con (requerido)");
     });
 
     revisar("convention", form.conventions, "Debes configurar al menos un centro de convención", "Convención inválida", "El servicio de centro de convenciones", "conventionValidation", (conv, errors) => {
@@ -369,19 +360,27 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       
       if (conv.estimatedAttendance === undefined || isNaN(Number(conv.estimatedAttendance)) || Number(conv.estimatedAttendance) < 0 || Number(conv.estimatedAttendance) > 999) errors.push("Asistencia estimada (0-999)");
 
-      if (conv.email) {
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailRegex.test(conv.email)) errors.push("Correo electrónico inválido");
-        if (!conv.email.endsWith(".com")) errors.push("Correo debe terminar en .com");
-      }
+      if (invalidEmail(conv.email)) errors.push("Correo electrónico inválido (nombre@dominio.com)");
 
-      const now = new Date();
-      now.setHours(0, 0, 0, 0);
       
       if (!allowPastDates && conv.startDate && at(conv.startDate, conv.startTime) < now) errors.push("Fecha inicio no puede ser pasada");
       if (!allowPastDates && conv.endDate && at(conv.endDate, conv.endTime) < now) errors.push("Fecha fin no puede ser pasada");
       if (conv.startDate && conv.endDate && at(conv.endDate, conv.endTime) < at(conv.startDate, conv.startTime)) errors.push("Fecha fin debe ser posterior a la de inicio");
-      if (!conv.supplierPaymentMethod) errors.push("Pagado al proveedor con (requerido)");
+    });
+
+    // Las mismas reglas que el servidor (`products.schema.js`, `EXTRAS.cruise`): un 422 al final del asistente es tarde.
+    revisar("cruise", form.cruises, "Debes configurar al menos un crucero", "Crucero inválido", "El servicio de crucero", "cruiseValidation", (cruise, errors) => {
+      if (optionalIntegerOutside(cruise.nights, 0, 365)) errors.push("Noches (0-365)");
+      if (optionalIntegerOutside(cruise.adultsCount, 1, 20)) errors.push("Número de adultos (1-20)");
+      if (optionalIntegerOutside(cruise.childrenCount, 0, 20)) errors.push("Número de niños (0-20)");
+      const itinerary = cruise.itinerary || [];
+      if (itinerary.length > 30) errors.push("Itinerario (máximo 30 paradas)");
+      itinerary.forEach((stop, i) => {
+        if ((stop.port || "").length > 120) errors.push(`Parada ${i + 1}: puerto (máx 120 caracteres)`);
+        if (stop.date && Number.isNaN(at(stop.date).getTime())) errors.push(`Parada ${i + 1}: fecha inválida`);
+      });
+      if (missingCost(cruise.supplierCost ?? 0)) errors.push("Costo proveedor (>= $0)");
+      if (cruise.ta !== undefined && cruise.ta !== null && Number(cruise.ta) < 0) errors.push("Ganancia (>= $0)");
     });
 
     revisar("restaurant", form.restaurants, "Debes configurar al menos un restaurante", "Restaurante inválido", "El servicio de restaurante", "restaurantValidation", (rest, errors) => {
@@ -399,13 +398,11 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
         errors.push("Tipo de menú (3-30 caracteres)");
       }
 
-      const now = new Date();
-      now.setHours(0, 0, 0, 0);
       
       if (!allowPastDates && (rest.date ?? rest.dateTime) && at(rest.date ?? rest.dateTime, rest.time) < now) errors.push("Fecha y hora no puede ser pasada");
 
-      if (rest.ta === undefined || rest.ta <= 0) {
-        errors.push("Ganancia obligatoria (> $0)");
+      if (rest.ta === undefined || rest.ta === null || rest.ta < 0) {
+        errors.push("Ganancia obligatoria (>= $0)");
       }
     });
 
@@ -415,9 +412,7 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       if (!visa.birthDate) {
         errors.push("Fecha de nacimiento (requerida)");
       } else {
-        const now = new Date();
-        now.setHours(0, 0, 0, 0);
-        if (new Date(visa.birthDate) > now) {
+        if (at(visa.birthDate) > now) {
           errors.push("Fecha de nacimiento no puede ser futura");
         }
       }
@@ -439,9 +434,7 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       if (visa.docType === "Pasaporte" && !visa.passportExpiration) {
         errors.push("Vencimiento de documento (requerido)");
       } else if (visa.passportExpiration) {
-        const now = new Date();
-        now.setHours(0, 0, 0, 0);
-        if (new Date(visa.passportExpiration) < now) {
+        if (at(visa.passportExpiration) < now) {
           errors.push("Vencimiento de documento no puede ser pasado");
         }
       }
@@ -452,16 +445,10 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
         errors.push("País al que aplica solo permite letras");
       }
 
-      if (visa.email) {
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailRegex.test(visa.email)) errors.push("Correo electrónico inválido");
-        if (!visa.email.endsWith(".com")) errors.push("Correo debe terminar en .com");
-      }
+      if (invalidEmail(visa.email)) errors.push("Correo electrónico inválido (nombre@dominio.com)");
 
       if (visa.estimatedTravelDate) {
-        const now = new Date();
-        now.setHours(0, 0, 0, 0);
-        if (new Date(visa.estimatedTravelDate) < now) {
+        if (at(visa.estimatedTravelDate) < now) {
           errors.push("Fecha estimada de viaje no puede ser pasada");
         }
       }
@@ -474,9 +461,7 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       if (!passport.birthDate) {
         errors.push("Fecha de nacimiento (requerida)");
       } else {
-        const now = new Date();
-        now.setHours(0, 0, 0, 0);
-        if (new Date(passport.birthDate) > now) {
+        if (at(passport.birthDate) > now) {
           errors.push("Fecha de nacimiento no puede ser futura");
         }
       }
@@ -493,9 +478,7 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       }
 
       if (passport.estimatedTravelDate) {
-        const now = new Date();
-        now.setHours(0, 0, 0, 0);
-        if (new Date(passport.estimatedTravelDate) < now) {
+        if (at(passport.estimatedTravelDate) < now) {
           errors.push("Fecha estimada de viaje no puede ser pasada");
         }
       }
@@ -541,9 +524,7 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       if (!pet.travelDate) {
         errors.push("Fecha de viaje (requerida)");
       } else {
-        const now = new Date();
-        now.setHours(0, 0, 0, 0);
-        if (new Date(pet.travelDate) < now) {
+        if (at(pet.travelDate) < now) {
           errors.push("Fecha de viaje no puede ser pasada");
         }
       }
@@ -564,7 +545,6 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
           errors.push("Teléfono no puede contener letras");
         }
       }
-      if (!pet.supplierPaymentMethod) errors.push("Pagado al proveedor con (requerido)");
     });
 
     // El documento de cada persona, con las reglas del servidor: un 422 al final del asistente es tarde.
@@ -597,11 +577,8 @@ export function validateStep(step: number, form: WizardFormData, data: any, noti
       if (!form.creditDueDate) {
         errs.creditDueDate = "La fecha de vencimiento es obligatoria";
       } else {
-        const selectedDate = new Date(form.creditDueDate);
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        selectedDate.setHours(0, 0, 0, 0);
-        if (selectedDate < today) {
+        // Días de Bogotá, como el servidor (`sales.schema.js::vencimientoCredito`).
+        if (form.creditDueDate.slice(0, 10) < today) {
           errs.creditDueDate = "La fecha de vencimiento no puede ser anterior a hoy";
         }
       }

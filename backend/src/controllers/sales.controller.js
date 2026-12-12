@@ -133,7 +133,7 @@ exports.getById = async (req, res, next) => {
 exports.voidSale = async (req, res, next) => {
   try {
     const id = parseInt(req.params.id);
-    const result = await salesService.voidSale(id, req.body.reason, alcanceDe(req));
+    const result = await salesService.voidSale(id, req.validatedBody.reason, alcanceDe(req));
     success(res, result);
   } catch (err) {
     next(err);

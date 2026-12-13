@@ -27,23 +27,28 @@ assert.equal(status(() => checkAllocations({ amount: 0.3, lines: lineas(), alloc
   { lineId: 'a', supplierAmount: 0.1, agencyAmount: 0.2 },
 ] })), null, 'compara en céntimos: 0,1 + 0,2 es 0,3');
 
-// ── Lo que no ────────────────────────────────────────────────────────────────────────────────────────────────────
-assert.equal(status(() => checkAllocations({ amount: 100, lines: lineas(), allocations: [] })), 422, 'sin reparto');
+// ── Spec 071: un reparto que suma menos que el ingreso es válido — lo que falta pasa a sin aplicar,
+// no se rechaza ni hace falta "allowUnallocated". Antes (spec 069) esto solo valía sin repartir del
+// todo, y solo para una venta antigua sin hueco; ahora es la regla general.
+assert.deepEqual(checkAllocations({ amount: 100, lines: lineas(), allocations: [] }), [], 'sin reparto: todo queda sin aplicar');
+assert.equal(status(() => checkAllocations({ amount: 100, lines: lineas() })), null, 'reparto ausente: también vale, nada que repartir todavía');
+assert.deepEqual(checkAllocations({ amount: 100, lines: lineas(), allocations: [
+  { lineId: 'a', supplierAmount: 90, agencyAmount: 0 },
+] }), [{ lineId: 'a', supplierAmount: 90, agencyAmount: 0 }], 'reparte menos que el ingreso: el resto queda sin aplicar');
 // Venta antigua: a sus servicios ya no les falta nada y lo pendiente es lo no desglosado; el abono va sin repartir.
 const settledLines = () => new Map([
   ['a', { name: 'Tiquete', ...lineCaps({ costo_proveedor: 1000, ta: 200, iva: 38 }), paidSupplier: 1000, paidAgency: 238 }],
 ]);
-assert.deepEqual(checkAllocations({ amount: 100, lines: settledLines(), allocations: [], allowUnallocated: true }), [], 'sin hueco en ningún servicio: sin reparto');
-assert.deepEqual(checkAllocations({ amount: 100, lines: new Map(), allocations: [], allowUnallocated: true }), [], 'venta sin servicios: sin reparto');
-assert.equal(status(() => checkAllocations({ amount: 100, lines: settledLines(), allocations: [] })), 422, 'en el alta, sin reparto nunca');
-assert.equal(status(() => checkAllocations({ amount: 100, lines: lineas(), allocations: [], allowUnallocated: true })), 422, 'con hueco en algún servicio, al cobrar también hay que repartir');
+assert.deepEqual(checkAllocations({ amount: 100, lines: settledLines(), allocations: [] }), [], 'venta antigua sin hueco: sin reparto, igual que cualquier otra ahora');
+assert.deepEqual(checkAllocations({ amount: 100, lines: new Map(), allocations: [] }), [], 'venta sin servicios: sin reparto');
 assert.equal(status(() => checkAllocations({ amount: 100, lines: settledLines(), allowUnallocated: true, allocations: [
   { lineId: 'a', supplierAmount: 100, agencyAmount: 0 },
 ] })), 400, 'sin hueco, repartir a un servicio sigue pasándose de su tope');
-assert.equal(status(() => checkAllocations({ amount: 100, lines: lineas() })), 422, 'reparto ausente');
-assert.equal(status(() => checkAllocations({ amount: 100, lines: lineas(), allocations: [
+
+// ── Lo que no ────────────────────────────────────────────────────────────────────────────────────────────────────
+assert.equal(status(() => checkAllocations({ amount: 50, lines: lineas(), allocations: [
   { lineId: 'a', supplierAmount: 90, agencyAmount: 0 },
-] })), 422, 'no suma el monto');
+] })), 422, 'el reparto no puede sumar más que el ingreso');
 assert.equal(status(() => checkAllocations({ amount: 100, lines: lineas(), allocations: [
   { lineId: 'a', supplierAmount: 110, agencyAmount: -10 },
 ] })), 422, 'parte negativa');

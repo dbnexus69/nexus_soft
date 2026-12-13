@@ -34,7 +34,7 @@ async function comprobarSinDeuda(id) {
   const [fila] = await prisma.$queryRaw`
     SELECT SUM(app_sale_pending_balance(v.monto_total, v.monto_pagado_credito)) AS "deuda"
     FROM ventas v
-    WHERE v.responsable_id = ${id} AND v.status IN ('credito', 'abonado') AND v.deleted_at IS NULL`;
+    WHERE v.responsable_id = ${id} AND v.status IN ('credito', 'abonado', 'prestamo') AND v.deleted_at IS NULL`;
   const deuda = Number(fila?.deuda) || 0;
   if (deuda > 0) {
     throw new BadRequestError(`No se puede desactivar: El responsable tiene una deuda de $${deuda.toLocaleString('es-CO')}`);
@@ -128,7 +128,7 @@ class ResponsablesService {
               (SELECT SUM(app_sale_pending_balance(v.monto_total, v.monto_pagado_credito))
                FROM ventas v
                -- Mismo filtro que el detalle (getResponsableById) y que comprobarSinDeuda: las tres sumas son la misma.
-               WHERE v.responsable_id = r.id AND v.status IN ('credito', 'abonado') AND v.deleted_at IS NULL), 0
+               WHERE v.responsable_id = r.id AND v.status IN ('credito', 'abonado', 'prestamo') AND v.deleted_at IS NULL), 0
             ) as "deudaTotal"
           FROM responsables r
           JOIN personas p ON r.persona_id = p.id
@@ -183,7 +183,7 @@ class ResponsablesService {
         ? prisma.ventas.aggregate({
             where: {
               responsable_id: id,
-              status: { in: ['credito', 'abonado'] },
+              status: { in: ['credito', 'abonado', 'prestamo'] },
               deleted_at: null,
             },
             _count: { _all: true },

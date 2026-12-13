@@ -1,0 +1,311 @@
+#!/usr/bin/env node
+/**
+ * Saldos, préstamos entre ventas y devoluciones (spec 071), por la API real. `pnpm test:prestamos-api`
+ *
+ * Ingreso con reparto parcial (sin aplicar), tope por venta, préstamo entre ventas de clientes
+ * distintos de la misma agencia (con su reparto completo y obligatorio en destino), devolución en
+ * efectivo y por traslado de saldo (parcial, total y de más), que una devolución no es un abono de
+ * quien devuelve, reversión de devolución (solo la más reciente) y de préstamo (solo sin
+ * devoluciones vigentes), anulación de un ingreso (sin usar vs. ya aplicado), dos préstamos
+ * simultáneos sobre el mismo sin aplicar (solo uno pasa), alcance sin restricción por cliente/asesor
+ * y aislamiento entre agencias (RLS).
+ *
+ * Levanta su propio servidor y solo toca agencias cuyo slug empieza por `prueba-prest071-`.
+ */
+const {
+  admin, CLAVE, comprobar, pedir, entrar, levantarServidor, montarAgencia, montarSuperadmin, ejecutar, uniqueDoc, repartoDe, abonoRepartido,
+} = require('./montaje');
+
+const PREFIJO = 'prueba-prest071-';
+
+const ventaCredito = (clienteId, productos) => ({
+  clientId: clienteId, total: 1, status: 'credito', creditDueDate: '2027-12-31', ...productos,
+});
+// Sin IVA y sin TA (ta: 0): así el costo del proveedor es todo el valor de la línea y los montos
+// de la prueba quedan en pesos exactos, sin redondeos de IVA que complicarían las comprobaciones.
+const servicio = (nombre, costo) => ({ reservationName: nombre, peopleCount: 2, supplierCost: costo, ta: 0, incluyeIva: false });
+
+async function main() {
+  const A = await montarAgencia(PREFIJO, 'a');
+  const B = await montarAgencia(PREFIJO, 'b');
+  await levantarServidor();
+  const tokAdmin = await entrar(A.correo);
+  const tokAdminB = await entrar(B.correo);
+
+  const crearCliente = async (nombre) => (await pedir('POST', '/clients', tokAdmin, { firstName: 'Cliente', lastName: nombre, ...uniqueDoc() })).json.data;
+  const clienteX = await crearCliente('Xx');
+  const clienteY = await crearCliente('Yy');
+  const clienteZ = await crearCliente('Zz');
+
+  const crear = async (clienteId, productos) => {
+    const r = await pedir('POST', '/sales', tokAdmin, ventaCredito(clienteId, productos));
+    if (r.status !== 201) throw new Error(`alta de venta: ${r.status} ${JSON.stringify(r.json?.error)}`);
+    return r.json.data.id;
+  };
+  const lineas = async (ventaId, tok = tokAdmin) => (await pedir('GET', `/sales/${ventaId}/payment-lines`, tok)).json?.data || [];
+  const saldosVenta = async (ventaId, tok = tokAdmin) => (await pedir('GET', `/sales/${ventaId}/saldos`, tok)).json?.data;
+  const estadoVenta = async (ventaId, tok = tokAdmin) => (await pedir('GET', `/sales/${ventaId}`, tok)).json?.data?.status;
+  const ultimoIngreso = (ventaId) => admin.cash_receipts.findFirst({ where: { venta_id: ventaId, tipo: 'abono' }, orderBy: { creado_at: 'desc' } });
+
+  // Origen (X): recibe 800.000 pero solo se reparte 500.000 → quedan 300.000 sin aplicar.
+  const ventaOrigen = await crear(clienteX.id, { restaurantData: [servicio('Origen', 1000000)] });
+  // Destino (Y): recibirá el préstamo.
+  const ventaDestino = await crear(clienteY.id, { restaurantData: [servicio('Destino', 300000)] });
+  // Otra venta de Y: la fuente del traslado de saldo más adelante.
+  const ventaDestino2 = await crear(clienteY.id, { restaurantData: [servicio('Destino2', 300000)] });
+  // Z: una venta que se paga del todo (para «prestar a una venta sin pendiente») y dos más para el
+  // préstamo incompleto / la concurrencia.
+  const ventaSinPendiente = await crear(clienteZ.id, { restaurantData: [servicio('SinPendiente', 1)] });
+  const ventaOrigenC = await crear(clienteX.id, { restaurantData: [servicio('OrigenConcurrencia', 500000)] });
+  const destinoC1 = await crear(clienteZ.id, { restaurantData: [servicio('Concurrente1', 200000)] });
+  const destinoC2 = await crear(clienteZ.id, { restaurantData: [servicio('Concurrente2', 200000)] });
+  const ventaAnular = await crear(clienteX.id, { restaurantData: [servicio('Anular', 50000)] });
+
+  console.log('  Ingreso con reparto parcial: sin aplicar');
+  const abono1 = await pedir('POST', `/sales/${ventaOrigen}/payments`, tokAdmin, {
+    amount: 800000, allocations: repartoDe(await lineas(ventaOrigen), 500000),
+  });
+  comprobar('1. abono de 800.000 con reparto de 500.000: 200', abono1.status === 200, `HTTP ${abono1.status} ${JSON.stringify(abono1.json?.error)}`);
+  let sOrigen = await saldosVenta(ventaOrigen);
+  comprobar('1. …aplicado 500.000, sin aplicar 300.000, pendiente 500.000',
+    sOrigen.aplicado === 500000 && sOrigen.sinAplicar === 300000 && sOrigen.pendiente === 500000, JSON.stringify(sOrigen));
+
+  await pedir('POST', `/sales/${ventaSinPendiente}/payments`, tokAdmin, { ...(await abonoRepartido(ventaSinPendiente, tokAdmin)), isTotal: true });
+  await pedir('POST', `/sales/${ventaOrigenC}/payments`, tokAdmin, { amount: 100000 }); // sin `allocations`: todo sin aplicar
+
+  console.log('\n  Prestar saldo entre ventas de clientes distintos');
+  const prestamo1 = await pedir('POST', '/balance-loans', tokAdmin, {
+    ventaOrigenId: ventaOrigen, ventaDestinoId: ventaDestino, monto: 200000,
+    allocations: repartoDe(await lineas(ventaDestino), 200000),
+  });
+  comprobar('2. prestar 200.000 de X a Y: 201', prestamo1.status === 201, `HTTP ${prestamo1.status} ${JSON.stringify(prestamo1.json?.error)}`);
+  const idPrestamo1 = prestamo1.json?.data?.id;
+  sOrigen = await saldosVenta(ventaOrigen);
+  let sDestino = await saldosVenta(ventaDestino);
+  comprobar('2. …origen: sin aplicar baja a 100.000, prestado pendiente 200.000', sOrigen.sinAplicar === 100000 && sOrigen.prestadoPendiente === 200000, JSON.stringify(sOrigen));
+  comprobar('2. …destino: aplicado 200.000, pendiente 100.000', sDestino.aplicado === 200000 && sDestino.pendiente === 100000, JSON.stringify(sDestino));
+  comprobar('2. …destino no recibe saldo propio (regla 6: el préstamo no es ingreso del que recibe)', sDestino.sinAplicar === 0, JSON.stringify(sDestino));
+  comprobar('2. …destino: recibidoPrestamoPendiente 200.000 y status "prestamo" (así esté solo a medio pagar en lo suyo)',
+    sDestino.recibidoPrestamoPendiente === 200000 && (await estadoVenta(ventaDestino)) === 'prestamo', JSON.stringify(sDestino));
+
+  const loansOrigen = await pedir('GET', `/sales/${ventaOrigen}/loans`, tokAdmin);
+  comprobar('2. …GET /sales/:id/loans de origen: 200 con el préstamo vigente de 200.000 pendiente',
+    loansOrigen.status === 200 && loansOrigen.json?.data?.length === 1
+    && loansOrigen.json.data[0].id === idPrestamo1 && loansOrigen.json.data[0].pendiente === 200000
+    && loansOrigen.json.data[0].ventaDestinoId === ventaDestino,
+    JSON.stringify(loansOrigen.json));
+  const loansDestino = await pedir('GET', `/sales/${ventaDestino}/loans`, tokAdmin);
+  comprobar('2. …GET /sales/:id/loans de destino: 200 y vacío (lo que PRESTÓ, no lo que recibió)',
+    loansDestino.status === 200 && Array.isArray(loansDestino.json?.data) && loansDestino.json.data.length === 0,
+    JSON.stringify(loansDestino.json));
+  const loansRecibidosDestino = await pedir('GET', `/sales/${ventaDestino}/loans-received`, tokAdmin);
+  comprobar('2. …GET /sales/:id/loans-received de destino: 200 con el préstamo recibido de 200.000 pendiente',
+    loansRecibidosDestino.status === 200 && loansRecibidosDestino.json?.data?.length === 1
+    && loansRecibidosDestino.json.data[0].id === idPrestamo1 && loansRecibidosDestino.json.data[0].pendiente === 200000
+    && loansRecibidosDestino.json.data[0].ventaOrigenId === ventaOrigen,
+    JSON.stringify(loansRecibidosDestino.json));
+  const loansRecibidosOrigen = await pedir('GET', `/sales/${ventaOrigen}/loans-received`, tokAdmin);
+  comprobar('2. …GET /sales/:id/loans-received de origen: 200 y vacío (lo que RECIBIÓ, no lo que prestó)',
+    loansRecibidosOrigen.status === 200 && Array.isArray(loansRecibidosOrigen.json?.data) && loansRecibidosOrigen.json.data.length === 0,
+    JSON.stringify(loansRecibidosOrigen.json));
+
+  console.log('\n  Validaciones del préstamo');
+  const prestamoDeMas = await pedir('POST', '/balance-loans', tokAdmin, {
+    ventaOrigenId: ventaOrigen, ventaDestinoId: ventaSinPendiente, monto: 150000, allocations: [],
+  });
+  comprobar('3. prestar 150.000 (solo hay 100.000 sin aplicar): 400', prestamoDeMas.status === 400, `HTTP ${prestamoDeMas.status}`);
+  const prestamoSinPendiente = await pedir('POST', '/balance-loans', tokAdmin, {
+    ventaOrigenId: ventaOrigen, ventaDestinoId: ventaSinPendiente, monto: 50000, allocations: [],
+  });
+  comprobar('4. prestar a una venta sin pendiente: 400', prestamoSinPendiente.status === 400, `HTTP ${prestamoSinPendiente.status}`);
+  const prestamoIncompleto = await pedir('POST', '/balance-loans', tokAdmin, {
+    ventaOrigenId: ventaOrigen, ventaDestinoId: ventaDestino, monto: 50000, allocations: [],
+  });
+  comprobar('5. préstamo que no se reparte completo en destino: 400', prestamoIncompleto.status === 400, `HTTP ${prestamoIncompleto.status} ${JSON.stringify(prestamoIncompleto.json?.error)}`);
+  sOrigen = await saldosVenta(ventaOrigen);
+  comprobar('5. …ninguno de los tres cambió el sin aplicar de origen (nada se escribió)', sOrigen.sinAplicar === 100000, JSON.stringify(sOrigen));
+
+  console.log('\n  Dos préstamos simultáneos sobre el mismo sin aplicar: solo uno pasa');
+  const allocC1 = repartoDe(await lineas(destinoC1), 100000);
+  const allocC2 = repartoDe(await lineas(destinoC2), 100000);
+  const [c1, c2] = await Promise.all([
+    pedir('POST', '/balance-loans', tokAdmin, { ventaOrigenId: ventaOrigenC, ventaDestinoId: destinoC1, monto: 100000, allocations: allocC1 }),
+    pedir('POST', '/balance-loans', tokAdmin, { ventaOrigenId: ventaOrigenC, ventaDestinoId: destinoC2, monto: 100000, allocations: allocC2 }),
+  ]);
+  const exitosos = [c1, c2].filter(r => r.status === 201).length;
+  comprobar('6. de los dos préstamos de 100.000 a la vez (solo hay 100.000 sin aplicar), pasa exactamente uno', exitosos === 1, `${c1.status} y ${c2.status}`);
+  const sOrigenC = await saldosVenta(ventaOrigenC);
+  comprobar('6. …el sin aplicar de origen queda en 0, nunca en negativo', sOrigenC.sinAplicar === 0, JSON.stringify(sOrigenC));
+
+  console.log('\n  Devolver un préstamo: efectivo, parcial, y de más');
+  const dev1 = await pedir('POST', `/balance-loans/${idPrestamo1}/repayments`, tokAdmin, { monto: 120000, fuente: 'efectivo' });
+  comprobar('7. devolver 120.000 en efectivo: 201', dev1.status === 201, `HTTP ${dev1.status} ${JSON.stringify(dev1.json?.error)}`);
+  const idDev1 = dev1.json?.data?.id;
+  sOrigen = await saldosVenta(ventaOrigen);
+  comprobar('7. …origen: sin aplicar 220.000, prestado pendiente 80.000', sOrigen.sinAplicar === 220000 && sOrigen.prestadoPendiente === 80000, JSON.stringify(sOrigen));
+
+  const pagosDestinoAntes = await admin.pagos_venta.count({ where: { venta_id: ventaDestino } });
+  const dev2 = await pedir('POST', `/balance-loans/${idPrestamo1}/repayments`, tokAdmin, { monto: 50000, fuente: 'efectivo' });
+  comprobar('8. devolver otros 50.000: 201', dev2.status === 201, `HTTP ${dev2.status} ${JSON.stringify(dev2.json?.error)}`);
+  const idDev2 = dev2.json?.data?.id;
+  const pagosDestinoDespues = await admin.pagos_venta.count({ where: { venta_id: ventaDestino } });
+  comprobar('8. …la devolución NO crea un abono en la venta de quien devuelve (regla: nunca ingreso nuevo de destino)',
+    pagosDestinoDespues === pagosDestinoAntes, `${pagosDestinoAntes} → ${pagosDestinoDespues}`);
+  sOrigen = await saldosVenta(ventaOrigen);
+  comprobar('8. …origen: sin aplicar 270.000, prestado pendiente 30.000', sOrigen.sinAplicar === 270000 && sOrigen.prestadoPendiente === 30000, JSON.stringify(sOrigen));
+
+  const devDeMas = await pedir('POST', `/balance-loans/${idPrestamo1}/repayments`, tokAdmin, { monto: 30001, fuente: 'efectivo' });
+  comprobar('9. devolver más del pendiente del préstamo (30.000): 400', devDeMas.status === 400, `HTTP ${devDeMas.status}`);
+
+  console.log('\n  Devolver con saldo de otra venta del mismo cliente (traslado)');
+  await pedir('POST', `/sales/${ventaDestino2}/payments`, tokAdmin, { amount: 90000 });
+  let sFuente = await saldosVenta(ventaDestino2);
+  comprobar('10. la otra venta de Y queda con 90.000 sin aplicar', sFuente.sinAplicar === 90000, JSON.stringify(sFuente));
+
+  const trasladoOtroCliente = await pedir('POST', `/balance-loans/${idPrestamo1}/repayments`, tokAdmin, {
+    monto: 10000, fuente: 'saldo', ventaFuenteId: ventaOrigen, // ventaOrigen es de X, pero quien devuelve es Y
+  });
+  comprobar('11. traslado desde una venta de OTRO cliente (no de quien devuelve): 400', trasladoOtroCliente.status === 400, `HTTP ${trasladoOtroCliente.status}`);
+
+  const traslado = await pedir('POST', `/balance-loans/${idPrestamo1}/repayments`, tokAdmin, { monto: 30000, fuente: 'saldo', ventaFuenteId: ventaDestino2 });
+  comprobar('12. traslado de 30.000 desde la otra venta de Y: 201 (completa el préstamo)', traslado.status === 201, `HTTP ${traslado.status} ${JSON.stringify(traslado.json?.error)}`);
+  const idDevTraslado = traslado.json?.data?.id;
+  sFuente = await saldosVenta(ventaDestino2);
+  sOrigen = await saldosVenta(ventaOrigen);
+  comprobar('12. …la venta fuente del traslado pierde esos 30.000 de su sin aplicar', sFuente.sinAplicar === 60000, JSON.stringify(sFuente));
+  comprobar('12. …origen: sin aplicar 300.000, prestado pendiente 0 (préstamo devuelto del todo)',
+    sOrigen.sinAplicar === 300000 && sOrigen.prestadoPendiente === 0, JSON.stringify(sOrigen));
+  sDestino = await saldosVenta(ventaDestino);
+  comprobar('12. …destino: repuesto del todo, vuelve a "abonado" (ya no "prestamo")',
+    sDestino.recibidoPrestamoPendiente === 0 && (await estadoVenta(ventaDestino)) === 'abonado', JSON.stringify(sDestino));
+  const loansOrigenRepuesto = await pedir('GET', `/sales/${ventaOrigen}/loans`, tokAdmin);
+  comprobar('12. …GET /sales/:id/loans de origen ya no lo lista (pendiente 0, sin nada que devolver/revertir)',
+    loansOrigenRepuesto.status === 200 && loansOrigenRepuesto.json?.data?.length === 0, JSON.stringify(loansOrigenRepuesto.json));
+  const loansRecibidosRepuesto = await pedir('GET', `/sales/${ventaDestino}/loans-received`, tokAdmin);
+  comprobar('12. …GET /sales/:id/loans-received de destino ya no lo lista (repuesto del todo)',
+    loansRecibidosRepuesto.status === 200 && loansRecibidosRepuesto.json?.data?.length === 0, JSON.stringify(loansRecibidosRepuesto.json));
+
+  console.log('\n  Revertir una devolución: solo la más reciente');
+  const revDev1Primero = await pedir('POST', `/cash-receipts/${idDev1}/revert`, tokAdmin, { motivo: 'Prueba: no es la más reciente' });
+  comprobar('13. revertir la devolución más antigua mientras hay una más nueva: 409', revDev1Primero.status === 409, `HTTP ${revDev1Primero.status}`);
+
+  const revTraslado = await pedir('POST', `/cash-receipts/${idDevTraslado}/revert`, tokAdmin, { motivo: 'Prueba: sí es la más reciente' });
+  comprobar('14. revertir el traslado (sí es la más reciente): 200', revTraslado.status === 200, `HTTP ${revTraslado.status} ${JSON.stringify(revTraslado.json?.error)}`);
+  sFuente = await saldosVenta(ventaDestino2);
+  sOrigen = await saldosVenta(ventaOrigen);
+  comprobar('14. …la venta fuente recupera los 30.000 trasladados', sFuente.sinAplicar === 90000, JSON.stringify(sFuente));
+  comprobar('14. …origen vuelve a prestado pendiente 30.000', sOrigen.prestadoPendiente === 30000, JSON.stringify(sOrigen));
+  sDestino = await saldosVenta(ventaDestino);
+  comprobar('14. …destino vuelve a "prestamo" (esos 30.000 ya no están repuestos)',
+    sDestino.recibidoPrestamoPendiente === 30000 && (await estadoVenta(ventaDestino)) === 'prestamo', JSON.stringify(sDestino));
+
+  console.log('\n  Revertir un préstamo con devoluciones vigentes');
+  const revPrestamoConDevoluciones = await pedir('POST', `/balance-loans/${idPrestamo1}/revert`, tokAdmin, { motivo: 'Prueba: aún tiene devoluciones vigentes' });
+  comprobar('15. revertir el préstamo con dos devoluciones vigentes: 409', revPrestamoConDevoluciones.status === 409, `HTTP ${revPrestamoConDevoluciones.status}`);
+
+  const revDev2 = await pedir('POST', `/cash-receipts/${idDev2}/revert`, tokAdmin, { motivo: 'Prueba' });
+  comprobar('16. revertir la devolución de 50.000 (ahora es la más reciente): 200', revDev2.status === 200, `HTTP ${revDev2.status} ${JSON.stringify(revDev2.json?.error)}`);
+  const revDev1 = await pedir('POST', `/cash-receipts/${idDev1}/revert`, tokAdmin, { motivo: 'Prueba' });
+  comprobar('17. revertir la devolución de 120.000 (ahora es la única vigente): 200', revDev1.status === 200, `HTTP ${revDev1.status} ${JSON.stringify(revDev1.json?.error)}`);
+
+  const revPrestamo1 = await pedir('POST', `/balance-loans/${idPrestamo1}/revert`, tokAdmin, { motivo: 'Prueba: ya sin devoluciones vigentes' });
+  comprobar('18. revertir el préstamo sin devoluciones vigentes: 200', revPrestamo1.status === 200, `HTTP ${revPrestamo1.status} ${JSON.stringify(revPrestamo1.json?.error)}`);
+  sOrigen = await saldosVenta(ventaOrigen);
+  sDestino = await saldosVenta(ventaDestino);
+  comprobar('18. …origen vuelve exactamente al estado de justo después del abono (sin aplicar 300.000, nada prestado)',
+    sOrigen.sinAplicar === 300000 && sOrigen.prestadoPendiente === 0, JSON.stringify(sOrigen));
+  comprobar('18. …destino pierde el aplicado del préstamo (aplicado 0, pendiente 300.000)',
+    sDestino.aplicado === 0 && sDestino.pendiente === 300000, JSON.stringify(sDestino));
+  comprobar('18. …destino vuelve a "credito" (el préstamo revertido ya no cuenta como recibido pendiente)',
+    sDestino.recibidoPrestamoPendiente === 0 && (await estadoVenta(ventaDestino)) === 'credito', JSON.stringify(sDestino));
+
+  console.log('\n  Anular un ingreso: sin usar sí, ya aplicado no');
+  await pedir('POST', `/sales/${ventaAnular}/payments`, tokAdmin, { amount: 20000 }); // sin aplicar puro
+  const ingresoLibre = await ultimoIngreso(ventaAnular);
+  const anularLibre = await pedir('POST', `/cash-receipts/${ingresoLibre.id}/anular`, tokAdmin, { motivo: 'Prueba: nunca se usó' });
+  comprobar('19. anular un ingreso sin aplicar ni prestar: 200', anularLibre.status === 200, `HTTP ${anularLibre.status} ${JSON.stringify(anularLibre.json?.error)}`);
+  const sAnular = await saldosVenta(ventaAnular);
+  comprobar('19. …su venta vuelve a sin aplicar 0', sAnular.sinAplicar === 0, JSON.stringify(sAnular));
+
+  const ingresoUsado = await admin.cash_receipts.findFirst({ where: { venta_id: ventaOrigen, tipo: 'abono' } }); // abono1, con 500.000 aplicados
+  const anularUsado = await pedir('POST', `/cash-receipts/${ingresoUsado.id}/anular`, tokAdmin, { motivo: 'Prueba: ya tiene aplicaciones' });
+  comprobar('20. anular un ingreso que ya se aplicó: 409', anularUsado.status === 409, `HTTP ${anularUsado.status}`);
+
+  console.log('\n  Alcance: cualquier asesor opera cualquier venta de su empresa (sin permiso por cliente)');
+  // Editar el permiso de un rol es `permissions.edit`, que solo tiene el superadmin (el admin de
+  // agencia solo puede verlo): sin esto, las dos PUT de abajo dan 403 en silencio y el asesor se
+  // queda con el 'own' de siempre, sin que la prueba se entere.
+  const correoSuper = await montarSuperadmin(A);
+  const tokSuper = await entrar(correoSuper);
+  const correoAsesor = `${A.slug}-asesor@prueba.local`;
+  await pedir('POST', '/users', tokAdmin, { firstName: 'Asesor', lastName: 'Prueba', email: correoAsesor, password: CLAVE, role: 'asesor', ...uniqueDoc() });
+  const actuales = (await pedir('GET', '/roles/asesor/permissions', tokAdmin)).json?.data || {};
+  const put1 = await pedir('PUT', '/roles/asesor/permissions', tokSuper, { permissions: { ...actuales, sales: { ...actuales.sales, view: 'own', edit: 'own' } } });
+  if (put1.status !== 200) throw new Error(`no se pudo poner edit:'own' al asesor: ${put1.status} ${JSON.stringify(put1.json)}`);
+  const tokAsesor = await entrar(correoAsesor);
+  // Una venta y un ingreso nuevos, ambos de `tokAdmin`: el asesor no los creó ni es su cliente. Si
+  // hubiera alcance por cliente o por quién creó la venta, anular esto fallaría.
+  const ventaAjena = await crear(clienteZ.id, { restaurantData: [servicio('Ajena', 10000)] });
+  await pedir('POST', `/sales/${ventaAjena}/payments`, tokAdmin, { amount: 5000 });
+  const ingresoAjeno = await ultimoIngreso(ventaAjena);
+  const anularAjeno = await pedir('POST', `/cash-receipts/${ingresoAjeno.id}/anular`, tokAsesor, { motivo: 'Prueba: no es mi venta, pero tengo permiso de editar ventas' });
+  comprobar('21. un asesor con «edit: own» (no «all») anula un ingreso de una venta que no es suya: 200',
+    anularAjeno.status === 200, `HTTP ${anularAjeno.status} ${JSON.stringify(anularAjeno.json?.error)}`);
+
+  const put2 = await pedir('PUT', '/roles/asesor/permissions', tokSuper, { permissions: { ...actuales, sales: { ...actuales.sales, view: 'none', edit: 'none' } } });
+  if (put2.status !== 200) throw new Error(`no se pudo poner edit:'none' al asesor: ${put2.status} ${JSON.stringify(put2.json)}`);
+  const tokAsesorSinPermiso = await entrar(correoAsesor);
+  const sinPermiso = await pedir('POST', '/balance-loans', tokAsesorSinPermiso, { ventaOrigenId: ventaOrigen, ventaDestinoId: ventaDestino, monto: 1000, allocations: [] });
+  comprobar('22. sin `sales.edit`: 403', sinPermiso.status === 403, `HTTP ${sinPermiso.status} ${JSON.stringify(sinPermiso.json?.error)}`);
+
+  console.log('\n  Aislamiento entre agencias (RLS)');
+  const saldosDesdeB = await pedir('GET', `/sales/${ventaOrigen}/saldos`, tokAdminB);
+  comprobar('23. otra agencia no ve los saldos de esta venta: 404', saldosDesdeB.status === 404, `HTTP ${saldosDesdeB.status}`);
+  const loansDesdeB = await pedir('GET', `/sales/${ventaOrigen}/loans`, tokAdminB);
+  comprobar('23. …ni sus préstamos: 404', loansDesdeB.status === 404, `HTTP ${loansDesdeB.status}`);
+  const loansRecibidosDesdeB = await pedir('GET', `/sales/${ventaDestino}/loans-received`, tokAdminB);
+  comprobar('23. …ni los préstamos que recibió: 404', loansRecibidosDesdeB.status === 404, `HTTP ${loansRecibidosDesdeB.status}`);
+  const prestamoDesdeB = await pedir('POST', '/balance-loans', tokAdminB, { ventaOrigenId: ventaOrigen, ventaDestinoId: ventaDestino, monto: 1000, allocations: [] });
+  comprobar('24. otra agencia no puede prestar sobre estas ventas (no son suyas): no 201', prestamoDesdeB.status !== 201, `HTTP ${prestamoDesdeB.status}`);
+
+  console.log('\n  Regla 5 · no se anula una venta con un préstamo pendiente (ventas propias, aisladas del resto del archivo)');
+  const anular = (ventaId, tok = tokAdmin) => pedir('POST', `/sales/${ventaId}/cancellation`, tok, { reason: 'Prueba de la regla 5' });
+  const vOrigen3 = await crear(clienteX.id, { restaurantData: [servicio('Origen 3', 400000)] });
+  const vDestino3 = await crear(clienteY.id, { restaurantData: [servicio('Destino 3', 300000)] });
+  await pedir('POST', `/sales/${vOrigen3}/payments`, tokAdmin, { amount: 400000 }); // sin allocations: queda todo sin aplicar
+  const prestamo3 = await pedir('POST', '/balance-loans', tokAdmin, {
+    ventaOrigenId: vOrigen3, ventaDestinoId: vDestino3, monto: 300000,
+    allocations: repartoDe(await lineas(vDestino3), 300000),
+  });
+  if (prestamo3.status !== 201) throw new Error(`alta de préstamo (regla 5): ${prestamo3.status} ${JSON.stringify(prestamo3.json?.error)}`);
+  const idPrestamo3 = prestamo3.json?.data?.id;
+
+  const anularOrigenConPendiente = await anular(vOrigen3);
+  comprobar('25. no se anula la venta que prestó, con el préstamo pendiente: 409',
+    anularOrigenConPendiente.status === 409, `HTTP ${anularOrigenConPendiente.status} ${JSON.stringify(anularOrigenConPendiente.json?.error)}`);
+  const anularDestinoConPendiente = await anular(vDestino3);
+  comprobar('25. …tampoco la que lo recibió: 409',
+    anularDestinoConPendiente.status === 409, `HTTP ${anularDestinoConPendiente.status} ${JSON.stringify(anularDestinoConPendiente.json?.error)}`);
+
+  // Un abono normal (aplicado o no) nunca bloqueó esto; solo el préstamo. Confirma el alcance acordado
+  // con el usuario (2026-12-13): la regla 5 solo protege la contabilidad entre las dos ventas del
+  // préstamo, no cualquier venta que haya recibido plata.
+  const vSoloAbono = await crear(clienteZ.id, { restaurantData: [servicio('Solo abono', 200000)] });
+  await pedir('POST', `/sales/${vSoloAbono}/payments`, tokAdmin, {
+    amount: 200000, allocations: repartoDe(await lineas(vSoloAbono), 200000),
+  });
+  const anularSoloAbono = await anular(vSoloAbono);
+  comprobar('25. una venta con un abono normal (sin préstamos) sí se anula: 200',
+    anularSoloAbono.status === 200, `HTTP ${anularSoloAbono.status} ${JSON.stringify(anularSoloAbono.json?.error)}`);
+
+  const dev3 = await pedir('POST', `/balance-loans/${idPrestamo3}/repayments`, tokAdmin, { monto: 300000, fuente: 'efectivo' });
+  if (dev3.status !== 201) throw new Error(`devolver el préstamo (regla 5): ${dev3.status} ${JSON.stringify(dev3.json?.error)}`);
+  const anularOrigenSaldado = await anular(vOrigen3);
+  comprobar('25. saldado el préstamo (pendiente 0, aunque el préstamo sigue `vigente`), la venta que prestó sí se anula: 200',
+    anularOrigenSaldado.status === 200, `HTTP ${anularOrigenSaldado.status} ${JSON.stringify(anularOrigenSaldado.json?.error)}`);
+  const anularDestinoSaldado = await anular(vDestino3);
+  comprobar('25. …y la que lo recibió también: 200',
+    anularDestinoSaldado.status === 200, `HTTP ${anularDestinoSaldado.status} ${JSON.stringify(anularDestinoSaldado.json?.error)}`);
+}
+
+ejecutar('Saldos, préstamos entre ventas y devoluciones (spec 071)', PREFIJO, main);

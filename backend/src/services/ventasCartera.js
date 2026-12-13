@@ -56,7 +56,7 @@ function ctesDeCredito(extraSql) {
         JOIN personas cp ON c.persona_id = cp.id
         WHERE v.deleted_at IS NULL
           AND v.status <> 'anulado'
-          AND (v.es_credito = true OR v.status IN ('credito', 'abonado'))
+          AND (v.es_credito = true OR v.status IN ('credito', 'abonado', 'prestamo'))
           ${extraSql}
       ),
       -- Tramo de cada crédito. Los liquidados no tienen tramo: ya no se cobran.
@@ -428,8 +428,9 @@ async function getClientCredits(clientId, { pagination, saleId, permissionScope,
         LEFT JOIN usuarios au ON au.id = v.usuario_id
         LEFT JOIN personas ap ON ap.id = au.persona_id
         LEFT JOIN LATERAL (
+          -- Spec 071: un pago revertido (de un préstamo revertido) no es dinero vigente.
           SELECT p.fecha_pago, p.monto FROM pagos_venta p
-          WHERE p.venta_id = pc.venta_id
+          WHERE p.venta_id = pc.venta_id AND p.estado = 'vigente'
           ORDER BY p.fecha_pago DESC LIMIT 1
         ) ult ON true
         WHERE NOT pc.liquidada

@@ -20,24 +20,19 @@ function lineCaps(line) {
 }
 
 /**
- * Comprueba un reparto contra el monto del abono y lo que cabe en cada servicio.
+ * Comprueba un reparto contra el monto del INGRESO (spec 071: lo que el cliente transfirió, no
+ * necesariamente lo que se aplica ya) y lo que cabe en cada servicio.
  *
  * `lines` es un `Map` de id de línea → `{ name, supplierCap, agencyCap, paidSupplier, paidAgency }`, con lo ya
- * abonado por los otros abonos. `allowUnallocated` (solo al cobrar una venta ya creada, no en el alta) admite un
- * abono sin repartir cuando a ningún servicio le falta nada. Devuelve el reparto limpio (céntimos, sin filas en cero) o lanza:
- * 422 si la forma o la suma no cuadran, 400 si una línea no es de la venta o se pasa de su tope.
+ * abonado por los otros abonos. Un reparto vacío o ausente es válido siempre — antes (spec 069) solo se admitía
+ * sin repartir del todo para una venta antigua sin hueco (`allowUnallocated && noGapLeft`); ahora dejar algo (o
+ * todo) sin aplicar es la regla general, así que `allowUnallocated` ya no cambia el resultado — se mantiene
+ * como parámetro por los llamadores que ya lo pasan. Devuelve el reparto limpio (céntimos, sin filas en cero) o
+ * lanza: 422 si la forma no cuadra o el reparto suma más que el ingreso, 400 si una línea no es de la venta o
+ * se pasa de su tope.
  */
 function checkAllocations({ amount, allocations, lines, allowUnallocated = false }) {
-  // Sin nada que le falte a ningún servicio, lo pendiente es lo no desglosado de una venta antigua (su total pasa
-  // de la suma de sus servicios): no cabe en ninguna línea, así que ese abono va sin repartir. Con hueco en algún
-  // servicio, el reparto sigue siendo obligatorio, aunque además quede algo sin desglosar: ese pago se registra en
-  // dos abonos, uno repartido y otro sin repartir (decisión del usuario, revisión de la 069).
-  const noGapLeft = [...lines.values()].every(l => l.supplierCap - l.paidSupplier <= 0 && l.agencyCap - l.paidAgency <= 0);
-  if (allowUnallocated && noGapLeft && (!Array.isArray(allocations) || allocations.length === 0)) return [];
-  if (!Array.isArray(allocations) || allocations.length === 0) {
-    throw new AppError('Reparte el abono entre los servicios de la venta', 422, 'VALIDATION_ERROR',
-      [{ field: 'allocations', message: 'Falta el reparto del abono' }]);
-  }
+  if (!Array.isArray(allocations) || allocations.length === 0) return [];
 
   const vistas = new Set();
   const limpio = [];
@@ -68,11 +63,13 @@ function checkAllocations({ amount, allocations, lines, allowUnallocated = false
     limpio.push({ lineId, supplierAmount: supplier, agencyAmount: agency });
   }
 
+  // Spec 071: el reparto puede sumar MENOS que el ingreso (lo que falte pasa a sin aplicar) pero
+  // nunca más — eso sería repartir plata que no entró.
   const repartido = aCentimos(limpio.reduce((s, a) => s + a.supplierAmount + a.agencyAmount, 0));
-  if (repartido !== aCentimos(amount)) {
+  if (repartido > aCentimos(amount)) {
     throw new AppError(
-      `El reparto suma ${pesos(repartido)} y el abono es de ${pesos(amount)}`, 422, 'VALIDATION_ERROR',
-      [{ field: 'allocations', message: 'El reparto no cuadra con el monto del abono' }]);
+      `El reparto suma ${pesos(repartido)} y el ingreso es de ${pesos(amount)}`, 422, 'VALIDATION_ERROR',
+      [{ field: 'allocations', message: 'El reparto no puede sumar más que el ingreso' }]);
   }
   return limpio;
 }
@@ -93,7 +90,9 @@ async function loadLineBalances(tx, ventaId) {
     }),
     tx.sale_payment_allocations.groupBy({
       by: ['detalle_venta_id'],
-      where: { detalle_venta: { venta_id: Number(ventaId) } },
+      // Spec 071: el reparto de un pago `revertido` (de un préstamo revertido) no cuenta como
+      // abonado — la fila no se borra, pero deja de ocupar el tope del servicio.
+      where: { detalle_venta: { venta_id: Number(ventaId) }, pagos_venta: { estado: 'vigente' } },
       _sum: { supplier_amount: true, agency_amount: true },
     }),
   ]);

@@ -234,7 +234,7 @@ class StatsService {
     // algo por cobrar", y las condiciones que se quitan eran redundantes.
     const vigencia = `
       v.deleted_at IS NULL
-      AND v.status IN ('credito', 'abonado')
+      AND v.status IN ('credito', 'abonado', 'prestamo')
       ${extraSql}`;
 
     // Spec 070: lo que falta de cada servicio sale del reparto real de los abonos (spec 069). A cada servicio le
@@ -556,7 +556,7 @@ class StatsService {
           FROM ventas v
           WHERE v.deleted_at IS NULL
             AND v.status <> 'anulado'
-            AND (v.es_credito = true OR v.status IN ('credito', 'abonado'))
+            AND (v.es_credito = true OR v.status IN ('credito', 'abonado', 'prestamo'))
             AND v.fecha_vence_credito IS NOT NULL
             AND v.fecha_vence_credito::date < (now() AT TIME ZONE 'America/Bogota')::date
             AND app_sale_pending_balance(v.monto_total, v.monto_pagado_credito) > 0

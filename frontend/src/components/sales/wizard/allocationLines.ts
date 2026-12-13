@@ -98,17 +98,17 @@ export function paymentsWithoutLine(
 }
 
 /**
- * El primer abono del asistente cuyo reparto ya no vale, o `null`. Un abono deja de valer si no tiene reparto (un
- * borrador de antes de la spec 069), si su suma no es su monto o si después se cambió o quitó un servicio.
+ * El primer abono del asistente cuyo reparto ya no vale, o `null`. Spec 071: un abono puede quedar sin repartir, o
+ * repartido solo en parte — lo que sobra queda sin aplicar en la venta, no es un error. Sigue siendo un problema que
+ * el reparto sume MÁS que el monto transferido, o que apunte a un servicio que ya no está.
  */
 export function wizardAllocationProblem(form: WizardFormData): string | null {
   const payments = form.payments || [];
   for (const [i, p] of payments.entries()) {
     const n = `El abono ${i + 1}`;
     const items = p.allocations || [];
-    if (items.length === 0) return `${n} no está repartido entre los servicios: quítalo y vuelve a agregarlo`;
     const suma = cents(items.reduce((s, a) => s + cents(a.supplierAmount) + cents(a.agencyAmount), 0));
-    if (suma !== cents(p.amount)) return `${n} no cuadra con su reparto: quítalo y vuelve a agregarlo`;
+    if (suma > cents(p.amount)) return `${n} no cuadra con su reparto: quítalo y vuelve a agregarlo`;
   }
   // Los topes, contra todos los abonos juntos.
   const lines = new Map(wizardAllocationLines(form).map((l) => [l.key, l]));

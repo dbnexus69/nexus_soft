@@ -5,18 +5,21 @@ export {
   updateRolePermissions, getRolePermissions, getMyPermissions, getRolesSchema,
 } from './users';
 export {
-  listClients, getClient, createClient, updateClient, toggleClientStatus, suggestDestinations,
+  listClients, getClient, createClient, updateClient, toggleClientStatus, suggestDestinations, getClientBalances,
 } from './clients';
 export {
   listResponsables, getResponsable, createResponsable, updateResponsable, setResponsableStatus,
 } from './responsables';
 export {
   listSales, getSale, getCreditPortfolio, getClientCredits, getSaleProducts, getSaleProductsByCategory, createSale, updateSale, voidSale,
-  registerPayment, deletePayment, getSalePayments, getSalePaymentLines,
+  registerPayment, getSalePayments, getSalePaymentLines, getSaleBalances, getSaleLoans, getReceivedLoans,
   uploadProductVoucher, listProductVouchers, getProductVoucherUrl, deleteProductVoucher,
   sendVoucher, getVoucherUrl, updateReviewStatus,
   getLineForCorrection, correctLine, listCorrections,
 } from './sales';
+export {
+  createLoan, repayLoan, revertLoan, voidReceipt, revertReceipt,
+} from './balances';
 export {
   listSaleDrafts, getSaleDraft, createSaleDraft, updateSaleDraft, deleteSaleDraft,
 } from './saleDrafts';

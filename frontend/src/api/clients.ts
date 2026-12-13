@@ -1,5 +1,5 @@
 import api from './client';
-import type { Client } from '../types';
+import type { Client, ClientBalances } from '../types';
 import type { Pagina, Recurso } from './tipos';
 
 export async function listClients(params: Record<string, unknown>) {
@@ -32,5 +32,11 @@ export async function toggleClientStatus(id: number, status?: Client['status']) 
 /** Sugerencias de destino de preferencia: de toda la agencia, hasta 10 (spec 017). */
 export async function suggestDestinations(search: string) {
   const res = await api.get<Recurso<string[]>>('/clients/destinations', { params: { search } });
+  return res.data.data;
+}
+
+/** Spec 071: el disponible y el pendiente de recuperar del cliente, sumado entre todas sus ventas. */
+export async function getClientBalances(id: number) {
+  const res = await api.get<Recurso<ClientBalances>>(`/clients/${id}/saldos`);
   return res.data.data;
 }

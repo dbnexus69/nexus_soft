@@ -17,6 +17,7 @@ const ETIQUETA_ESTADO: Record<Sale["status"], string> = {
   credito: "En Crédito",
   abonado: "Abonado",
   pagado: "Finalizado",
+  prestamo: "Préstamo pendiente",
   anulado: "Anulado",
 };
 

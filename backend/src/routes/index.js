@@ -16,5 +16,7 @@ router.use('/config', require('./config.routes'));
 router.use('/stats', require('./stats.routes'));
 router.use('/quotes', require('./quotes.routes'));
 router.use('/notifications', require('./notifications.routes'));
+router.use('/balance-loans', require('./balanceLoans.routes'));
+router.use('/cash-receipts', require('./cashReceipts.routes'));
 
 module.exports = router;

@@ -70,7 +70,7 @@ import { Step1Client } from "./steps/Step1Client";
 import { Step2Products } from "./steps/Step2Products";
 import { Step3Payment } from "./steps/Step3Payment";
 import { ProductFormsModal, PRODUCT_MAP } from "./wizard";
-import { formatSaleId } from "../../utils/formatters";
+import { formatSaleId, formatCurrency } from "../../utils/formatters";
 import * as api from "../../api";
 import type { VentaCreada } from "../../api/sales";
 import { MAX_PRODUCT_VOUCHERS } from "../../types";
@@ -512,10 +512,22 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId, serverD
           `Conserva esos archivos: habrá que adjuntarlos otra vez.`
         );
       }
+      // Spec 071: si se cobró más de lo que se repartió al crearla, el sobrante queda sin aplicar
+      // en la propia venta — la respuesta de crear no lo dice, así que se pide aparte. Solo si hubo
+      // algún abono inicial: si no, nunca puede haber sin aplicar.
+      let avisoSaldo = "";
+      if (saleData.payments?.length) {
+        try {
+          const { sinAplicar } = await api.getSaleBalances(creada.id);
+          if (sinAplicar > 0) avisoSaldo = `; quedaron ${formatCurrency(sinAplicar)} sin aplicar en esta venta`;
+        } catch {
+          // El aviso es informativo: si falla, la venta ya quedó bien creada.
+        }
+      }
       onSuccess(
         (subidos > 0
           ? `${venta} registrada con ${subidos} ${subidos === 1 ? "voucher" : "vouchers"}`
-          : `${venta} registrada`) + (enviadoA ? `; voucher enviado a ${enviadoA}` : "")
+          : `${venta} registrada`) + (enviadoA ? `; voucher enviado a ${enviadoA}` : "") + avisoSaldo
       );
       onClose();
     } catch (err: any) {

@@ -170,9 +170,13 @@ const updateSaleSchema = z.object({
 }).passthrough();
 
 const registerPaymentSchema = z.object({
-  amount: z.coerce.number().positive('El monto debe ser mayor que cero'),
-  // Vacío solo vale si a ningún servicio le falta nada (venta antigua sin desglose): lo decide `checkAllocations`.
-  allocations: z.array(allocationSchema).max(MAX_ALLOCATIONS),
+  // Spec 071: o se registra un ingreso nuevo (`amount`/`isTotal`) o se aplica el sin aplicar de un
+  // ingreso ya existente de la misma venta (`ingresoId`) — nunca los dos, nunca ninguno.
+  amount: z.coerce.number().positive('El monto debe ser mayor que cero').optional(),
+  ingresoId: z.string().uuid('El id del ingreso no es válido').optional(),
+  // Vacío o ausente: el ingreso queda sin aplicar (spec 071, no hace falta repartirlo ya); lo decide
+  // `checkAllocations` — nunca puede sumar más que lo disponible.
+  allocations: z.array(allocationSchema).max(MAX_ALLOCATIONS).optional(),
   isTotal: z.boolean().optional(),
   // Nombre o id del método de pago: el servicio acepta las dos formas.
   method: z.union([z.string(), z.number()]).nullable().optional(),
@@ -180,6 +184,9 @@ const registerPaymentSchema = z.object({
   // `currentPaidAmount` y `saleTotal` estaban declarados aquí y el servicio los
   // usaba para calcular el estado de cobro. Se retiraron de la lógica por ser
   // cifras de dinero decididas por el cliente; el contrato deja de anunciarlas.
+}).refine(d => Boolean(d.ingresoId) !== Boolean(d.amount || d.isTotal), {
+  message: 'Manda "amount" (o "isTotal") para un ingreso nuevo, o "ingresoId" para aplicar uno ya existente — nunca los dos ni ninguno',
+  path: ['ingresoId'],
 });
 
 // Sin contar los espacios de los lados, que se quitan: «   a» no es un motivo.
@@ -204,7 +211,7 @@ const correctLineSchema = z.object({
 // ── Filtros por query del listado y de la cartera ──────────────────────────
 // Un parámetro vacío (`?status=`) es lo mismo que no mandarlo.
 const opcional = (esquema) => z.preprocess(v => (v === '' ? undefined : v), esquema.optional());
-const ESTADOS_VENTA = ['credito', 'abonado', 'pagado', 'anulado'];
+const ESTADOS_VENTA = ['credito', 'abonado', 'pagado', 'prestamo', 'anulado'];
 const busqueda = opcional(z.string().trim().max(100, 'La búsqueda no puede pasar de 100 caracteres'));
 
 /**
@@ -259,4 +266,8 @@ module.exports = {
   registerPaymentSchema,
   voidSaleSchema,
   reviewStatusSchema,
+  // Spec 071: el reparto de un préstamo es el mismo de un abono (lineId ya existente), reusado por
+  // `schemas/balances.schema.js` en vez de duplicar la forma.
+  allocationSchema,
+  MAX_ALLOCATIONS,
 };

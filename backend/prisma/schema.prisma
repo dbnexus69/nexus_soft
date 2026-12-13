@@ -56,6 +56,8 @@ model clientes {
   ventas           ventas[]
   cotizaciones     cotizaciones[]
   cliente_destinos cliente_destinos[]
+  /// Spec 071: ingresos (abonos y devoluciones) de los que este cliente es la parte que paga.
+  cash_receipts    cash_receipts[]
   empresa_id       Int                @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
   empresas         empresas           @relation(fields: [empresa_id], references: [id])
 
@@ -274,6 +276,8 @@ model empresas {
   correcciones_venta        correcciones_venta[]
   vouchers_linea            vouchers_linea[]
   sale_payment_allocations  sale_payment_allocations[]
+  cash_receipts             cash_receipts[]
+  balance_loans             balance_loans[]
 }
 
 enum EstadoEmpresa {
@@ -369,6 +373,7 @@ model metodos_pago {
   pagos_venta            pagos_venta[]
   tarjetas_agencia       tarjetas_agencia[]
   ventas                 ventas[]
+  cash_receipts          cash_receipts[]
   empresa_id             Int                      @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
   empresas               empresas                 @relation(fields: [empresa_id], references: [id])
 
@@ -391,14 +396,118 @@ model pagos_venta {
   ventas         ventas        @relation(fields: [venta_id], references: [id])
   /// Spec 069: a qué servicios fue y en qué partes. Vacío en los abonos anteriores («sin repartir»).
   allocations    sale_payment_allocations[]
+  /// Spec 071: de qué ingreso (plata/saldo propio de esta venta) sale esta aplicación. Nulo en el
+  /// legado y en una aplicación financiada por un préstamo (`prestamo_id`) — nunca los dos a la vez.
+  ingreso_id     String?
+  cash_receipts  cash_receipts? @relation(fields: [ingreso_id], references: [id])
+  /// Spec 071: si esta aplicación viene de un préstamo de otra venta — columna propia, redundante a
+  /// propósito con `balance_loans.pago_id` (que es la misma pareja de filas en sentido contrario):
+  /// así se llega de pago a préstamo y de préstamo a pago sin una consulta inversa. Las dos se
+  /// escriben juntas, en la misma transacción (`balanceLoans.js::prestarSaldo`, tarea 5 del plan).
+  prestamo_id    Int?
+  prestamoQueFinancia balance_loans? @relation("PagoFinanciadoPorPrestamo", fields: [prestamo_id], references: [id])
+  /// Spec 071: nada se borra; una aplicación que un préstamo revertido deja sin efecto queda
+  /// `revertido`, no desaparece. El legado y lo demás quedan en `vigente` por el default.
+  estado         String        @default("vigente")
+  /// Spec 071: el préstamo que esta aplicación generó, si esta venta fue el destino de uno — la
+  /// relación inversa de `balance_loans.pago_id`.
+  prestamoGenerado balance_loans? @relation("PrestamoGeneraAplicacion")
 
   empresa_id Int      @default(dbgenerated("COALESCE(NULLIF(current_setting('app.empresa_id', true), '')::int, 1)"))
   empresas   empresas @relation(fields: [empresa_id], references: [id])
 
-  // Necesario para la clave ajena compuesta de `sale_payment_allocations` (spec 069).
+  // Necesario para la clave ajena compuesta de `sale_payment_allocations` (spec 069) y de
+  // `balance_loans.pago_id` (spec 071).
   @@unique([id, empresa_id])
   @@index([empresa_id])
   @@index([venta_id])
+  @@index([ingreso_id])
+  @@index([prestamo_id])
+}
+
+/// Dinero que entró a la agencia para una venta y que esa venta retiene hasta que se aplica o se
+/// presta a otra (spec 071). `tipo`: `abono` (el cliente paga su propia venta), `devolucion_prestamo`
+/// (devuelve en efectivo lo que su venta prestó) o `traslado_saldo` (la devolución sale del sin
+/// aplicar de OTRA venta de quien devuelve, no de plata nueva). Nada se borra: anular deja
+/// `estado = 'anulado'` con su motivo.
+model cash_receipts {
+  id               String    @id
+  cliente_id       Int
+  clientes         clientes  @relation(fields: [cliente_id], references: [id])
+  venta_id         Int
+  ventas           ventas    @relation("VentaDelIngreso", fields: [venta_id], references: [id])
+  tipo             String
+  /// Solo en `traslado_saldo`: de qué otra venta de quien devuelve sale el saldo trasladado.
+  venta_origen_id  Int?
+  ventaOrigen      ventas?   @relation("VentaOrigenDelTraslado", fields: [venta_origen_id], references: [id])
+  /// Solo en `devolucion_prestamo`/`traslado_saldo`: a qué préstamo va esta devolución.
+  prestamo_id      Int?
+  balance_loans    balance_loans? @relation("DevolucionDelPrestamo", fields: [prestamo_id], references: [id])
+  monto            Decimal   @db.Decimal(14, 2)
+  metodo_pago_id   Int?
+  metodos_pago     metodos_pago? @relation(fields: [metodo_pago_id], references: [id])
+  referencia       String?
+  fecha            DateTime  @default(now())
+  estado           String    @default("vigente")
+  anulado_at       DateTime?
+  anulado_por_id   Int?
+  anuladoPor       usuarios? @relation("IngresoAnuladoPor", fields: [anulado_por_id], references: [id])
+  motivo_anulacion String?
+  creado_por_id    Int?
+  creadoPor        usuarios? @relation("IngresoCreadoPor", fields: [creado_por_id], references: [id])
+  creado_at        DateTime  @default(now())
+  pagos_venta      pagos_venta[]
+
+  empresa_id Int      @default(dbgenerated("NULLIF(current_setting('app.empresa_id', true), '')::integer"))
+  empresas   empresas @relation(fields: [empresa_id], references: [id])
+
+  // Necesario para la clave ajena compuesta de `pagos_venta.ingreso_id`.
+  @@unique([id, empresa_id])
+  @@index([empresa_id])
+  @@index([cliente_id])
+  @@index([venta_id])
+  @@index([venta_origen_id])
+  @@index([prestamo_id])
+}
+
+/// Un préstamo saca dinero del sin aplicar de `venta_origen_id` y lo aplica a servicios de
+/// `venta_destino_id` (spec 071): `pago_id` es esa aplicación, con su reparto de siempre (spec 069).
+/// No es un ingreso nuevo, por eso no genera su propia fila en `cash_receipts`. Revertirlo deja
+/// `estado = 'revertido'`, nunca se borra, y exige que no tenga devoluciones vigentes primero.
+model balance_loans {
+  id                Int       @id @default(autoincrement())
+  venta_origen_id   Int
+  ventaOrigen       ventas    @relation("VentaOrigenDelPrestamo", fields: [venta_origen_id], references: [id])
+  venta_destino_id  Int
+  ventaDestino      ventas    @relation("VentaDestinoDelPrestamo", fields: [venta_destino_id], references: [id])
+  monto             Decimal   @db.Decimal(14, 2)
+  /// La aplicación en la venta destino que este préstamo creó (reparto de siempre, spec 069).
+  /// Redundante a propósito con `pagos_venta.prestamo_id` — ver el comentario de ahí. Sin FK en la
+  /// base hacia `pagos_venta` (formaría un ciclo con la de allá); la integridad la da la app.
+  pago_id           String    @unique
+  pagoAplicado      pagos_venta @relation("PrestamoGeneraAplicacion", fields: [pago_id], references: [id])
+  estado            String    @default("vigente")
+  revertido_at      DateTime?
+  revertido_por_id  Int?
+  revertidoPor      usuarios? @relation("PrestamoRevertidoPor", fields: [revertido_por_id], references: [id])
+  motivo_reversion  String?
+  creado_por_id     Int?
+  creadoPor         usuarios? @relation("PrestamoCreadoPor", fields: [creado_por_id], references: [id])
+  creado_at         DateTime  @default(now())
+  /// Devoluciones (en efectivo o por traslado de saldo) vinculadas a este préstamo.
+  devoluciones      cash_receipts[] @relation("DevolucionDelPrestamo")
+  /// Aplicaciones financiadas por este préstamo — por diseño, siempre una sola (la de `pagoAplicado`);
+  /// lista porque `pagos_venta.prestamo_id` no es `@unique` en el esquema.
+  pagosFinanciados  pagos_venta[] @relation("PagoFinanciadoPorPrestamo")
+
+  empresa_id Int      @default(dbgenerated("NULLIF(current_setting('app.empresa_id', true), '')::integer"))
+  empresas   empresas @relation(fields: [empresa_id], references: [id])
+
+  // Necesario para la clave ajena compuesta de `cash_receipts.prestamo_id` y de `pagos_venta.prestamo_id`.
+  @@unique([id, empresa_id])
+  @@index([empresa_id])
+  @@index([venta_origen_id])
+  @@index([venta_destino_id])
 }
 
 /// Reparto de un abono del cliente entre los servicios de su venta (spec 069): cuánto fue al proveedor (hasta el
@@ -1267,6 +1376,12 @@ model usuarios {
   vouchers_linea     vouchers_linea[]
   correcciones_venta correcciones_venta[]
 
+  /// Spec 071: ingresos que este usuario anuló o creó, y préstamos que revirtió o creó.
+  ingresosAnulados cash_receipts[] @relation("IngresoAnuladoPor")
+  ingresosCreados  cash_receipts[] @relation("IngresoCreadoPor")
+  prestamosRevertidos balance_loans[] @relation("PrestamoRevertidoPor")
+  prestamosCreados    balance_loans[] @relation("PrestamoCreadoPor")
+
   @@unique([id, empresa_id])
   @@unique([empresa_id, numero])
   @@index([empresa_id])
@@ -1325,6 +1440,15 @@ model ventas {
   vouchers_venta     vouchers_venta[]
   cotizaciones       cotizaciones[]
   correcciones_venta correcciones_venta[]
+
+  /// Spec 071: ingresos recibidos para esta venta (abonos, y devoluciones de préstamo que entran aquí).
+  ingresosRecibidos    cash_receipts[] @relation("VentaDelIngreso")
+  /// Spec 071: traslados de saldo que salieron de esta venta hacia el préstamo de otra.
+  trasladosOriginados  cash_receipts[] @relation("VentaOrigenDelTraslado")
+  /// Spec 071: préstamos que esta venta hizo a otras (salen de su sin aplicar).
+  prestamosHechos      balance_loans[] @relation("VentaOrigenDelPrestamo")
+  /// Spec 071: préstamos que esta venta recibió de otras (entran como aplicado).
+  prestamosRecibidos   balance_loans[] @relation("VentaDestinoDelPrestamo")
 
   @@unique([empresa_id, numero])
   // Necesario para que otras tablas puedan apuntar a esta fila con su empresa
@@ -1523,6 +1647,9 @@ enum SaleStatus {
   credito
   abonado
   pagado
+  /// Recibió un préstamo de otra venta (spec 071) que su cliente todavía no repone, aunque sus
+  /// propios servicios ya estén del todo repartidos — `estadoSegunPago` lo antepone a `pagado`.
+  prestamo
   anulado
 }
 

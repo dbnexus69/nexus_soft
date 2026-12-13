@@ -44,7 +44,7 @@ async function creditNotices(alcance, ahora, dias) {
   const filtro = Prisma.sql`
         WHERE v.deleted_at IS NULL
           AND v.status <> 'anulado'
-          AND (v.es_credito = true OR v.status IN ('credito', 'abonado'))
+          AND (v.es_credito = true OR v.status IN ('credito', 'abonado', 'prestamo'))
           AND v.fecha_vence_credito IS NOT NULL
           AND v.fecha_vence_credito::date <= ${hoy}::date + ${dias}::int
           AND app_sale_pending_balance(v.monto_total, v.monto_pagado_credito) > 0

@@ -23,8 +23,11 @@ const { idPorNombre } = require('../utils/idPorNombre');
 const { insensitiveEquals } = require('../utils/insensitiveEquals');
 const { consumeSaleDraft } = require('./saleDrafts');
 const {
-  loadLineBalances, allocatePayment, linesResponse, ALLOCATIONS_SELECT, allocationsResponse,
+  loadLineBalances, allocatePayment, checkAllocations, writeAllocations,
+  linesResponse, ALLOCATIONS_SELECT, allocationsResponse,
 } = require('./paymentAllocations');
+const { registrarIngreso } = require('./cashReceipts');
+const { saldosVenta, validarTope, prestamosOrigenVigentes, prestamosDestinoVigentes } = require('./balances');
 
 /**
  * La fecha anterior de una venta nueva y la de sus abonos (spec 047), o `null` si la venta es de hoy.
@@ -415,27 +418,56 @@ class SalesService {
         tipoDocumento: (v) => productValidation.tipoDocumento(v, catalogos),
       });
 
-      // Los abonos, en un solo viaje. Un método que no consta se guarda como NULL (ya se comprobó que existe).
-      if (payments.length) {
-        const filasPago = payments.map((p, i) => ({
-          id: uuidv4(), venta_id: ventaId,
-          ...(backdate ? { fecha_pago: backdate.paymentDates[i] } : {}),
-          monto: aCentimos(p.amount),
-          metodo_pago_id: metodosDeAbono.get(Number(p.method)) ?? null,
-          referencia: p.reference || null,
-        }));
-        await tx.pagos_venta.createMany({ data: filasPago });
+      // Spec 071: `app_validar_tope_venta` (dentro de `registrarIngreso`, más abajo) lee
+      // `ventas.monto_total` tal cual está en la fila — y hasta aquí todavía es el valor provisional
+      // del cuerpo de la petición, no el que acaba de salir de sumar los productos recién escritos.
+      // Sin este recálculo, un `total` del cliente que no cuadrara con los productos dejaría pasar (o
+      // rechazaría de más) un ingreso por el motivo equivocado. El segundo recálculo, al final de este
+      // bloque, sigue haciendo falta: ese ya refleja los pagos.
+      if (payments.length) await recalcularVenta(tx, ventaId);
 
-        // Spec 069: cada abono, repartido entre los servicios recién escritos. El asistente nombra cada servicio
-        // por su lista y posición en el cuerpo (`lineRef`), y `escribirProductos` dejó en él su `_generatedId`.
+      // Los abonos: primero el ingreso (lo que de verdad transfirió el cliente), después —si el
+      // reparto no lo deja todo sin aplicar— la aplicación a los servicios recién escritos. Un
+      // método que no consta se guarda como NULL (ya se comprobó que existe).
+      if (payments.length) {
         const lineas = await loadLineBalances(tx, ventaId);
         for (const [i, p] of payments.entries()) {
+          const montoIngreso = aCentimos(p.amount);
+          const ingreso = await registrarIngreso(tx, {
+            ventaId, clienteId: Number(clientId),
+            monto: montoIngreso,
+            metodoPagoId: metodosDeAbono.get(Number(p.method)) ?? null,
+            referencia: p.reference || null,
+            actorId: asesorPedido ?? alcance.user?.id ?? null,
+            ...(backdate ? { fecha: backdate.paymentDates[i] } : {}),
+          });
+
+          // El asistente nombra cada servicio por su lista y posición en el cuerpo (`lineRef`), y
+          // `escribirProductos` dejó en él su `_generatedId` (spec 069).
           const allocations = (p.allocations || []).map(a => ({
             lineId: body[a?.lineRef?.field]?.[a?.lineRef?.index]?._generatedId,
             supplierAmount: a.supplierAmount,
             agencyAmount: a.agencyAmount,
           }));
-          await allocatePayment(tx, { paymentId: filasPago[i].id, amount: filasPago[i].monto, allocations, lines: lineas });
+          const limpio = checkAllocations({ amount: montoIngreso, allocations, lines: lineas });
+          const montoAplicado = aCentimos(limpio.reduce((s, a) => s + a.supplierAmount + a.agencyAmount, 0));
+          if (montoAplicado > 0) {
+            const idPago = uuidv4();
+            await tx.pagos_venta.create({
+              data: {
+                id: idPago, venta_id: ventaId,
+                ...(backdate ? { fecha_pago: backdate.paymentDates[i] } : {}),
+                monto: montoAplicado,
+                ingreso_id: ingreso.id,
+              },
+            });
+            await writeAllocations(tx, idPago, limpio);
+            for (const a of limpio) {
+              const l = lineas.get(a.lineId);
+              l.paidSupplier = aCentimos(l.paidSupplier + a.supplierAmount);
+              l.paidAgency = aCentimos(l.paidAgency + a.agencyAmount);
+            }
+          }
         }
       }
 
@@ -588,7 +620,8 @@ class SalesService {
           comisionistas: { include: { personas: true } },
           responsables: { include: { personas: true } },
           metodos_pago: true,
-          pagos_venta: { include: { metodos_pago: true, allocations: ALLOCATIONS_SELECT } }
+          // Spec 071: un pago `revertido` (de un préstamo revertido) no es dinero vigente de la venta.
+          pagos_venta: { where: { estado: 'vigente' }, include: { metodos_pago: true, allocations: ALLOCATIONS_SELECT } }
         }
       }),
       // Inventario: solo productos de primer nivel. Los hijos de un plan
@@ -677,6 +710,39 @@ class SalesService {
     // Anular otra vez solo añadiría un segundo "[ANULADA]" a las observaciones.
     if (venta.status === 'anulado') throw new BadRequestError('La venta ya está anulada');
 
+    // Spec 071, regla 5 (alcance acordado con el usuario 2026-12-13): anular esta venta mientras
+    // prestó o recibió un préstamo vigente corrompería la contabilidad de la OTRA venta (su sin
+    // aplicar/prestado pendiente quedaría apuntando a una venta que ya no cuenta para nada). Un abono
+    // normal, aplicado o no, no bloquea — la lectura literal de la regla ("ingresos, aplicaciones")
+    // habría impedido anular casi cualquier venta que haya recibido plata, sin ninguna forma de
+    // deshacer una aplicación normal (solo existen reversiones para préstamos y devoluciones).
+    const prestamosDeEstaVenta = await prisma.balance_loans.findMany({
+      where: { estado: 'vigente', OR: [{ venta_origen_id: id }, { venta_destino_id: id }] },
+      select: { id: true, monto: true },
+    });
+    if (prestamosDeEstaVenta.length > 0) {
+      // Un préstamo sigue `vigente` para siempre salvo que se revierta —ni devolverlo del todo le
+      // cambia el estado—, así que bloquear por `estado` solo habría impedido anular incluso un
+      // préstamo ya saldado. Lo que de verdad importa es si le queda algo PENDIENTE (misma resta que
+      // `prestamosOrigen.sql`/`prestamosDestino.sql`): monto menos sus devoluciones vigentes.
+      const devueltos = await prisma.cash_receipts.groupBy({
+        by: ['prestamo_id'],
+        where: {
+          prestamo_id: { in: prestamosDeEstaVenta.map((p) => p.id) },
+          tipo: { in: ['devolucion_prestamo', 'traslado_saldo'] },
+          estado: 'vigente',
+        },
+        _sum: { monto: true },
+      });
+      const devueltoPorPrestamo = new Map(devueltos.map((d) => [d.prestamo_id, Number(d._sum.monto) || 0]));
+      const quedaPendiente = prestamosDeEstaVenta.some(
+        (p) => Number(p.monto) - (devueltoPorPrestamo.get(p.id) || 0) > 0,
+      );
+      if (quedaPendiente) {
+        throw new ConflictError('Esta venta tiene un préstamo pendiente con otra venta: devuélvelo o revierte el préstamo antes de anularla');
+      }
+    }
+
     // Los importes no se tocan: el estado basta. La comisión pendiente deja de
     // contar porque el acumulado y la liquidación excluyen las anuladas
     // (`commissions.service.js`), y una sola regla ahí no puede desincronizarse
@@ -692,16 +758,18 @@ class SalesService {
     return { message: 'Venta anulada correctamente' };
   }
 
-  async registerPayment(id, { amount, isTotal, method, reference, allocations }, alcance = {}) {
+  async registerPayment(id, { amount, isTotal, method, reference, allocations, ingresoId }, alcance = {}) {
     await ventaVisible(id, alcance, { paraEscribir: true });
     const { randomUUID } = require('crypto');
     // `method` llega como NOMBRE ("Efectivo"): así lo envía el modal de venta y
     // así se buscaba. Se acepta también el id, porque `createSale` sí usa el id
     // para el mismo campo y enviarlo aquí guardaba el pago sin método, en
     // silencio. Con las dos formas, ninguna de las dos convenciones pierde el
-    // dato mientras se unifican.
+    // dato mientras se unifican. Sin método si se aplica un ingreso ya existente
+    // (`ingresoId`): esta llamada no trae plata nueva, el método ya quedó en el
+    // ingreso original.
     let metodo_pago_id = null;
-    if (method !== undefined && method !== null && method !== '') {
+    if (!ingresoId && method !== undefined && method !== null && method !== '') {
       const comoId = Number(method);
       if (Number.isInteger(comoId) && comoId > 0) {
         const m = await prisma.metodos_pago.findUnique({ where: { id: comoId } });
@@ -723,36 +791,53 @@ class SalesService {
       await bloquearVenta(tx, id);
       const venta = await tx.ventas.findFirst({
         where: { id, deleted_at: null },
-        select: { monto_total: true, monto_pagado_credito: true, status: true },
+        select: { cliente_id: true, monto_total: true, monto_pagado_credito: true, status: true },
       });
       if (!venta) throw new NotFoundError('Venta no encontrada');
       if (venta.status === 'anulado') {
         throw new BadRequestError('No se pueden registrar pagos sobre una venta anulada');
       }
 
-      // `isTotal` significa "salda lo que queda", y cuánto queda lo sabe la base.
-      const pendiente = aCentimos(venta.monto_total - (venta.monto_pagado_credito || 0));
-      if (!(pendiente > 0)) throw new BadRequestError('La venta ya está pagada');
-      const monto = isTotal ? pendiente : aCentimos(amount);
-      if (!(monto > 0)) {
-        throw new BadRequestError('El monto del pago debe ser mayor que cero');
-      }
-      // El tope valía solo para `isTotal`: un pago manual mayor que la deuda se
-      // aceptaba y dejaba lo pagado por encima del total.
-      if (monto > pendiente) {
-        throw new BadRequestError(`El pago (${monto}) supera el saldo pendiente de la venta (${pendiente})`);
+      const lineas = await loadLineBalances(tx, id);
+      let montoParaReparto;
+      let idIngresoDeLaAplicacion;
+
+      if (ingresoId) {
+        // Spec 071: aplicar lo que ya está sin aplicar de esta venta — nada de plata nueva.
+        const ingreso = await tx.cash_receipts.findFirst({ where: { id: ingresoId, venta_id: id, estado: 'vigente' } });
+        if (!ingreso) throw new NotFoundError('El ingreso no existe o no es de esta venta');
+        ({ sinAplicar: montoParaReparto } = await saldosVenta(tx, id));
+        if (!(montoParaReparto > 0)) throw new BadRequestError('Esta venta no tiene sin aplicar para repartir');
+        idIngresoDeLaAplicacion = ingresoId;
+      } else {
+        // `isTotal` sigue siendo la comodidad de pantalla de siempre ("saldar todo"); ya no es un
+        // tope — eso lo decide `validarTope`, dentro de `registrarIngreso`, contra el total real.
+        const pendiente = aCentimos(venta.monto_total - (venta.monto_pagado_credito || 0));
+        if (isTotal && !(pendiente > 0)) throw new BadRequestError('La venta ya está pagada');
+        const monto = isTotal ? pendiente : aCentimos(amount);
+        if (!(monto > 0)) throw new BadRequestError('El monto del pago debe ser mayor que cero');
+        const ingreso = await registrarIngreso(tx, {
+          ventaId: id, clienteId: venta.cliente_id, monto, metodoPagoId: metodo_pago_id,
+          referencia: reference || null, actorId: alcance.user?.id ?? null,
+        });
+        montoParaReparto = monto;
+        idIngresoDeLaAplicacion = ingreso.id;
       }
 
-      const pago = await tx.pagos_venta.create({
-        data: { id: randomUUID(), venta_id: id, monto, metodo_pago_id, referencia: reference || null },
-      });
-      // Spec 069: el reparto entre servicios, comprobado contra lo que ya se abonó a cada uno (con la venta bloqueada).
-      const reparto = await allocatePayment(tx, {
-        paymentId: pago.id, amount: monto, allocations, lines: await loadLineBalances(tx, id),
-        // Una venta antigua sin desglose se cobra sin repartir; en el alta, el reparto es siempre obligatorio.
-        allowUnallocated: true,
-      });
-      pago.allocations = reparto;
+      // Spec 069: el reparto entre servicios, comprobado contra lo que ya se abonó a cada uno (con la venta
+      // bloqueada) — spec 071: puede sumar menos que `montoParaReparto`, nunca más.
+      const limpio = checkAllocations({ amount: montoParaReparto, allocations, lines: lineas });
+      const montoAplicado = aCentimos(limpio.reduce((s, a) => s + a.supplierAmount + a.agencyAmount, 0));
+
+      let pago = null;
+      if (montoAplicado > 0) {
+        pago = await tx.pagos_venta.create({
+          data: { id: randomUUID(), venta_id: id, monto: montoAplicado, ingreso_id: idIngresoDeLaAplicacion },
+        });
+        await writeAllocations(tx, pago.id, limpio);
+        await validarTope(tx, id);
+        pago.allocations = limpio;
+      }
 
       // El monto pagado y el estado salen de la suma de los pagos, no de un
       // acumulado que se va arrastrando y puede desviarse.
@@ -760,56 +845,29 @@ class SalesService {
       return { pago, actualizada };
     });
 
+    // `payment` es la aplicación, no el ingreso: si todo quedó sin aplicar (spec 071), no hay
+    // ninguna — el ingreso sí se registró, pero eso lo refleja `creditPaidAmount`/`status` igual.
+    // Pendiente de que la pantalla (tarea 9) sepa mostrar este caso.
     return {
       creditPaidAmount: resultado.actualizada.monto_pagado_credito,
       status: resultado.actualizada.status,
-      payment: {
+      payment: resultado.pago ? {
         id: resultado.pago.id,
         ...momentFields('date', resultado.pago.fecha_pago),
         amount: resultado.pago.monto,
         method: method || null,
-        reference: resultado.pago.referencia,
+        reference: reference || null,
         allocations: resultado.pago.allocations.map(a => ({
           lineId: a.lineId, supplierAmount: a.supplierAmount, agencyAmount: a.agencyAmount,
         })),
-      },
+      } : null,
     };
   }
 
-  async deletePayment(saleId, paymentId, alcance = {}) {
-    await ventaVisible(saleId, alcance, { paraEscribir: true });
-    // Borrar el registro de dinero que entró es del administrador, como marcar revisada (spec 039, H16).
-    if (alcanceDeEscritura(alcance) !== 'all') {
-      throw new ForbiddenError('Solo un administrador puede borrar un abono');
-    }
-    // Misma corrección que en `registerPayment`: la rama que aceptaba
-    // `currentPayments` y `saleTotal` del cuerpo dejaba que el cliente
-    // decidiera el estado de cobro resultante.
-    const actualizada = await prisma.transaccion(async (tx) => {
-      // El cerrojo primero, como al cobrar: si no, un cobro simultáneo deja el saldo calculado con datos viejos.
-      await bloquearVenta(tx, saleId);
-      const venta = await tx.ventas.findFirst({ where: { id: saleId, deleted_at: null }, select: { status: true } });
-      // Una venta pagada ya está cerrada; una revisada siempre lo está. La pantalla aplica la misma regla.
-      if (venta?.status === 'pagado') throw new BadRequestError('No se puede borrar un abono de una venta pagada');
-      // Una anulada conserva sus pagos: registran dinero que entró, y devolverlo es otra operación (`voidSale`).
-      if (venta?.status === 'anulado') throw new BadRequestError('No se puede borrar un abono de una venta anulada');
-      const pago = await tx.pagos_venta.findUnique({
-        where: { id: paymentId },
-        select: { id: true, venta_id: true },
-      });
-      if (!pago) throw new NotFoundError('Pago no encontrado');
-      if (pago.venta_id !== saleId) throw new BadRequestError('El pago no pertenece a esta venta');
-
-      await tx.pagos_venta.delete({ where: { id: paymentId } });
-      return recalcularVenta(tx, saleId);
-    });
-
-    return {
-      message: 'Pago eliminado',
-      creditPaidAmount: actualizada.monto_pagado_credito,
-      status: actualizada.status,
-    };
-  }
+  // `deletePayment` se quitó (spec 071): borrar un abono dejó de existir como operación. Un
+  // ingreso sin usar se anula (`cashReceipts.anularIngreso`) y un préstamo se revierte
+  // (`balanceLoans.revertirPrestamo`) — los dos, con motivo, nunca borran la fila. Endpoints en la
+  // tarea 7 del plan de la spec 071.
 
   /**
    * Editar la cabecera de una venta.
@@ -949,12 +1007,18 @@ class SalesService {
   async listPayments(saleId, alcance = {}) {
     await ventaVisible(saleId, alcance);
     // Los pagos de una venta eliminada tampoco se leen: era el último hueco
-    // por el que una venta borrada seguía asomando.
+    // por el que una venta borrada seguía asomando. Spec 071: un pago `revertido`
+    // (de un préstamo que se revirtió) tampoco — ya no es dinero vigente de la venta.
     const payments = await prisma.pagos_venta.findMany({
-      where: { venta_id: saleId, ventas: { deleted_at: null } },
+      where: { venta_id: saleId, estado: 'vigente', ventas: { deleted_at: null } },
       select: {
         id: true, fecha_pago: true, monto: true, referencia: true, metodos_pago: { select: { nombre: true } },
         allocations: ALLOCATIONS_SELECT,
+        // Spec 071: una aplicación nueva no guarda método ni referencia propios — viven en el
+        // ingreso (o en el préstamo) que la financió. El legado los sigue trayendo directo.
+        ingreso_id: true,
+        prestamo_id: true,
+        cash_receipts: { select: { referencia: true, metodos_pago: { select: { nombre: true } } } },
       },
       orderBy: { fecha_pago: 'asc' }
     });
@@ -963,10 +1027,47 @@ class SalesService {
       id: p.id,
       ...momentFields('date', p.fecha_pago),
       amount: p.monto,
-      method: p.metodos_pago?.nombre || null,
-      reference: p.referencia,
+      method: p.metodos_pago?.nombre || p.cash_receipts?.metodos_pago?.nombre || (p.prestamo_id ? 'Saldo de otra venta' : null),
+      reference: p.referencia ?? p.cash_receipts?.referencia ?? null,
       allocations: allocationsResponse(p.allocations),
     }));
+  }
+
+  /** Saldos de dinero de la venta (spec 071): aplicado, sin aplicar, prestado pendiente y pendiente. */
+  async saldosDeVenta(saleId, alcance = {}) {
+    await ventaVisible(saleId, alcance);
+    return prisma.transaccion(async (tx) => {
+      const venta = await tx.ventas.findFirst({ where: { id: saleId, deleted_at: null }, select: { id: true } });
+      if (!venta) throw new NotFoundError('Venta no encontrada');
+      return saldosVenta(tx, saleId);
+    });
+  }
+
+  /**
+   * Préstamos vigentes que esta venta prestó a otras, con algo todavía pendiente de reponer (spec
+   * 071): lo que el panel de saldo necesita para ofrecer «Devolver»/«Revertir» sobre un préstamo
+   * creado en una visita anterior, no solo el recién creado en la actual.
+   */
+  async prestamosDeVenta(saleId, alcance = {}) {
+    await ventaVisible(saleId, alcance);
+    return prisma.transaccion(async (tx) => {
+      const venta = await tx.ventas.findFirst({ where: { id: saleId, deleted_at: null }, select: { id: true } });
+      if (!venta) throw new NotFoundError('Venta no encontrada');
+      return prestamosOrigenVigentes(tx, saleId);
+    });
+  }
+
+  /**
+   * Préstamos vigentes que esta venta RECIBIÓ de otras, con algo todavía pendiente de reponer (spec
+   * 071): aquí vive el estado `prestamo`, así que es donde «Devolver»/«Revertir» se ofrecen.
+   */
+  async prestamosRecibidosDeVenta(saleId, alcance = {}) {
+    await ventaVisible(saleId, alcance);
+    return prisma.transaccion(async (tx) => {
+      const venta = await tx.ventas.findFirst({ where: { id: saleId, deleted_at: null }, select: { id: true } });
+      if (!venta) throw new NotFoundError('Venta no encontrada');
+      return prestamosDestinoVigentes(tx, saleId);
+    });
   }
 
   /**

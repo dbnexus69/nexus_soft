@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Modal } from '../../ui/Modal';
 import { Button } from '../../ui/Button';
-import { FormField, Select, Input } from '../../ui/Form';
+import { FormField, Select, Input, CurrencyInput } from '../../ui/Form';
 import { useData } from '../../../context/DataContext';
 import * as api from '../../../api';
 import { formatCurrency } from '../../../utils/formatters';
@@ -9,7 +9,7 @@ import { PaymentAllocationEditor } from '../payments/PaymentAllocationEditor';
 import { usePaymentLines } from '../payments/usePaymentLines';
 import { UnallocatedPaymentField } from '../payments/UnallocatedPaymentField';
 import {
-  type AllocationDraft, cents, draftProblem, draftToItems, draftTotal, formatPesos, onlyUnclassifiedLeft,
+  type AllocationDraft, cents, draftProblem, draftToItems, formatPesos, onlyUnclassifiedLeft,
 } from '../../../utils/paymentAllocation';
 
 export interface CreditoACobrar {
@@ -42,40 +42,43 @@ export function CollectPaymentDialog({
   onCobrado,
 }: CollectPaymentDialogProps) {
   const { data } = useData();
-  // Spec 069: el cobro se reparte por servicio entre proveedor y agencia; su monto es la suma del reparto.
+  // Spec 069: el cobro se reparte por servicio entre proveedor y agencia. Spec 071: el monto transferido se escribe
+  // aparte — el reparto puede sumar menos, y lo que sobra queda sin aplicar en la venta.
   const [reparto, setReparto] = useState<AllocationDraft>({});
+  const [montoTransferido, setMontoTransferido] = useState('');
   // Venta antigua sin desglose (decisión 5a): el monto se escribe directo y va sin repartir.
   const [unallocatedAmount, setUnallocatedAmount] = useState('');
   const [metodo, setMetodo] = useState('');
   const [referencia, setReferencia] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
   const abierto = credito !== null;
   const pendiente = credito?.pendingAmount ?? 0;
   const { lines, error: errorLineas, loaded: linesLoaded } = usePaymentLines(credito?.saleId ?? null, abierto);
   const unallocated = linesLoaded && onlyUnclassifiedLeft(lines);
-  const valor = unallocated ? cents(unallocatedAmount) : draftTotal(reparto);
+  const valor = unallocated ? cents(unallocatedAmount) : cents(montoTransferido);
 
   const cerrar = () => {
-    setReparto({}); setUnallocatedAmount(''); setMetodo(''); setReferencia(''); setError(null);
+    setReparto({}); setMontoTransferido(''); setUnallocatedAmount(''); setMetodo(''); setReferencia(''); setError(null); setAviso(null);
     onClose();
   };
 
+  // Sin tope contra `pendiente` (spec 071): lo transferido puede ser más de lo que esta venta
+  // necesita — el servidor recorta el reparto al pendiente real y lo que sobra queda sin aplicar
+  // en la venta, no se rechaza.
   const enviar = async () => {
     if (!credito) return;
     const problema = unallocated
       ? (valor > 0 ? null : 'Escribe el monto del cobro')
-      : draftProblem(lines, reparto);
+      : (valor > 0 ? draftProblem(lines, reparto, valor) : 'Escribe el monto transferido');
     if (problema) { setError(problema); return; }
-    if (valor > cents(pendiente)) {
-      setError(`El cobro supera lo pendiente, que son ${formatCurrency(pendiente)}.`);
-      return;
-    }
     setEnviando(true);
     setError(null);
+    setAviso(null);
     try {
-      await api.registerPayment(credito.saleId, {
+      const result = await api.registerPayment(credito.saleId, {
         amount: valor,
         allocations: unallocated ? [] : draftToItems(reparto).map(a => ({
           lineId: a.key, supplierAmount: a.supplierAmount, agencyAmount: a.agencyAmount,
@@ -84,7 +87,17 @@ export function CollectPaymentDialog({
         reference: referencia || undefined,
       });
       onCobrado();
-      cerrar();
+      // `result.payment` viene null si todo quedó sin aplicar (nada repartido todavía).
+      const aplicado = result.payment?.amount ?? 0;
+      const sinAplicarAhora = cents(valor - aplicado);
+      if (sinAplicarAhora > 0) {
+        // Se queda abierto para que el aviso se vea: cerrar de una ya se encargó `onCobrado` de
+        // refrescar la cartera, pero el sin aplicar solo se ve en el panel de saldos de la venta.
+        setAviso(`Se registró la transferencia de ${formatCurrency(valor)}. Quedaron ${formatCurrency(sinAplicarAhora)} sin aplicar en esta venta.`);
+        setReparto({}); setMontoTransferido(''); setUnallocatedAmount('');
+      } else {
+        cerrar();
+      }
     } catch (err: any) {
       setError(err?.response?.data?.error?.message || 'No se pudo registrar el cobro.');
     } finally {
@@ -118,16 +131,19 @@ export function CollectPaymentDialog({
           de esta venta.
         </p>
 
-        <div className="space-y-2">
-          {!unallocated && (
-            <p className="text-xs font-medium text-slate-600 dark:text-slate-300">Cuánto va al proveedor y cuánto a la agencia</p>
-          )}
+        <div className="space-y-3">
           {errorLineas ? (
             <p role="alert" className="text-xs font-medium text-red-600">{errorLineas}</p>
           ) : unallocated ? (
             <UnallocatedPaymentField value={unallocatedAmount} onChange={setUnallocatedAmount} pending={pendiente} disabled={enviando} />
           ) : (
-            <PaymentAllocationEditor lines={lines} value={reparto} onChange={setReparto} disabled={enviando} />
+            <>
+              <FormField label="Monto transferido" className="mb-0 sm:max-w-xs">
+                <CurrencyInput value={montoTransferido} onChange={setMontoTransferido} placeholder="0" disabled={enviando} />
+              </FormField>
+              <p className="text-xs font-medium text-slate-600 dark:text-slate-300">Cuánto va al proveedor y cuánto a la agencia</p>
+              <PaymentAllocationEditor lines={lines} value={reparto} onChange={setReparto} amount={valor} disabled={enviando} />
+            </>
           )}
         </div>
 
@@ -154,6 +170,9 @@ export function CollectPaymentDialog({
           />
         </FormField>
 
+        {aviso && (
+          <p role="status" className="text-sm font-medium text-amber-700 dark:text-amber-400">{aviso}</p>
+        )}
         {error && (
           <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
             {error}

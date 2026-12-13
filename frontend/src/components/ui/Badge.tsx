@@ -11,6 +11,9 @@ export const Badge = React.memo(function Badge({ variant, children, className = 
     pagado: "bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-400",
     abonado: "bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-400",
     credito: "bg-orange-100 text-orange-800 dark:bg-orange-500/20 dark:text-orange-400",
+    // Spec 071: recibió un préstamo de otra venta que su cliente todavía no repone. Distinto del
+    // resto para que no se confunda con «Finalizado» (verde) aunque sus propios servicios ya lo estén.
+    prestamo: "bg-purple-100 text-purple-800 dark:bg-purple-500/20 dark:text-purple-400",
     pendiente: "bg-orange-100 text-orange-800 dark:bg-orange-500/20 dark:text-orange-400",
     active: "bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-400",
     inactive: "bg-red-100 text-red-800 dark:bg-red-500/20 dark:text-red-400",

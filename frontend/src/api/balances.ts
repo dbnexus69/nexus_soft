@@ -1,0 +1,60 @@
+import api from './client';
+import type { Recurso } from './tipos';
+
+/** Un préstamo recién creado, con el reparto que se le aplicó a la venta destino (spec 071). */
+export interface LoanResult {
+  id: number;
+  ventaOrigenId: number;
+  ventaDestinoId: number;
+  monto: number;
+  allocations: Array<{ lineId: string; supplierAmount: number; agencyAmount: number }>;
+}
+
+/** Una devolución de préstamo recién registrada. */
+export interface RepaymentResult {
+  id: string;
+  prestamoId: number;
+  tipo: 'devolucion_prestamo' | 'traslado_saldo';
+  monto: number;
+}
+
+/** El resultado de anular un ingreso o revertir un préstamo/una devolución: solo cambia de estado. */
+export interface EstadoResult {
+  id: string | number;
+  estado: string;
+}
+
+/** Presta `monto` del sin aplicar de `ventaOrigenId` a `ventaDestinoId`, repartido entre sus servicios. */
+export async function createLoan(data: {
+  ventaOrigenId: number; ventaDestinoId: number; monto: number;
+  allocations: Array<{ lineId: string; supplierAmount: number; agencyAmount: number }>;
+}) {
+  const res = await api.post<Recurso<LoanResult>>('/balance-loans', data);
+  return res.data.data;
+}
+
+/** Revierte un préstamo vigente (sin devoluciones vigentes). */
+export async function revertLoan(id: number, motivo: string) {
+  const res = await api.post<Recurso<EstadoResult>>(`/balance-loans/${id}/revert`, { motivo });
+  return res.data.data;
+}
+
+/** Devuelve (parte de) un préstamo: en efectivo o con el saldo sin aplicar de otra venta de quien devuelve. */
+export async function repayLoan(id: number, data: {
+  monto: number; fuente: 'efectivo' | 'saldo'; metodoPagoId?: number; referencia?: string; ventaFuenteId?: number;
+}) {
+  const res = await api.post<Recurso<RepaymentResult>>(`/balance-loans/${id}/repayments`, data);
+  return res.data.data;
+}
+
+/** Anula un ingreso que todavía no se aplicó ni se prestó. */
+export async function voidReceipt(id: string, motivo: string) {
+  const res = await api.post<Recurso<EstadoResult>>(`/cash-receipts/${id}/anular`, { motivo });
+  return res.data.data;
+}
+
+/** Revierte una devolución, solo si es la más reciente de su préstamo. */
+export async function revertReceipt(id: string, motivo: string) {
+  const res = await api.post<Recurso<EstadoResult>>(`/cash-receipts/${id}/revert`, { motivo });
+  return res.data.data;
+}

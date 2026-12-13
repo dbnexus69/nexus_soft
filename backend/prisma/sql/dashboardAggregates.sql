@@ -18,35 +18,41 @@ SELECT
   COUNT(*)::int AS "totalOperations",
 
   -- Ingreso reconocido: completo si está pagada, proporcional a lo abonado si
-  -- está a medias.
+  -- está a medias. Una venta en `prestamo` (spec 071: recibió un préstamo que su
+  -- cliente no ha repuesto) oculta tras ese estado si, para SUS PROPIOS
+  -- servicios, ya pagó del todo, a medias o nada — por eso aquí se mira
+  -- `monto_pagado_credito` en vez de asumir una sola rama para `prestamo`.
   COALESCE(SUM(
     CASE
-      WHEN status = 'pagado' THEN ta_total
-      WHEN status = 'abonado' AND monto_total > 0
+      WHEN status = 'pagado' OR (status = 'prestamo' AND monto_pagado_credito >= monto_total) THEN ta_total
+      WHEN (status = 'abonado' OR status = 'prestamo') AND monto_total > 0
         THEN ta_total * (COALESCE(monto_pagado_credito, 0) / monto_total)
       ELSE 0
     END
   ), 0)::float AS "totalRevenue",
 
   COALESCE(SUM(
-    CASE WHEN status IN ('credito', 'abonado')
+    CASE WHEN status IN ('credito', 'abonado', 'prestamo')
          THEN app_sale_pending_balance(monto_total, monto_pagado_credito) ELSE 0 END
   ), 0)::float AS "pendingBalance",
 
-  COUNT(CASE WHEN status IN ('credito', 'abonado') THEN 1 END)::int AS "pendingCount",
+  COUNT(CASE WHEN status IN ('credito', 'abonado', 'prestamo') THEN 1 END)::int AS "pendingCount",
 
   COALESCE(SUM(
     CASE
-      WHEN status = 'pagado' THEN costo_proveedor_total
-      WHEN status = 'abonado' AND monto_total > 0
+      WHEN status = 'pagado' OR (status = 'prestamo' AND monto_pagado_credito >= monto_total) THEN costo_proveedor_total
+      WHEN (status = 'abonado' OR status = 'prestamo') AND monto_total > 0
         THEN costo_proveedor_total * (COALESCE(monto_pagado_credito, 0) / monto_total)
       ELSE 0
     END
   ), 0)::float AS "suppliersTotal",
 
-  COALESCE(SUM(CASE WHEN status = 'pagado'  THEN monto_total ELSE 0 END), 0)::float AS "paids",
-  COALESCE(SUM(CASE WHEN status = 'credito' THEN monto_total ELSE 0 END), 0)::float AS "credits",
-  COALESCE(SUM(CASE WHEN status = 'abonado' THEN monto_total ELSE 0 END), 0)::float AS "partPaids",
+  -- Cartera (gráfico de pagado/abonado/pendiente): una venta en `prestamo` se
+  -- cuenta en el cubo que de verdad le corresponde por sus propios pagos, no en
+  -- uno aparte — el préstamo es un asunto entre ventas, no de cobro al cliente.
+  COALESCE(SUM(CASE WHEN status = 'pagado' OR (status = 'prestamo' AND monto_pagado_credito >= monto_total) THEN monto_total ELSE 0 END), 0)::float AS "paids",
+  COALESCE(SUM(CASE WHEN status = 'credito' OR (status = 'prestamo' AND COALESCE(monto_pagado_credito, 0) <= 0) THEN monto_total ELSE 0 END), 0)::float AS "credits",
+  COALESCE(SUM(CASE WHEN status = 'abonado' OR (status = 'prestamo' AND monto_pagado_credito > 0 AND monto_pagado_credito < monto_total) THEN monto_total ELSE 0 END), 0)::float AS "partPaids",
 
   -- El año es el de Bogotá (spec 048), igual que la tendencia mensual: `creado_at` guarda la hora UTC sin zona,
   -- y en UTC una venta del 31 de diciembre desde las 19:00 contaba en el año siguiente.
@@ -57,13 +63,13 @@ SELECT
 
   -- Parte pendiente de cobro repartida entre coste de proveedor y TA.
   COALESCE(SUM(
-    CASE WHEN status IN ('credito', 'abonado') AND monto_total > 0
+    CASE WHEN status IN ('credito', 'abonado', 'prestamo') AND monto_total > 0
          THEN costo_proveedor_total * (app_sale_pending_balance(monto_total, monto_pagado_credito) / monto_total)
          ELSE 0 END
   ), 0)::float AS "creditProveedores",
 
   COALESCE(SUM(
-    CASE WHEN status IN ('credito', 'abonado') AND monto_total > 0
+    CASE WHEN status IN ('credito', 'abonado', 'prestamo') AND monto_total > 0
          THEN ta_total * (app_sale_pending_balance(monto_total, monto_pagado_credito) / monto_total)
          ELSE 0 END
   ), 0)::float AS "creditTa"

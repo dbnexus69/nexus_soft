@@ -1,0 +1,88 @@
+const prisma = require('../config/db');
+const { success } = require('../utils/apiResponse');
+const { prestarSaldo, revertirPrestamo } = require('../services/balanceLoans');
+const { registrarDevolucion, anularIngreso, revertirDevolucion } = require('../services/cashReceipts');
+
+/**
+ * Controladores de saldos, préstamos entre ventas y devoluciones (spec 071).
+ *
+ * Sin comprobación de alcance propio/ajeno: la spec es explícita en que no hay permisos por
+ * cliente, cualquier asesor de la empresa puede operar con cualquier venta o cliente suyo
+ * (`docs/specs/071-saldos-prestamos-y-devoluciones/spec.md`). El único control es el de
+ * `authorize('sales', 'edit'|'view')` en la ruta; el aislamiento entre agencias lo da RLS.
+ */
+
+const actorDe = (req) => (req.suplantacion ? null : req.user.id);
+
+exports.createLoan = async (req, res, next) => {
+  try {
+    const { ventaOrigenId, ventaDestinoId, monto, allocations } = req.validatedBody;
+    const resultado = await prisma.transaccion((tx) => prestarSaldo(tx, {
+      ventaOrigenId, ventaDestinoId, monto, allocations, actorId: actorDe(req),
+    }));
+    success(res, {
+      id: resultado.id,
+      ventaOrigenId: resultado.venta_origen_id,
+      ventaDestinoId: resultado.venta_destino_id,
+      // `monto` es `Decimal` (columna NUMERIC): sin `Number()`, `JSON.stringify` lo manda como texto.
+      monto: Number(resultado.monto),
+      allocations: resultado.allocations,
+    }, null, 201);
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.revertLoan = async (req, res, next) => {
+  try {
+    const id = parseInt(req.params.id);
+    const resultado = await prisma.transaccion((tx) => revertirPrestamo(tx, {
+      id, motivo: req.validatedBody.motivo, actorId: actorDe(req),
+    }));
+    success(res, { id: resultado.id, estado: resultado.estado });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.repayLoan = async (req, res, next) => {
+  try {
+    const prestamoId = parseInt(req.params.id);
+    const { monto, fuente, metodoPagoId, referencia, ventaFuenteId } = req.validatedBody;
+    const resultado = await prisma.transaccion((tx) => registrarDevolucion(tx, {
+      prestamoId, fuente, monto, metodoPagoId, referencia, ventaFuenteId, actorId: actorDe(req),
+    }));
+    success(res, {
+      id: resultado.id,
+      prestamoId: resultado.prestamo_id,
+      tipo: resultado.tipo,
+      monto: Number(resultado.monto),
+    }, null, 201);
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.voidReceipt = async (req, res, next) => {
+  try {
+    const id = req.params.id;
+    const resultado = await prisma.transaccion((tx) => anularIngreso(tx, {
+      id, motivo: req.validatedBody.motivo, actorId: actorDe(req),
+    }));
+    success(res, { id: resultado.id, estado: resultado.estado });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.revertReceipt = async (req, res, next) => {
+  try {
+    const id = req.params.id;
+    const resultado = await prisma.transaccion((tx) => revertirDevolucion(tx, {
+      id, motivo: req.validatedBody.motivo, actorId: actorDe(req),
+    }));
+    success(res, { id: resultado.id, estado: resultado.estado });
+  } catch (err) {
+    next(err);
+  }
+};

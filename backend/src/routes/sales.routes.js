@@ -45,9 +45,12 @@ router.patch('/:id/review-status', authorize('sales', 'edit'), validate(reviewSt
 // La anulación es un sub-recurso, no un verbo en la URL.
 router.post('/:id/cancellation', authorize('sales', 'delete'), validate(voidSaleSchema), salesController.voidSale);
 router.post('/:id/payments', authorize('sales', 'edit'), validate(registerPaymentSchema), salesController.registerPayment);
-router.delete('/:saleId/payments/:paymentId', authorize('sales', 'edit'), salesController.deletePayment);
+// DELETE se quitó (spec 071): un ingreso se anula y un préstamo se revierte, nunca se borran.
 router.get('/:id/payments', authorize('sales', 'view'), salesController.listPayments);
 router.get('/:id/payment-lines', authorize('sales', 'view'), salesController.listPaymentLines);
+router.get('/:id/saldos', authorize('sales', 'view'), salesController.saldos);
+router.get('/:id/loans', authorize('sales', 'view'), salesController.loans);
+router.get('/:id/loans-received', authorize('sales', 'view'), salesController.loansReceived);
 
 // Corregir un servicio (spec 045): su propio permiso (`sales.correct`), no `sales.edit`. Antes que
 // `/:id/products/:category`, aunque no chocan: las dos de la línea tienen otro número de segmentos o

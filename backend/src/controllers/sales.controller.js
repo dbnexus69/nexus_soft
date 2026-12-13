@@ -150,19 +150,7 @@ exports.registerPayment = async (req, res, next) => {
   }
 };
 
-// Excepción deliberada al 204 de los DELETE: borrar un pago recalcula el estado
-// y el monto pagado de la venta. Devolverlos evita que el cliente tenga que
-// volver a pedir la venta entera solo para enterarse.
-exports.deletePayment = async (req, res, next) => {
-  try {
-    const saleId = parseInt(req.params.saleId);
-    const paymentId = req.params.paymentId;
-    const result = await salesService.deletePayment(saleId, paymentId, alcanceDe(req));
-    success(res, result);
-  } catch (err) {
-    next(err);
-  }
-};
+// `deletePayment` se quitó (spec 071): ver el comentario en `sales.service.js`.
 
 exports.updateReviewStatus = async (req, res, next) => {
   try {
@@ -175,6 +163,38 @@ exports.updateReviewStatus = async (req, res, next) => {
 };
 
 // Spec 069: los servicios de la venta con lo ya abonado a proveedor y agencia, para repartir un abono.
+exports.saldos = async (req, res, next) => {
+  try {
+    const saleId = parseInt(req.params.id);
+    const data = await salesService.saldosDeVenta(saleId, alcanceDe(req));
+    success(res, data);
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Spec 071: préstamos vigentes que esta venta prestó, con algo pendiente de reponer.
+exports.loans = async (req, res, next) => {
+  try {
+    const saleId = parseInt(req.params.id);
+    const data = await salesService.prestamosDeVenta(saleId, alcanceDe(req));
+    success(res, data);
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Spec 071: préstamos vigentes que esta venta recibió, con algo pendiente de reponer.
+exports.loansReceived = async (req, res, next) => {
+  try {
+    const saleId = parseInt(req.params.id);
+    const data = await salesService.prestamosRecibidosDeVenta(saleId, alcanceDe(req));
+    success(res, data);
+  } catch (err) {
+    next(err);
+  }
+};
+
 exports.listPaymentLines = async (req, res, next) => {
   try {
     const saleId = parseInt(req.params.id);

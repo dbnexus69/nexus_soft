@@ -1,4 +1,5 @@
 const { NotFoundError } = require('../errors/AppError');
+const { recibidoPrestamoPendiente } = require('./balances');
 
 /**
  * El dinero de una venta lo calcula el servidor, nunca el cliente.
@@ -84,7 +85,13 @@ function datosFinancieros(x) {
  * `anulado` no sale de aquí: es una decisión del operador, no una consecuencia
  * de las cifras, y quien la toma es `voidSale`.
  */
-function estadoSegunPago(pagado, total) {
+/**
+ * Spec 071: `recibidoPendiente` (lo que esta venta recibió en préstamo de otra y su cliente todavía
+ * no repone) se antepone a lo que digan `pagado`/`total` — una venta no se cierra con una deuda
+ * ajena colgando, aunque sus propios servicios ya estén del todo repartidos.
+ */
+function estadoSegunPago(pagado, total, recibidoPendiente = 0) {
+  if (recibidoPendiente > 0) return 'prestamo';
   if (pagado >= total) return 'pagado';
   return pagado > 0 ? 'abonado' : 'credito';
 }
@@ -117,8 +124,10 @@ async function recalcularVenta(tx, ventaId) {
       where: { venta_id: id },
       _sum: { subtotal: true, ta: true, costo_proveedor: true, iva: true },
     }),
+    // Spec 071: un pago `revertido` (la aplicación de un préstamo que se revirtió) no cuenta como
+    // pagado — el legado, sin este campo, entra por el default `vigente` de la migración.
     tx.pagos_venta.aggregate({
-      where: { venta_id: id },
+      where: { venta_id: id, estado: 'vigente' },
       _sum: { monto: true },
     }),
   ]);
@@ -135,7 +144,8 @@ async function recalcularVenta(tx, ventaId) {
   };
 
   if (venta.status !== 'anulado') {
-    data.status = estadoSegunPago(monto_pagado_credito, monto_total);
+    const recibidoPendiente = await recibidoPrestamoPendiente(tx, id);
+    data.status = estadoSegunPago(monto_pagado_credito, monto_total, recibidoPendiente);
   }
 
   return tx.ventas.update({ where: { id }, data });
@@ -154,7 +164,17 @@ async function bloquearVenta(tx, ventaId) {
   await tx.$queryRaw`SELECT id FROM ventas WHERE id = ${Number(ventaId)} FOR UPDATE`;
 }
 
+/**
+ * Bloquea varias ventas, siempre en el mismo orden (ascendente de id) — spec 071: un préstamo o una
+ * devolución con saldo tocan dos ventas a la vez, y sin un orden fijo dos operaciones que las tocan
+ * al revés se podrían abrazar (cada una esperando el cerrojo que tiene la otra).
+ */
+async function bloquearVentas(tx, ids) {
+  const ordenadas = [...new Set(ids.filter(id => id != null))].sort((a, b) => a - b);
+  for (const id of ordenadas) await bloquearVenta(tx, id);
+}
+
 module.exports = {
-  recalcularVenta, estadoSegunPago, aCentimos, comisionNeta, precioProducto, bloquearVenta,
+  recalcularVenta, estadoSegunPago, aCentimos, comisionNeta, precioProducto, bloquearVenta, bloquearVentas,
   calcularIva, datosFinancieros, TASA_IVA,
 };

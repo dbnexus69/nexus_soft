@@ -61,7 +61,6 @@ export default function Sales() {
     handleUpdateSale: updateSale,
     handleVoidSale: voidSale,
     handleRegisterPayment: registerCreditPayment,
-    handleDeletePayment: deleteSalePayment,
     handleToggleReviewStatus: updateReviewStatus
   } = useSalesContext();
   const { fetchClients } = useClientsContext();
@@ -394,6 +393,7 @@ export default function Sales() {
                     <option value="pagado">Finalizado</option>
                     <option value="abonado">Abonado</option>
                     <option value="credito">En Crédito</option>
+                    <option value="prestamo">Préstamo pendiente</option>
                     <option value="anulado">Anulado</option>
                   </select>
                   <div className="flex flex-col gap-1 w-full lg:w-auto">
@@ -564,10 +564,8 @@ export default function Sales() {
         isOpen={isPaymentsOpen}
         onClose={() => setIsPaymentsOpen(false)}
         sale={paymentsSale}
-        puedeBorrarAbonos={scopeOf("sales", "edit") === "all"}
         onUpdateSale={updateSale}
         onRegisterPayment={(saleId, data) => registerCreditPayment(Number(saleId), data)}
-        onDeletePayment={(saleId, paymentId) => deleteSalePayment(saleId, paymentId)}
       />
 
       {/* ===== DETAIL MODAL (Ver Detalle) ===== */}

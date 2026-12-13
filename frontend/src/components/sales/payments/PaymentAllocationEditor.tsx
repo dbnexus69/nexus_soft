@@ -1,13 +1,15 @@
 import { CurrencyInput } from "../../ui/Form";
 import {
   type AllocationDraft, type AllocationLine,
-  cents, draftTotal, fillPending, formatPesos,
+  cents, draftTotal, fillPending, formatPesos, sinAplicar,
 } from "../../../utils/paymentAllocation";
 
 interface Props {
   lines: AllocationLine[];
   value: AllocationDraft;
   onChange: (next: AllocationDraft) => void;
+  /** Lo transferido (spec 071): el reparto puede sumar menos, nunca más. */
+  amount: number;
   /** El problema que impide enviar (`draftProblem`), si ya se mostró. */
   error?: string | null;
   disabled?: boolean;
@@ -15,12 +17,14 @@ interface Props {
 
 /**
  * El reparto de un abono entre los servicios de la venta (spec 069): por servicio, cuánto va al proveedor y cuánto a
- * la agencia (TA + IVA). El monto del abono es la suma; no se escribe aparte. Lo usan el asistente, la ventana de
+ * la agencia (TA + IVA). Spec 071: lo repartido ya no tiene que ser el monto completo transferido — lo que sobra
+ * queda «sin aplicar» en la venta, para repartirlo después o prestarlo a otra. Lo usan el asistente, la ventana de
  * abonos y el cobro desde la cartera.
  */
-export function PaymentAllocationEditor({ lines, value, onChange, error, disabled }: Props) {
+export function PaymentAllocationEditor({ lines, value, onChange, amount, error, disabled }: Props) {
   const total = draftTotal(value);
   const pendiente = cents(lines.reduce((s, l) => s + l.supplierPending + l.agencyPending, 0));
+  const sinRepartir = sinAplicar(amount, value);
 
   const set = (key: string, part: "supplier" | "agency", val: string) => {
     const actual = value[key] || { supplier: "", agency: "" };
@@ -87,20 +91,28 @@ export function PaymentAllocationEditor({ lines, value, onChange, error, disable
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {/* Saldar del todo es el caso frecuente: se ofrece hecho, con los céntimos exactos de cada parte. */}
+        {/* Saldar del todo es el caso frecuente: se ofrece hecho, con los céntimos exactos de cada parte.
+            Solo si lo transferido alcanza — si no, el reparto resultante superaría `amount`. */}
         <button
           type="button"
           onClick={() => onChange(fillPending(lines))}
-          disabled={disabled || pendiente <= 0}
+          disabled={disabled || pendiente <= 0 || pendiente > cents(amount)}
           className="text-xs font-semibold text-primary underline-offset-2 hover:underline disabled:opacity-50 dark:text-accent"
         >
           Saldar todo lo pendiente ({formatPesos(pendiente)})
         </button>
         <p className="text-sm text-slate-600 dark:text-slate-300">
-          Monto del abono{" "}
+          Repartido{" "}
           <span className="font-bold tabular-nums text-slate-900 dark:text-white">{formatPesos(total)}</span>
+          {" "}de {formatPesos(amount)} transferidos
         </p>
       </div>
+
+      {sinRepartir > 0 && !error && (
+        <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+          Sin aplicar: {formatPesos(sinRepartir)}. Queda disponible en esta venta para repartir después o prestar a otra.
+        </p>
+      )}
 
       {error && (
         <p role="alert" className="text-xs font-semibold text-red-600">{error}</p>

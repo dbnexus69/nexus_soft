@@ -882,6 +882,54 @@ export interface PaymentLine {
   paidAgency: number;
 }
 
+/** Saldos de dinero de una venta (spec 071, `GET /sales/:id/saldos`). */
+export interface SaleBalances {
+  total: number;
+  aplicado: number;
+  sinAplicar: number;
+  prestadoPendiente: number;
+  /** Lo que esta venta recibió en préstamo de otra y su cliente todavía no repone. */
+  recibidoPrestamoPendiente: number;
+  pendiente: number;
+  /** El ingreso de esta misma venta que todavía tiene sin aplicar, o `null` si no hay ninguno. */
+  ingresoDisponibleId: string | null;
+}
+
+/**
+ * Un préstamo vigente que una venta prestó a otra, con algo todavía pendiente de reponer (spec 071).
+ * `GET /sales/:id/loans` solo da los de esa venta como origen, para poder «Devolver»/«Revertir» uno
+ * creado en una visita anterior (antes solo vivía en memoria del navegador).
+ */
+export interface SaleLoanSummary {
+  id: number;
+  ventaDestinoId: number;
+  ventaDestinoNumero: number;
+  clienteId: number;
+  clienteName: string;
+  monto: number;
+  pendiente: number;
+}
+
+/**
+ * Un préstamo vigente que una venta RECIBIÓ de otra, con algo todavía pendiente de reponer (spec
+ * 071). `GET /sales/:id/loans-received` es el espejo de `SaleLoanSummary`/`GET /sales/:id/loans`: es
+ * donde vive el estado `prestamo`, así que es donde se ofrece «Devolver»/«Revertir».
+ */
+export interface ReceivedLoanSummary {
+  id: number;
+  ventaOrigenId: number;
+  ventaOrigenNumero: number;
+  clienteOrigenName: string;
+  monto: number;
+  pendiente: number;
+}
+
+/** Saldo disponible y pendiente de recuperar de un cliente, sumado entre todas sus ventas (spec 071). */
+export interface ClientBalances {
+  disponible: number;
+  pendienteRecuperar: number;
+}
+
 /**
  * Una línea de cotización: categoría, descripción y precio final (costo + ganancia + IVA).
  * `detalle` es el mismo objeto de categoría que usa el asistente de venta (`TicketData`,
@@ -940,7 +988,7 @@ export interface Sale {
   responsableName?: string;
   date: string;
   total: number;
-  status: "credito" | "abonado" | "pagado" | "anulado";
+  status: "credito" | "abonado" | "pagado" | "prestamo" | "anulado";
   category?: string;
   paymentMethod: string;
   observations?: string;

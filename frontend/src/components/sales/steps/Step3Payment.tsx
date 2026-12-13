@@ -15,7 +15,7 @@ import { saleStatusFromPayments, saleStatusLabel } from "../../../utils/saleStat
 import { PaymentAllocationEditor } from "../payments/PaymentAllocationEditor";
 import { wizardAllocationLines } from "../wizard/allocationLines";
 import {
-  type AllocationDraft, cents, draftProblem, draftToItems, draftTotal, fillPending, formatPesos,
+  type AllocationDraft, cents, draftProblem, draftToItems, fillPending, formatPesos,
 } from "../../../utils/paymentAllocation";
 
 interface Props { form: WizardFormData; set: SetField; data: AppData; errors: Record<string, string> }
@@ -39,8 +39,10 @@ export function Step3Payment({ form, set, data, errors }: Props) {
 
   // Local state for the new payment item being added
   const [payMethodId, setPayMethodId] = useState("");
-  // Spec 069: el abono se escribe repartido por servicio; su monto es la suma del reparto.
+  // Spec 069: el abono se reparte por servicio. Spec 071: el monto transferido se escribe aparte — el reparto puede
+  // sumar menos, y lo que sobra queda sin aplicar en la venta (no hay saldo a favor, se presta o se reparte después).
   const [allocDraft, setAllocDraft] = useState<AllocationDraft>({});
+  const [montoTransferido, setMontoTransferido] = useState("");
   const [payReference, setPayReference] = useState("");
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
   const [isTouched, setIsTouched] = useState(false);
@@ -54,9 +56,11 @@ export function Step3Payment({ form, set, data, errors }: Props) {
   // Lo que le falta a cada servicio, descontados los abonos ya agregados.
   const lines = wizardAllocationLines(form);
 
-  // Al elegir la forma de cobro, si aún no se repartió nada, se propone saldar todo (antes se rellenaba el monto).
+  // Al elegir la forma de cobro, si aún no se escribió nada, se propone saldar todo lo pendiente (antes se
+  // rellenaba solo el reparto; ahora el monto transferido es su propio campo).
   useEffect(() => {
-    if (payMethodId && draftTotal(allocDraft) === 0 && remaining > 0) {
+    if (payMethodId && !montoTransferido && remaining > 0) {
+      setMontoTransferido(String(cents(remaining)));
       setAllocDraft(fillPending(lines));
       setIsTouched(true);
     }
@@ -65,7 +69,8 @@ export function Step3Payment({ form, set, data, errors }: Props) {
   const validar = (): Record<string, string> => {
     const newErrors: Record<string, string> = {};
     if (!payMethodId) newErrors.method = "Seleccione una forma de cobro.";
-    const problema = draftProblem(lines, allocDraft);
+    const amt = cents(montoTransferido);
+    const problema = amt > 0 ? draftProblem(lines, allocDraft, amt) : "Escribe el monto transferido.";
     if (problema) newErrors.amount = problema;
     return newErrors;
   };
@@ -73,12 +78,12 @@ export function Step3Payment({ form, set, data, errors }: Props) {
   // Validación en vivo, una vez que se empezó a llenar.
   useEffect(() => {
     if (isTouched) setLocalErrors(validar());
-  }, [allocDraft, payMethodId, form.payments, isTouched]);
+  }, [allocDraft, montoTransferido, payMethodId, form.payments, isTouched]);
 
   const handleAddPayment = () => {
     setIsTouched(true);
     const newErrors = validar();
-    const amt = draftTotal(allocDraft);
+    const amt = cents(montoTransferido);
 
     if (Object.keys(newErrors).length > 0) {
       setLocalErrors(newErrors);
@@ -105,6 +110,7 @@ export function Step3Payment({ form, set, data, errors }: Props) {
     // Reset local inputs
     setPayMethodId("");
     setAllocDraft({});
+    setMontoTransferido("");
     setPayReference("");
     setPayDate("");
     setIsTouched(false);
@@ -250,11 +256,21 @@ export function Step3Payment({ form, set, data, errors }: Props) {
             </div>
 
             <div className="space-y-2">
-              <p className="text-xs font-medium text-slate-600 dark:text-slate-300">Reparto entre proveedor y agencia</p>
+              <FormField label="Monto transferido" className="max-w-xs">
+                <CurrencyInput
+                  value={montoTransferido}
+                  onChange={(v) => { setMontoTransferido(v); setIsTouched(true); }}
+                  placeholder="0"
+                />
+              </FormField>
+              <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                Reparto entre proveedor y agencia (no es obligatorio repartirlo todo: lo que sobre queda sin aplicar)
+              </p>
               <PaymentAllocationEditor
                 lines={lines}
                 value={allocDraft}
                 onChange={(next) => { setAllocDraft(next); setIsTouched(true); }}
+                amount={cents(montoTransferido)}
                 error={isTouched ? localErrors.amount : null}
               />
             </div>

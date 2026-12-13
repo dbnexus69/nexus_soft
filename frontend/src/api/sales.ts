@@ -1,5 +1,5 @@
 import api from './client';
-import type { Sale, PaymentRecord, PaymentLine, LineCorrection, CorrectionResult, CorrectionEntry, ProductVoucher } from '../types';
+import type { Sale, PaymentRecord, PaymentLine, SaleBalances, SaleLoanSummary, ReceivedLoanSummary, LineCorrection, CorrectionResult, CorrectionEntry, ProductVoucher } from '../types';
 import type { Pagina, Recurso } from './tipos';
 import type { ClienteEnCartera, Credito } from '../components/sales/credit/ClientCreditRow';
 import type { TotalesCartera } from '../components/sales/credit/aging';
@@ -75,13 +75,6 @@ export async function registerPayment(saleId: number, data: Record<string, unkno
   return res.data.data;
 }
 
-// Devuelve el estado recalculado de la venta (creditPaidAmount, status), no 204:
-// borrar un pago muta la venta y el cliente necesita el resultado.
-export async function deletePayment(saleId: number, paymentId: string, body?: Record<string, unknown>) {
-  const res = await api.delete(`/sales/${saleId}/payments/${paymentId}`, { data: body });
-  return res.data.data;
-}
-
 export async function getSalePayments(saleId: number) {
   const res = await api.get<Recurso<PaymentRecord[]>>(`/sales/${saleId}/payments`);
   return res.data.data;
@@ -90,6 +83,24 @@ export async function getSalePayments(saleId: number) {
 /** Spec 069: los servicios de la venta con lo ya abonado al proveedor y a la agencia, para repartir un abono. */
 export async function getSalePaymentLines(saleId: number) {
   const res = await api.get<Recurso<PaymentLine[]>>(`/sales/${saleId}/payment-lines`);
+  return res.data.data;
+}
+
+/** Spec 071: lo recibido, aplicado, sin aplicar, prestado pendiente y pendiente de la venta. */
+export async function getSaleBalances(saleId: number) {
+  const res = await api.get<Recurso<SaleBalances>>(`/sales/${saleId}/saldos`);
+  return res.data.data;
+}
+
+/** Spec 071: préstamos vigentes que esta venta prestó, con algo todavía pendiente de reponer. */
+export async function getSaleLoans(saleId: number) {
+  const res = await api.get<Recurso<SaleLoanSummary[]>>(`/sales/${saleId}/loans`);
+  return res.data.data;
+}
+
+/** Spec 071: préstamos vigentes que esta venta recibió, con algo todavía pendiente de reponer. */
+export async function getReceivedLoans(saleId: number) {
+  const res = await api.get<Recurso<ReceivedLoanSummary[]>>(`/sales/${saleId}/loans-received`);
   return res.data.data;
 }
 

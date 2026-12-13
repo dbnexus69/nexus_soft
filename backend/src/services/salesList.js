@@ -130,7 +130,8 @@ async function listSales({ pagination, search, status, asesorId, clientId, respo
               'monto', p.monto,
               'metodoPago', (SELECT json_build_object('nombre', mp.nombre) FROM metodos_pago mp WHERE mp.id = p.metodo_pago_id)
             ))
-            FROM pagos_venta p WHERE p.venta_id = v.id
+            -- Spec 071: un pago revertido (de un préstamo revertido) no es dinero vigente.
+            FROM pagos_venta p WHERE p.venta_id = v.id AND p.estado = 'vigente'
           ), '[]'::json) as "pagosVenta",
 
           COALESCE((
@@ -216,7 +217,7 @@ async function listSales({ pagination, search, status, asesorId, clientId, respo
 // en SQL sobre todas las ventas a crédito del cliente.
 //
 // Reglas (las mismas que aplicaba creditUtils):
-//   venta a crédito = es_credito OR status IN ('credito','abonado')
+//   venta a crédito = es_credito OR status IN ('credito','abonado','prestamo')
 //   pagada  -> pagado >= total
 //   parcial -> pagado > 0          (tiene prioridad sobre vencida)
 //   vencida -> vence < hoy

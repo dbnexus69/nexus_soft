@@ -1,17 +1,17 @@
 import { useState, useEffect, useRef } from "react";
-import { Trash2 } from "lucide-react";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
-import { Input, Select, FormField } from "../ui/Form";
+import { Input, Select, FormField, CurrencyInput } from "../ui/Form";
 import * as api from "../../api";
 import { formatSaleId, formatCurrency, formatDate, todayInBogota } from "../../utils/formatters";
 import { DatePicker } from "./forms/TicketForm";
 import { saleStatusFromPayments } from "../../utils/saleStatus";
-import { Sale, PaymentRecord } from "../../types";
+import { Sale, PaymentRecord, SaleBalances } from "../../types";
 import { PaymentAllocationEditor } from "./payments/PaymentAllocationEditor";
 import { usePaymentLines } from "./payments/usePaymentLines";
 import { UnallocatedPaymentField } from "./payments/UnallocatedPaymentField";
+import { SaleBalancePanel } from "./balances/SaleBalancePanel";
 import {
   type AllocationDraft, cents, draftProblem, draftToItems, draftTotal, formatPesos, onlyUnclassifiedLeft,
 } from "../../utils/paymentAllocation";
@@ -20,6 +20,7 @@ const ETIQUETA_ESTADO: Record<string, string> = {
   pagado: "Finalizada",
   abonado: "Abonada",
   credito: "Crédito",
+  prestamo: "Préstamo pendiente",
 };
 
 /**
@@ -32,12 +33,9 @@ interface SalePaymentsModalProps {
   isOpen: boolean;
   onClose: () => void;
   sale: Sale | null;
-  /** Editar ventas en 'all': el mismo permiso con el que el servidor deja borrar un abono. */
-  puedeBorrarAbonos: boolean;
   onUpdateSale?: (id: number, data: any) => void;
-  /** Spec 069: `{ amount, method, reference, allocations: [{ lineId, supplierAmount, agencyAmount }] }`. */
+  /** Spec 069/071: `{ amount, method, reference, allocations: [{ lineId, supplierAmount, agencyAmount }] }`. */
   onRegisterPayment: (saleId: number, data: Record<string, unknown>) => Promise<any>;
-  onDeletePayment: (saleId: number, paymentId: string) => Promise<void>;
 }
 
 /** Los servicios en una línea de texto: aquí son contexto, el reparto ya los lista uno por uno. */
@@ -56,22 +54,31 @@ export default function SalePaymentsModal({
   isOpen,
   onClose,
   sale: saleProp,
-  puedeBorrarAbonos,
   onUpdateSale,
   onRegisterPayment,
-  onDeletePayment,
 }: SalePaymentsModalProps) {
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [newPayment, setNewPayment] = useState({
     method: "Efectivo",
     reference: "",
   });
-  // Spec 069: el abono se escribe repartido por servicio; su monto es la suma del reparto.
+  // Spec 069: el abono se reparte por servicio. Spec 071: el monto transferido se escribe aparte — el reparto puede
+  // sumar menos, y lo que sobra queda sin aplicar en la venta (para repartir después o prestar a otra).
   const [reparto, setReparto] = useState<AllocationDraft>({});
+  const [montoTransferido, setMontoTransferido] = useState("");
   // Venta antigua sin desglose (decisión 5a): el monto se escribe directo y va sin repartir.
   const [unallocatedAmount, setUnallocatedAmount] = useState("");
   const [errorAbono, setErrorAbono] = useState<string | null>(null);
+  const [avisoAbono, setAvisoAbono] = useState<string | null>(null);
   const [registrando, setRegistrando] = useState(false);
+  // Spec 071: aplicar a esta misma venta lo que ya transfirió y quedó sin aplicar — no es plata nueva,
+  // así que viaja como `ingresoId` en vez de `amount`/`isTotal` (ver registerPaymentSchema).
+  const [aplicandoSaldo, setAplicandoSaldo] = useState(false);
+  const [repartoSaldo, setRepartoSaldo] = useState<AllocationDraft>({});
+  const [errorSaldo, setErrorSaldo] = useState<string | null>(null);
+  // `SaleBalancePanel` (préstamos) lleva su propio refresco interno; cambiarle la `key` es la forma de
+  // que vuelva a pedir los saldos cuando algo de aquí (aplicar o abonar) los cambió por fuera de él.
+  const [balancePanelKey, setBalancePanelKey] = useState(0);
   const [localCreditDueDate, setLocalCreditDueDate] = useState<string>("");
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
@@ -86,9 +93,15 @@ export default function SalePaymentsModal({
   // venta pasaba a la siguiente con ids de servicios que no son suyos (400 al registrar).
   useEffect(() => {
     setReparto({});
+    setMontoTransferido("");
     setUnallocatedAmount("");
     setNewPayment({ method: "Efectivo", reference: "" });
     setErrorAbono(null);
+    setAvisoAbono(null);
+    setAplicandoSaldo(false);
+    setRepartoSaldo({});
+    setErrorSaldo(null);
+    setBalancePanelKey(0);
   }, [isOpen, saleId]);
 
   // Sync payments, status and credit limits from pre-loaded sale data
@@ -123,6 +136,18 @@ export default function SalePaymentsModal({
       .catch(() => { /* se conserva lo que trajera el listado */ });
   }, [isOpen, saleId]);
 
+  // Spec 071: lo sin aplicar de esta venta, aunque venga de un abono registrado hace rato — sin esto
+  // no había dónde verlo de vuelta al reabrir «Abonos» (el aviso de `avisoAbono` es solo del instante).
+  const [saldos, setSaldos] = useState<SaleBalances | null>(null);
+  const refrescarSaldos = () => {
+    if (!saleId) return;
+    api.getSaleBalances(saleId).then(setSaldos).catch(() => { /* se queda sin este dato puntual */ });
+  };
+  useEffect(() => {
+    if (!isOpen || !saleId) { setSaldos(null); return; }
+    refrescarSaldos();
+  }, [isOpen, saleId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const totalSaleAmount = saleProp?.total || 0;
   const totalPaidAmount = payments.reduce((acc, p) => acc + p.amount, 0);
   const remainingBalance = totalSaleAmount - totalPaidAmount;
@@ -136,7 +161,7 @@ export default function SalePaymentsModal({
   //
   // La regla es la del backend (`saleStatusFromPayments`), para que la interfaz
   // no anuncie un estado distinto del que va a quedar guardado.
-  const estado = saleStatusFromPayments(totalPaidAmount, totalSaleAmount);
+  const estado = saleStatusFromPayments(totalPaidAmount, totalSaleAmount, saldos?.recibidoPrestamoPendiente ?? 0);
 
   if (!isOpen || !saleProp) return null;
 
@@ -146,22 +171,21 @@ export default function SalePaymentsModal({
   // Con el estado de los abonos recién leídos, no con el de la fila del listado, que puede llevar minutos en memoria.
   const canAddPayment = remainingBalance > 0 && estado !== "pagado";
   const unallocated = linesLoaded && onlyUnclassifiedLeft(lines);
-  const paymentAmount = unallocated ? cents(unallocatedAmount) : draftTotal(reparto);
+  const paymentAmount = unallocated ? cents(unallocatedAmount) : cents(montoTransferido);
 
   // Sin abono optimista: el reparto lo comprueba el servidor contra lo ya abonado a cada servicio, y un rechazo
-  // tiene que decir por qué en lugar de hacer desaparecer la fila.
+  // tiene que decir por qué en lugar de hacer desaparecer la fila. Spec 071: ya no hay tope contra el saldo
+  // restante de la venta aquí — lo transferido puede ser más de lo que se reparte ahora, y lo que sobra queda sin
+  // aplicar (el servidor lo valida contra el total real de la venta, no esta pantalla).
   const handleAddPayment = async () => {
     const problema = unallocated
       ? (paymentAmount > 0 ? null : "Escribe el monto del abono")
-      : draftProblem(lines, reparto);
+      : (paymentAmount > 0 ? draftProblem(lines, reparto, paymentAmount) : "Escribe el monto transferido");
     if (problema) { setErrorAbono(problema); return; }
     const amount = paymentAmount;
-    if (amount > cents(remainingBalance)) {
-      setErrorAbono(`El abono supera el saldo restante de ${formatCurrency(remainingBalance)}.`);
-      return;
-    }
     setRegistrando(true);
     setErrorAbono(null);
+    setAvisoAbono(null);
     try {
       const result = await onRegisterPayment(sale.id, {
         amount,
@@ -171,16 +195,28 @@ export default function SalePaymentsModal({
           lineId: a.key, supplierAmount: a.supplierAmount, agencyAmount: a.agencyAmount,
         })),
       });
-      const nombres = new Map(lines.map(l => [l.key, l.name]));
-      const pago: PaymentRecord = {
-        ...result.payment,
-        allocations: (result.payment?.allocations || []).map((a: any) => ({ ...a, lineName: nombres.get(a.lineId) })),
-      };
-      setPayments(prev => [...prev, pago]);
+      // Spec 071: si todo quedó sin aplicar (p. ej. nada repartido todavía), el servidor no crea ninguna
+      // aplicación — `payment` viene null. El ingreso sí se registró; no hay fila que agregar a esta lista.
+      if (result.payment) {
+        const nombres = new Map(lines.map(l => [l.key, l.name]));
+        const pago: PaymentRecord = {
+          ...result.payment,
+          allocations: (result.payment.allocations || []).map((a: any) => ({ ...a, lineName: nombres.get(a.lineId) })),
+        };
+        setPayments(prev => [...prev, pago]);
+      }
+      const aplicado = result.payment?.amount ?? 0;
+      const sinAplicarAhora = cents(amount - aplicado);
+      setAvisoAbono(sinAplicarAhora > 0
+        ? `Se registró la transferencia de ${formatCurrency(amount)}. Quedaron ${formatCurrency(sinAplicarAhora)} sin aplicar en esta venta.`
+        : null);
       setNewPayment({ method: "Efectivo", reference: "" });
       setReparto({});
+      setMontoTransferido("");
       setUnallocatedAmount("");
       recargarLineas();
+      refrescarSaldos();
+      setBalancePanelKey(k => k + 1);
     } catch (err: any) {
       setErrorAbono(err?.response?.data?.error?.message || "No se pudo registrar el abono.");
     } finally {
@@ -188,18 +224,42 @@ export default function SalePaymentsModal({
     }
   };
 
-  const handleDeletePayment = (paymentId: string) => {
-    // Optimistic: remove immediately
-    const removed = payments.find(p => p.id === paymentId);
-    setPayments(prev => prev.filter(p => p.id !== paymentId));
-
-    // Fire-and-forget: sync with server
-    onDeletePayment(sale.id, paymentId).then(recargarLineas).catch(() => {
-      // Rollback on error
-      if (removed) setPayments(prev => [...prev, removed].sort((a, b) =>
-        new Date(a.date).getTime() - new Date(b.date).getTime()
-      ));
-    });
+  // Spec 071: repartir a los servicios de esta venta lo que ya transfirió y quedó sin aplicar. Mismo editor y
+  // misma validación que un abono nuevo, pero sin monto que escribir (es el propio `saldos.sinAplicar`) y sin
+  // plata nueva: el servidor identifica el ingreso por `ingresoId`, nunca por `amount`/`isTotal`.
+  const handleApplySaldo = async () => {
+    if (!saldos?.ingresoDisponibleId) return;
+    const monto = saldos.sinAplicar;
+    const problema = draftProblem(lines, repartoSaldo, monto);
+    if (problema) { setErrorSaldo(problema); return; }
+    if (draftTotal(repartoSaldo) <= 0) { setErrorSaldo("Reparte algo del saldo a algún servicio"); return; }
+    setRegistrando(true);
+    setErrorSaldo(null);
+    try {
+      const result = await onRegisterPayment(sale.id, {
+        ingresoId: saldos.ingresoDisponibleId,
+        allocations: draftToItems(repartoSaldo).map(a => ({
+          lineId: a.key, supplierAmount: a.supplierAmount, agencyAmount: a.agencyAmount,
+        })),
+      });
+      if (result.payment) {
+        const nombres = new Map(lines.map(l => [l.key, l.name]));
+        const pago: PaymentRecord = {
+          ...result.payment,
+          allocations: (result.payment.allocations || []).map((a: any) => ({ ...a, lineName: nombres.get(a.lineId) })),
+        };
+        setPayments(prev => [...prev, pago]);
+      }
+      setAplicandoSaldo(false);
+      setRepartoSaldo({});
+      recargarLineas();
+      refrescarSaldos();
+      setBalancePanelKey(k => k + 1);
+    } catch (err: any) {
+      setErrorSaldo(err?.response?.data?.error?.message || "No se pudo aplicar el saldo.");
+    } finally {
+      setRegistrando(false);
+    }
   };
 
   /**
@@ -321,25 +381,91 @@ export default function SalePaymentsModal({
           )}
         </header>
 
-        {/* ── Registrar un abono, repartido por servicio (spec 069) ──── */}
+        {/* ── Sin aplicar, prestado pendiente y prestar a otra venta (spec 071): componente compartido, no lo dupliques ── */}
+        <SaleBalancePanel
+          key={`${saleId}-${balancePanelKey}`}
+          saleId={sale.id}
+          clienteId={sale.clientId}
+          clienteName={sale.clientName}
+          onChange={refrescarSaldos}
+        />
+
+        {/* ── Aplicar a esta misma venta lo ya transferido y sin aplicar (spec 071) ──────────────────── */}
+        {linesLoaded && !errorLineas && !unallocated && saldos?.ingresoDisponibleId && (
+          <section className="px-4 sm:px-6 py-5" aria-labelledby="aplicar-saldo">
+            <div className="flex items-baseline justify-between gap-3">
+              <h3 id="aplicar-saldo" className="font-heading text-sm font-semibold text-primary dark:text-white">
+                Aplicar el saldo sin aplicar
+              </h3>
+              {!aplicandoSaldo && (
+                <Button type="button" variant="outline" onClick={() => setAplicandoSaldo(true)}>
+                  Aplicar {formatPesos(saldos.sinAplicar)}
+                </Button>
+              )}
+            </div>
+            {aplicandoSaldo && (
+              <div className="mt-3 space-y-3">
+                <p className="text-xs text-accent dark:text-slate-400">
+                  Por cada servicio, cuánto de los {formatPesos(saldos.sinAplicar)} sin aplicar va al proveedor y
+                  cuánto a la agencia. No es obligatorio repartirlo todo ahora.
+                </p>
+                <PaymentAllocationEditor
+                  lines={lines}
+                  value={repartoSaldo}
+                  onChange={(v) => { setRepartoSaldo(v); setErrorSaldo(null); }}
+                  amount={saldos.sinAplicar}
+                  disabled={registrando}
+                />
+                <div className="flex items-center gap-3">
+                  <Button type="button" onClick={handleApplySaldo} disabled={registrando || draftTotal(repartoSaldo) <= 0}>
+                    {registrando ? "Aplicando..." : "Aplicar"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => { setAplicandoSaldo(false); setRepartoSaldo({}); setErrorSaldo(null); }}
+                    disabled={registrando}
+                  >
+                    Cancelar
+                  </Button>
+                </div>
+                {errorSaldo && (
+                  <p role="alert" className="text-sm font-medium text-danger">{errorSaldo}</p>
+                )}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* ── Registrar un abono: monto transferido y, si hay servicios, su reparto (spec 069/071) ──── */}
         {canAddPayment && (
           <section className="px-4 sm:px-6 py-5" aria-labelledby="abono-nuevo">
             <h3 id="abono-nuevo" className="font-heading text-sm font-semibold text-primary dark:text-white">
               Registrar abono
             </h3>
-            {!unallocated && (
-              <p className="mt-0.5 mb-3 text-xs text-accent dark:text-slate-400">
-                Por cada servicio, cuánto va al proveedor y cuánto a la agencia. El abono es la suma.
-              </p>
-            )}
             {errorLineas ? (
-              <p role="alert" className="text-sm font-medium text-danger">{errorLineas}</p>
+              <p role="alert" className="mt-1.5 text-sm font-medium text-danger">{errorLineas}</p>
             ) : unallocated ? (
               <div className="mt-1.5">
                 <UnallocatedPaymentField value={unallocatedAmount} onChange={(v) => { setUnallocatedAmount(v); setErrorAbono(null); }} pending={remainingBalance} disabled={registrando} />
               </div>
             ) : (
-              <PaymentAllocationEditor lines={lines} value={reparto} onChange={(v) => { setReparto(v); setErrorAbono(null); }} disabled={registrando} />
+              <div className="mt-1.5 space-y-3">
+                <FormField label="Monto transferido" className="mb-0 sm:max-w-xs">
+                  <CurrencyInput value={montoTransferido} onChange={(v) => { setMontoTransferido(v); setErrorAbono(null); }} placeholder="0" disabled={registrando} />
+                </FormField>
+                <p className="text-xs text-accent dark:text-slate-400">
+                  Por cada servicio, cuánto va al proveedor y cuánto a la agencia. No es obligatorio repartirlo todo
+                  ahora: lo que sobre queda sin aplicar en esta venta.
+                </p>
+                <PaymentAllocationEditor
+                  lines={lines}
+                  value={reparto}
+                  onChange={(v) => { setReparto(v); setErrorAbono(null); }}
+                  amount={paymentAmount}
+                  disabled={registrando}
+                />
+              </div>
             )}
 
             <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
@@ -370,6 +496,9 @@ export default function SalePaymentsModal({
                 {registrando ? "Registrando..." : `Registrar ${formatPesos(paymentAmount)}`}
               </Button>
             </div>
+            {avisoAbono && (
+              <p role="status" className="mt-2 text-sm font-medium text-amber-700 dark:text-amber-400">{avisoAbono}</p>
+            )}
             {errorAbono && (
               <p role="alert" className="mt-2 text-sm font-medium text-danger">{errorAbono}</p>
             )}
@@ -451,17 +580,6 @@ export default function SalePaymentsModal({
                     <span className="text-sm font-semibold text-primary dark:text-white tabular-nums">
                       {formatCurrency(p.amount)}
                     </span>
-                    {puedeBorrarAbonos && estado !== "pagado" && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeletePayment(p.id)}
-                        aria-label={`Eliminar abono de ${formatCurrency(p.amount)}`}
-                        title="Eliminar abono"
-                        className="p-1.5 rounded-md text-accent hover:text-danger hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight/50"
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    )}
                   </div>
                 </li>
               ))}

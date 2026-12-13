@@ -14,7 +14,7 @@ for (const extension of ['.ts', '.tsx']) {
 }
 
 const { onlyUnclassifiedLeft } = require(path.resolve(__dirname, '../src/utils/paymentAllocation.ts'));
-const { paymentsWithoutLine } = require(path.resolve(__dirname, '../src/components/sales/wizard/allocationLines.ts'));
+const { paymentsWithoutLine, wizardAllocationProblem } = require(path.resolve(__dirname, '../src/components/sales/wizard/allocationLines.ts'));
 
 // ── 5a: sin hueco en ningún servicio, el abono va sin repartir ───────────────────────────────────────────────────
 const linea = (supplierPending, agencyPending) => ({ key: 'x', name: 'Tiquete', supplierPending, agencyPending });
@@ -49,5 +49,23 @@ assert.deepEqual(otraLista.cleared, [], 'quitar un servicio sin abonos no vacía
 assert.deepEqual(otraLista.payments.map(p => p.allocations.map(a => a.lineKey)), form.payments.map(p => p.allocations.map(a => a.lineKey)));
 
 assert.deepEqual(paymentsWithoutLine({}, 'tickets', 0), { payments: [], cleared: [] }, 'sin abonos');
+
+// ── Spec 071: el reparto parcial (o vacío) ya no es error; que sume más que lo transferido, sigue siéndolo ────────
+const formConServicio = { tickets: [{ supplierCost: '100', ta: '0' }] };
+assert.equal(
+  wizardAllocationProblem({ ...formConServicio, payments: [{ amount: 150, allocations: [] }] }),
+  null,
+  'un abono sin repartir nada ya no es un problema',
+);
+assert.equal(
+  wizardAllocationProblem({ ...formConServicio, payments: [{ amount: 50, allocations: [{ lineKey: 'ticketData:0', supplierAmount: 30, agencyAmount: 0 }] }] }),
+  null,
+  'un abono repartido solo en parte ya no es un problema',
+);
+assert.notEqual(
+  wizardAllocationProblem({ ...formConServicio, payments: [{ amount: 50, allocations: [{ lineKey: 'ticketData:0', supplierAmount: 60, agencyAmount: 0 }] }] }),
+  null,
+  'el reparto no puede sumar más que lo transferido',
+);
 
 console.log('payment-allocation-rules: ok');

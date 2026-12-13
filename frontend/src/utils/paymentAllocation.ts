@@ -38,16 +38,24 @@ export function fillPending(lines: AllocationLine[]): AllocationDraft {
   }]));
 }
 
-/** El primer problema del reparto, o `null` si se puede enviar. */
-export function draftProblem(lines: AllocationLine[], draft: AllocationDraft): string | null {
+/**
+ * El primer problema del reparto, o `null` si se puede enviar. Spec 071: el reparto puede sumar menos que `amount`
+ * (lo transferido) — la diferencia queda sin aplicar en la venta, no es un error — pero nunca más.
+ */
+export function draftProblem(lines: AllocationLine[], draft: AllocationDraft, amount: number): string | null {
   for (const l of lines) {
     const v = draft[l.key];
     if (!v) continue;
     if (cents(v.supplier) > cents(l.supplierPending)) return `«${l.name}»: al proveedor le faltan solo ${formatPesos(l.supplierPending)}`;
     if (cents(v.agency) > cents(l.agencyPending)) return `«${l.name}»: a la agencia le faltan solo ${formatPesos(l.agencyPending)}`;
   }
-  if (draftTotal(draft) <= 0) return 'Escribe cuánto va al proveedor o a la agencia en al menos un servicio';
+  if (draftTotal(draft) > cents(amount)) return 'Lo repartido no puede superar el monto transferido';
   return null;
+}
+
+/** Lo transferido que todavía no se repartió a ningún servicio (spec 071): no es un error, queda sin aplicar. */
+export function sinAplicar(amount: number, draft: AllocationDraft): number {
+  return Math.max(0, cents(cents(amount) - draftTotal(draft)));
 }
 
 /**

@@ -91,6 +91,8 @@ const SECTION_MAP = {
     usos: [
       { etiqueta: 'ventas', modelo: 'ventas', campo: 'metodo_pago_principal_id' },
       { etiqueta: 'pagos registrados', modelo: 'pagos_venta', campo: 'metodo_pago_id' },
+      // Spec 071: un ingreso nuevo guarda el método aquí, no en `pagos_venta` (que pasa a ser solo la aplicación).
+      { etiqueta: 'ingresos registrados', modelo: 'cash_receipts', campo: 'metodo_pago_id' },
       { etiqueta: 'servicios de venta', modelo: 'detalle_venta', campo: 'metodo_pago_proveedor_id' },
       { etiqueta: 'medios de pago de la agencia', modelo: 'tarjetas_agencia', campo: 'metodo_pago_id' },
       // Las liquidaciones anteriores a los medios de pago guardan la forma de pago.

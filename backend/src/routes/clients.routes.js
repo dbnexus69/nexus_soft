@@ -21,6 +21,7 @@ router.get('/', authorize('clients', 'view'), validateQuery(listClientsQuerySche
 // alcance por asesor (spec 017): solo nombres de destino, nunca el cliente.
 router.get('/destinations', authorize('clients', 'view'), validateQuery(destinationsQuerySchema), clientsController.destinations);
 router.get('/:id', authorize('clients', 'view'), clientsController.getById);
+router.get('/:id/saldos', authorize('clients', 'view'), clientsController.saldos);
 router.post('/', authorize('clients', 'create'), validate(createClientSchema), clientsController.create);
 router.put('/:id', authorize('clients', 'edit'), validate(updateClientSchema), clientsController.update);
 router.patch('/:id/toggle-status', authorize('clients', 'edit'), validate(statusClientSchema), clientsController.toggleStatus);

@@ -42,6 +42,15 @@ exports.getById = async (req, res, next) => {
   }
 };
 
+exports.saldos = async (req, res, next) => {
+  try {
+    const id = parseInt(req.params.id);
+    success(res, await clientsService.saldosDeCliente(id, alcanceDe(req)));
+  } catch (err) {
+    next(err);
+  }
+};
+
 exports.create = async (req, res, next) => {
   try {
     // El id de quien actúa solo es válido como "creado por" si pertenece a

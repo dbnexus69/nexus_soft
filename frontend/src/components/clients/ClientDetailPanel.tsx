@@ -16,6 +16,7 @@ import { useData } from '../../context/DataContext';
 import { Client, Sale } from '../../types';
 import { ClientFields, useClientForm } from './ClientForm';
 import { AvatarField } from '../ui/AvatarField';
+import { ClientBalancePanel } from './ClientBalancePanel';
 
 interface ClientDetailPanelProps {
   isOpen: boolean;
@@ -370,6 +371,9 @@ export default function ClientDetailPanel({
               <Field label="Dirección" wide>{client.address || <Empty />}</Field>
               <Field label="Cliente desde" wide>{client.registrationDate ? formatDate(client.registrationDate) : <Empty />}</Field>
             </dl>
+
+            {/* Saldo disponible y pendiente de recuperar (spec 071), sumado entre sus ventas. */}
+            <ClientBalancePanel clientId={client.id} />
 
             <section aria-labelledby="client-destinations-title">
               <h4 id="client-destinations-title" className="text-xs text-accent">Destinos de preferencia</h4>

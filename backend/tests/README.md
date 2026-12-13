@@ -23,6 +23,7 @@ Las suites con BD corren contra la base y el Storage locales en Docker (spec 038
 ## Con BD (permiso expreso)
 
 - `test:aislamiento` — monta una 2.ª agencia y comprueba el aislamiento de la RLS; falla en el acto si el rol de `DATABASE_URL` salta la RLS.
+- `test:balances` — las funciones de saldo de la spec 071 (`app_saldos_venta`, `app_saldos_cliente`, `app_validar_*`, `app_es_devolucion_mas_reciente`), sembrando filas a mano, sin servidor ni API: ingreso parcialmente aplicado, prestar y devolver entre dos ventas, los `SA400`/`SA409` de cada validación, el límite exacto tras varias devoluciones parciales, cuál devolución es la más reciente, precisión numérica (`0,1 + 0,2` da `0,30` exactos) y que un pago legado (de antes de esta spec) no deje saldo fantasma.
 - `test:aislamiento-api` — dos agencias y un superadministrador de prueba; aislamiento por la API real (ids, ficheros, rol asesor, liquidaciones, suplantación) y los contratos de respuesta mínima (spec 034). ~1–2 min.
 - `test:vuelos-api` — vuelos y check-in (spec 004): días de Bogotá, dirección, contadores, check-in, vuelos de paquete, concurrencia, documentos reemplazados y el documento de quien viaja.
 - `test:notificaciones` — avisos de la campana (spec 058): ventana de check-in (47 h / 49 h, realizado, cancelado, anulada, ya salido), cambio a 72 h, créditos vencidos y por vencer, alcance `own`, asesor sin ver ventas y aislamiento.

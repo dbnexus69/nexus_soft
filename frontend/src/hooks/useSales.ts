@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { listSales, getSale, createSale, updateSale, voidSale, registerPayment, deletePayment, updateReviewStatus } from '../api/sales';
+import { listSales, getSale, createSale, updateSale, voidSale, registerPayment, updateReviewStatus } from '../api/sales';
 import { Sale } from '../types';
 
 export interface SalesMeta {
@@ -97,12 +97,6 @@ export function useSales() {
     return res;
   };
 
-  const handleDeletePayment = async (saleId: number, paymentId: string, body?: Record<string, unknown>) => {
-    const res = await deletePayment(saleId, paymentId, body);
-    await fetchSales();
-    return res;
-  };
-
   const handleToggleReviewStatus = async (id: number, isReviewed: boolean) => {
     await updateReviewStatus(id, isReviewed);
     await fetchSales();
@@ -131,7 +125,6 @@ export function useSales() {
     handleUpdateSale,
     handleVoidSale,
     handleRegisterPayment,
-    handleDeletePayment,
     handleToggleReviewStatus
   };
 }

@@ -14,6 +14,7 @@ import CorrectServiceModal from "./CorrectServiceModal";
 import { ServiceRow } from "./detail/ServiceRow";
 import { LineVouchers } from "./detail/LineVouchers";
 import { formaDe } from "./detail/serviceShapes";
+import { SaleBalancePanel } from "./balances/SaleBalancePanel";
 
 interface SaleDetailContentProps {
   /** La venta de la lista (lo que ya se tiene); el detalle completo se pide por su id. */
@@ -337,6 +338,9 @@ export function SaleDetailContent({ selectedSale, layout = "dialog", onSaleChang
             </ul>
           </section>
         ) : null}
+
+        {/* ── Saldo sin aplicar y préstamos (spec 071) ────────────────────── */}
+        <SaleBalancePanel saleId={sale.id} clienteId={sale.clientId} clienteName={sale.clientName} />
 
         {/* ── Historial de correcciones (spec 045): lo ve quien ve la venta ── */}
         <section>

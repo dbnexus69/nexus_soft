@@ -228,30 +228,42 @@ async function main() {
     && (await admin.ventas.findUnique({ where: { id: idCom } })).monto_comision_neto === 100);
   comprobar('al editar, un bruto mayor que la TA: 400', (await pedir('PUT', `/sales/${idCom}`, tokA, { commissionAgentAmount: 501 })).status === 400);
 
-  console.log('\n  H9 y H16 · borrar abonos');
+  console.log('\n  H9 y H16 · anular un ingreso sin usar (reemplaza «borrar un abono», que la spec 071 retiró)');
   const idPagoDe = async (idVenta, tok) => (await pedir('GET', `/sales/${idVenta}/payments`, tok)).json?.data?.[0]?.id;
   const abonada = (await pedir('POST', '/sales', tokAsesor, ventaMinima(cliAsesor.id, { payments: [{ amount: 500, allocations: repartoMinimo(500) }] }))).json?.data;
-  const pagoAbonada = await idPagoDe(abonada.id, tokAsesor);
-  comprobar('un asesor no borra un abono de su venta: 403', (await estadoDe('DELETE', `/sales/${abonada.id}/payments/${pagoAbonada}`, tokAsesor)) === 403);
-  comprobar('…y el abono sigue', (await admin.pagos_venta.count({ where: { venta_id: abonada.id } })) === 1);
-  comprobar('el abono se guardó con su reparto (spec 069)', (await admin.sale_payment_allocations.count({ where: { payment_id: pagoAbonada } })) === 1);
-  comprobar('un admin sí: 200', (await estadoDe('DELETE', `/sales/${abonada.id}/payments/${pagoAbonada}`, tokA)) === 200);
-  comprobar('…y su reparto se fue con él', (await admin.sale_payment_allocations.count({ where: { payment_id: pagoAbonada } })) === 0);
+  const ingresoAbonada = await admin.cash_receipts.findFirst({ where: { venta_id: abonada.id } });
+  // Spec 071: ya no hay distinción de rol para esto («un asesor no, un admin sí» se retiró); la única
+  // condición es que el ingreso no tenga aplicaciones vigentes, y este —con su abono ya aplicado— sí las tiene.
+  const anularConAplicacion = await pedir('POST', `/cash-receipts/${ingresoAbonada.id}/anular`, tokAsesor, { motivo: 'Prueba: ya tiene aplicaciones' });
+  comprobar('un ingreso ya aplicado no se anula directamente: 409', anularConAplicacion.status === 409, `HTTP ${anularConAplicacion.status}`);
+  comprobar('…y el pago sigue, con su reparto intacto (spec 069)',
+    (await admin.pagos_venta.count({ where: { venta_id: abonada.id } })) === 1
+    && (await admin.sale_payment_allocations.count({ where: { payment_id: await idPagoDe(abonada.id, tokAsesor) } })) === 1);
+
+  const libreDeAsesor = (await pedir('POST', '/sales', tokAsesor, ventaMinima(cliAsesor.id))).json?.data;
+  await pedir('POST', `/sales/${libreDeAsesor.id}/payments`, tokAsesor, { amount: 300 }); // sin `allocations`: queda sin aplicar
+  const ingresoLibre = await admin.cash_receipts.findFirst({ where: { venta_id: libreDeAsesor.id } });
+  const anularSinAplicar = await pedir('POST', `/cash-receipts/${ingresoLibre.id}/anular`, tokAsesor, { motivo: 'Prueba: nunca se usó' });
+  comprobar('el mismo asesor SÍ anula un ingreso sin usar de su propia venta: 200 (ya no es solo de un admin)',
+    anularSinAplicar.status === 200, `HTTP ${anularSinAplicar.status} ${JSON.stringify(anularSinAplicar.json?.error)}`);
+
   const pagada = (await pedir('POST', '/sales', tokA, ventaMinima(cliA.id, { payments: [{ amount: 1595, allocations: repartoMinimo(1595) }] }))).json?.data;
-  const pagoPagada = await idPagoDe(pagada.id, tokA);
-  comprobar('de una venta pagada no se borra: 400', (await estadoDe('DELETE', `/sales/${pagada.id}/payments/${pagoPagada}`, tokA)) === 400);
   await pedir('PATCH', `/sales/${pagada.id}/review-status`, tokA, { isReviewed: true });
-  comprobar('…ni si ya está revisada: 400', (await estadoDe('DELETE', `/sales/${pagada.id}/payments/${pagoPagada}`, tokA)) === 400);
   const filaPagada = await admin.ventas.findUnique({ where: { id: pagada.id } });
-  comprobar('…y sigue pagada y revisada', filaPagada.status === 'pagado' && filaPagada.is_reviewed === true, `${filaPagada.status}/${filaPagada.is_reviewed}`);
-  // Una anulada conserva sus pagos: registran dinero que entró, y devolverlo es otra operación.
-  const anulada = (await pedir('POST', '/sales', tokA, ventaMinima(cliA.id, { payments: [{ amount: 500, allocations: repartoMinimo(500) }] }))).json?.data;
-  const pagoAnulada = await idPagoDe(anulada.id, tokA);
-  await pedir('POST', `/sales/${anulada.id}/cancellation`, tokA, { reason: 'Prueba de abonos de una anulada' });
-  comprobar('de una venta anulada no se borra: 400', (await estadoDe('DELETE', `/sales/${anulada.id}/payments/${pagoAnulada}`, tokA)) === 400);
-  const filaAnulada = await admin.ventas.findUnique({ where: { id: anulada.id } });
-  const pagosAnulada = await admin.pagos_venta.count({ where: { venta_id: anulada.id } });
-  comprobar('…y sigue anulada con su abono', filaAnulada.status === 'anulado' && pagosAnulada === 1, `${filaAnulada.status}/${pagosAnulada}`);
+  comprobar('la venta queda pagada y revisada (sin cambios de esta spec)', filaPagada.status === 'pagado' && filaPagada.is_reviewed === true, `${filaPagada.status}/${filaPagada.is_reviewed}`);
+  // Antes, borrar un abono de una venta pagada/revisada/anulada daba 400 — esa guarda vivía en
+  // `deletePayment`, que ya no existe. `anularIngreso`/`revertirPrestamo` siguen sin comprobar el
+  // estado de la venta, solo el de sus propios movimientos: no hace falta, lo que de verdad podía
+  // corromperse (el preparado de otra venta por un préstamo pendiente) ya lo bloquea `voidSale`.
+  //
+  // Regla 5 de la spec 071 («una venta con movimientos no se puede anular»), implementada con un
+  // alcance acordado con el usuario (2026-12-13), no la lectura literal: solo bloquea si la venta
+  // prestó o recibió un préstamo con algo PENDIENTE (no solo `vigente`: un préstamo ya saldado no
+  // bloquea, aunque su fila nunca deja de ser `vigente`). Un abono normal, aplicado o no —como
+  // `abonada`, abajo— nunca bloqueó esto y sigue sin hacerlo: la lectura literal («ingresos,
+  // aplicaciones») habría impedido anular casi cualquier venta que haya recibido plata, sin ninguna
+  // forma de deshacer una aplicación normal. Ver `tests/prestamos-api.js`, «Regla 5», para el caso que
+  // sí bloquea.
 
   console.log('\n  H10 · eliminar ventas');
   comprobar('eliminar una venta ya no existe: 404', (await estadoDe('DELETE', `/sales/${pagada.id}`, tokA)) === 404);

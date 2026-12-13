@@ -1,0 +1,100 @@
+const { randomUUID } = require('crypto');
+const { bloquearVentas, aCentimos, recalcularVenta } = require('./saleTotals');
+const { validarTope, traducirErrorDeSaldo } = require('./balances');
+const { loadLineBalances, allocatePayment } = require('./paymentAllocations');
+const { BadRequestError, ConflictError, NotFoundError } = require('../errors/AppError');
+
+/**
+ * Préstamos entre ventas y su reversión (spec 071). `balance_loans.pago_id` y
+ * `pagos_venta.prestamo_id` se escriben juntos, en la misma transacción — ver el comentario de
+ * `schema.prisma` sobre por qué son dos columnas para la misma pareja de filas.
+ */
+
+/**
+ * Saca `monto` del sin aplicar de `ventaOrigenId` y lo aplica, con reparto por servicio (spec 069,
+ * obligatorio y completo: un préstamo no se aplica a medias), a `ventaDestinoId`.
+ */
+async function prestarSaldo(tx, { ventaOrigenId, ventaDestinoId, monto, allocations, actorId }) {
+  if (!(Number(monto) > 0)) throw new BadRequestError('El monto del préstamo debe ser mayor que cero');
+  await bloquearVentas(tx, [ventaOrigenId, ventaDestinoId]);
+
+  try {
+    await tx.$queryRaw`SELECT app_validar_prestamo(${Number(ventaOrigenId)}::integer, ${Number(ventaDestinoId)}::integer, ${Number(monto)}::numeric)`;
+  } catch (err) {
+    throw traducirErrorDeSaldo(err);
+  }
+
+  // El pago nace antes del préstamo (`balance_loans.pago_id` exige que ya exista) y se actualiza
+  // después con el id del préstamo — las dos columnas se escriben en la misma transacción.
+  const lineas = await loadLineBalances(tx, ventaDestinoId);
+  const pago = await tx.pagos_venta.create({
+    data: { id: randomUUID(), venta_id: Number(ventaDestinoId), monto: Number(monto) },
+  });
+  const reparto = await allocatePayment(tx, { paymentId: pago.id, amount: Number(monto), allocations, lines: lineas });
+  // `checkAllocations` (spec 071, abonos) deja sumar menos que el monto; un préstamo no: `pagos_venta.monto`
+  // financia el préstamo completo, y `app_saldos_venta` cuenta ese monto entero como aplicado — si el reparto
+  // dejara un resto sin repartir, esa plata "aplicada" no estaría de verdad en ningún servicio.
+  const repartido = aCentimos(reparto.reduce((s, a) => s + a.supplierAmount + a.agencyAmount, 0));
+  if (repartido !== aCentimos(monto)) {
+    throw new BadRequestError('El préstamo se reparte completo en la venta destino: no puede quedar parte sin repartir');
+  }
+
+  const prestamo = await tx.balance_loans.create({
+    data: {
+      venta_origen_id: Number(ventaOrigenId),
+      venta_destino_id: Number(ventaDestinoId),
+      monto: Number(monto),
+      pago_id: pago.id,
+      creado_por_id: actorId ?? null,
+    },
+  });
+  await tx.pagos_venta.update({ where: { id: pago.id }, data: { prestamo_id: prestamo.id } });
+
+  await validarTope(tx, ventaOrigenId);
+  await validarTope(tx, ventaDestinoId);
+  // Spec 071: el préstamo deja algo `vigente` aplicado a la venta destino — sin esto, su `status`
+  // (columna persistida, la que lee el listado) se queda viejo hasta el próximo abono.
+  await recalcularVenta(tx, ventaDestinoId);
+
+  return { ...prestamo, allocations: reparto };
+}
+
+/**
+ * Revierte un préstamo: rechaza si tiene devoluciones vigentes (primero se revierten, de la más
+ * reciente a la más antigua — `cashReceipts.revertirDevolucion`). Marca el préstamo `revertido` y la
+ * aplicación que creó en destino también `revertido`; sus `sale_payment_allocations` no se tocan —
+ * quedan fuera de las sumas por el filtro de `estado = 'vigente'` sobre `pagos_venta` (tarea 7).
+ */
+async function revertirPrestamo(tx, { id, motivo, actorId }) {
+  const prestamo = await tx.balance_loans.findUnique({
+    where: { id: Number(id) },
+    select: { id: true, venta_origen_id: true, venta_destino_id: true, pago_id: true, estado: true },
+  });
+  if (!prestamo) throw new NotFoundError('El préstamo no existe');
+  if (prestamo.estado !== 'vigente') throw new ConflictError('El préstamo ya no está vigente');
+
+  await bloquearVentas(tx, [prestamo.venta_origen_id, prestamo.venta_destino_id]);
+
+  const devolucionesVigentes = await tx.cash_receipts.count({
+    where: { prestamo_id: prestamo.id, estado: 'vigente' },
+  });
+  if (devolucionesVigentes > 0) {
+    throw new ConflictError('El préstamo tiene devoluciones vigentes: revertilas primero, de la más reciente a la más antigua');
+  }
+
+  await tx.pagos_venta.update({ where: { id: prestamo.pago_id }, data: { estado: 'revertido' } });
+  const revertido = await tx.balance_loans.update({
+    where: { id: prestamo.id },
+    data: { estado: 'revertido', revertido_at: new Date(), revertido_por_id: actorId ?? null, motivo_reversion: motivo },
+  });
+
+  await validarTope(tx, prestamo.venta_origen_id);
+  await validarTope(tx, prestamo.venta_destino_id);
+  // La venta destino pierde lo que tenía aplicado por este préstamo: su `status` puede volver a
+  // `abonado`/`credito`, o salir de `prestamo` si no queda ningún otro préstamo sin reponer.
+  await recalcularVenta(tx, prestamo.venta_destino_id);
+
+  return revertido;
+}
+
+module.exports = { prestarSaldo, revertirPrestamo };

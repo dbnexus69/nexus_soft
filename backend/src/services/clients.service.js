@@ -10,6 +10,7 @@ const { validarDocumento } = require('../utils/tipoDocumento');
 const { reutilizarPersona } = require('./personaCompartida');
 const { soloLoPedido } = require('../utils/respuestaMinima');
 const { insensitiveEquals } = require('../utils/insensitiveEquals');
+const { saldosCliente } = require('./balances');
 
 // Qué devuelve un alta por cada campo que llegó (spec 034).
 const CAMPOS_DE_RESPUESTA = {
@@ -242,6 +243,16 @@ class ClientsService {
       salesCount: resumen ? resumen._count._all : undefined,
       salesTotal: resumen ? (resumen._sum.monto_total || 0) : undefined
     };
+  }
+
+  /** Saldo del cliente (spec 071): la suma de lo pendiente, sin aplicar y prestado pendiente de todas sus ventas. */
+  async saldosDeCliente(id, alcance = {}) {
+    const cliente = await prisma.clientes.findFirst({
+      where: { id, ...(soloLosSuyos(alcance) ? { creado_por_id: alcance.user.id } : {}) },
+      select: { id: true },
+    });
+    if (!cliente) throw new NotFoundError('Cliente no encontrado');
+    return transaccion(tx => saldosCliente(tx, id));
   }
 
   /**

@@ -854,6 +854,13 @@ export interface PaymentRecord {
   amount: number;
   method: string;
   reference?: string;
+  /**
+   * Spec 072: de dónde salió el dinero. `ingreso`: un abono del cliente (o la aplicación de su saldo);
+   * `prestamo`: saldo prestado por otra venta; `legado`: un abono anterior a la spec 071.
+   */
+  source?: 'ingreso' | 'prestamo' | 'legado';
+  /** El número visible de la venta que prestó el dinero, si `source` es `prestamo`. */
+  loanFromSale?: number | null;
   /** Spec 069: el reparto entre servicios; vacío en los abonos anteriores («sin repartir»). */
   allocations?: PaymentAllocation[];
 }
@@ -861,6 +868,11 @@ export interface PaymentRecord {
 export interface PaymentAllocation {
   lineId: string;
   lineName?: string;
+  /** Spec 072: la categoría, la ruta y el proveedor del servicio, para el detalle del pago. */
+  categoryLabel?: string;
+  route?: string | null;
+  supplierId?: number | null;
+  supplierName?: string | null;
   supplierAmount: number;
   agencyAmount: number;
 }
@@ -871,6 +883,8 @@ export interface PaymentLine {
   name: string;
   category: string;
   categoryLabel: string;
+  /** Spec 072: para agrupar el reparto por proveedor. */
+  supplierId: number | null;
   supplierName: string | null;
   /** Origen → destino, si el servicio los tiene. */
   route: string | null;
@@ -893,6 +907,11 @@ export interface SaleBalances {
   pendiente: number;
   /** El ingreso de esta misma venta que todavía tiene sin aplicar, o `null` si no hay ninguno. */
   ingresoDisponibleId: string | null;
+  /**
+   * Lo que se puede aplicar desde ese ingreso: lo que le queda a él, nunca el sin aplicar de toda la venta (la
+   * aplicación lleva su método y su referencia). Si hay más, sale del siguiente ingreso, en otra aplicación.
+   */
+  ingresoDisponibleMonto: number;
 }
 
 /**

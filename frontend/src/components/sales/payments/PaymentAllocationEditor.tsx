@@ -1,7 +1,8 @@
-import { CurrencyInput } from "../../ui/Form";
+import { useId, useState } from "react";
+import { CurrencyInput, Select } from "../../ui/Form";
 import {
   type AllocationDraft, type AllocationLine,
-  cents, draftTotal, fillPending, formatPesos, sinAplicar,
+  cents, draftTotal, fillPending, formatPesos, linesOfSupplier, onlySupplier, sinAplicar, suppliersOf,
 } from "../../../utils/paymentAllocation";
 
 interface Props {
@@ -13,6 +14,11 @@ interface Props {
   /** El problema que impide enviar (`draftProblem`), si ya se mostró. */
   error?: string | null;
   disabled?: boolean;
+  /**
+   * Spec 072: ofrece «Pagar a» para repartir solo entre los servicios de un proveedor. Solo aparece si la venta tiene
+   * servicios de más de un proveedor; sin esta prop el editor es el de siempre (asistente, cobro desde cartera).
+   */
+  bySupplier?: boolean;
 }
 
 /**
@@ -21,10 +27,27 @@ interface Props {
  * queda «sin aplicar» en la venta, para repartirlo después o prestarlo a otra. Lo usan el asistente, la ventana de
  * abonos y el cobro desde la cartera.
  */
-export function PaymentAllocationEditor({ lines, value, onChange, amount, error, disabled }: Props) {
+export function PaymentAllocationEditor({ lines, value, onChange, amount, error, disabled, bySupplier = false }: Props) {
+  const idPagarA = useId();
+  const proveedores = bySupplier ? suppliersOf(lines) : [];
+  const conSelector = proveedores.length > 1;
+  // `null`: todos los servicios. Si el proveedor elegido ya no está entre las líneas (se recargaron), vuelve a todos.
+  const [elegido, setElegido] = useState<string | null>(null);
+  const proveedor = conSelector && elegido !== null && proveedores.some((o) => o.key === elegido) ? elegido : null;
+  const [avisoFiltro, setAvisoFiltro] = useState<string | null>(null);
+  const visibles = linesOfSupplier(lines, proveedor);
+
   const total = draftTotal(value);
-  const pendiente = cents(lines.reduce((s, l) => s + l.supplierPending + l.agencyPending, 0));
+  const pendiente = cents(visibles.reduce((s, l) => s + l.supplierPending + l.agencyPending, 0));
   const sinRepartir = sinAplicar(amount, value);
+
+  const elegirProveedor = (key: string) => {
+    const siguiente = key === "" ? null : key;
+    setElegido(siguiente);
+    const { draft, dropped } = onlySupplier(value, lines, siguiente);
+    setAvisoFiltro(dropped ? "Se quitaron los montos escritos en servicios de otros proveedores." : null);
+    if (dropped) onChange(draft);
+  };
 
   const set = (key: string, part: "supplier" | "agency", val: string) => {
     const actual = value[key] || { supplier: "", agency: "" };
@@ -37,6 +60,38 @@ export function PaymentAllocationEditor({ lines, value, onChange, amount, error,
 
   return (
     <div className="space-y-3">
+      {conSelector && (
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-1">
+          <div className="w-full sm:w-80">
+            <label htmlFor={idPagarA} className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Pagar a
+            </label>
+            <Select
+              id={idPagarA}
+              value={proveedor ?? ""}
+              onChange={(e) => elegirProveedor(e.target.value)}
+              disabled={disabled}
+              className="text-sm"
+              options={[
+                { value: "", label: "Todos los servicios" },
+                ...proveedores.map((o) => ({
+                  value: o.key,
+                  label: o.pending > 0 ? `${o.name} · le faltan ${formatPesos(o.pending)}` : `${o.name} · pagado`,
+                })),
+              ]}
+            />
+          </div>
+          {proveedor !== null && (
+            <p className="pb-2 text-xs text-slate-500 dark:text-slate-400">
+              {visibles.length === 1 ? "1 servicio" : `${visibles.length} servicios`} de este proveedor
+            </p>
+          )}
+        </div>
+      )}
+      {avisoFiltro && (
+        <p role="status" className="text-xs font-medium text-amber-700 dark:text-amber-400">{avisoFiltro}</p>
+      )}
+
       <div className="overflow-x-auto rounded-lg border border-gray-border">
         <table className="w-full min-w-[32rem] border-collapse text-left text-xs">
           <thead>
@@ -47,7 +102,7 @@ export function PaymentAllocationEditor({ lines, value, onChange, amount, error,
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-            {lines.map((l) => {
+            {visibles.map((l) => {
               const v = value[l.key] || { supplier: "", agency: "" };
               const pasaProveedor = cents(v.supplier) > cents(l.supplierPending);
               const pasaAgencia = cents(v.agency) > cents(l.agencyPending);
@@ -95,11 +150,11 @@ export function PaymentAllocationEditor({ lines, value, onChange, amount, error,
             Solo si lo transferido alcanza — si no, el reparto resultante superaría `amount`. */}
         <button
           type="button"
-          onClick={() => onChange(fillPending(lines))}
+          onClick={() => onChange(proveedor === null ? fillPending(lines) : { ...onlySupplier(value, lines, proveedor).draft, ...fillPending(visibles) })}
           disabled={disabled || pendiente <= 0 || pendiente > cents(amount)}
           className="text-xs font-semibold text-primary underline-offset-2 hover:underline disabled:opacity-50 dark:text-accent"
         >
-          Saldar todo lo pendiente ({formatPesos(pendiente)})
+          {proveedor === null ? "Saldar todo lo pendiente" : "Saldar lo de este proveedor"} ({formatPesos(pendiente)})
         </button>
         <p className="text-sm text-slate-600 dark:text-slate-300">
           Repartido{" "}

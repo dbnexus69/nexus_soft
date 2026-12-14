@@ -252,6 +252,8 @@ class StatsService {
       abonado AS (
         SELECT a.detalle_venta_id, SUM(a.supplier_amount) AS proveedor, SUM(a.agency_amount) AS agencia
         FROM sale_payment_allocations a
+        -- Spec 071: el reparto de un pago revertido (un préstamo revertido) ya no es dinero abonado; su fila sigue.
+        JOIN pagos_venta pv ON pv.id = a.payment_id AND pv.estado = 'vigente'
         JOIN detalle_venta d ON d.id = a.detalle_venta_id
         JOIN ventas_v vv ON vv.id = d.venta_id
         GROUP BY a.detalle_venta_id

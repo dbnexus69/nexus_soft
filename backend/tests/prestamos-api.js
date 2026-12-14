@@ -306,6 +306,133 @@ async function main() {
   const anularDestinoSaldado = await anular(vDestino3);
   comprobar('25. …y la que lo recibió también: 200',
     anularDestinoSaldado.status === 200, `HTTP ${anularDestinoSaldado.status} ${JSON.stringify(anularDestinoSaldado.json?.error)}`);
+
+  // ── Revisión de la 071 (2026-12-14) ─────────────────────────────────────────────────────────────────────────────
+  console.log('\n  Revisión · no se presta a una venta anulada');
+  const vFuente26 = await crear(clienteX.id, { restaurantData: [servicio('Fuente 26', 100000)] });
+  await pedir('POST', `/sales/${vFuente26}/payments`, tokAdmin, { amount: 100000 });
+  const vAnulada26 = await crear(clienteY.id, { restaurantData: [servicio('Anulada 26', 100000)] });
+  await anular(vAnulada26);
+  const prestarAnulada = await pedir('POST', '/balance-loans', tokAdmin, {
+    ventaOrigenId: vFuente26, ventaDestinoId: vAnulada26, monto: 50000,
+    allocations: [{ lineId: (await lineas(vAnulada26))[0]?.id, supplierAmount: 50000, agencyAmount: 0 }],
+  });
+  comprobar('26. prestar a una venta anulada: 400', prestarAnulada.status === 400 && /anulada/.test(prestarAnulada.json?.error?.message || ''),
+    `HTTP ${prestarAnulada.status} ${JSON.stringify(prestarAnulada.json?.error)}`);
+
+  console.log('\n  Revisión · revertir una devolución que la venta ya usó');
+  const vOrigen27 = await crear(clienteX.id, { restaurantData: [servicio('Origen 27', 300000)] });
+  const vDestino27 = await crear(clienteY.id, { restaurantData: [servicio('Destino 27', 300000)] });
+  await pedir('POST', `/sales/${vOrigen27}/payments`, tokAdmin, { amount: 300000 });
+  const prestamo27 = await pedir('POST', '/balance-loans', tokAdmin, {
+    ventaOrigenId: vOrigen27, ventaDestinoId: vDestino27, monto: 300000, allocations: repartoDe(await lineas(vDestino27), 300000),
+  });
+  const dev27 = await pedir('POST', `/balance-loans/${prestamo27.json?.data?.id}/repayments`, tokAdmin, { monto: 300000, fuente: 'efectivo' });
+  const s27 = await saldosVenta(vOrigen27);
+  const aplicar27 = await pedir('POST', `/sales/${vOrigen27}/payments`, tokAdmin, {
+    ingresoId: s27.ingresoDisponibleId, allocations: repartoDe(await lineas(vOrigen27), 300000),
+  });
+  comprobar('27. la venta que prestó aplica los 300.000 devueltos a sus servicios: 200', aplicar27.status === 200,
+    `HTTP ${aplicar27.status} ${JSON.stringify(aplicar27.json?.error)}`);
+  const revertir27 = await pedir('POST', `/cash-receipts/${dev27.json?.data?.id}/revert`, tokAdmin, { motivo: 'Prueba de la revisión' });
+  comprobar('27. …revertir esa devolución dejaría su sin aplicar en negativo: 409', revertir27.status === 409,
+    `HTTP ${revertir27.status} ${JSON.stringify(revertir27.json?.error)}`);
+  const s27b = await saldosVenta(vOrigen27);
+  comprobar('27. …y nada cambió: sin aplicar 0 y el destino sigue repuesto', s27b.sinAplicar === 0 && (await estadoVenta(vDestino27)) !== 'prestamo',
+    JSON.stringify(s27b));
+
+  console.log('\n  Revisión · aplicar el saldo sale de un ingreso a la vez');
+  const v28 = await crear(clienteZ.id, { restaurantData: [servicio('Dos ingresos', 500000)] });
+  await pedir('POST', `/sales/${v28}/payments`, tokAdmin, { amount: 300000, method: 'Efectivo' });
+  await pedir('POST', `/sales/${v28}/payments`, tokAdmin, { amount: 200000, method: 'Transferencia', reference: 'ABC-28' });
+  const s28 = await saldosVenta(v28);
+  comprobar('28. sin aplicar 500.000, pero el ingreso más antiguo solo ofrece sus 300.000',
+    s28.sinAplicar === 500000 && s28.ingresoDisponibleMonto === 300000, JSON.stringify(s28));
+  const deMas28 = await pedir('POST', `/sales/${v28}/payments`, tokAdmin, {
+    ingresoId: s28.ingresoDisponibleId, allocations: repartoDe(await lineas(v28), 500000),
+  });
+  comprobar('28. …repartir 500.000 desde ese ingreso: 422', deMas28.status === 422, `HTTP ${deMas28.status} ${JSON.stringify(deMas28.json?.error)}`);
+  const primero28 = await pedir('POST', `/sales/${v28}/payments`, tokAdmin, {
+    ingresoId: s28.ingresoDisponibleId, allocations: repartoDe(await lineas(v28), 300000),
+  });
+  const pago28 = primero28.json?.data?.payment;
+  comprobar('28. …repartir sus 300.000: el pago sale con el método de ese ingreso, su origen y el proveedor de cada parte (072)',
+    primero28.status === 200 && pago28?.method === 'Efectivo' && pago28?.source === 'ingreso'
+    && pago28?.allocations?.length > 0 && 'supplierName' in pago28.allocations[0],
+    `HTTP ${primero28.status} ${JSON.stringify(pago28 || primero28.json?.error)}`);
+  const s28b = await saldosVenta(v28);
+  const segundo28 = await pedir('POST', `/sales/${v28}/payments`, tokAdmin, {
+    ingresoId: s28b.ingresoDisponibleId, allocations: repartoDe(await lineas(v28), 200000),
+  });
+  comprobar('28. …los otros 200.000 salen del segundo ingreso, con su método y su referencia',
+    s28b.ingresoDisponibleMonto === 200000 && segundo28.json?.data?.payment?.method === 'Transferencia'
+    && segundo28.json?.data?.payment?.reference === 'ABC-28',
+    `${JSON.stringify(s28b)} ${JSON.stringify(segundo28.json?.data?.payment || segundo28.json?.error)}`);
+
+  console.log('\n  Revisión · abono sin repartir de una venta antigua sin desglose (069, decisión 5a)');
+  const v29 = await crear(clienteZ.id, { restaurantData: [servicio('Sin desglose', 100000)] });
+  await pedir('POST', `/sales/${v29}/payments`, tokAdmin, { amount: 100000, allocations: repartoDe(await lineas(v29), 100000) });
+  // Una venta antigua: su total pasa de lo que suman sus servicios (costo + TA + IVA) en 50.000 sin desglosar.
+  await admin.detalle_venta.updateMany({ where: { venta_id: v29 }, data: { subtotal: 150000 } });
+  await admin.ventas.update({ where: { id: v29 }, data: { monto_total: 150000, status: 'abonado' } });
+  const abono29 = await pedir('POST', `/sales/${v29}/payments`, tokAdmin, { amount: 50000, allocations: [] });
+  const s29 = await saldosVenta(v29);
+  comprobar('29. el abono de lo no desglosado cuenta como pagado: la venta queda pagada y sin nada sin aplicar',
+    abono29.status === 200 && abono29.json?.data?.payment?.amount === 50000 && abono29.json?.data?.status === 'pagado' && s29.sinAplicar === 0,
+    `HTTP ${abono29.status} ${JSON.stringify(abono29.json?.data || abono29.json?.error)} ${JSON.stringify(s29)}`);
+
+  // ── Segunda revisión (2026-12-14) ───────────────────────────────────────────────────────────────────────────────
+  console.log('\n  Segunda revisión · ventas anuladas y devoluciones');
+  const vOrigen30 = await crear(clienteX.id, { restaurantData: [servicio('Origen 30', 200000)] });
+  const vDestino30 = await crear(clienteY.id, { restaurantData: [servicio('Destino 30', 200000)] });
+  await pedir('POST', `/sales/${vOrigen30}/payments`, tokAdmin, { amount: 200000 });
+  const prestamo30 = await pedir('POST', '/balance-loans', tokAdmin, {
+    ventaOrigenId: vOrigen30, ventaDestinoId: vDestino30, monto: 200000, allocations: repartoDe(await lineas(vDestino30), 200000),
+  });
+  const dev30 = await pedir('POST', `/balance-loans/${prestamo30.json?.data?.id}/repayments`, tokAdmin, { monto: 200000, fuente: 'efectivo' });
+  const anularDev30 = await pedir('POST', `/cash-receipts/${dev30.json?.data?.id}/anular`, tokAdmin, { motivo: 'Prueba de la revisión' });
+  comprobar('30. una devolución de préstamo no se anula (se revierte): 400', anularDev30.status === 400,
+    `HTTP ${anularDev30.status} ${JSON.stringify(anularDev30.json?.error)}`);
+
+  // Saldado el préstamo, la venta destino se puede anular; revertir después la devolución le dejaría un préstamo
+  // pendiente a una venta anulada.
+  const anular30 = await anular(vDestino30);
+  const revertir30 = await pedir('POST', `/cash-receipts/${dev30.json?.data?.id}/revert`, tokAdmin, { motivo: 'Prueba de la revisión' });
+  comprobar('31. revertir la devolución de un préstamo cuya venta ya se anuló: 409',
+    anular30.status === 200 && revertir30.status === 409, `anular ${anular30.status} · revertir ${revertir30.status} ${JSON.stringify(revertir30.json?.error)}`);
+
+  const vAnulada32 = await crear(clienteX.id, { restaurantData: [servicio('Anulada con saldo', 100000)] });
+  const vDestino32 = await crear(clienteY.id, { restaurantData: [servicio('Destino 32', 100000)] });
+  await pedir('POST', `/sales/${vAnulada32}/payments`, tokAdmin, { amount: 100000 });
+  await anular(vAnulada32);
+  const prestarDesdeAnulada = await pedir('POST', '/balance-loans', tokAdmin, {
+    ventaOrigenId: vAnulada32, ventaDestinoId: vDestino32, monto: 50000, allocations: repartoDe(await lineas(vDestino32), 50000),
+  });
+  comprobar('32. una venta anulada no presta su saldo: 400', prestarDesdeAnulada.status === 400,
+    `HTTP ${prestarDesdeAnulada.status} ${JSON.stringify(prestarDesdeAnulada.json?.error)}`);
+
+  console.log('\n  Segunda revisión · «saldar todo» con saldo previo');
+  const v33 = await crear(clienteZ.id, { restaurantData: [servicio('Saldar todo', 500000)] });
+  await pedir('POST', `/sales/${v33}/payments`, tokAdmin, { amount: 100000 });
+  const total33 = await pedir('POST', `/sales/${v33}/payments`, tokAdmin, { isTotal: true });
+  const s33 = await saldosVenta(v33);
+  comprobar('33. «saldar todo» con 100.000 ya sin aplicar registra solo los 400.000 que faltan por recibir: 200',
+    total33.status === 200 && s33.sinAplicar === 500000, `HTTP ${total33.status} ${JSON.stringify(total33.json?.error)} ${JSON.stringify(s33)}`);
+  const otraVez33 = await pedir('POST', `/sales/${v33}/payments`, tokAdmin, { isTotal: true });
+  comprobar('33. …y otra vez, ya recibido todo: 400 con un mensaje que dice qué hacer',
+    otraVez33.status === 400 && /aplica su saldo/.test(otraVez33.json?.error?.message || ''), `HTTP ${otraVez33.status} ${JSON.stringify(otraVez33.json?.error)}`);
+
+  console.log('\n  Segunda revisión · aplicar saldo a lo no desglosado');
+  const v34 = await crear(clienteZ.id, { restaurantData: [servicio('Saldo sin desglose', 100000)] });
+  await pedir('POST', `/sales/${v34}/payments`, tokAdmin, { amount: 50000 }); // con hueco en el servicio: queda sin aplicar
+  await admin.detalle_venta.updateMany({ where: { venta_id: v34 }, data: { subtotal: 150000 } });
+  await admin.ventas.update({ where: { id: v34 }, data: { monto_total: 150000 } });
+  await pedir('POST', `/sales/${v34}/payments`, tokAdmin, { amount: 100000, allocations: repartoDe(await lineas(v34), 100000) });
+  const s34 = await saldosVenta(v34);
+  const aplicar34 = await pedir('POST', `/sales/${v34}/payments`, tokAdmin, { ingresoId: s34.ingresoDisponibleId, allocations: [] });
+  comprobar('34. sin hueco en los servicios, el saldo sin aplicar se aplica a lo no desglosado: la venta queda pagada',
+    aplicar34.status === 200 && aplicar34.json?.data?.status === 'pagado' && aplicar34.json?.data?.payment?.amount === 50000,
+    `${JSON.stringify(s34)} HTTP ${aplicar34.status} ${JSON.stringify(aplicar34.json?.data || aplicar34.json?.error)}`);
 }
 
 ejecutar('Saldos, préstamos entre ventas y devoluciones (spec 071)', PREFIJO, main);

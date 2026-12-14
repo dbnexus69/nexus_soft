@@ -3,6 +3,8 @@ const { saldosCliente: saldosClienteSql } = require('@prisma/client/sql');
 const { prestamosOrigen: prestamosOrigenSql } = require('@prisma/client/sql');
 const { prestamosDestino: prestamosDestinoSql } = require('@prisma/client/sql');
 const { BadRequestError, ConflictError } = require('../errors/AppError');
+// `saleTotals.js` también requiere este módulo (`recibidoPrestamoPendiente`): se resuelve al llamar, no al cargar.
+const aCentimos = (n) => require('./saleTotals').aCentimos(n);
 
 /**
  * Saldos, préstamos entre ventas y devoluciones (spec 071): los cálculos de dinero viven en
@@ -25,32 +27,57 @@ function traducirErrorDeSaldo(err) {
 }
 
 /**
- * El ingreso `vigente` más antiguo de la venta que todavía tiene algo sin aplicar (su `monto` menos
- * lo que ya se le aplicó en `pagos_venta`), o `null` si no hay ninguno. Sin tabla propia de "cuánto
- * sin aplicar tiene cada ingreso" (solo existe el agregado por venta, `app_saldos_venta`): una venta
- * rara vez tiene más de uno o dos ingresos vigentes, así que mirarlos uno por uno sale más simple que
- * una función de base nueva solo para esto.
+ * Lo que un ingreso todavía no aplicó a sus servicios: su `monto` menos sus aplicaciones vigentes en `pagos_venta`.
+ * Sin tabla propia de "cuánto sin aplicar tiene cada ingreso" (solo existe el agregado por venta,
+ * `app_saldos_venta`), y un préstamo o un traslado sacan plata de la venta sin decir de qué ingreso: por eso lo que
+ * de verdad se puede aplicar desde un ingreso es el menor entre esto y el sin aplicar de la venta (`disponibleDe`).
  */
-async function ingresoConSinAplicar(tx, ventaId) {
+async function restoDeIngreso(tx, ingreso) {
+  const { _sum } = await tx.pagos_venta.aggregate({
+    where: { ingreso_id: ingreso.id, estado: 'vigente' },
+    _sum: { monto: true },
+  });
+  return aCentimos(Number(ingreso.monto) - Number(_sum.monto || 0));
+}
+
+const disponibleDe = (resto, sinAplicarVenta) => aCentimos(Math.max(0, Math.min(resto, sinAplicarVenta)));
+
+/**
+ * El ingreso `vigente` más antiguo de la venta que todavía tiene algo sin aplicar, con lo que se puede aplicar
+ * desde él (`{ id, disponible }`), o `null`. Una venta rara vez tiene más de uno o dos ingresos vigentes, así que
+ * mirarlos uno por uno sale más simple que una función de base nueva solo para esto.
+ */
+async function ingresoConSinAplicar(tx, ventaId, sinAplicarVenta) {
   const ingresos = await tx.cash_receipts.findMany({
     where: { venta_id: ventaId, estado: 'vigente' },
-    orderBy: { creado_at: 'asc' },
+    orderBy: [{ creado_at: 'asc' }, { id: 'asc' }],
     select: { id: true, monto: true },
   });
   for (const ingreso of ingresos) {
-    const { _sum } = await tx.pagos_venta.aggregate({
-      where: { ingreso_id: ingreso.id, estado: 'vigente' },
-      _sum: { monto: true },
-    });
-    const aplicado = Number(_sum.monto || 0);
-    if (Number(ingreso.monto) - aplicado > 0) return ingreso.id;
+    const disponible = disponibleDe(await restoDeIngreso(tx, ingreso), sinAplicarVenta);
+    if (disponible > 0) return { id: ingreso.id, disponible };
   }
   return null;
 }
 
 /**
+ * Spec 071 (revisión): lo que se puede aplicar desde UN ingreso concreto de la venta. Una aplicación lleva el
+ * `ingreso_id` de donde sale, y su método y referencia se leen de ese ingreso: aplicar el sin aplicar de toda la
+ * venta contra uno solo mezclaba plata de otros ingresos bajo el método del primero.
+ */
+async function disponibleDeIngreso(tx, ingreso, sinAplicarVenta) {
+  return disponibleDe(await restoDeIngreso(tx, ingreso), sinAplicarVenta);
+}
+
+/** `ingresoDisponibleId` y `ingresoDisponibleMonto` de `saldosVenta`: el ingreso que se aplicaría y cuánto. */
+async function ingresoDisponible(tx, ventaId, sinAplicar) {
+  const ingreso = sinAplicar > 0 ? await ingresoConSinAplicar(tx, ventaId, sinAplicar) : null;
+  return { ingresoDisponibleId: ingreso?.id ?? null, ingresoDisponibleMonto: ingreso?.disponible ?? 0 };
+}
+
+/**
  * `{ total, aplicado, sinAplicar, prestadoPendiente, recibidoPrestamoPendiente, pendiente,
- * ingresoDisponibleId }` de una venta, todo ya redondeado a centavos por la función de la base
+ * ingresoDisponibleId, ingresoDisponibleMonto }` de una venta, todo ya redondeado a centavos por la función de la base
  * (`app_saldos_venta`) salvo `ingresoDisponibleId`, el ingreso que `registerPayment({ ingresoId })`
  * aplicaría para gastar ese sin aplicar en esta misma venta (`null` si no hay nada sin aplicar).
  */
@@ -65,7 +92,7 @@ async function saldosVenta(tx, ventaId) {
     prestadoPendiente: Number(fila.prestadoPendiente),
     recibidoPrestamoPendiente: Number(fila.recibidoPrestamoPendiente),
     pendiente: Number(fila.pendiente),
-    ingresoDisponibleId: sinAplicar > 0 ? await ingresoConSinAplicar(tx, ventaId) : null,
+    ...(await ingresoDisponible(tx, ventaId, sinAplicar)),
   };
 }
 
@@ -142,5 +169,5 @@ async function validarTope(tx, ventaId) {
 
 module.exports = {
   saldosVenta, saldosCliente, validarTope, traducirErrorDeSaldo, recibidoPrestamoPendiente,
-  prestamosOrigenVigentes, prestamosDestinoVigentes,
+  prestamosOrigenVigentes, prestamosDestinoVigentes, disponibleDeIngreso,
 };

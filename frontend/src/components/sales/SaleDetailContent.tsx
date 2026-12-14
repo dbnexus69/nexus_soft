@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback, useMemo, useRef, memo } from "react";
 import { SKELETON } from '../ui/Skeleton';
-import { AlertCircle, CheckCircle2, ChevronDown, History, Receipt } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronDown, History } from "lucide-react";
 import * as api from "../../api";
 import { Badge } from "../ui/Badge";
 import { formatCurrency, formatDate, formatDayTime } from "../../utils/formatters";
 import { saleStatusLabel } from "../../utils/saleStatus";
-import { Sale, CorrectionEntry, CorrectionResult, ProductVoucher } from "../../types";
+import { Sale, CorrectionEntry, CorrectionResult, PaymentRecord, ProductVoucher } from "../../types";
 import { usePermissions } from "../../context/PermissionsContext";
 import { useAuth } from "../../context/AuthContext";
 import { useData } from "../../context/DataContext";
@@ -15,6 +15,7 @@ import { ServiceRow } from "./detail/ServiceRow";
 import { LineVouchers } from "./detail/LineVouchers";
 import { formaDe } from "./detail/serviceShapes";
 import { SaleBalancePanel } from "./balances/SaleBalancePanel";
+import { PaymentList } from "./payments/PaymentList";
 
 interface SaleDetailContentProps {
   /** La venta de la lista (lo que ya se tiene); el detalle completo se pide por su id. */
@@ -319,23 +320,13 @@ export function SaleDetailContent({ selectedSale, layout = "dialog", onSaleChang
         {/* ── Pagos ─────────────────────────────────────────────────────── */}
         {(sale.payments || []).length > 0 ? (
           <section className="px-4 sm:px-6 py-4">
-            <h3 className="font-heading text-sm font-semibold text-primary dark:text-white mb-2.5">
-              Pagos
-            </h3>
-            <ul className="space-y-1.5">
-              {(sale.payments as any[]).map((p, i) => (
-                <li key={p.id || i} className="flex items-baseline justify-between gap-4 text-sm">
-                  <span className="text-accent dark:text-slate-400 flex items-center gap-2 min-w-0">
-                    <Receipt size={14} className="shrink-0" />
-                    <span className="truncate">{p.method || "Sin método"}</span>
-                    <span className="text-xs shrink-0">{p.date ? formatDate(p.date) : ""}</span>
-                  </span>
-                  <span className="font-semibold text-primary dark:text-white tabular-nums shrink-0">
-                    {formatCurrency(p.amount)}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <div className="flex items-baseline justify-between mb-1">
+              <h3 className="font-heading text-sm font-semibold text-primary dark:text-white">
+                Pagos
+              </h3>
+              <span className="text-xs text-accent dark:text-slate-400 tabular-nums">{(sale.payments || []).length}</span>
+            </div>
+            <PaymentList payments={sale.payments as PaymentRecord[]} />
           </section>
         ) : null}
 

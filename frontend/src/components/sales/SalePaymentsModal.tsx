@@ -9,6 +9,7 @@ import { DatePicker } from "./forms/TicketForm";
 import { saleStatusFromPayments } from "../../utils/saleStatus";
 import { Sale, PaymentRecord, SaleBalances } from "../../types";
 import { PaymentAllocationEditor } from "./payments/PaymentAllocationEditor";
+import { PaymentList } from "./payments/PaymentList";
 import { usePaymentLines } from "./payments/usePaymentLines";
 import { UnallocatedPaymentField } from "./payments/UnallocatedPaymentField";
 import { SaleBalancePanel } from "./balances/SaleBalancePanel";
@@ -197,14 +198,8 @@ export default function SalePaymentsModal({
       });
       // Spec 071: si todo quedó sin aplicar (p. ej. nada repartido todavía), el servidor no crea ninguna
       // aplicación — `payment` viene null. El ingreso sí se registró; no hay fila que agregar a esta lista.
-      if (result.payment) {
-        const nombres = new Map(lines.map(l => [l.key, l.name]));
-        const pago: PaymentRecord = {
-          ...result.payment,
-          allocations: (result.payment.allocations || []).map((a: any) => ({ ...a, lineName: nombres.get(a.lineId) })),
-        };
-        setPayments(prev => [...prev, pago]);
-      }
+      // Spec 072: el servidor devuelve el pago con la forma de la lista (método, origen, proveedor de cada parte).
+      if (result.payment) setPayments(prev => [...prev, result.payment as PaymentRecord]);
       const aplicado = result.payment?.amount ?? 0;
       const sinAplicarAhora = cents(amount - aplicado);
       setAvisoAbono(sinAplicarAhora > 0
@@ -225,31 +220,30 @@ export default function SalePaymentsModal({
   };
 
   // Spec 071: repartir a los servicios de esta venta lo que ya transfirió y quedó sin aplicar. Mismo editor y
-  // misma validación que un abono nuevo, pero sin monto que escribir (es el propio `saldos.sinAplicar`) y sin
+  // misma validación que un abono nuevo, pero sin monto que escribir (lo que le queda al ingreso más antiguo,
+  // `saldos.ingresoDisponibleMonto`; el resto sale después del siguiente) y sin
   // plata nueva: el servidor identifica el ingreso por `ingresoId`, nunca por `amount`/`isTotal`.
   const handleApplySaldo = async () => {
     if (!saldos?.ingresoDisponibleId) return;
-    const monto = saldos.sinAplicar;
-    const problema = draftProblem(lines, repartoSaldo, monto);
-    if (problema) { setErrorSaldo(problema); return; }
-    if (draftTotal(repartoSaldo) <= 0) { setErrorSaldo("Reparte algo del saldo a algún servicio"); return; }
+    const monto = saldos.ingresoDisponibleMonto;
+    // Venta antigua sin desglose (069, decisión 5a): a ningún servicio le falta nada, así que el saldo se aplica a lo
+    // no desglosado, sin reparto — el servidor lo acepta solo en ese caso.
+    if (!unallocated) {
+      const problema = draftProblem(lines, repartoSaldo, monto);
+      if (problema) { setErrorSaldo(problema); return; }
+      if (draftTotal(repartoSaldo) <= 0) { setErrorSaldo("Reparte algo del saldo a algún servicio"); return; }
+    }
     setRegistrando(true);
     setErrorSaldo(null);
     try {
       const result = await onRegisterPayment(sale.id, {
         ingresoId: saldos.ingresoDisponibleId,
-        allocations: draftToItems(repartoSaldo).map(a => ({
+        allocations: unallocated ? [] : draftToItems(repartoSaldo).map(a => ({
           lineId: a.key, supplierAmount: a.supplierAmount, agencyAmount: a.agencyAmount,
         })),
       });
-      if (result.payment) {
-        const nombres = new Map(lines.map(l => [l.key, l.name]));
-        const pago: PaymentRecord = {
-          ...result.payment,
-          allocations: (result.payment.allocations || []).map((a: any) => ({ ...a, lineName: nombres.get(a.lineId) })),
-        };
-        setPayments(prev => [...prev, pago]);
-      }
+      // Spec 072: el servidor devuelve el pago con la forma de la lista (método, origen, proveedor de cada parte).
+      if (result.payment) setPayments(prev => [...prev, result.payment as PaymentRecord]);
       setAplicandoSaldo(false);
       setRepartoSaldo({});
       recargarLineas();
@@ -391,30 +385,46 @@ export default function SalePaymentsModal({
         />
 
         {/* ── Aplicar a esta misma venta lo ya transferido y sin aplicar (spec 071) ──────────────────── */}
-        {linesLoaded && !errorLineas && !unallocated && saldos?.ingresoDisponibleId && (
+        {linesLoaded && !errorLineas && saldos?.ingresoDisponibleId && (
           <section className="px-4 sm:px-6 py-5" aria-labelledby="aplicar-saldo">
             <div className="flex items-baseline justify-between gap-3">
               <h3 id="aplicar-saldo" className="font-heading text-sm font-semibold text-primary dark:text-white">
                 Aplicar el saldo sin aplicar
               </h3>
-              {!aplicandoSaldo && (
+              {unallocated ? (
+                <Button type="button" variant="outline" onClick={handleApplySaldo} disabled={registrando}>
+                  {registrando ? "Aplicando..." : `Aplicar ${formatPesos(saldos.ingresoDisponibleMonto)}`}
+                </Button>
+              ) : !aplicandoSaldo && (
                 <Button type="button" variant="outline" onClick={() => setAplicandoSaldo(true)}>
-                  Aplicar {formatPesos(saldos.sinAplicar)}
+                  Aplicar {formatPesos(saldos.ingresoDisponibleMonto)}
                 </Button>
               )}
             </div>
-            {aplicandoSaldo && (
+            {unallocated && (
+              <p className="mt-1.5 text-xs text-accent dark:text-slate-400">
+                Los servicios ya están cubiertos: el saldo se aplica a lo que la venta no tiene desglosado.
+              </p>
+            )}
+            {unallocated && errorSaldo && (
+              <p role="alert" className="mt-2 text-sm font-medium text-danger">{errorSaldo}</p>
+            )}
+            {aplicandoSaldo && !unallocated && (
               <div className="mt-3 space-y-3">
                 <p className="text-xs text-accent dark:text-slate-400">
-                  Por cada servicio, cuánto de los {formatPesos(saldos.sinAplicar)} sin aplicar va al proveedor y
+                  Por cada servicio, cuánto de los {formatPesos(saldos.ingresoDisponibleMonto)} sin aplicar va al proveedor y
                   cuánto a la agencia. No es obligatorio repartirlo todo ahora.
+                  {saldos.sinAplicar > saldos.ingresoDisponibleMonto
+                    ? ` Son de un solo ingreso: los otros ${formatPesos(cents(saldos.sinAplicar - saldos.ingresoDisponibleMonto))} sin aplicar se reparten después, desde el suyo.`
+                    : ""}
                 </p>
                 <PaymentAllocationEditor
                   lines={lines}
                   value={repartoSaldo}
                   onChange={(v) => { setRepartoSaldo(v); setErrorSaldo(null); }}
-                  amount={saldos.sinAplicar}
+                  amount={saldos.ingresoDisponibleMonto}
                   disabled={registrando}
+                  bySupplier
                 />
                 <div className="flex items-center gap-3">
                   <Button type="button" onClick={handleApplySaldo} disabled={registrando || draftTotal(repartoSaldo) <= 0}>
@@ -464,6 +474,7 @@ export default function SalePaymentsModal({
                   onChange={(v) => { setReparto(v); setErrorAbono(null); }}
                   amount={paymentAmount}
                   disabled={registrando}
+                  bySupplier
                 />
               </div>
             )}
@@ -549,44 +560,7 @@ export default function SalePaymentsModal({
               <span className="text-xs text-accent dark:text-slate-400 tabular-nums">{payments.length}</span>
             )}
           </div>
-          {payments.length > 0 ? (
-            <ul className="divide-y divide-gray-border dark:divide-slate-800">
-              {payments.map((p, i) => (
-                <li key={p.id || i} className="flex items-start justify-between gap-4 py-3">
-                  <div className="min-w-0 text-sm">
-                    <p className="text-primary dark:text-white">
-                      <span className="font-medium">{p.method}</span>
-                      <span className="mx-1.5 text-accent">·</span>
-                      <span className="text-accent dark:text-slate-400">{formatDate(p.date)}</span>
-                    </p>
-                    {p.reference && (
-                      <p className="text-xs text-accent dark:text-slate-400">Ref. {p.reference}</p>
-                    )}
-                    {/* Spec 069: a qué servicios fue y en qué partes; los anteriores no tienen reparto. */}
-                    {(p.allocations || []).length === 0 ? (
-                      <p className="mt-1 text-xs text-warning">Sin repartir</p>
-                    ) : (
-                      <ul className="mt-1 space-y-0.5 text-xs text-accent dark:text-slate-400 tabular-nums">
-                        {(p.allocations || []).map(a => (
-                          <li key={a.lineId}>
-                            <span className="text-primary dark:text-slate-300">{a.lineName || "Servicio"}</span>
-                            {": "}proveedor {formatPesos(a.supplierAmount)} · agencia {formatPesos(a.agencyAmount)}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <span className="text-sm font-semibold text-primary dark:text-white tabular-nums">
-                      {formatCurrency(p.amount)}
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-accent dark:text-slate-400">Aún no hay abonos registrados.</p>
-          )}
+          <PaymentList payments={payments} emptyText="Aún no hay abonos registrados." />
         </section>
       </div>
     </Modal>

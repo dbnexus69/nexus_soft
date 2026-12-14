@@ -9,6 +9,8 @@ export function toAllocationLine(l: PaymentLine): AllocationLine {
     key: l.id,
     name: l.name,
     detail: [l.supplierName, l.route].filter(Boolean).join(" · ") || null,
+    supplierId: l.supplierId ?? null,
+    supplierName: l.supplierName,
     supplierPending: Math.max(0, cents(l.supplierTotal - l.paidSupplier)),
     agencyPending: Math.max(0, cents(l.agencyTotal - l.paidAgency)),
   };

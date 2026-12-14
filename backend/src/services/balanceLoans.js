@@ -18,6 +18,20 @@ async function prestarSaldo(tx, { ventaOrigenId, ventaDestinoId, monto, allocati
   if (!(Number(monto) > 0)) throw new BadRequestError('El monto del préstamo debe ser mayor que cero');
   await bloquearVentas(tx, [ventaOrigenId, ventaDestinoId]);
 
+  // La API no se fía del filtro de `LoanDialog`: una venta eliminada o anulada no presta ni recibe. Un préstamo
+  // con una venta anulada deja un préstamo pendiente apuntando a una venta que ya no cuenta, justo lo que la regla 5
+  // impide al anular (`voidSale` bloquea las mismas ventas, así que no hay carrera entre los dos).
+  const ventas = await tx.ventas.findMany({
+    where: { id: { in: [Number(ventaOrigenId), Number(ventaDestinoId)] } },
+    select: { id: true, status: true, deleted_at: true },
+  });
+  const origen = ventas.find(v => v.id === Number(ventaOrigenId));
+  const destino = ventas.find(v => v.id === Number(ventaDestinoId));
+  if (!origen || origen.deleted_at) throw new BadRequestError('La venta de origen no existe');
+  if (!destino || destino.deleted_at) throw new BadRequestError('La venta de destino no existe');
+  if (origen.status === 'anulado') throw new BadRequestError('Una venta anulada no puede prestar saldo');
+  if (destino.status === 'anulado') throw new BadRequestError('No se puede prestar a una venta anulada');
+
   try {
     await tx.$queryRaw`SELECT app_validar_prestamo(${Number(ventaOrigenId)}::integer, ${Number(ventaDestinoId)}::integer, ${Number(monto)}::numeric)`;
   } catch (err) {

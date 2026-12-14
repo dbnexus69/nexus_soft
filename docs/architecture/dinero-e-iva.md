@@ -43,6 +43,7 @@ Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [005](..
 - El servidor comprueba el reparto con la venta bloqueada (`services/paymentAllocations.js`): que sume el monto en céntimos (422), que cada servicio sea de la venta (400) y que lo abonado al proveedor no pase del costo ni lo abonado a la agencia de la TA + IVA, contando los abonos anteriores (400) (069).
 - Corregir un servicio no puede dejar su costo por debajo de lo ya abonado al proveedor, ni su TA + IVA por debajo de lo abonado a la agencia (069, sobre 045).
 - Borrar un abono borra su reparto. Los abonos anteriores a la spec 069 no tienen reparto: se muestran «Sin repartir» y no cuentan para los topes (069).
+- El proveedor de cada parte es el del servicio; no se guarda aparte. Los pagos se leen con la misma forma en `GET /sales/:id` y `GET /sales/:id/payments` (método y referencia del ingreso que los financia, origen y, por parte, el proveedor), y se muestran con `PaymentList`. En «Abonos», «Pagar a» limita el reparto a los servicios de un proveedor (072).
 - El pagado y el estado de la venta siguen saliendo de la suma de los abonos. La cartera, «Ingresado en el periodo» y la ganancia del freelancer todavía no leen el reparto: siguen proporcionales (069, 070).
 
 ## Formas de cobro y medios de pago de la agencia

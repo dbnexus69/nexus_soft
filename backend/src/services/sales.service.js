@@ -24,10 +24,42 @@ const { insensitiveEquals } = require('../utils/insensitiveEquals');
 const { consumeSaleDraft } = require('./saleDrafts');
 const {
   loadLineBalances, allocatePayment, checkAllocations, writeAllocations,
-  linesResponse, ALLOCATIONS_SELECT, allocationsResponse,
+  linesResponse, ALLOCATIONS_SELECT, allocationsResponse, noGapLeft,
 } = require('./paymentAllocations');
 const { registrarIngreso } = require('./cashReceipts');
-const { saldosVenta, validarTope, prestamosOrigenVigentes, prestamosDestinoVigentes } = require('./balances');
+const { saldosVenta, validarTope, prestamosOrigenVigentes, prestamosDestinoVigentes, disponibleDeIngreso } = require('./balances');
+
+/**
+ * Un pago aplicado de la venta, igual en `GET /sales/:id` y en `GET /sales/:id/payments` (spec 072: antes cada uno
+ * tenía su propio mapeo y el del detalle perdía el método y la referencia de las aplicaciones de la spec 071).
+ *
+ * Una aplicación nueva no guarda método ni referencia propios: viven en el ingreso (`cash_receipts`) o en el
+ * préstamo que la financió. El legado los sigue trayendo directo. `source` dice de dónde salió el dinero y, si fue
+ * un préstamo, `loanFromSale` es el número visible de la venta que lo prestó (nunca su id global).
+ */
+const PAYMENT_SELECT = {
+  id: true, fecha_pago: true, monto: true, referencia: true, metodos_pago: { select: { nombre: true } },
+  allocations: ALLOCATIONS_SELECT,
+  ingreso_id: true,
+  prestamo_id: true,
+  cash_receipts: { select: { referencia: true, metodos_pago: { select: { nombre: true } } } },
+  prestamoQueFinancia: { select: { ventaOrigen: { select: { numero: true } } } },
+};
+
+function paymentResponse(p) {
+  const source = p.prestamo_id ? 'prestamo' : p.ingreso_id ? 'ingreso' : 'legado';
+  return {
+    id: p.id,
+    ...momentFields('date', p.fecha_pago),
+    amount: p.monto,
+    method: p.metodos_pago?.nombre || p.cash_receipts?.metodos_pago?.nombre || (p.prestamo_id ? 'Saldo de otra venta' : null),
+    reference: p.referencia ?? p.cash_receipts?.referencia ?? null,
+    source,
+    loanFromSale: source === 'prestamo' ? (p.prestamoQueFinancia?.ventaOrigen?.numero ?? null) : null,
+    // Spec 069: vacío en los abonos anteriores, sin repartir.
+    allocations: allocationsResponse(p.allocations),
+  };
+}
 
 /**
  * La fecha anterior de una venta nueva y la de sus abonos (spec 047), o `null` si la venta es de hoy.
@@ -594,14 +626,7 @@ class SalesService {
       ta: venta.ta_total,
       iva: venta.iva_total,
       isSettled: venta.comision_liquidada,
-      payments: venta.pagos_venta.map(p => ({
-        id: p.id,
-        ...momentFields('date', p.fecha_pago),
-        amount: p.monto,
-        method: p.metodos_pago?.nombre || null,
-        // Spec 069: vacío en los abonos anteriores, sin repartir.
-        allocations: allocationsResponse(p.allocations),
-      }))
+      payments: venta.pagos_venta.map(paymentResponse)
     };
   }
 
@@ -621,7 +646,7 @@ class SalesService {
           responsables: { include: { personas: true } },
           metodos_pago: true,
           // Spec 071: un pago `revertido` (de un préstamo revertido) no es dinero vigente de la venta.
-          pagos_venta: { where: { estado: 'vigente' }, include: { metodos_pago: true, allocations: ALLOCATIONS_SELECT } }
+          pagos_venta: { where: { estado: 'vigente' }, select: PAYMENT_SELECT }
         }
       }),
       // Inventario: solo productos de primer nivel. Los hijos de un plan
@@ -706,53 +731,62 @@ class SalesService {
 
   async voidSale(id, reason, alcance = {}) {
     if (!reason) throw new BadRequestError('Debe proporcionar un motivo para anular la venta');
-    const venta = await ventaVisible(id, alcance, { paraEscribir: true });
-    // Anular otra vez solo añadiría un segundo "[ANULADA]" a las observaciones.
-    if (venta.status === 'anulado') throw new BadRequestError('La venta ya está anulada');
+    await ventaVisible(id, alcance, { paraEscribir: true });
 
-    // Spec 071, regla 5 (alcance acordado con el usuario 2026-12-13): anular esta venta mientras
-    // prestó o recibió un préstamo vigente corrompería la contabilidad de la OTRA venta (su sin
-    // aplicar/prestado pendiente quedaría apuntando a una venta que ya no cuenta para nada). Un abono
-    // normal, aplicado o no, no bloquea — la lectura literal de la regla ("ingresos, aplicaciones")
-    // habría impedido anular casi cualquier venta que haya recibido plata, sin ninguna forma de
-    // deshacer una aplicación normal (solo existen reversiones para préstamos y devoluciones).
-    const prestamosDeEstaVenta = await prisma.balance_loans.findMany({
-      where: { estado: 'vigente', OR: [{ venta_origen_id: id }, { venta_destino_id: id }] },
-      select: { id: true, monto: true },
-    });
-    if (prestamosDeEstaVenta.length > 0) {
-      // Un préstamo sigue `vigente` para siempre salvo que se revierta —ni devolverlo del todo le
-      // cambia el estado—, así que bloquear por `estado` solo habría impedido anular incluso un
-      // préstamo ya saldado. Lo que de verdad importa es si le queda algo PENDIENTE (misma resta que
-      // `prestamosOrigen.sql`/`prestamosDestino.sql`): monto menos sus devoluciones vigentes.
-      const devueltos = await prisma.cash_receipts.groupBy({
-        by: ['prestamo_id'],
-        where: {
-          prestamo_id: { in: prestamosDeEstaVenta.map((p) => p.id) },
-          tipo: { in: ['devolucion_prestamo', 'traslado_saldo'] },
-          estado: 'vigente',
-        },
-        _sum: { monto: true },
+    // Spec 071 (revisión): la comprobación de la regla 5 y el cambio de estado van en una sola transacción, con la
+    // venta bloqueada — `prestarSaldo` y las devoluciones bloquean las mismas ventas, así que un préstamo
+    // simultáneo no puede colarse entre leer los préstamos y anular.
+    await prisma.transaccion(async (tx) => {
+      await bloquearVenta(tx, id);
+      const venta = await tx.ventas.findFirst({ where: { id, deleted_at: null }, select: { status: true, observaciones: true } });
+      if (!venta) throw new NotFoundError('Venta no encontrada');
+      // Anular otra vez solo añadiría un segundo "[ANULADA]" a las observaciones.
+      if (venta.status === 'anulado') throw new BadRequestError('La venta ya está anulada');
+
+      // Spec 071, regla 5 (alcance acordado con el usuario 2026-12-13): anular esta venta mientras
+      // prestó o recibió un préstamo vigente corrompería la contabilidad de la OTRA venta (su sin
+      // aplicar/prestado pendiente quedaría apuntando a una venta que ya no cuenta para nada). Un abono
+      // normal, aplicado o no, no bloquea — la lectura literal de la regla ("ingresos, aplicaciones")
+      // habría impedido anular casi cualquier venta que haya recibido plata, sin ninguna forma de
+      // deshacer una aplicación normal (solo existen reversiones para préstamos y devoluciones).
+      const prestamosDeEstaVenta = await tx.balance_loans.findMany({
+        where: { estado: 'vigente', OR: [{ venta_origen_id: id }, { venta_destino_id: id }] },
+        select: { id: true, monto: true },
       });
-      const devueltoPorPrestamo = new Map(devueltos.map((d) => [d.prestamo_id, Number(d._sum.monto) || 0]));
-      const quedaPendiente = prestamosDeEstaVenta.some(
-        (p) => Number(p.monto) - (devueltoPorPrestamo.get(p.id) || 0) > 0,
-      );
-      if (quedaPendiente) {
-        throw new ConflictError('Esta venta tiene un préstamo pendiente con otra venta: devuélvelo o revierte el préstamo antes de anularla');
+      if (prestamosDeEstaVenta.length > 0) {
+        // Un préstamo sigue `vigente` para siempre salvo que se revierta —ni devolverlo del todo le
+        // cambia el estado—, así que bloquear por `estado` solo habría impedido anular incluso un
+        // préstamo ya saldado. Lo que de verdad importa es si le queda algo PENDIENTE (misma resta que
+        // `prestamosOrigen.sql`/`prestamosDestino.sql`): monto menos sus devoluciones vigentes.
+        const devueltos = await tx.cash_receipts.groupBy({
+          by: ['prestamo_id'],
+          where: {
+            prestamo_id: { in: prestamosDeEstaVenta.map((p) => p.id) },
+            tipo: { in: ['devolucion_prestamo', 'traslado_saldo'] },
+            estado: 'vigente',
+          },
+          _sum: { monto: true },
+        });
+        const devueltoPorPrestamo = new Map(devueltos.map((d) => [d.prestamo_id, Number(d._sum.monto) || 0]));
+        const quedaPendiente = prestamosDeEstaVenta.some(
+          (p) => Number(p.monto) - (devueltoPorPrestamo.get(p.id) || 0) > 0,
+        );
+        if (quedaPendiente) {
+          throw new ConflictError('Esta venta tiene un préstamo pendiente con otra venta: devuélvelo o revierte el préstamo antes de anularla');
+        }
       }
-    }
 
-    // Los importes no se tocan: el estado basta. La comisión pendiente deja de
-    // contar porque el acumulado y la liquidación excluyen las anuladas
-    // (`commissions.service.js`), y una sola regla ahí no puede desincronizarse
-    // de un borrado aquí. Los pagos se conservan: registran dinero que entró, y
-    // devolverlo es otra operación. Una comisión ya liquidada tampoco se revierte:
-    // se pagó, y la liquidación que la incluye tiene que seguir cuadrando.
-    const newObservaciones = venta.observaciones ? `${venta.observaciones}\n[ANULADA] Motivo: ${reason}` : `[ANULADA] Motivo: ${reason}`;
-    await prisma.ventas.update({
-      where: { id },
-      data: { status: 'anulado', observaciones: newObservaciones }
+      // Los importes no se tocan: el estado basta. La comisión pendiente deja de
+      // contar porque el acumulado y la liquidación excluyen las anuladas
+      // (`commissions.service.js`), y una sola regla ahí no puede desincronizarse
+      // de un borrado aquí. Los pagos se conservan: registran dinero que entró, y
+      // devolverlo es otra operación. Una comisión ya liquidada tampoco se revierte:
+      // se pagó, y la liquidación que la incluye tiene que seguir cuadrando.
+      const newObservaciones = venta.observaciones ? `${venta.observaciones}\n[ANULADA] Motivo: ${reason}` : `[ANULADA] Motivo: ${reason}`;
+      await tx.ventas.update({
+        where: { id },
+        data: { status: 'anulado', observaciones: newObservaciones }
+      });
     });
 
     return { message: 'Venta anulada correctamente' };
@@ -806,15 +840,27 @@ class SalesService {
         // Spec 071: aplicar lo que ya está sin aplicar de esta venta — nada de plata nueva.
         const ingreso = await tx.cash_receipts.findFirst({ where: { id: ingresoId, venta_id: id, estado: 'vigente' } });
         if (!ingreso) throw new NotFoundError('El ingreso no existe o no es de esta venta');
-        ({ sinAplicar: montoParaReparto } = await saldosVenta(tx, id));
-        if (!(montoParaReparto > 0)) throw new BadRequestError('Esta venta no tiene sin aplicar para repartir');
+        // Solo lo que le queda a ESE ingreso (y que la venta todavía tenga sin aplicar): la aplicación lleva su
+        // `ingreso_id`, y con él su método y su referencia. El resto de la venta se aplica desde su propio ingreso.
+        const { sinAplicar } = await saldosVenta(tx, id);
+        montoParaReparto = await disponibleDeIngreso(tx, ingreso, sinAplicar);
+        if (!(montoParaReparto > 0)) throw new BadRequestError('Este ingreso no tiene nada sin aplicar para repartir');
         idIngresoDeLaAplicacion = ingresoId;
       } else {
         // `isTotal` sigue siendo la comodidad de pantalla de siempre ("saldar todo"); ya no es un
         // tope — eso lo decide `validarTope`, dentro de `registrarIngreso`, contra el total real.
-        const pendiente = aCentimos(venta.monto_total - (venta.monto_pagado_credito || 0));
-        if (isTotal && !(pendiente > 0)) throw new BadRequestError('La venta ya está pagada');
-        const monto = isTotal ? pendiente : aCentimos(amount);
+        let monto = aCentimos(amount);
+        if (isTotal) {
+          // Lo que falta por RECIBIR, no por aplicar: la venta ya puede tener plata sin aplicar o prestada a otra,
+          // y el tope (aplicado + sin aplicar + prestado pendiente ≤ total) la cuenta. Las cifras salen de
+          // `app_saldos_venta`; aquí solo se restan.
+          const saldos = await saldosVenta(tx, id);
+          if (!(saldos.pendiente > 0)) throw new BadRequestError('La venta ya está pagada');
+          monto = aCentimos(saldos.pendiente - saldos.sinAplicar - saldos.prestadoPendiente);
+          if (!(monto > 0)) {
+            throw new BadRequestError('La venta ya recibió lo que le falta: aplica su saldo sin aplicar en lugar de registrar otro abono');
+          }
+        }
         if (!(monto > 0)) throw new BadRequestError('El monto del pago debe ser mayor que cero');
         const ingreso = await registrarIngreso(tx, {
           ventaId: id, clienteId: venta.cliente_id, monto, metodoPagoId: metodo_pago_id,
@@ -827,7 +873,15 @@ class SalesService {
       // Spec 069: el reparto entre servicios, comprobado contra lo que ya se abonó a cada uno (con la venta
       // bloqueada) — spec 071: puede sumar menos que `montoParaReparto`, nunca más.
       const limpio = checkAllocations({ amount: montoParaReparto, allocations, lines: lineas });
-      const montoAplicado = aCentimos(limpio.reduce((s, a) => s + a.supplierAmount + a.agencyAmount, 0));
+      // Spec 069 (decisión 5a), que la 071 había perdido: en una venta antigua a cuyos servicios ya no les falta nada,
+      // lo pendiente es lo no desglosado y el abono se aplica entero sin repartir. Sin esto quedaba como ingreso sin
+      // aplicar, que no cuenta como pagado y no se puede aplicar a ningún servicio. Si supera lo pendiente,
+      // `validarTope` lo rechaza.
+      const pendienteVenta = aCentimos(venta.monto_total - (venta.monto_pagado_credito || 0));
+      const sinDesglose = limpio.length === 0 && pendienteVenta > 0 && noGapLeft(lineas);
+      const montoAplicado = sinDesglose
+        ? montoParaReparto
+        : aCentimos(limpio.reduce((s, a) => s + a.supplierAmount + a.agencyAmount, 0));
 
       let pago = null;
       if (montoAplicado > 0) {
@@ -836,12 +890,14 @@ class SalesService {
         });
         await writeAllocations(tx, pago.id, limpio);
         await validarTope(tx, id);
-        pago.allocations = limpio;
       }
 
       // El monto pagado y el estado salen de la suma de los pagos, no de un
       // acumulado que se va arrastrando y puede desviarse.
       const actualizada = await recalcularVenta(tx, id);
+      // Spec 072: el pago se devuelve con la misma forma que el detalle y la lista (método y referencia del
+      // ingreso, origen, proveedor de cada parte); antes la pantalla lo pintaba «Sin proveedor» hasta reabrirla.
+      if (pago) pago = await tx.pagos_venta.findUnique({ where: { id: pago.id }, select: PAYMENT_SELECT });
       return { pago, actualizada };
     });
 
@@ -851,16 +907,7 @@ class SalesService {
     return {
       creditPaidAmount: resultado.actualizada.monto_pagado_credito,
       status: resultado.actualizada.status,
-      payment: resultado.pago ? {
-        id: resultado.pago.id,
-        ...momentFields('date', resultado.pago.fecha_pago),
-        amount: resultado.pago.monto,
-        method: method || null,
-        reference: reference || null,
-        allocations: resultado.pago.allocations.map(a => ({
-          lineId: a.lineId, supplierAmount: a.supplierAmount, agencyAmount: a.agencyAmount,
-        })),
-      } : null,
+      payment: resultado.pago ? paymentResponse(resultado.pago) : null,
     };
   }
 
@@ -1011,26 +1058,11 @@ class SalesService {
     // (de un préstamo que se revirtió) tampoco — ya no es dinero vigente de la venta.
     const payments = await prisma.pagos_venta.findMany({
       where: { venta_id: saleId, estado: 'vigente', ventas: { deleted_at: null } },
-      select: {
-        id: true, fecha_pago: true, monto: true, referencia: true, metodos_pago: { select: { nombre: true } },
-        allocations: ALLOCATIONS_SELECT,
-        // Spec 071: una aplicación nueva no guarda método ni referencia propios — viven en el
-        // ingreso (o en el préstamo) que la financió. El legado los sigue trayendo directo.
-        ingreso_id: true,
-        prestamo_id: true,
-        cash_receipts: { select: { referencia: true, metodos_pago: { select: { nombre: true } } } },
-      },
+      select: PAYMENT_SELECT,
       orderBy: { fecha_pago: 'asc' }
     });
 
-    return payments.map(p => ({
-      id: p.id,
-      ...momentFields('date', p.fecha_pago),
-      amount: p.monto,
-      method: p.metodos_pago?.nombre || p.cash_receipts?.metodos_pago?.nombre || (p.prestamo_id ? 'Saldo de otra venta' : null),
-      reference: p.referencia ?? p.cash_receipts?.referencia ?? null,
-      allocations: allocationsResponse(p.allocations),
-    }));
+    return payments.map(paymentResponse);
   }
 
   /** Saldos de dinero de la venta (spec 071): aplicado, sin aplicar, prestado pendiente y pendiente. */

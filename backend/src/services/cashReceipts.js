@@ -1,6 +1,6 @@
 const { randomUUID } = require('crypto');
 const { bloquearVenta, bloquearVentas, recalcularVenta } = require('./saleTotals');
-const { validarTope, traducirErrorDeSaldo } = require('./balances');
+const { validarTope, traducirErrorDeSaldo, saldosVenta } = require('./balances');
 const { BadRequestError, ConflictError, NotFoundError } = require('../errors/AppError');
 
 /**
@@ -66,7 +66,9 @@ async function registrarDevolucion(tx, { prestamoId, fuente, monto, metodoPagoId
     select: { cliente_id: true },
   });
 
-  const idsParaBloquear = [prestamo.venta_origen_id];
+  // La venta destino también: al final se recalcula su estado, y un cobro simultáneo sobre ella no debe
+  // pisar ese recálculo (spec 071, revisión).
+  const idsParaBloquear = [prestamo.venta_origen_id, prestamo.venta_destino_id];
   if (fuente === 'saldo') {
     if (ventaFuenteId == null) throw new BadRequestError('Falta la venta de la que sale el saldo');
     idsParaBloquear.push(Number(ventaFuenteId));
@@ -76,8 +78,8 @@ async function registrarDevolucion(tx, { prestamoId, fuente, monto, metodoPagoId
   try {
     await tx.$queryRaw`SELECT app_validar_devolucion(${Number(prestamoId)}::integer, ${Number(monto)}::numeric)`;
     if (fuente === 'saldo') {
-      const ventaFuente = await tx.ventas.findUnique({ where: { id: Number(ventaFuenteId) }, select: { cliente_id: true } });
-      if (!ventaFuente) throw new NotFoundError('La venta de la que sale el saldo no existe');
+      const ventaFuente = await tx.ventas.findUnique({ where: { id: Number(ventaFuenteId) }, select: { cliente_id: true, deleted_at: true } });
+      if (!ventaFuente || ventaFuente.deleted_at) throw new NotFoundError('La venta de la que sale el saldo no existe');
       // La spec habla de «el cliente que devuelve usa su propio sin aplicar»: la venta fuente tiene
       // que ser de ese mismo cliente, no de otro — un traslado entre clientes distintos es un préstamo,
       // no una devolución.
@@ -113,8 +115,11 @@ async function registrarDevolucion(tx, { prestamoId, fuente, monto, metodoPagoId
 
 /** Anula un ingreso que todavía no se usó, sin dejarlo en negativo (`app_validar_anulacion_ingreso`). */
 async function anularIngreso(tx, { id, motivo, actorId }) {
-  const ingreso = await tx.cash_receipts.findUnique({ where: { id }, select: { venta_id: true } });
+  const ingreso = await tx.cash_receipts.findUnique({ where: { id }, select: { venta_id: true, tipo: true } });
   if (!ingreso) throw new NotFoundError('El ingreso no existe');
+  // Una devolución de préstamo (o un traslado de saldo) se revierte, no se anula: `revertirDevolucion` exige que
+  // sea la más reciente, bloquea las tres ventas y recalcula el estado de la que recibió el préstamo.
+  if (ingreso.tipo !== 'abono') throw new BadRequestError('Una devolución de préstamo se revierte, no se anula');
   await bloquearVenta(tx, ingreso.venta_id);
 
   try {
@@ -137,12 +142,22 @@ async function anularIngreso(tx, { id, motivo, actorId }) {
 async function revertirDevolucion(tx, { id, motivo, actorId }) {
   const devolucion = await tx.cash_receipts.findUnique({
     where: { id },
-    select: { venta_id: true, tipo: true, estado: true, prestamo_id: true },
+    select: { venta_id: true, tipo: true, estado: true, prestamo_id: true, venta_origen_id: true },
   });
   if (!devolucion) throw new NotFoundError('La devolución no existe');
   if (devolucion.tipo === 'abono') throw new BadRequestError('Un ingreso se anula, no se revierte como devolución');
   if (devolucion.estado !== 'vigente') throw new ConflictError('La devolución ya no está vigente');
-  await bloquearVenta(tx, devolucion.venta_id);
+  const prestamo = await tx.balance_loans.findUnique({ where: { id: devolucion.prestamo_id }, select: { venta_destino_id: true } });
+  // Las tres ventas que cambian: la que recibió la devolución (pierde ese sin aplicar), la destino del préstamo
+  // (vuelve a deberlo, se recalcula su estado) y, en un traslado, la fuente (recupera su sin aplicar).
+  await bloquearVentas(tx, [devolucion.venta_id, prestamo?.venta_destino_id, devolucion.venta_origen_id]);
+
+  // Revertirla dejaría pendiente un préstamo de una venta ya anulada (spec 071, regla 5): anularla exigió que no lo
+  // hubiera.
+  const anuladas = await tx.ventas.count({
+    where: { id: { in: [devolucion.venta_id, prestamo?.venta_destino_id].filter((v) => v != null) }, status: 'anulado' },
+  });
+  if (anuladas > 0) throw new ConflictError('No se puede revertir: una de las ventas del préstamo está anulada');
 
   const [{ app_es_devolucion_mas_reciente: esLaMasReciente }] = await tx.$queryRaw`
     SELECT app_es_devolucion_mas_reciente(${id}::text) AS app_es_devolucion_mas_reciente
@@ -155,9 +170,16 @@ async function revertirDevolucion(tx, { id, motivo, actorId }) {
     where: { id },
     data: { estado: 'anulado', anulado_at: new Date(), anulado_por_id: actorId ?? null, motivo_anulacion: motivo },
   });
+  // Si la venta que recibió la devolución ya aplicó o prestó esa plata, revertirla la dejaría con aplicado sin
+  // dinero detrás (sin aplicar negativo). Mismo criterio que anular un ingreso (`app_validar_anulacion_ingreso`);
+  // el error deshace la transacción.
+  const { sinAplicar } = await saldosVenta(tx, devolucion.venta_id);
+  if (sinAplicar < 0) {
+    throw new ConflictError('La venta que recibió esta devolución ya usó ese dinero: revierte primero lo que aplicó o prestó con él');
+  }
+  if (devolucion.venta_origen_id != null) await validarTope(tx, devolucion.venta_origen_id);
   // Spec 071: revertir una devolución vuelve a dejar ese monto sin reponer — la venta destino del
   // préstamo puede volver a `prestamo` si ya se había visto como cerrada.
-  const prestamo = await tx.balance_loans.findUnique({ where: { id: devolucion.prestamo_id }, select: { venta_destino_id: true } });
   if (prestamo) await recalcularVenta(tx, prestamo.venta_destino_id);
   return revertida;
 }

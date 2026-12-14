@@ -68,4 +68,31 @@ assert.notEqual(
   'el reparto no puede sumar más que lo transferido',
 );
 
+// ── Spec 072: «Pagar a» un proveedor ──────────────────────────────────────────────────────────────────────────────
+const { suppliersOf, linesOfSupplier, onlySupplier, NO_SUPPLIER } = require(path.resolve(__dirname, '../src/utils/paymentAllocation.ts'));
+const servicios = [
+  { key: 'a', name: 'Tiquete', supplierId: 7, supplierName: 'Avianca', supplierPending: 300, agencyPending: 20 },
+  { key: 'b', name: 'Traslado', supplierId: null, supplierName: null, supplierPending: 50, agencyPending: 5 },
+  { key: 'c', name: 'Hotel', supplierId: 9, supplierName: 'Accor', supplierPending: 0, agencyPending: 40 },
+  { key: 'd', name: 'Tiquete regreso', supplierId: 7, supplierName: 'Avianca', supplierPending: 200.5, agencyPending: 0 },
+];
+assert.deepEqual(
+  suppliersOf(servicios),
+  [
+    { key: '7', name: 'Avianca', pending: 500.5 },
+    { key: '9', name: 'Accor', pending: 0 },
+    { key: NO_SUPPLIER, name: 'Sin proveedor', pending: 50 },
+  ],
+  'un proveedor por id, con lo que le falta; los servicios sin proveedor juntos y al final',
+);
+assert.deepEqual(linesOfSupplier(servicios, '7').map(l => l.key), ['a', 'd'], 'solo los servicios del proveedor');
+assert.deepEqual(linesOfSupplier(servicios, NO_SUPPLIER).map(l => l.key), ['b']);
+assert.equal(linesOfSupplier(servicios, null).length, 4, 'sin proveedor elegido, todos');
+
+const escrito = { a: { supplier: '100', agency: '' }, b: { supplier: '', agency: '' }, c: { supplier: '', agency: '10' } };
+assert.deepEqual(onlySupplier(escrito, servicios, '7'), { draft: { a: { supplier: '100', agency: '' } }, dropped: true },
+  'lo escrito en servicios de otro proveedor se quita y se avisa');
+assert.deepEqual(onlySupplier({ a: escrito.a, b: escrito.b }, servicios, '7').dropped, false, 'una fila vacía no cuenta como borrada');
+assert.equal(onlySupplier(escrito, servicios, null).draft, escrito, '«Todos los servicios» no toca nada');
+
 console.log('payment-allocation-rules: ok');

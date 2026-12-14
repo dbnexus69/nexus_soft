@@ -9,6 +9,9 @@ const { AppError, BadRequestError } = require('../errors/AppError');
 const { aCentimos } = require('./saleTotals');
 const { labelOf } = require('../catalog/products');
 
+/** Origen → destino de un servicio, si los tiene: distingue dos tiquetes o dos traslados de la misma venta. */
+const routeOf = (l) => [l.origen, l.destino].filter(Boolean).join(' → ') || null;
+
 const pesos = (n) => `$${aCentimos(n).toLocaleString('es-CO')}`;
 
 /** Lo que vale un servicio para cada parte. */
@@ -84,7 +87,8 @@ async function loadLineBalances(tx, ventaId) {
       where: { venta_id: Number(ventaId) },
       select: {
         id: true, categoria: true, nombre_servicio: true, costo_proveedor: true, ta: true, iva: true,
-        parentDetalleId: true, creado_at: true, origen: true, destino: true, proveedores: { select: { nombre: true } },
+        parentDetalleId: true, creado_at: true, origen: true, destino: true, proveedor_id: true,
+        proveedores: { select: { nombre: true } },
       },
       orderBy: [{ creado_at: 'asc' }, { categoria: 'asc' }, { id: 'asc' }],
     }),
@@ -104,9 +108,11 @@ async function loadLineBalances(tx, ventaId) {
       name: l.nombre_servicio || labelOf(l.categoria),
       category: l.categoria,
       categoryLabel: labelOf(l.categoria),
+      // Spec 072: el id agrupa y filtra por proveedor en la pantalla de cobro; el nombre solo se muestra.
+      supplierId: l.proveedor_id ?? null,
       supplierName: l.proveedores?.nombre || null,
       // Para distinguir dos servicios de la misma categoría (dos tiquetes, dos hoteles).
-      route: [l.origen, l.destino].filter(Boolean).join(' → ') || null,
+      route: routeOf(l),
       parentId: l.parentDetalleId || null,
       ...lineCaps(l),
       paidSupplier: aCentimos(suma.supplier_amount || 0),
@@ -114,6 +120,15 @@ async function loadLineBalances(tx, ventaId) {
     });
   }
   return mapa;
+}
+
+/**
+ * Si a ningún servicio le falta nada: lo pendiente de la venta es lo no desglosado de una venta antigua (su total
+ * pasa de la suma de sus servicios), que no cabe en ningún servicio. Réplica de `onlyUnclassifiedLeft` del
+ * frontend (`utils/paymentAllocation.ts`).
+ */
+function noGapLeft(lines) {
+  return [...lines.values()].every(l => aCentimos(l.supplierCap - l.paidSupplier) <= 0 && aCentimos(l.agencyCap - l.paidAgency) <= 0);
 }
 
 /** Escribe el reparto ya comprobado de un abono. */
@@ -148,6 +163,7 @@ function linesResponse(lines) {
     name: l.name,
     category: l.category,
     categoryLabel: l.categoryLabel,
+    supplierId: l.supplierId,
     supplierName: l.supplierName,
     route: l.route,
     parentId: l.parentId,
@@ -162,22 +178,34 @@ function linesResponse(lines) {
 const ALLOCATIONS_SELECT = {
   select: {
     detalle_venta_id: true, supplier_amount: true, agency_amount: true,
-    detalle_venta: { select: { categoria: true, nombre_servicio: true } },
+    detalle_venta: {
+      select: {
+        categoria: true, nombre_servicio: true, origen: true, destino: true, proveedor_id: true,
+        proveedores: { select: { nombre: true } },
+      },
+    },
   },
   orderBy: { id: 'asc' },
 };
 
-/** El reparto de un pago en la respuesta; vacío = abono anterior a la spec 069, sin repartir. */
+/**
+ * El reparto de un pago en la respuesta; vacío = abono anterior a la spec 069, sin repartir. Spec 072: cada parte
+ * dice a qué proveedor fue (el del servicio; `null` si el servicio no tiene) para el detalle de la venta.
+ */
 function allocationsResponse(filas = []) {
   return filas.map(a => ({
     lineId: a.detalle_venta_id,
     lineName: a.detalle_venta?.nombre_servicio || labelOf(a.detalle_venta?.categoria),
+    categoryLabel: labelOf(a.detalle_venta?.categoria),
+    route: a.detalle_venta ? routeOf(a.detalle_venta) : null,
+    supplierId: a.detalle_venta?.proveedor_id ?? null,
+    supplierName: a.detalle_venta?.proveedores?.nombre || null,
     supplierAmount: a.supplier_amount,
     agencyAmount: a.agency_amount,
   }));
 }
 
 module.exports = {
-  lineCaps, checkAllocations, loadLineBalances, writeAllocations, allocatePayment, linesResponse,
+  lineCaps, checkAllocations, noGapLeft, loadLineBalances, writeAllocations, allocatePayment, linesResponse,
   ALLOCATIONS_SELECT, allocationsResponse,
 };

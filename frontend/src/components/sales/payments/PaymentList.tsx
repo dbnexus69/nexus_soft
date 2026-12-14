@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { formatCurrency, formatDayTime } from "../../../utils/formatters";
 import { cents } from "../../../utils/paymentAllocation";
@@ -57,50 +57,68 @@ export function PaymentList({ payments, emptyText }: Props) {
         const proveedores = porProveedor(repartos);
         const agencia = cents(repartos.reduce((s, a) => s + (Number(a.agencyAmount) || 0), 0));
 
+        // A quién fue el dinero de este pago: cada proveedor y la agencia, uno por línea, con el monto alineado bajo
+        // el total del pago. El reparto por servicio queda para el desplegable.
+        const destinatarios = [
+          ...proveedores.map((o, k) => ({ key: `p${k}`, name: o.name, amount: o.amount, agencia: false })),
+          ...(agencia > 0 ? [{ key: "agencia", name: "Agencia", amount: agencia, agencia: true }] : []),
+        ];
+
         const resumen = (
-          <>
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-sm text-primary dark:text-white">
-                <span className="font-medium">{p.method || "Sin método"}</span>
-                <span className="mx-1.5 text-accent" aria-hidden>·</span>
-                <span className="text-accent dark:text-slate-400 tabular-nums">{formatDayTime(p.date, p.time)}</span>
-              </span>
-              <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-accent dark:text-slate-400">
-                {p.reference ? <span className="break-all">Ref. {p.reference}</span> : null}
-                {p.source === "prestamo" ? (
-                  <span className="font-medium text-purple-800 dark:text-purple-400">
-                    {p.loanFromSale != null ? `Préstamo de la venta #${p.loanFromSale}` : "Préstamo de otra venta"}
+          <span className="flex w-full flex-col gap-1.5">
+            <span className="flex items-start justify-between gap-4">
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-sm text-primary dark:text-white">
+                  <span className="font-medium">{p.method || "Sin método"}</span>
+                  <span className="mx-1.5 text-accent" aria-hidden>·</span>
+                  <span className="text-accent dark:text-slate-400 tabular-nums">{formatDayTime(p.date, p.time)}</span>
+                </span>
+                {p.reference || p.source === "prestamo" || sinRepartir ? (
+                  <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-accent dark:text-slate-400">
+                    {p.reference ? <span className="break-all">Ref. {p.reference}</span> : null}
+                    {p.source === "prestamo" ? (
+                      <span className="font-medium text-purple-800 dark:text-purple-400">
+                        {p.loanFromSale != null ? `Préstamo de la venta #${p.loanFromSale}` : "Préstamo de otra venta"}
+                      </span>
+                    ) : null}
+                    {sinRepartir ? <span className="font-medium text-warning">Sin repartir</span> : null}
                   </span>
                 ) : null}
-                {sinRepartir ? (
-                  <span className="font-medium text-warning">Sin repartir</span>
-                ) : (
-                  <span className="tabular-nums">
-                    {proveedores.map((o) => `${o.name} ${formatCurrency(o.amount)}`).join(" · ")}
-                    {proveedores.length && agencia > 0 ? " · " : ""}
-                    {agencia > 0 ? `Agencia ${formatCurrency(agencia)}` : ""}
-                  </span>
-                )}
+              </span>
+              <span className="flex shrink-0 items-center gap-2">
+                <span className="text-sm font-semibold text-primary dark:text-white tabular-nums">{formatCurrency(p.amount)}</span>
+                {!sinRepartir ? (
+                  <ChevronDown
+                    size={16}
+                    aria-hidden
+                    className={`text-accent transition-transform duration-200 motion-reduce:transition-none ${abierto ? "rotate-180" : ""}`}
+                  />
+                ) : null}
               </span>
             </span>
-            <span className="flex shrink-0 items-center gap-2">
-              <span className="text-sm font-semibold text-primary dark:text-white tabular-nums">{formatCurrency(p.amount)}</span>
-              {!sinRepartir ? (
-                <ChevronDown
-                  size={16}
-                  aria-hidden
-                  className={`text-accent transition-transform duration-200 motion-reduce:transition-none ${abierto ? "rotate-180" : ""}`}
-                />
-              ) : null}
-            </span>
-          </>
+
+            {destinatarios.length > 0 ? (
+              // `pr-6`: el ancho del chevron y su separación, para que cada monto quede bajo el total del pago.
+              // Sangrados bajo el encabezado del pago, sin línea propia: la única divisoria es la que separa un pago de otro.
+              <span className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-0.5 pl-3 pr-6 text-xs tabular-nums">
+                {destinatarios.map((d) => (
+                  <Fragment key={d.key}>
+                    <span className={`truncate ${d.agencia ? "text-accent dark:text-slate-400" : "text-primary dark:text-slate-200"}`}>
+                      {d.name}
+                    </span>
+                    <span className="text-right text-primary dark:text-slate-200">{formatCurrency(d.amount)}</span>
+                  </Fragment>
+                ))}
+              </span>
+            ) : null}
+          </span>
         );
 
         return (
           <li key={id}>
             {sinRepartir ? (
               // Un abono anterior a la spec 069 no tiene reparto que desplegar.
-              <div className="flex items-start justify-between gap-4 py-3">{resumen}</div>
+              <div className="py-3.5">{resumen}</div>
             ) : (
               <button
                 type="button"
@@ -108,7 +126,7 @@ export function PaymentList({ payments, emptyText }: Props) {
                 aria-expanded={abierto}
                 aria-controls={panelId}
                 aria-label={`${abierto ? "Ocultar" : "Ver"} el reparto del pago de ${formatCurrency(p.amount)} del ${formatDayTime(p.date, p.time)}`}
-                className="-mx-2 flex w-[calc(100%+1rem)] items-start justify-between gap-4 rounded-lg px-2 py-3 text-left transition-colors hover:bg-gray-light motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight/50 dark:hover:bg-slate-800/60"
+                className="-mx-2 block w-[calc(100%+1rem)] rounded-lg px-2 py-3.5 text-left transition-colors hover:bg-slate-900/[0.06] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight/50 dark:hover:bg-white/[0.06]"
               >
                 {resumen}
               </button>
@@ -118,11 +136,11 @@ export function PaymentList({ payments, emptyText }: Props) {
               <div id={panelId} className="mb-3 overflow-x-auto rounded-lg border border-gray-border dark:border-slate-700">
                 <table className="w-full min-w-[30rem] border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-gray-border font-semibold text-accent dark:border-slate-700 dark:text-slate-400">
-                      <th scope="col" className="px-3 py-2">Servicio</th>
-                      <th scope="col" className="px-3 py-2">Proveedor</th>
-                      <th scope="col" className="px-3 py-2 text-right">Al proveedor</th>
-                      <th scope="col" className="px-3 py-2 text-right">A la agencia</th>
+                    <tr className="border-b border-gray-border dark:border-slate-700">
+                      <th scope="col" className="px-3 py-2 font-medium text-accent dark:text-slate-400">Servicio</th>
+                      <th scope="col" className="px-3 py-2 font-medium text-accent dark:text-slate-400">Proveedor</th>
+                      <th scope="col" className="px-3 py-2 text-right font-medium text-accent dark:text-slate-400">Al proveedor</th>
+                      <th scope="col" className="px-3 py-2 text-right font-medium text-accent dark:text-slate-400">A la agencia</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-border dark:divide-slate-800">

@@ -27,6 +27,13 @@ interface SaleDetailContentProps {
 }
 
 /**
+ * El fondo de cada bloque del detalle al pasar el ratón. Una veladura y no un color: el detalle se monta sobre el
+ * gris base (diálogo) o sobre blanco (panel), y un color fijo desaparecía en uno de los dos. Las filas y botones de
+ * dentro usan `FILA_HOVER`, el doble de marcada, para seguir destacando encima.
+ */
+const SECCION = "transition-colors duration-150 motion-reduce:transition-none hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03]";
+
+/**
  * Un par etiqueta/valor de los metadatos. Fuera del componente y memoizado:
  * se pintan hasta doce y no dependen de nada más que de sus props.
  */
@@ -218,7 +225,7 @@ export function SaleDetailContent({ selectedSale, layout = "dialog", onSaleChang
       <div className="divide-y divide-gray-border dark:divide-slate-800">
 
         {/* ── El hecho principal: cuánto, cuánto falta, en qué estado ───── */}
-        <header className="px-4 sm:px-6 py-5">
+        <header className={`px-4 sm:px-6 py-5 ${SECCION}`}>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0">
               <p className="text-sm text-accent dark:text-slate-400">
@@ -262,7 +269,7 @@ export function SaleDetailContent({ selectedSale, layout = "dialog", onSaleChang
         </header>
 
         {/* ── Los servicios: el contenido real de la venta ──────────────── */}
-        <section>
+        <section className={SECCION}>
           <div className="flex items-baseline justify-between px-4 sm:px-6 pt-4 pb-2">
             <h3 className="font-heading text-sm font-semibold text-primary dark:text-white">
               Servicios
@@ -319,7 +326,7 @@ export function SaleDetailContent({ selectedSale, layout = "dialog", onSaleChang
 
         {/* ── Pagos ─────────────────────────────────────────────────────── */}
         {(sale.payments || []).length > 0 ? (
-          <section className="px-4 sm:px-6 py-4">
+          <section className={`px-4 sm:px-6 py-4 ${SECCION}`}>
             <div className="flex items-baseline justify-between mb-1">
               <h3 className="font-heading text-sm font-semibold text-primary dark:text-white">
                 Pagos
@@ -331,15 +338,17 @@ export function SaleDetailContent({ selectedSale, layout = "dialog", onSaleChang
         ) : null}
 
         {/* ── Saldo sin aplicar y préstamos (spec 071) ────────────────────── */}
-        <SaleBalancePanel saleId={sale.id} clienteId={sale.clientId} clienteName={sale.clientName} />
+        <div className={SECCION}>
+          <SaleBalancePanel saleId={sale.id} clienteId={sale.clientId} clienteName={sale.clientName} />
+        </div>
 
         {/* ── Historial de correcciones (spec 045): lo ve quien ve la venta ── */}
-        <section>
+        <section className={SECCION}>
           <button
             type="button"
             onClick={alternarHistorial}
             aria-expanded={verHistorial}
-            className="w-full flex items-center justify-between px-4 sm:px-6 py-3.5 text-left hover:bg-gray-light dark:hover:bg-slate-800/60 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight/50 focus-visible:ring-inset"
+            className="w-full flex items-center justify-between px-4 sm:px-6 py-3.5 text-left hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight/50 focus-visible:ring-inset"
           >
             <span className="flex items-center gap-2 font-heading text-sm font-semibold text-primary dark:text-white">
               <History size={15} className="text-accent" aria-hidden /> Historial de correcciones
@@ -377,12 +386,12 @@ export function SaleDetailContent({ selectedSale, layout = "dialog", onSaleChang
         </section>
 
         {/* ── Metadatos: plegados, porque casi nunca es lo que se busca ── */}
-        <section>
+        <section className={SECCION}>
           <button
             type="button"
             onClick={() => setVerMeta(v => !v)}
             aria-expanded={verMeta}
-            className="w-full flex items-center justify-between px-4 sm:px-6 py-3.5 text-left hover:bg-gray-light dark:hover:bg-slate-800/60 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight/50 focus-visible:ring-inset"
+            className="w-full flex items-center justify-between px-4 sm:px-6 py-3.5 text-left hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight/50 focus-visible:ring-inset"
           >
             <span className="font-heading text-sm font-semibold text-primary dark:text-white">
               Cliente, asesor y finanzas
@@ -422,7 +431,7 @@ export function SaleDetailContent({ selectedSale, layout = "dialog", onSaleChang
 
         {/* ── Observaciones ─────────────────────────────────────────────── */}
         {sale.observations ? (
-          <section className="px-4 sm:px-6 py-4">
+          <section className={`px-4 sm:px-6 py-4 ${SECCION}`}>
             <h3 className="font-heading text-sm font-semibold text-primary dark:text-white mb-2">
               Observaciones
             </h3>

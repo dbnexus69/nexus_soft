@@ -59,7 +59,7 @@ export const ServiceRow = memo(function ServiceRow({
         type="button"
         onClick={() => onToggle(categoria)}
         aria-expanded={abierta}
-        className="w-full flex items-start gap-3 px-4 sm:px-5 py-3.5 text-left hover:bg-gray-light dark:hover:bg-slate-800/60 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight/50 focus-visible:ring-inset"
+        className="w-full flex items-start gap-3 px-4 sm:px-5 py-3.5 text-left hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight/50 focus-visible:ring-inset"
       >
         <span className={`shrink-0 mt-0.5 ${abierta ? "text-highlight" : "text-accent dark:text-slate-400"}`}>
           <Icono size={18} />

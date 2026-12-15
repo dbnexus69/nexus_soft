@@ -40,6 +40,7 @@ Plan de implementación en `plan.md`, con el detalle de cada tarea. Ninguna tare
 |---|---|
 | 2026-12-11 | Diseño anterior («saldo a favor del cliente») aprobado por el usuario. Sin implementar. |
 | 2026-12-12 | El usuario resolvió los huecos y aprobó el diseño nuevo («Listo»). La spec se reescribió en esta carpeta, que reemplaza el diseño anterior. Plan de implementación escrito en `plan.md` con las cuatro decisiones abiertas tomadas con la propuesta. Sin implementar. |
+| 2026-12-15 | Documentación viva (T10, paso 3): `docs/architecture/dinero-e-iva.md` gana «Saldos, préstamos y devoluciones», con el préstamo de la T.A, y se corrigen las viñetas de «Cobros», «Reparto de abonos» y «Anular una venta» que la 071 dejó viejas (borrar abonos, suma exacta del reparto). |
 | 2026-12-15 | `balances.js::traducirErrorDeSaldo` quita el «ERROR: » que Postgres antepone a los mensajes de las funciones de saldo; el asesor veía «ERROR: El préstamo…». Comprobado llamando a la función sin base. |
 | 2026-12-15 | El usuario confirmó las tres suposiciones y pidió implementar T11 a T15. Implementadas, migración aplicada en local y pruebas en verde; falta la revisión en pantalla. |
 | 2026-12-15 | El usuario corrigió el diseño: el préstamo principal es de la T.A de la misma venta; el préstamo entre ventas de clientes queda como último recurso, bloqueado mientras haya T.A disponible; la devolución es manual. Tres suposiciones pendientes de confirmar en `spec.md`. Sin implementar (T11 a T15). |

@@ -2,7 +2,7 @@
 
 Documento vivo: describe cómo se calculan hoy los importes de una venta, el IVA, los cobros, las comisiones, la cartera y las cifras de dinero del dashboard. Cada regla cita la spec de donde sale; la historia y el detalle están en esa spec. Cómo se crea y se corrige una venta va en [ventas](ventas.md); quién puede ver o tocar cada cosa, en [multitenencia y permisos](multitenencia-y-permisos.md). Separación definida en la [spec 049](../specs/049-documentos-vivos/spec.md).
 
-Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [005](../specs/005-iva-sobre-ta/spec.md), [013](../specs/013-iva-en-dashboard/spec.md), [018](../specs/018-cartera-asesor-y-contacto/spec.md), [026](../specs/026-rol-freelancer/spec.md), [037](../specs/037-facturacion-electronica/spec.md), [039](../specs/039-revision-de-logica-y-permisos/spec.md), [041](../specs/041-iva-opcional-por-servicio/spec.md), [045](../specs/045-corregir-servicios-venta/spec.md), [058](../specs/058-notificaciones/spec.md) y [069](../specs/069-reparto-de-abonos/spec.md).
+Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [005](../specs/005-iva-sobre-ta/spec.md), [013](../specs/013-iva-en-dashboard/spec.md), [018](../specs/018-cartera-asesor-y-contacto/spec.md), [026](../specs/026-rol-freelancer/spec.md), [037](../specs/037-facturacion-electronica/spec.md), [039](../specs/039-revision-de-logica-y-permisos/spec.md), [041](../specs/041-iva-opcional-por-servicio/spec.md), [045](../specs/045-corregir-servicios-venta/spec.md), [058](../specs/058-notificaciones/spec.md), [069](../specs/069-reparto-de-abonos/spec.md), [071](../specs/071-saldos-prestamos-y-devoluciones/spec.md) y [072](../specs/072-pagos-por-proveedor/spec.md).
 
 ## Importes de un servicio y de la venta
 
@@ -29,22 +29,36 @@ Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [005](..
 
 ## Cobros
 
-- Un abono no puede superar lo pendiente (400), ni registrarse en una venta ya pagada. En el alta, si los abonos superan el total, la venta no se crea (002 T7, B12).
-- Cobrar y borrar un abono bloquean la venta (`bloquearVenta`, `SELECT … FOR UPDATE`) antes de leer importes, así que dos operaciones simultáneas no se pisan (002 T7, 039 H11).
+- Recibir no es aplicar: un abono registra el dinero que entró (`cash_receipts`) y, aparte, lo que se aplica a servicios (`pagos_venta`). Solo lo aplicado cuenta como pagado; lo demás queda «sin aplicar» en la venta, para aplicarlo después o prestarlo (071).
+- Tope por venta: aplicado + sin aplicar + prestado pendiente de recuperar nunca supera el total (400). En el alta, si los abonos superan el total, la venta no se crea (002 T7, B12; 071).
+- Cobrar bloquea la venta (`bloquearVenta`, `SELECT … FOR UPDATE`) antes de leer importes, así que dos operaciones simultáneas no se pisan (002 T7, 039 H11).
 - El estado de cobro (crédito, abonado, pagado) lo calcula el servidor desde los pagos; el cliente no manda totales para decidirlo (002 T7).
 - Un abono con un método de pago que no existe da 400, en el alta y al cobrar (039 H12).
-- Borrar un abono exige editar ventas en `all` y nunca se hace en una venta pagada (039 H9, H16, decisiones 6 y 10).
-- No hay devoluciones en el sistema: una corrección que deje el total por debajo de lo pagado se rechaza (045).
+- Un abono no se borra. Un ingreso que todavía no se aplicó ni se prestó lo anula cualquier asesor, con motivo; nada desaparece del historial (071, que reemplaza el borrado de 039 H9 y H16).
+- No se le devuelve dinero al cliente: una corrección que deje el total por debajo de lo pagado se rechaza (045). Las «devoluciones» de la 071 son las de un préstamo, no reembolsos.
 
 ## Reparto de abonos
 
 - Cada abono del cliente se reparte entre uno o varios servicios de la venta y, en cada uno, en la parte del proveedor y la de la agencia (`sale_payment_allocations`). La parte de la agencia cubre la TA y el IVA del servicio. Las partes las escribe el usuario, y el monto del abono es su suma. La pantalla ofrece «Saldar todo lo pendiente» (069).
 - Es obligatorio en los tres sitios donde se cobra: el paso «Pago» del asistente, la ventana de abonos de la venta y el cobro desde la cartera. `POST /sales/:id/payments` exige `allocations: [{ lineId, supplierAmount, agencyAmount }]` (422 sin él). La excepción, solo al cobrar una venta ya creada (no en el alta), es una venta antigua a cuyos servicios ya no les falta nada: lo pendiente es lo no desglosado, no cabe en ningún servicio y el abono va sin repartir (`allocations: []`). Si a algún servicio le falta algo y además queda parte sin desglosar, el pago se registra en dos abonos: uno repartido y otro sin repartir; las dos ventanas de cobro lo piden como un solo monto (`UnallocatedPaymentField`) y `GET /sales/:id/payment-lines` da a cada servicio su costo, su TA + IVA y lo ya abonado a cada parte (069).
-- El servidor comprueba el reparto con la venta bloqueada (`services/paymentAllocations.js`): que sume el monto en céntimos (422), que cada servicio sea de la venta (400) y que lo abonado al proveedor no pase del costo ni lo abonado a la agencia de la TA + IVA, contando los abonos anteriores (400) (069).
+- El servidor comprueba el reparto con la venta bloqueada (`services/paymentAllocations.js`): que no pase del monto en céntimos (422; lo que sobra queda sin aplicar, 071), que cada servicio sea de la venta (400) y que lo abonado al proveedor no pase del costo ni lo abonado a la agencia de la TA + IVA, contando los abonos anteriores (400) (069).
 - Corregir un servicio no puede dejar su costo por debajo de lo ya abonado al proveedor, ni su TA + IVA por debajo de lo abonado a la agencia (069, sobre 045).
-- Borrar un abono borra su reparto. Los abonos anteriores a la spec 069 no tienen reparto: se muestran «Sin repartir» y no cuentan para los topes (069).
+- Lo que se aplicó y luego se revirtió (`pagos_venta.estado = 'revertido'`) conserva su reparto, pero no cuenta en ninguna suma (071). Los abonos anteriores a la spec 069 no tienen reparto: se muestran «Sin repartir» y no cuentan para los topes (069).
 - El proveedor de cada parte es el del servicio; no se guarda aparte. Los pagos se leen con la misma forma en `GET /sales/:id` y `GET /sales/:id/payments` (método y referencia del ingreso que los financia, origen y, por parte, el proveedor), y se muestran con `PaymentList`. En «Abonos», «Pagar a» limita el reparto a los servicios de un proveedor (072).
 - El pagado y el estado de la venta siguen saliendo de la suma de los abonos. La cartera, «Ingresado en el periodo» y la ganancia del freelancer todavía no leen el reparto: siguen proporcionales (069, 070).
+
+## Saldos, préstamos y devoluciones
+
+- El saldo es de la venta, no del cliente: el sin aplicar de una venta sale de sus ingresos menos lo aplicado, lo prestado y lo trasladado. El saldo de un cliente es la suma de sus ventas. No hay saldo a favor ni retiros (071).
+- Las cifras las calculan funciones de la base (`app_saldos_venta`, `app_saldos_cliente`, `app_ta_disponible_venta`, `app_validar_*`), no el backend. `GET /sales/:id/saldos` las expone (071).
+- Cuando una venta no tiene plata para pagarle al proveedor, el dinero sale en este orden: su propio sin aplicar, un préstamo de la T.A y, como último recurso, un préstamo desde otra venta (071, 2026-12-15).
+- Préstamo de la T.A: la agencia adelanta, con cargo a la T.A neta de la misma venta (sin IVA), lo que esa venta necesita para pagarle al proveedor. No pasa de la T.A disponible (la T.A menos lo prestado de ella sin recuperar) ni de lo que la venta debe, y su reparto solo lleva parte al proveedor (400). No tiene venta de origen (`balance_loans.origen = 'ta'`) (071, 2026-12-15).
+- Préstamo desde otra venta: saca dinero del sin aplicar de una venta, de cualquier cliente de la agencia, y lo aplica a otra. Se rechaza mientras la venta destino tenga T.A disponible (400). Ninguna de las dos puede estar anulada (071).
+- Un préstamo, de cualquier origen, es una aplicación en la venta destino: se reparte completo (400) y baja su pendiente. En los pagos aparece como «Préstamo de la T.A» o como préstamo de la venta #N (071; 072).
+- La venta que recibió un préstamo queda en estado `prestamo` hasta que su cliente lo repone, aunque sus servicios ya estén cubiertos (071).
+- Devolver un préstamo: en efectivo, o trasladando el sin aplicar de una venta del mismo cliente, por partes y nunca por más de lo pendiente (400). Lo devuelto va al sin aplicar de la venta que prestó; si el préstamo era de la T.A, vuelve a la agencia, no queda como saldo de ninguna venta y libera ese cupo de T.A. Devolver no cuenta como abono de la venta de quien devuelve (071).
+- Revertir: una devolución, solo la más reciente del préstamo; un préstamo, solo sin devoluciones vigentes. Las dos exigen motivo y nunca dejan negativo el sin aplicar de una venta (409) (071).
+- Cada operación corre en una transacción que bloquea, en orden de id, todas las ventas que cambian (071).
 
 ## Formas de cobro y medios de pago de la agencia
 
@@ -59,6 +73,7 @@ Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [005](..
 - Anular no toca importes ni pagos: los pagos registran dinero que entró, y una comisión ya liquidada no se revierte. No se puede anular dos veces (002 T7).
 - Una venta anulada no suma en comisiones pendientes, cartera, IVA del periodo ni cifras del dashboard (002 T7, T22; 013 C2).
 - Las ventas no se borran; solo se anulan (039 H10, decisión 7).
+- No se anula una venta que prestó o recibió un préstamo con algo pendiente de reponer (409); un abono, aplicado o no, no lo impide (071, regla 5, alcance acordado el 2026-12-13).
 
 ## Comisiones y liquidación
 

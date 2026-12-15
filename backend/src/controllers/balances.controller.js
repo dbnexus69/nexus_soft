@@ -16,12 +16,13 @@ const actorDe = (req) => (req.suplantacion ? null : req.user.id);
 
 exports.createLoan = async (req, res, next) => {
   try {
-    const { ventaOrigenId, ventaDestinoId, monto, allocations } = req.validatedBody;
+    const { origen, ventaOrigenId, ventaDestinoId, monto, allocations } = req.validatedBody;
     const resultado = await prisma.transaccion((tx) => prestarSaldo(tx, {
-      ventaOrigenId, ventaDestinoId, monto, allocations, actorId: actorDe(req),
+      origen, ventaOrigenId, ventaDestinoId, monto, allocations, actorId: actorDe(req),
     }));
     success(res, {
       id: resultado.id,
+      origen: resultado.origen,
       ventaOrigenId: resultado.venta_origen_id,
       ventaDestinoId: resultado.venta_destino_id,
       // `monto` es `Decimal` (columna NUMERIC): sin `Number()`, `JSON.stringify` lo manda como texto.

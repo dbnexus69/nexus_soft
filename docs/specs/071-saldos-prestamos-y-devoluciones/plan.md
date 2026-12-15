@@ -245,6 +245,40 @@ Permisos: `authorize('sales', 'edit')` para escrituras y `authorize('sales', 'vi
 
 ---
 
+## Cambio del 2026-12-15: préstamo desde la T.A (tareas 11 a 15)
+
+Reglas en `spec.md` («Orden para cubrir a un proveedor», «Prestar de la T.A» y las decisiones y suposiciones del 2026-12-15). Las tareas 1 a 9 ya están implementadas; esto se suma con una migración nueva, sin editar las aplicadas.
+
+### Tarea 11: Migración del préstamo de la T.A
+
+**Files:**
+- Create: `backend/prisma/migrations/20261215120000_prestamo_ta/migration.sql`
+- Modify: `backend/prisma/schema.prisma` (`balance_loans.origen`, `venta_origen_id` opcional)
+
+- [ ] **Paso 1:** `balance_loans.origen TEXT NOT NULL DEFAULT 'venta'` con `CHECK (origen IN ('venta', 'ta'))`; `venta_origen_id` pasa a admitir nulo; `balance_loans_ventas_distintas_check` se reemplaza por `(origen = 'venta' AND venta_origen_id IS NOT NULL AND venta_origen_id <> venta_destino_id) OR (origen = 'ta' AND venta_origen_id IS NULL)`. Las filas existentes quedan como `venta`.
+- [ ] **Paso 2:** `app_ta_disponible_venta(p_venta)`: `ROUND(ta_total − Σ préstamos 'ta' vigentes a la venta + Σ sus devoluciones vigentes, 2)`, nunca menor que 0.
+- [ ] **Paso 3:** `app_validar_prestamo_ta(p_venta, p_monto, p_parte_proveedor)`: `SA400` si el monto supera la T.A disponible, el pendiente de la venta, o si el reparto lleva parte a la agencia. `app_validar_prestamo` (origen venta) suma `SA400` si `app_ta_disponible_venta(destino) > 0` («primero se presta de la T.A»).
+- [ ] **Paso 4:** `app_saldos_venta`: las devoluciones de un préstamo `ta` (sus `cash_receipts` llevan `venta_id` = la venta destino, porque la columna es obligatoria) no suman en `recibido` ni en `sin_aplicar`; `prestado_pendiente` sigue siendo solo de préstamos `venta` en los que la venta es origen. El estado `prestamo` de la venta destino (migración `20261212130000`) también cubre lo pendiente con la T.A.
+- [ ] **Paso 5:** `pnpm check:prisma`.
+
+### Tarea 12: Backend
+
+- [ ] `balanceLoans.js::prestarSaldo` recibe `origen: 'venta' | 'ta'`; con `ta` no hay `ventaOrigenId`, bloquea solo la venta destino y llama a `app_validar_prestamo_ta`. `cashReceipts.js::registrarDevolucion` y `revertirDevolucion` aceptan préstamos `ta`. `balances.schema.js`: `origen` obligatorio y `ventaOrigenId` solo con `venta`. `GET /sales/:id/saldos` suma `taDisponible`.
+
+### Tarea 13: Pruebas
+
+- [ ] `tests/balances.js` y `tests/prestamos-api.js`: préstamo de la T.A dentro del tope y por encima (`SA400`); préstamo entre ventas bloqueado con T.A disponible y permitido con la T.A agotada; reparto con parte a la agencia rechazado; devolución que repone la T.A sin crear sin aplicar; reversión; aislamiento entre agencias. Con BD local: **requiere permiso expreso**.
+
+### Tarea 14: Frontend
+
+- [ ] `LoanDialog.tsx`: «De dónde sale», con «T.A de la venta» por defecto y su disponible; «Otra venta» deshabilitada, con el motivo, mientras haya T.A disponible. El reparto del préstamo de la T.A solo muestra la parte al proveedor (y «Pagar a», de la 072). `RepaymentDialog.tsx` muestra «Origen: T.A». `SaleBalancePanel.tsx` muestra la T.A disponible. `pnpm build`.
+
+### Tarea 15: Spec 072
+
+- [ ] `paymentResponse` (`sales.service.js`): `source` suma `prestamo_ta` y `PaymentList.tsx` lo muestra como «Préstamo de la T.A». Ver `072-pagos-por-proveedor/tasks.md`.
+
+---
+
 ## Decisiones tomadas en este plan
 
 - Las cuatro decisiones abiertas de la versión anterior se toman con la propuesta: el sin aplicar es de la venta; `NUMERIC(14,2)` en tablas nuevas; se permite prestar entre ventas del mismo cliente; sin backfill del legado.

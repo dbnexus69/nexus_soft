@@ -19,6 +19,11 @@ interface Props {
    * servicios de más de un proveedor; sin esta prop el editor es el de siempre (asistente, cobro desde cartera).
    */
   bySupplier?: boolean;
+  /**
+   * Spec 071 (2026-12-15): solo la parte al proveedor, sin columna de la agencia. Lo usa el préstamo de la T.A: la
+   * agencia adelanta su margen para pagarle al proveedor, no para pagarse a sí misma.
+   */
+  supplierOnly?: boolean;
 }
 
 /**
@@ -27,8 +32,11 @@ interface Props {
  * queda «sin aplicar» en la venta, para repartirlo después o prestarlo a otra. Lo usan el asistente, la ventana de
  * abonos y el cobro desde la cartera.
  */
-export function PaymentAllocationEditor({ lines, value, onChange, amount, error, disabled, bySupplier = false }: Props) {
+export function PaymentAllocationEditor({
+  lines: todas, value, onChange, amount, error, disabled, bySupplier = false, supplierOnly = false,
+}: Props) {
   const idPagarA = useId();
+  const lines = supplierOnly ? todas.map((l) => ({ ...l, agencyPending: 0 })) : todas;
   const proveedores = bySupplier ? suppliersOf(lines) : [];
   const conSelector = proveedores.length > 1;
   // `null`: todos los servicios. Si el proveedor elegido ya no está entre las líneas (se recargaron), vuelve a todos.
@@ -98,7 +106,7 @@ export function PaymentAllocationEditor({ lines, value, onChange, amount, error,
             <tr className="border-b border-gray-border font-semibold text-slate-500 dark:text-slate-400">
               <th scope="col" className="px-3 py-2">Servicio</th>
               <th scope="col" className="w-44 px-3 py-2">Al proveedor</th>
-              <th scope="col" className="w-44 px-3 py-2">A la agencia</th>
+              {!supplierOnly && <th scope="col" className="w-44 px-3 py-2">A la agencia</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -125,7 +133,7 @@ export function PaymentAllocationEditor({ lines, value, onChange, amount, error,
                       Falta {formatPesos(l.supplierPending)}
                     </span>
                   </td>
-                  <td className="px-3 py-2 align-top">
+                  {!supplierOnly && <td className="px-3 py-2 align-top">
                     <CurrencyInput
                       value={v.agency}
                       onChange={(val: string) => set(l.key, "agency", val)}
@@ -137,7 +145,7 @@ export function PaymentAllocationEditor({ lines, value, onChange, amount, error,
                     <span className={`mt-1 block tabular-nums ${pasaAgencia ? "font-semibold text-red-600" : "text-slate-500 dark:text-slate-400"}`}>
                       Falta {formatPesos(l.agencyPending)}
                     </span>
-                  </td>
+                  </td>}
                 </tr>
               );
             })}

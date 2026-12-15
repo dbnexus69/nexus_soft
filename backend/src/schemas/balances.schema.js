@@ -11,12 +11,23 @@ const motivo = z.string({ required_error: 'Indica el motivo' }).trim()
   .min(3, 'El motivo lleva al menos 3 caracteres')
   .max(255, 'El motivo no puede pasar de 255 caracteres');
 
-/** `POST /balance-loans`: saca `monto` del sin aplicar de una venta y lo aplica a otra con reparto. */
+/**
+ * `POST /balance-loans`: aplica `monto` a una venta con reparto. `origen: 'ta'` lo adelanta la agencia con cargo a
+ * la T.A de esa venta (sin `ventaOrigenId`); `origen: 'venta'` (el de antes, y el predeterminado) lo saca del sin
+ * aplicar de `ventaOrigenId`.
+ */
 const createLoanSchema = z.object({
-  ventaOrigenId: z.coerce.number().int().positive('Falta la venta de origen'),
+  origen: z.enum(['venta', 'ta']).default('venta'),
+  ventaOrigenId: z.coerce.number().int().positive('Falta la venta de origen').nullable().optional(),
   ventaDestinoId: z.coerce.number().int().positive('Falta la venta de destino'),
   monto: z.coerce.number().positive('El monto debe ser mayor que cero'),
   allocations: z.array(allocationSchema).max(MAX_ALLOCATIONS),
+}).refine(d => d.origen !== 'venta' || d.ventaOrigenId != null, {
+  message: 'Falta la venta de origen',
+  path: ['ventaOrigenId'],
+}).refine(d => d.origen !== 'ta' || d.ventaOrigenId == null, {
+  message: 'Un préstamo de la T.A no lleva venta de origen',
+  path: ['ventaOrigenId'],
 });
 
 /**

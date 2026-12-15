@@ -476,8 +476,12 @@ model cash_receipts {
 /// `estado = 'revertido'`, nunca se borra, y exige que no tenga devoluciones vigentes primero.
 model balance_loans {
   id                Int       @id @default(autoincrement())
-  venta_origen_id   Int
-  ventaOrigen       ventas    @relation("VentaOrigenDelPrestamo", fields: [venta_origen_id], references: [id])
+  /// `venta` (sale del sin aplicar de otra venta, último recurso) o `ta` (la agencia lo adelanta con cargo a la
+  /// T.A de la venta destino, el préstamo principal; sin venta de origen). Spec 071, cambio del 2026-12-15.
+  origen            String    @default("venta")
+  /// Nulo en un préstamo de la T.A.
+  venta_origen_id   Int?
+  ventaOrigen       ventas?   @relation("VentaOrigenDelPrestamo", fields: [venta_origen_id], references: [id])
   venta_destino_id  Int
   ventaDestino      ventas    @relation("VentaDestinoDelPrestamo", fields: [venta_destino_id], references: [id])
   monto             Decimal   @db.Decimal(14, 2)

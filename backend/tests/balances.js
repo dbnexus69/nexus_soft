@@ -273,6 +273,41 @@ async function main() {
   comprobar('0 aplicado + 300.000 sin aplicar + 500.000 prestado pendiente supera el total (700.000): SA400',
     errTope === 'SA400', String(errTope));
 
+  console.log('\n  Préstamo de la T.A (2026-12-15) · la agencia adelanta con cargo a la T.A de la misma venta');
+  const clienteTa = await crearCliente();
+  const ventaTa = await crearVenta(clienteTa.id, 600000);
+  await admin.ventas.update({ where: { id: ventaTa.id }, data: { ta_total: 100000 } });
+  const taDisponible = (ventaId) =>
+    conEmpresa(eid, () => prisma.$queryRaw`SELECT app_ta_disponible_venta(${ventaId}::integer) AS v`).then(([f]) => Number(f.v));
+  const validarPrestamoTa = (ventaId, monto) =>
+    conEmpresa(eid, () => prisma.$queryRaw`SELECT app_validar_prestamo_ta(${ventaId}::integer, ${monto}::numeric)`);
+  comprobar('T.A disponible = la T.A neta de la venta (100.000)', (await taDisponible(ventaTa.id)) === 100000);
+  comprobar('prestar 100.000 de la T.A pasa', await pasa(validarPrestamoTa(ventaTa.id, 100000)));
+  comprobar('prestar 100.000,01 de la T.A: SA400', (await esperarError(validarPrestamoTa(ventaTa.id, 100000.01))) === 'SA400');
+
+  const pagoTa = await crearAplicacion(ventaTa.id, 70000);
+  const prestamoTa = await admin.balance_loans.create({
+    data: { empresa_id: eid, origen: 'ta', venta_destino_id: ventaTa.id, monto: 70000, pago_id: pagoTa.id },
+  });
+  await admin.pagos_venta.update({ where: { id: pagoTa.id }, data: { prestamo_id: prestamoTa.id } });
+  comprobar('tras prestar 70.000, T.A disponible = 30.000', (await taDisponible(ventaTa.id)) === 30000);
+
+  // Una venta de otro cliente, con sin aplicar: prestar desde ella es el último recurso.
+  const clienteFuenteTa = await crearCliente();
+  const ventaFuenteTa = await crearVenta(clienteFuenteTa.id, 200000);
+  await crearIngreso(ventaFuenteTa.id, clienteFuenteTa.id, 200000);
+  comprobar('prestar desde otra venta con T.A disponible en la destino: SA400',
+    (await esperarError(validarPrestamo(ventaFuenteTa.id, ventaTa.id, 10000))) === 'SA400');
+
+  // La devolución de un préstamo de la T.A lleva `venta_id` = la venta destino, pero vuelve a la agencia.
+  await admin.cash_receipts.create({
+    data: { id: randomUUID(), empresa_id: eid, venta_id: ventaTa.id, cliente_id: clienteTa.id, tipo: 'devolucion_prestamo', prestamo_id: prestamoTa.id, monto: 50000 },
+  });
+  const sTa = await saldosVenta(ventaTa.id);
+  comprobar('devolver 50.000 a la T.A no crea sin aplicar en la venta', Number(sTa.sin_aplicar) === 0, String(sTa.sin_aplicar));
+  comprobar('…le quedan 20.000 por reponer', Number(sTa.recibido_prestamo_pendiente) === 20000, String(sTa.recibido_prestamo_pendiente));
+  comprobar('…y la T.A disponible sube a 80.000 (lo devuelto libera cupo)', (await taDisponible(ventaTa.id)) === 80000);
+
   await desmontar();
   const quedan = await admin.empresas.count({ where: { slug: SLUG } });
   comprobar('el escenario queda desmontado', quedan === 0);

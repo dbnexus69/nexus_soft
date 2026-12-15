@@ -47,7 +47,9 @@ async function registrarIngreso(tx, { ventaId, clienteId, monto, metodoPagoId, r
  * Devuelve (parte de) un préstamo. `fuente: 'efectivo'` registra plata nueva de quien devuelve;
  * `fuente: 'saldo'` la saca del sin aplicar de OTRA venta de quien devuelve (`ventaFuenteId`), sin
  * que entre plata nueva. En los dos casos, el dinero entra como «sin aplicar» a la venta de origen
- * del préstamo — nunca como abono de la venta de quien devuelve.
+ * del préstamo — nunca como abono de la venta de quien devuelve. En un préstamo de la T.A no hay venta de origen:
+ * el dinero vuelve a la agencia. La fila lleva `venta_id` = la venta destino (la columna es obligatoria), pero no
+ * cuenta como su sin aplicar (`app_saldos_venta`, migración `20261215120000_prestamo_ta`).
  */
 async function registrarDevolucion(tx, { prestamoId, fuente, monto, metodoPagoId, referencia, ventaFuenteId, actorId }) {
   if (fuente !== 'efectivo' && fuente !== 'saldo') {
@@ -57,9 +59,10 @@ async function registrarDevolucion(tx, { prestamoId, fuente, monto, metodoPagoId
 
   const prestamo = await tx.balance_loans.findUnique({
     where: { id: Number(prestamoId) },
-    select: { id: true, venta_origen_id: true, venta_destino_id: true, estado: true },
+    select: { id: true, origen: true, venta_origen_id: true, venta_destino_id: true, estado: true },
   });
   if (!prestamo) throw new NotFoundError('El préstamo no existe');
+  const deLaTa = prestamo.origen === 'ta';
 
   const ventaDestino = await tx.ventas.findUnique({
     where: { id: prestamo.venta_destino_id },
@@ -95,7 +98,7 @@ async function registrarDevolucion(tx, { prestamoId, fuente, monto, metodoPagoId
   const devolucion = await tx.cash_receipts.create({
     data: {
       id: randomUUID(),
-      venta_id: prestamo.venta_origen_id,
+      venta_id: deLaTa ? prestamo.venta_destino_id : prestamo.venta_origen_id,
       cliente_id: ventaDestino.cliente_id,
       tipo: fuente === 'efectivo' ? 'devolucion_prestamo' : 'traslado_saldo',
       venta_origen_id: fuente === 'saldo' ? Number(ventaFuenteId) : null,
@@ -106,7 +109,7 @@ async function registrarDevolucion(tx, { prestamoId, fuente, monto, metodoPagoId
       creado_por_id: actorId ?? null,
     },
   });
-  await validarTope(tx, prestamo.venta_origen_id);
+  if (!deLaTa) await validarTope(tx, prestamo.venta_origen_id);
   // Spec 071: reponer un préstamo puede sacar a la venta destino del estado `prestamo` (si ya no le
   // queda ningún otro préstamo sin reponer).
   await recalcularVenta(tx, prestamo.venta_destino_id);

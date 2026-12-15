@@ -27,7 +27,9 @@ const {
   linesResponse, ALLOCATIONS_SELECT, allocationsResponse, noGapLeft,
 } = require('./paymentAllocations');
 const { registrarIngreso } = require('./cashReceipts');
-const { saldosVenta, validarTope, prestamosOrigenVigentes, prestamosDestinoVigentes, disponibleDeIngreso } = require('./balances');
+const {
+  saldosVenta, validarTope, prestamosOrigenVigentes, prestamosDestinoVigentes, disponibleDeIngreso, DINERO_DE_LA_VENTA,
+} = require('./balances');
 
 /**
  * Un pago aplicado de la venta, igual en `GET /sales/:id` y en `GET /sales/:id/payments` (spec 072: antes cada uno
@@ -43,16 +45,19 @@ const PAYMENT_SELECT = {
   ingreso_id: true,
   prestamo_id: true,
   cash_receipts: { select: { referencia: true, metodos_pago: { select: { nombre: true } } } },
-  prestamoQueFinancia: { select: { ventaOrigen: { select: { numero: true } } } },
+  prestamoQueFinancia: { select: { origen: true, ventaOrigen: { select: { numero: true } } } },
 };
 
 function paymentResponse(p) {
-  const source = p.prestamo_id ? 'prestamo' : p.ingreso_id ? 'ingreso' : 'legado';
+  // Spec 071 (2026-12-15): `prestamo_ta` si la agencia lo adelantó con cargo a la T.A de la venta.
+  const source = p.prestamo_id
+    ? (p.prestamoQueFinancia?.origen === 'ta' ? 'prestamo_ta' : 'prestamo')
+    : p.ingreso_id ? 'ingreso' : 'legado';
   return {
     id: p.id,
     ...momentFields('date', p.fecha_pago),
     amount: p.monto,
-    method: p.metodos_pago?.nombre || p.cash_receipts?.metodos_pago?.nombre || (p.prestamo_id ? 'Saldo de otra venta' : null),
+    method: p.metodos_pago?.nombre || p.cash_receipts?.metodos_pago?.nombre || (source === 'prestamo_ta' ? 'Préstamo de la T.A' : source === 'prestamo' ? 'Saldo de otra venta' : null),
     reference: p.referencia ?? p.cash_receipts?.referencia ?? null,
     source,
     loanFromSale: source === 'prestamo' ? (p.prestamoQueFinancia?.ventaOrigen?.numero ?? null) : null,
@@ -838,7 +843,7 @@ class SalesService {
 
       if (ingresoId) {
         // Spec 071: aplicar lo que ya está sin aplicar de esta venta — nada de plata nueva.
-        const ingreso = await tx.cash_receipts.findFirst({ where: { id: ingresoId, venta_id: id, estado: 'vigente' } });
+        const ingreso = await tx.cash_receipts.findFirst({ where: { id: ingresoId, venta_id: id, estado: 'vigente', ...DINERO_DE_LA_VENTA } });
         if (!ingreso) throw new NotFoundError('El ingreso no existe o no es de esta venta');
         // Solo lo que le queda a ESE ingreso (y que la venta todavía tenga sin aplicar): la aplicación lleva su
         // `ingreso_id`, y con él su método y su referencia. El resto de la venta se aplica desde su propio ingreso.

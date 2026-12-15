@@ -20,7 +20,8 @@ const aCentimos = (n) => require('./saleTotals').aCentimos(n);
  */
 function traducirErrorDeSaldo(err) {
   const sqlstate = err?.meta?.code;
-  const mensaje = err?.meta?.message || err?.message || 'Error de saldo';
+  // Postgres antepone la severidad («ERROR: ») al texto del `RAISE EXCEPTION`: el asesor solo debe ver el mensaje.
+  const mensaje = String(err?.meta?.message || err?.message || 'Error de saldo').replace(/^ERROR:\s*/, '');
   if (sqlstate === 'SA400') return new BadRequestError(mensaje);
   if (sqlstate === 'SA409') return new ConflictError(mensaje);
   return err;
@@ -40,6 +41,14 @@ async function restoDeIngreso(tx, ingreso) {
   return aCentimos(Number(ingreso.monto) - Number(_sum.monto || 0));
 }
 
+/**
+ * Filtro de `cash_receipts` para el dinero que de verdad retiene la venta (`venta_id`): todo menos las devoluciones de
+ * un préstamo de la T.A, que llevan `venta_id` = la venta destino solo porque la columna es obligatoria, pero son
+ * dinero que vuelve a la agencia (mismo criterio que `recibido` en `app_saldos_venta`, migración
+ * `20261215120000_prestamo_ta`).
+ */
+const DINERO_DE_LA_VENTA = { NOT: { balance_loans: { is: { origen: 'ta' } } } };
+
 const disponibleDe = (resto, sinAplicarVenta) => aCentimos(Math.max(0, Math.min(resto, sinAplicarVenta)));
 
 /**
@@ -49,7 +58,7 @@ const disponibleDe = (resto, sinAplicarVenta) => aCentimos(Math.max(0, Math.min(
  */
 async function ingresoConSinAplicar(tx, ventaId, sinAplicarVenta) {
   const ingresos = await tx.cash_receipts.findMany({
-    where: { venta_id: ventaId, estado: 'vigente' },
+    where: { venta_id: ventaId, estado: 'vigente', ...DINERO_DE_LA_VENTA },
     orderBy: [{ creado_at: 'asc' }, { id: 'asc' }],
     select: { id: true, monto: true },
   });
@@ -76,7 +85,7 @@ async function ingresoDisponible(tx, ventaId, sinAplicar) {
 }
 
 /**
- * `{ total, aplicado, sinAplicar, prestadoPendiente, recibidoPrestamoPendiente, pendiente,
+ * `{ total, aplicado, sinAplicar, prestadoPendiente, recibidoPrestamoPendiente, pendiente, taDisponible,
  * ingresoDisponibleId, ingresoDisponibleMonto }` de una venta, todo ya redondeado a centavos por la función de la base
  * (`app_saldos_venta`) salvo `ingresoDisponibleId`, el ingreso que `registerPayment({ ingresoId })`
  * aplicaría para gastar ese sin aplicar en esta misma venta (`null` si no hay nada sin aplicar).
@@ -92,6 +101,7 @@ async function saldosVenta(tx, ventaId) {
     prestadoPendiente: Number(fila.prestadoPendiente),
     recibidoPrestamoPendiente: Number(fila.recibidoPrestamoPendiente),
     pendiente: Number(fila.pendiente),
+    taDisponible: Number(fila.taDisponible),
     ...(await ingresoDisponible(tx, ventaId, sinAplicar)),
   };
 }
@@ -128,7 +138,7 @@ async function prestamosOrigenVigentes(tx, ventaId) {
 
 /**
  * Préstamos vigentes que esta venta RECIBIÓ (destino) y su cliente todavía tiene pendiente de
- * reponer, cada uno con `{ id, ventaOrigenId, ventaOrigenNumero, clienteOrigenName, monto,
+ * reponer, cada uno con `{ id, origen, ventaOrigenId, ventaOrigenNumero, clienteOrigenName, monto,
  * pendiente }`. Es el espejo de `prestamosOrigenVigentes`: aquí vive `recibidoPrestamoPendiente` (el
  * estado `prestamo`), así que «Devolver»/«Revertir» se ofrecen sobre esta lista, no sobre la de quien
  * prestó.
@@ -137,6 +147,7 @@ async function prestamosDestinoVigentes(tx, ventaId) {
   const filas = await tx.$queryRawTyped(prestamosDestinoSql(Number(ventaId)));
   return filas.map((fila) => ({
     id: fila.id,
+    origen: fila.origen,
     ventaOrigenId: fila.ventaOrigenId,
     ventaOrigenNumero: fila.ventaOrigenNumero,
     clienteOrigenName: fila.clienteOrigenName,
@@ -169,5 +180,5 @@ async function validarTope(tx, ventaId) {
 
 module.exports = {
   saldosVenta, saldosCliente, validarTope, traducirErrorDeSaldo, recibidoPrestamoPendiente,
-  prestamosOrigenVigentes, prestamosDestinoVigentes, disponibleDeIngreso,
+  prestamosOrigenVigentes, prestamosDestinoVigentes, disponibleDeIngreso, DINERO_DE_LA_VENTA,
 };

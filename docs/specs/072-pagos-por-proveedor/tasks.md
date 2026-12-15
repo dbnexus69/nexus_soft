@@ -5,6 +5,7 @@
 - [x] T3 `GET /sales/323` y `/sales/323/payments` devuelven el mismo pago (método «Transferencia», referencia, `source: ingreso`, proveedor «Accor» con su ruta) y `/payment-lines` trae `supplierId` (2026-12-14).
 - [x] T4 `test:prestamos-api` y `test:revision-039` en verde (2026-12-14).
 - [ ] T5 Revisión en pantalla del detalle de la venta y de «Abonos».
+- [x] T6 (2026-12-15) Origen «Préstamo de la T.A» en cada pago: `source: 'prestamo_ta'` en `paymentResponse` y su etiqueta en `PaymentList.tsx`. Depende de la 071 T11 y T12.
 
 ## Revisión de código (2026-12-14)
 

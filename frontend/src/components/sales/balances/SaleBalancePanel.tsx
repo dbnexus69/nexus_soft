@@ -24,7 +24,7 @@ interface SaleBalancePanelProps {
 
 /**
  * Lo sin aplicar y lo prestado pendiente de una venta (spec 071), con la acción de prestar ese sin
- * aplicar a otra venta. Solo se pinta algo cuando hay sin aplicar, prestado pendiente o recibido
+ * aplicar a otra venta y, si la venta no tiene plata, la de prestarle de su T.A (el préstamo principal). Solo se pinta algo cuando hay sin aplicar, prestado pendiente o recibido
  * pendiente — la mayoría de las ventas no tiene ninguno de los tres.
  *
  * «Devolver»/«Revertir» se ofrecen sobre los préstamos que esta venta RECIBIÓ (`GET
@@ -40,7 +40,7 @@ export function SaleBalancePanel({ saleId, clienteId, clienteName, onChange }: S
   const [prestamosRecibidos, setPrestamosRecibidos] = useState<ReceivedLoanSummary[]>([]);
   const [error, setError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
-  const [prestando, setPrestando] = useState(false);
+  const [prestando, setPrestando] = useState<'venta' | 'ta' | null>(null);
   const [accionPrestamo, setAccionPrestamo] = useState<{ prestamo: ReceivedLoanSummary; accion: 'devolver' | 'revertir' } | null>(null);
 
   useEffect(() => {
@@ -62,7 +62,11 @@ export function SaleBalancePanel({ saleId, clienteId, clienteName, onChange }: S
 
   if (!balances) return <div className={`${SKELETON} mx-4 sm:mx-6 h-16 rounded-lg`} />;
 
-  const hayAlgo = balances.sinAplicar > 0 || balances.prestadoPendiente > 0
+  // Spec 071 (2026-12-15): si la venta no tiene plata (nada sin aplicar) y todavía debe, la agencia puede prestarle
+  // de su T.A. Es el préstamo principal; el de otra venta queda como último recurso.
+  const prestamoTa = Math.min(balances.taDisponible, balances.pendiente);
+  const puedePrestarTa = balances.sinAplicar <= 0 && prestamoTa > 0;
+  const hayAlgo = puedePrestarTa || balances.sinAplicar > 0 || balances.prestadoPendiente > 0
     || balances.recibidoPrestamoPendiente > 0 || prestamos.length > 0 || prestamosRecibidos.length > 0;
   if (!hayAlgo) return null;
 
@@ -71,6 +75,7 @@ export function SaleBalancePanel({ saleId, clienteId, clienteName, onChange }: S
       <h3 className="font-heading text-sm font-semibold text-primary dark:text-white mb-2.5">
         Saldo de esta venta
       </h3>
+      {/* `T.A disponible` solo se muestra junto al botón: sola, en una venta sin pendiente, no dice nada útil. */}
       <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3">
         {balances.sinAplicar > 0 && (
           <div>
@@ -92,12 +97,28 @@ export function SaleBalancePanel({ saleId, clienteId, clienteName, onChange }: S
             <dd className="text-sm font-semibold text-highlight tabular-nums">{formatCurrency(balances.recibidoPrestamoPendiente)}</dd>
           </div>
         )}
+        {puedePrestarTa && (
+          <div>
+            <dt className="text-xs text-accent dark:text-slate-400">T.A disponible para prestar</dt>
+            <dd className="text-sm font-semibold text-primary dark:text-white tabular-nums">{formatCurrency(balances.taDisponible)}</dd>
+          </div>
+        )}
       </dl>
+
+      {puedePrestarTa && (
+        <button
+          type="button"
+          onClick={() => setPrestando('ta')}
+          className="mt-2.5 mr-4 text-xs font-semibold text-highlight underline-offset-2 hover:underline"
+        >
+          Prestar de la T.A para pagarle al proveedor
+        </button>
+      )}
 
       {balances.sinAplicar > 0 && (
         <button
           type="button"
-          onClick={() => setPrestando(true)}
+          onClick={() => setPrestando('venta')}
           className="mt-2.5 text-xs font-semibold text-highlight underline-offset-2 hover:underline"
         >
           Prestar este saldo a otra venta
@@ -113,7 +134,9 @@ export function SaleBalancePanel({ saleId, clienteId, clienteName, onChange }: S
       {prestamosRecibidos.map((prestamo) => (
         <div key={prestamo.id} className="mt-3 rounded-lg border border-highlight/30 bg-highlight-soft px-3 py-2.5 text-xs text-highlight-ink">
           <p className="font-medium">
-            Recibió {formatCurrency(prestamo.monto)} de {prestamo.clienteOrigenName} (venta #{formatSaleId(prestamo.ventaOrigenNumero)}): pendiente de reponer {formatCurrency(prestamo.pendiente)}.
+            {prestamo.origen === 'ta'
+              ? `Recibió ${formatCurrency(prestamo.monto)} de la T.A de la agencia: pendiente de reponer ${formatCurrency(prestamo.pendiente)}.`
+              : `Recibió ${formatCurrency(prestamo.monto)} de ${prestamo.clienteOrigenName} (venta #${formatSaleId(prestamo.ventaOrigenNumero ?? 0)}): pendiente de reponer ${formatCurrency(prestamo.pendiente)}.`}
           </p>
           <div className="mt-1.5 flex gap-3">
             <button type="button" onClick={() => setAccionPrestamo({ prestamo, accion: 'devolver' })} className="font-semibold underline-offset-2 hover:underline">
@@ -126,13 +149,27 @@ export function SaleBalancePanel({ saleId, clienteId, clienteName, onChange }: S
         </div>
       ))}
 
-      <LoanDialog
-        open={prestando}
-        ventaOrigenId={saleId}
-        sinAplicarMax={balances.sinAplicar}
-        onClose={() => setPrestando(false)}
-        onLent={() => { setRefreshKey(k => k + 1); onChange?.(); }}
-      />
+      {prestando === 'venta' && (
+        <LoanDialog
+          open
+          origen="venta"
+          ventaOrigenId={saleId}
+          sinAplicarMax={balances.sinAplicar}
+          onClose={() => setPrestando(null)}
+          onLent={() => { setRefreshKey(k => k + 1); onChange?.(); }}
+        />
+      )}
+      {prestando === 'ta' && (
+        <LoanDialog
+          open
+          origen="ta"
+          ventaDestinoId={saleId}
+          clienteName={clienteName}
+          maximo={prestamoTa}
+          onClose={() => setPrestando(null)}
+          onLent={() => { setRefreshKey(k => k + 1); onChange?.(); }}
+        />
+      )}
 
       {accionPrestamo && (
         <>
@@ -152,7 +189,9 @@ export function SaleBalancePanel({ saleId, clienteId, clienteName, onChange }: S
           <ReversalDialog
             open={accionPrestamo.accion === 'revertir'}
             title="Revertir este préstamo"
-            description="El préstamo vuelve al sin aplicar de la venta que lo prestó. Solo se puede si no tiene devoluciones vigentes."
+            description={accionPrestamo.prestamo.origen === 'ta'
+              ? 'El préstamo vuelve a la T.A de la agencia y esta venta vuelve a deber lo que cubría. Solo se puede si no tiene devoluciones vigentes.'
+              : 'El préstamo vuelve al sin aplicar de la venta que lo prestó y esta venta vuelve a deber lo que cubría. Solo se puede si no tiene devoluciones vigentes.'}
             confirmLabel="Revertir préstamo"
             onConfirm={async (motivo) => {
               await api.revertLoan(accionPrestamo.prestamo.id, motivo);

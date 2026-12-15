@@ -25,7 +25,7 @@ interface RepaymentDialogProps {
  * Devolver (parte de) un préstamo entre ventas (spec 071): en efectivo/transferencia (ingreso nuevo
  * del cliente que devuelve) o con el saldo sin aplicar de OTRA venta suya (traslado, sin plata
  * nueva). El dinero entra siempre al sin aplicar de la venta de origen del préstamo, nunca como
- * abono de la venta de quien devuelve.
+ * abono de la venta de quien devuelve. En un préstamo de la T.A vuelve a la agencia (spec 071, 2026-12-15).
  */
 export function RepaymentDialog({ open, prestamoId, clienteId, clienteName, pendiente, onClose, onRepaid }: RepaymentDialogProps) {
   const { data } = useData();

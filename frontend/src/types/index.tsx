@@ -856,9 +856,10 @@ export interface PaymentRecord {
   reference?: string;
   /**
    * Spec 072: de dónde salió el dinero. `ingreso`: un abono del cliente (o la aplicación de su saldo);
-   * `prestamo`: saldo prestado por otra venta; `legado`: un abono anterior a la spec 071.
+   * `prestamo`: saldo prestado por otra venta; `prestamo_ta`: la agencia lo adelantó con cargo a la T.A de la venta
+   * (spec 071, 2026-12-15); `legado`: un abono anterior a la spec 071.
    */
-  source?: 'ingreso' | 'prestamo' | 'legado';
+  source?: 'ingreso' | 'prestamo' | 'prestamo_ta' | 'legado';
   /** El número visible de la venta que prestó el dinero, si `source` es `prestamo`. */
   loanFromSale?: number | null;
   /** Spec 069: el reparto entre servicios; vacío en los abonos anteriores («sin repartir»). */
@@ -905,6 +906,8 @@ export interface SaleBalances {
   /** Lo que esta venta recibió en préstamo de otra y su cliente todavía no repone. */
   recibidoPrestamoPendiente: number;
   pendiente: number;
+  /** La T.A de la venta que la agencia todavía puede prestarle (spec 071, 2026-12-15): su T.A neta menos lo prestado sin reponer. */
+  taDisponible: number;
   /** El ingreso de esta misma venta que todavía tiene sin aplicar, o `null` si no hay ninguno. */
   ingresoDisponibleId: string | null;
   /**
@@ -936,9 +939,11 @@ export interface SaleLoanSummary {
  */
 export interface ReceivedLoanSummary {
   id: number;
-  ventaOrigenId: number;
-  ventaOrigenNumero: number;
-  clienteOrigenName: string;
+  /** `ta`: la agencia lo adelantó con cargo a la T.A de esta venta, sin venta de origen (los tres campos de abajo, nulos). */
+  origen: 'venta' | 'ta';
+  ventaOrigenId: number | null;
+  ventaOrigenNumero: number | null;
+  clienteOrigenName: string | null;
   monto: number;
   pendiente: number;
 }

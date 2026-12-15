@@ -4,7 +4,8 @@ import type { Recurso } from './tipos';
 /** Un préstamo recién creado, con el reparto que se le aplicó a la venta destino (spec 071). */
 export interface LoanResult {
   id: number;
-  ventaOrigenId: number;
+  origen: 'venta' | 'ta';
+  ventaOrigenId: number | null;
   ventaDestinoId: number;
   monto: number;
   allocations: Array<{ lineId: string; supplierAmount: number; agencyAmount: number }>;
@@ -24,9 +25,12 @@ export interface EstadoResult {
   estado: string;
 }
 
-/** Presta `monto` del sin aplicar de `ventaOrigenId` a `ventaDestinoId`, repartido entre sus servicios. */
+/**
+ * Presta `monto` a `ventaDestinoId`, repartido entre sus servicios: del sin aplicar de `ventaOrigenId` (`origen:
+ * 'venta'`, el último recurso) o de la T.A de la propia venta destino (`origen: 'ta'`, sin venta de origen).
+ */
 export async function createLoan(data: {
-  ventaOrigenId: number; ventaDestinoId: number; monto: number;
+  origen: 'venta' | 'ta'; ventaOrigenId?: number; ventaDestinoId: number; monto: number;
   allocations: Array<{ lineId: string; supplierAmount: number; agencyAmount: number }>;
 }) {
   const res = await api.post<Recurso<LoanResult>>('/balance-loans', data);

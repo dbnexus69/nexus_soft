@@ -24,6 +24,8 @@ const ventaCredito = (clienteId, productos) => ({
 // Sin IVA y sin TA (ta: 0): así el costo del proveedor es todo el valor de la línea y los montos
 // de la prueba quedan en pesos exactos, sin redondeos de IVA que complicarían las comprobaciones.
 const servicio = (nombre, costo) => ({ reservationName: nombre, peopleCount: 2, supplierCost: costo, ta: 0, incluyeIva: false });
+// Con T.A (sin IVA, para que el total sea costo + T.A exactos): para el préstamo de la T.A (2026-12-15).
+const servicioConTa = (nombre, costo, ta) => ({ reservationName: nombre, peopleCount: 2, supplierCost: costo, ta, incluyeIva: false });
 
 async function main() {
   const A = await montarAgencia(PREFIJO, 'a');
@@ -433,6 +435,67 @@ async function main() {
   comprobar('34. sin hueco en los servicios, el saldo sin aplicar se aplica a lo no desglosado: la venta queda pagada',
     aplicar34.status === 200 && aplicar34.json?.data?.status === 'pagado' && aplicar34.json?.data?.payment?.amount === 50000,
     `${JSON.stringify(s34)} HTTP ${aplicar34.status} ${JSON.stringify(aplicar34.json?.data || aplicar34.json?.error)}`);
+
+  // ── Préstamo de la T.A (cambio del 2026-12-15) ──────────────────────────────────────────────────────────────────
+  console.log('\n  Préstamo de la T.A: el principal, con cargo a la T.A de la misma venta');
+  // Costo 500.000 + T.A 100.000: la agencia puede adelantar hasta 100.000 para pagarle al proveedor.
+  const vTa = await crear(clienteY.id, { restaurantData: [servicioConTa('Con T.A', 500000, 100000)] });
+  const lineaTa = (await lineas(vTa))[0];
+  const soloProveedor = (monto) => [{ lineId: lineaTa.id, supplierAmount: monto, agencyAmount: 0 }];
+  const prestarTa = (monto, allocations = soloProveedor(monto)) =>
+    pedir('POST', '/balance-loans', tokAdmin, { origen: 'ta', ventaDestinoId: vTa, monto, allocations });
+
+  const s35 = await saldosVenta(vTa);
+  const taDeMas = await prestarTa(150000);
+  comprobar('35. T.A disponible 100.000, y prestar 150.000 de la T.A: 400',
+    s35.taDisponible === 100000 && taDeMas.status === 400, `${JSON.stringify(s35)} HTTP ${taDeMas.status} ${JSON.stringify(taDeMas.json?.error)}`);
+  const taConAgencia = await prestarTa(60000, [{ lineId: lineaTa.id, supplierAmount: 50000, agencyAmount: 10000 }]);
+  comprobar('36. un préstamo de la T.A con parte a la agencia: 400', taConAgencia.status === 400,
+    `HTTP ${taConAgencia.status} ${JSON.stringify(taConAgencia.json?.error)}`);
+
+  const ta1 = await prestarTa(60000);
+  const s37 = await saldosVenta(vTa);
+  comprobar('37. prestar 60.000 de la T.A: 201, aplicado 60.000, sin aplicar 0, T.A disponible 40.000',
+    ta1.status === 201 && ta1.json?.data?.origen === 'ta' && ta1.json?.data?.ventaOrigenId === null
+    && s37.aplicado === 60000 && s37.sinAplicar === 0 && s37.taDisponible === 40000 && s37.recibidoPrestamoPendiente === 60000,
+    `HTTP ${ta1.status} ${JSON.stringify(ta1.json?.data || ta1.json?.error)} ${JSON.stringify(s37)}`);
+  const detalleTa = (await pedir('GET', `/sales/${vTa}`, tokAdmin)).json?.data;
+  const recibidosTa = (await pedir('GET', `/sales/${vTa}/loans-received`, tokAdmin)).json?.data || [];
+  comprobar('37. …la venta queda en «préstamo», el pago sale como «Préstamo de la T.A» (072) y aparece en loans-received',
+    detalleTa?.status === 'prestamo' && detalleTa?.payments?.some((p) => p.source === 'prestamo_ta' && p.method === 'Préstamo de la T.A')
+    && recibidosTa.some((l) => l.origen === 'ta' && l.ventaOrigenId === null && l.pendiente === 60000),
+    `${detalleTa?.status} ${JSON.stringify(detalleTa?.payments?.map((p) => p.source))} ${JSON.stringify(recibidosTa)}`);
+
+  // Una venta de otro cliente con 100.000 sin aplicar: el último recurso.
+  const vFuenteTa = await crear(clienteX.id, { restaurantData: [servicio('Fuente T.A', 100000)] });
+  await pedir('POST', `/sales/${vFuenteTa}/payments`, tokAdmin, { amount: 100000 });
+  const prestarDeVenta = async (monto) => pedir('POST', '/balance-loans', tokAdmin, {
+    ventaOrigenId: vFuenteTa, ventaDestinoId: vTa, monto, allocations: repartoDe(await lineas(vTa), monto),
+  });
+  const bloqueado = await prestarDeVenta(50000);
+  comprobar('38. prestar desde otra venta mientras la destino tiene T.A disponible: 400',
+    bloqueado.status === 400 && /T\.A/.test(bloqueado.json?.error?.message || ''), `HTTP ${bloqueado.status} ${JSON.stringify(bloqueado.json?.error)}`);
+
+  const ta2 = await prestarTa(40000);
+  const permitido = await prestarDeVenta(50000);
+  comprobar('39. agotada la T.A (40.000 más), prestar desde otra venta: 201',
+    ta2.status === 201 && permitido.status === 201, `T.A ${ta2.status} ${JSON.stringify(ta2.json?.error)} · venta ${permitido.status} ${JSON.stringify(permitido.json?.error)}`);
+
+  const dev40 = await pedir('POST', `/balance-loans/${ta1.json?.data?.id}/repayments`, tokAdmin, { monto: 60000, fuente: 'efectivo' });
+  const s40 = await saldosVenta(vTa);
+  comprobar('40. devolver en efectivo los 60.000 de la T.A: vuelven a la agencia (T.A disponible 60.000) y no quedan como sin aplicar',
+    dev40.status === 201 && s40.taDisponible === 60000 && s40.sinAplicar === 0 && s40.ingresoDisponibleId === null,
+    `HTTP ${dev40.status} ${JSON.stringify(dev40.json?.error)} ${JSON.stringify(s40)}`);
+  const aplicarDevolucion = await pedir('POST', `/sales/${vTa}/payments`, tokAdmin, { ingresoId: dev40.json?.data?.id, allocations: soloProveedor(1000) });
+  comprobar('40. …y esa devolución no se puede aplicar como saldo de la venta: 404', aplicarDevolucion.status === 404,
+    `HTTP ${aplicarDevolucion.status} ${JSON.stringify(aplicarDevolucion.json?.error)}`);
+
+  const revDev41 = await pedir('POST', `/cash-receipts/${dev40.json?.data?.id}/revert`, tokAdmin, { motivo: 'Prueba T.A' });
+  const revTa41 = await pedir('POST', `/balance-loans/${ta1.json?.data?.id}/revert`, tokAdmin, { motivo: 'Prueba T.A' });
+  const s41 = await saldosVenta(vTa);
+  comprobar('41. revertir la devolución y luego el préstamo de la T.A: 200 y 200, T.A disponible 60.000, aplicado 90.000',
+    revDev41.status === 200 && revTa41.status === 200 && s41.taDisponible === 60000 && s41.aplicado === 90000,
+    `dev ${revDev41.status} · préstamo ${revTa41.status} ${JSON.stringify(revTa41.json?.error)} ${JSON.stringify(s41)}`);
 }
 
 ejecutar('Saldos, préstamos entre ventas y devoluciones (spec 071)', PREFIJO, main);

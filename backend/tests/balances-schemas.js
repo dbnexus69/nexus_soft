@@ -45,6 +45,14 @@ rechaza(createLoanSchema, 'monto negativo', { ...prestamoValido, monto: -100 }, 
 rechaza(createLoanSchema, 'sin allocations', { ...prestamoValido, allocations: undefined }, 'allocations');
 rechaza(createLoanSchema, 'más de 200 líneas repartidas', { ...prestamoValido, allocations: Array.from({ length: 201 }, (_, i) => ({ lineId: String(i), supplierAmount: 1, agencyAmount: 0 })) }, 'allocations');
 
+// Préstamo de la T.A (cambio del 2026-12-15).
+const r0 = createLoanSchema.safeParse(prestamoValido);
+comprobar('sin origen, el préstamo es de otra venta (`venta`)', r0.success && r0.data.origen === 'venta', JSON.stringify(r0.data));
+acepta(createLoanSchema, 'préstamo de la T.A sin venta de origen', { ...prestamoValido, origen: 'ta', ventaOrigenId: undefined });
+acepta(createLoanSchema, 'préstamo de la T.A con ventaOrigenId nulo', { ...prestamoValido, origen: 'ta', ventaOrigenId: null });
+rechaza(createLoanSchema, 'préstamo de la T.A con venta de origen', { ...prestamoValido, origen: 'ta' }, 'ventaOrigenId');
+rechaza(createLoanSchema, 'origen desconocido', { ...prestamoValido, origen: 'caja' }, 'origen');
+
 console.log('\nrepaymentSchema (POST /balance-loans/:id/repayments)\n');
 
 acepta(repaymentSchema, 'devolución en efectivo, sin venta de origen', { monto: 100000, fuente: 'efectivo', metodoPagoId: 3, referencia: 'TRX-1' });

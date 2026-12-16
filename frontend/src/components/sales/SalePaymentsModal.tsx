@@ -83,6 +83,8 @@ export default function SalePaymentsModal({
   const [balancePanelKey, setBalancePanelKey] = useState(0);
   // Spec 074: corregir un abono ya aplicado — el pago que se está revirtiendo, o `null` si el diálogo está cerrado.
   const [revertingPayment, setRevertingPayment] = useState<PaymentRecord | null>(null);
+  // El abono (ya revertido) cuyo ingreso se está anulando, o `null`.
+  const [voidingPayment, setVoidingPayment] = useState<PaymentRecord | null>(null);
   const [localCreditDueDate, setLocalCreditDueDate] = useState<string>("");
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
@@ -162,6 +164,11 @@ export default function SalePaymentsModal({
   // aplicar — el servidor lo usa para reponerlo. Sin esto, con `remainingBalance` ya en 0, la sección de abono
   // desaparecía y no había forma de cobrar solo la reposición.
   const recibidoPrestamoPendiente = saldos?.recibidoPrestamoPendiente ?? 0;
+  // Lo mismo que topa el servidor (`registerPayment`): lo que aún cabe como ingreso propio —el pendiente menos lo
+  // que ya está sin aplicar o prestado— más el préstamo por reponer.
+  const topeCobro = saldos
+    ? cents(Math.max(0, saldos.pendiente - saldos.sinAplicar - saldos.prestadoPendiente) + recibidoPrestamoPendiente)
+    : 0;
 
   // El estado no se elige: lo dicen los pagos.
   //
@@ -282,6 +289,21 @@ export default function SalePaymentsModal({
     refrescarSaldos();
     setBalancePanelKey(k => k + 1);
   };
+
+  // Anula el ingreso de un abono ya revertido: ese dinero deja de contar como recibido. Es el ingreso de ESE abono
+  // (`receipt.id`), no el más antiguo de la venta. Mismo refresco que revertir.
+  const handleVoidReceipt = async (motivo: string) => {
+    if (!voidingPayment?.receipt) return;
+    await api.voidReceipt(voidingPayment.receipt.id, motivo);
+    const frescos = await api.getSalePayments(sale.id);
+    if (Array.isArray(frescos)) setPayments(frescos);
+    refrescarSaldos();
+    setBalancePanelKey(k => k + 1);
+  };
+  // Si el mismo ingreso se aplicó en varias veces, todas tienen que estar revertidas: el servidor lo exige (409).
+  const otrasAplicaciones = voidingPayment?.receipt
+    ? vigentes.filter(p => p.receipt?.id === voidingPayment.receipt!.id).length
+    : 0;
 
   /**
    * Guarda lo único de la cabecera que se edita en esta ventana: la fecha de
@@ -489,7 +511,7 @@ export default function SalePaymentsModal({
             {recibidoPrestamoPendiente > 0 && (
               <p className="mt-1.5 text-xs text-accent dark:text-slate-400">
                 Esta venta recibió un préstamo de {formatCurrency(recibidoPrestamoPendiente)} sin reponer: puedes
-                transferir hasta {formatCurrency(remainingBalance + recibidoPrestamoPendiente)} en total —lo que
+                transferir hasta {formatCurrency(topeCobro)} en total —lo que
                 exceda lo que falta por sus propios servicios repone ese préstamo solo, sin que tengas que
                 registrarlo aparte.
               </p>
@@ -601,7 +623,7 @@ export default function SalePaymentsModal({
               <span className="text-xs text-accent dark:text-slate-400 tabular-nums">{vigentes.length}</span>
             )}
           </div>
-          <PaymentList payments={payments} emptyText="Aún no hay abonos registrados." onRevert={setRevertingPayment} />
+          <PaymentList payments={payments} emptyText="Aún no hay abonos registrados." onRevert={setRevertingPayment} onVoidReceipt={setVoidingPayment} />
         </section>
       </div>
       <ReversalDialog
@@ -611,6 +633,19 @@ export default function SalePaymentsModal({
         confirmLabel="Revertir abono"
         onConfirm={handleRevertPayment}
         onClose={() => setRevertingPayment(null)}
+      />
+      <ReversalDialog
+        open={voidingPayment != null}
+        title="Anular el ingreso de este abono"
+        description={
+          `Se anula todo lo que entró con este abono (${formatCurrency(voidingPayment?.receipt?.amount ?? 0)}): deja de contar como dinero recibido por esta venta. Un ingreso se anula entero, nunca a medias; si el monto estaba mal, anúlalo y registra el abono con el monto correcto.`
+          + (otrasAplicaciones > 0
+            ? ` Antes hay que revertir ${otrasAplicaciones === 1 ? "el otro abono que salió" : `los otros ${otrasAplicaciones} abonos que salieron`} de este mismo ingreso.`
+            : "")
+        }
+        confirmLabel="Anular ingreso"
+        onConfirm={handleVoidReceipt}
+        onClose={() => setVoidingPayment(null)}
       />
     </Modal>
   );

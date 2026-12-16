@@ -138,8 +138,9 @@ async function prestamosOrigenVigentes(tx, ventaId) {
 
 /**
  * Préstamos vigentes que esta venta RECIBIÓ (destino) y su cliente todavía tiene pendiente de
- * reponer, cada uno con `{ id, origen, ventaOrigenId, ventaOrigenNumero, clienteOrigenName, monto,
- * pendiente }`. Es el espejo de `prestamosOrigenVigentes`: aquí vive `recibidoPrestamoPendiente` (el
+ * reponer —o ya repuso, mientras quede una devolución vigente que revertir—, cada uno con `{ id, origen,
+ * ventaOrigenId, ventaOrigenNumero, clienteOrigenName, monto, pendiente, lastRepayment }`. Quien solo
+ * quiera lo pendiente filtra `pendiente > 0` (`registerPayment`, spec 073). Es el espejo de `prestamosOrigenVigentes`: aquí vive `recibidoPrestamoPendiente` (el
  * estado `prestamo`), así que «Devolver»/«Revertir» se ofrecen sobre esta lista, no sobre la de quien
  * prestó.
  */
@@ -153,6 +154,11 @@ async function prestamosDestinoVigentes(tx, ventaId) {
     clienteOrigenName: fila.clienteOrigenName,
     monto: Number(fila.monto),
     pendiente: Number(fila.pendiente),
+    // La devolución vigente más reciente (la única que se puede revertir), o `null`. Un préstamo ya repuesto del
+    // todo también se lista mientras tenga una: así se puede deshacer esa reposición.
+    lastRepayment: fila.ultimaDevolucionId
+      ? { id: fila.ultimaDevolucionId, monto: Number(fila.ultimaDevolucionMonto), createdAt: fila.ultimaDevolucionAt }
+      : null,
   }));
 }
 

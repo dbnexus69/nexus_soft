@@ -14,6 +14,11 @@ interface Props {
    * (`source === "prestamo"/"prestamo_ta"`): ese se revierte como préstamo, desde `SaleBalancePanel`.
    */
   onRevert?: (payment: PaymentRecord) => void;
+  /**
+   * Anular el ingreso de un abono ya revertido (el monto o el método en sí estaban mal). Solo lo ofrece
+   * `SalePaymentsModal.tsx`; el servidor exige que el ingreso no tenga ningún otro abono aplicado.
+   */
+  onVoidReceipt?: (payment: PaymentRecord) => void;
 }
 
 /** Lo que recibió cada proveedor en un pago, en el orden de sus servicios; la agencia va aparte. */
@@ -38,7 +43,7 @@ const enOrden = (lista: PaymentRecord[]) =>
  * cuándo, cómo, con qué referencia, de dónde salió el dinero y a quién fue (proveedores y agencia); al desplegarla, el
  * reparto por servicio. El proveedor de cada parte es el del servicio: no se guarda aparte.
  */
-export function PaymentList({ payments, emptyText, onRevert }: Props) {
+export function PaymentList({ payments, emptyText, onRevert, onVoidReceipt }: Props) {
   const base = useId();
   const [abiertos, setAbiertos] = useState<Set<string>>(() => new Set());
 
@@ -64,6 +69,8 @@ export function PaymentList({ payments, emptyText, onRevert }: Props) {
         const agencia = cents(repartos.reduce((s, a) => s + (Number(a.agencyAmount) || 0), 0));
         // Spec 074: lo que financia un préstamo se revierte como préstamo (`SaleBalancePanel`), no desde aquí.
         const puedeRevertir = Boolean(onRevert) && !p.reverted && p.source !== "prestamo" && p.source !== "prestamo_ta";
+        // Revertido, con su ingreso todavía vigente: el dinero sigue sin aplicar y se puede anular.
+        const puedeAnular = Boolean(onVoidReceipt) && p.reverted && Boolean(p.receipt) && !p.receipt!.voided;
 
         // A quién fue el dinero de este pago: cada proveedor y la agencia, uno por línea, con el monto alineado bajo
         // el total del pago. El reparto por servicio queda para el desplegable.
@@ -126,6 +133,7 @@ export function PaymentList({ payments, emptyText, onRevert }: Props) {
           // Fuera del `line-through` de arriba: por qué se revirtió sí debe leerse normal.
           <p className="pl-3 pr-6 text-xs text-warning">
             Revertido{p.revertedAt ? ` el ${formatDayTime(p.revertedAt)}` : ""}{p.revertReason ? ` — ${p.revertReason}` : ""}
+            {p.receipt?.voided ? " · ingreso anulado" : ""}
           </p>
         ) : null;
 
@@ -157,6 +165,15 @@ export function PaymentList({ payments, emptyText, onRevert }: Props) {
                   className="mt-3.5 shrink-0 rounded-md px-2 py-1 text-xs font-medium text-highlight transition-colors hover:bg-highlight/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight/50"
                 >
                   Revertir
+                </button>
+              ) : null}
+              {puedeAnular ? (
+                <button
+                  type="button"
+                  onClick={() => onVoidReceipt!(p)}
+                  className="mt-3.5 shrink-0 rounded-md px-2 py-1 text-xs font-medium text-danger transition-colors hover:bg-danger/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/50"
+                >
+                  Anular ingreso
                 </button>
               ) : null}
             </div>

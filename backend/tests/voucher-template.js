@@ -263,6 +263,17 @@ async function main() {
   const sinIva = textoDe({ ...venta, iva: 0 });
   comprobar('sin IVA no hay fila de IVA', !sinIva.includes('"IVA"') && !sinIva.includes('Incluido'));
 
+  // Spec 074: `getSaleById` también trae los pagos revertidos (para el historial); en el voucher no cuentan.
+  console.log('\n  Pagos revertidos en el resumen de pago');
+  const pesos = (v) => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(v);
+  const conRevertido = textoDe({
+    ...venta, total: 1000,
+    payments: [{ amount: 300, method: 'Efectivo' }, { amount: 500, method: 'Tarjeta', reverted: true }],
+  });
+  comprobar('«Abonado» suma solo el pago vigente', conRevertido.includes(JSON.stringify(pesos(300))) && !conRevertido.includes(JSON.stringify(pesos(800))));
+  comprobar('«Saldo» descuenta solo el pago vigente', conRevertido.includes(JSON.stringify(pesos(700))) && !conRevertido.includes(JSON.stringify(pesos(200))));
+  comprobar('el método es el del único pago vigente, no «Mixto»', conRevertido.includes('"Efectivo"') && !conRevertido.includes('Mixto'));
+
   // Spec 057: con imagen de encabezado, los datos de la empresa van al pie de cada página, salvo que la imagen ya los muestre.
   console.log('\n  Datos de la empresa con encabezado propio');
   const brand = { nombre: 'Viajes del Sol', nit: '900123456-7', direccion: 'Cra 7 # 72-10', telefono: '601 555 0101', emailContacto: 'reservas@sol.co', colores: {}, pie: 'Gracias por viajar', terminos: [] };

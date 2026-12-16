@@ -112,7 +112,9 @@ function definicion(venta, config, { logo = null, encabezadoImagen = null, pieIm
   const footerReserve = companyInFooter
     ? Math.max(RESERVA_TEXTO_PIE, Math.ceil(measuredHeight(companyFooter(999, 999))) + 6)
     : RESERVA_TEXTO_PIE;
-  const pagado = (venta.payments || []).reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  // Spec 074: `getSaleById` también lista los pagos revertidos (para el historial); en el voucher solo cuentan los vigentes.
+  const pagosVigentes = (venta.payments || []).filter(p => !p.reverted);
+  const pagado = pagosVigentes.reduce((s, p) => s + (Number(p.amount) || 0), 0);
   const terminos = (Array.isArray(config.terminos) ? config.terminos : TERMINOS_POR_DEFECTO)
     .map(t => ({ titulo: t.titulo, texto: String(t.texto).replaceAll('{agencia}', agencia) }));
 
@@ -208,7 +210,7 @@ function definicion(venta, config, { logo = null, encabezadoImagen = null, pieIm
       ...cuerpo,
       titulo('RESUMEN DE PAGO', c),
       tarjeta([rejilla([
-        ['Método de pago', venta.paymentMethod || ((venta.payments || []).length > 1 ? 'Mixto' : venta.payments?.[0]?.method)],
+        ['Método de pago', venta.paymentMethod || (pagosVigentes.length > 1 ? 'Mixto' : pagosVigentes[0]?.method)],
         ['Emisor', agencia],
         ['Valor total', dinero(venta.total)],
         // El valor del IVA no se enseña al cliente: solo que está incluido. Si ninguna línea lleva IVA

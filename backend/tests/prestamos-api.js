@@ -184,8 +184,11 @@ async function main() {
   comprobar('12. …GET /sales/:id/loans de origen ya no lo lista (pendiente 0, sin nada que devolver/revertir)',
     loansOrigenRepuesto.status === 200 && loansOrigenRepuesto.json?.data?.length === 0, JSON.stringify(loansOrigenRepuesto.json));
   const loansRecibidosRepuesto = await pedir('GET', `/sales/${ventaDestino}/loans-received`, tokAdmin);
-  comprobar('12. …GET /sales/:id/loans-received de destino ya no lo lista (repuesto del todo)',
-    loansRecibidosRepuesto.status === 200 && loansRecibidosRepuesto.json?.data?.length === 0, JSON.stringify(loansRecibidosRepuesto.json));
+  // Desde 2026-12-16 sí lo lista, con pendiente 0, mientras le quede una devolución vigente: es donde se deshace.
+  const repuesto = loansRecibidosRepuesto.json?.data || [];
+  comprobar('12. …GET /sales/:id/loans-received de destino lo sigue listando con pendiente 0 y su última devolución (para revertirla)',
+    loansRecibidosRepuesto.status === 200 && repuesto.length === 1 && repuesto[0].pendiente === 0 && Boolean(repuesto[0].lastRepayment?.id),
+    JSON.stringify(loansRecibidosRepuesto.json));
 
   console.log('\n  Revertir una devolución: solo la más reciente');
   const revDev1Primero = await pedir('POST', `/cash-receipts/${idDev1}/revert`, tokAdmin, { motivo: 'Prueba: no es la más reciente' });
@@ -245,14 +248,29 @@ async function main() {
   const put1 = await pedir('PUT', '/roles/asesor/permissions', tokSuper, { permissions: { ...actuales, sales: { ...actuales.sales, view: 'own', edit: 'own' } } });
   if (put1.status !== 200) throw new Error(`no se pudo poner edit:'own' al asesor: ${put1.status} ${JSON.stringify(put1.json)}`);
   const tokAsesor = await entrar(correoAsesor);
-  // Una venta y un ingreso nuevos, ambos de `tokAdmin`: el asesor no los creó ni es su cliente. Si
-  // hubiera alcance por cliente o por quién creó la venta, anular esto fallaría.
+  // Una venta y un ingreso nuevos, ambos de `tokAdmin`: el asesor no los creó. Anular un ingreso corrige el cobro de
+  // UNA venta, así que respeta «editar solo las suyas», como cobrar (2026-12-16; antes de esa fecha pasaba).
   const ventaAjena = await crear(clienteZ.id, { restaurantData: [servicio('Ajena', 10000)] });
   await pedir('POST', `/sales/${ventaAjena}/payments`, tokAdmin, { amount: 5000 });
   const ingresoAjeno = await ultimoIngreso(ventaAjena);
-  const anularAjeno = await pedir('POST', `/cash-receipts/${ingresoAjeno.id}/anular`, tokAsesor, { motivo: 'Prueba: no es mi venta, pero tengo permiso de editar ventas' });
-  comprobar('21. un asesor con «edit: own» (no «all») anula un ingreso de una venta que no es suya: 200',
-    anularAjeno.status === 200, `HTTP ${anularAjeno.status} ${JSON.stringify(anularAjeno.json?.error)}`);
+  const anularAjeno = await pedir('POST', `/cash-receipts/${ingresoAjeno.id}/anular`, tokAsesor, { motivo: 'Prueba: no es mi venta' });
+  comprobar('21. un asesor con «edit: own» no anula un ingreso de una venta que no es suya: 403',
+    anularAjeno.status === 403, `HTTP ${anularAjeno.status} ${JSON.stringify(anularAjeno.json?.error)}`);
+  // Su propia venta sí: la crea él, con un cliente de la agencia (sin alcance por cliente).
+  const ventaPropia = await pedir('POST', '/sales', tokAsesor, ventaCredito(clienteZ.id, { restaurantData: [servicio('Propia', 10000)] }));
+  await pedir('POST', `/sales/${ventaPropia.json?.data?.id}/payments`, tokAsesor, { amount: 5000 });
+  const ingresoPropio = await ultimoIngreso(ventaPropia.json?.data?.id);
+  const anularPropio = await pedir('POST', `/cash-receipts/${ingresoPropio?.id}/anular`, tokAsesor, { motivo: 'Prueba: es mi venta' });
+  comprobar('21. …el de una venta suya, sí: 200', ventaPropia.status === 201 && anularPropio.status === 200,
+    `alta ${ventaPropia.status} ${JSON.stringify(ventaPropia.json?.error)} · anular ${anularPropio.status} ${JSON.stringify(anularPropio.json?.error)}`);
+  // Prestar sigue sin alcance propio (spec 071): cruza ventas y clientes de cualquier asesor.
+  const ventaPrestaAjena = await crear(clienteZ.id, { restaurantData: [servicio('PrestaAjena', 10000)] });
+  await pedir('POST', `/sales/${ventaPrestaAjena}/payments`, tokAdmin, { amount: 10000 });
+  const destinoAjeno = await crear(clienteX.id, { restaurantData: [servicio('DestinoAjeno', 10000)] });
+  const prestaAjeno = await pedir('POST', '/balance-loans', tokAsesor, {
+    ventaOrigenId: ventaPrestaAjena, ventaDestinoId: destinoAjeno, monto: 5000, allocations: repartoDe(await lineas(destinoAjeno), 5000),
+  });
+  comprobar('21. …y prestar entre ventas que no son suyas sigue permitido: 201', prestaAjeno.status === 201, `HTTP ${prestaAjeno.status} ${JSON.stringify(prestaAjeno.json?.error)}`);
 
   const put2 = await pedir('PUT', '/roles/asesor/permissions', tokSuper, { permissions: { ...actuales, sales: { ...actuales.sales, view: 'none', edit: 'none' } } });
   if (put2.status !== 200) throw new Error(`no se pudo poner edit:'none' al asesor: ${put2.status} ${JSON.stringify(put2.json)}`);
@@ -526,6 +544,20 @@ async function main() {
     && s43.recibidoPrestamoPendiente === 0 && estado43 === 'pagado',
     `HTTP ${cobro43.status} ${JSON.stringify(cobro43.json?.data || cobro43.json?.error)} ${JSON.stringify(s43)} estado=${estado43}`);
 
+  // Deshacer una reposición, también la que hizo un cobro solo: el préstamo ya repuesto del todo sigue listado
+  // mientras tenga una devolución vigente, con la más reciente (la única que se puede revertir).
+  const recibidos43 = (await pedir('GET', `/sales/${destino42}/loans-received`, tokAdmin)).json?.data || [];
+  const p43 = recibidos43.find(p => p.id === prestamo42.json?.data?.id);
+  comprobar('43b. el préstamo ya repuesto del todo sigue en loans-received, con pendiente 0 y su última devolución (30.000)',
+    p43?.pendiente === 0 && p43?.lastRepayment?.monto === 30000 && Boolean(p43?.lastRepayment?.id), JSON.stringify(recibidos43));
+  const revUltima43 = await pedir('POST', `/cash-receipts/${p43?.lastRepayment?.id}/revert`, tokAdmin, { motivo: 'Prueba: la reposición del cobro fue un error' });
+  const recibidosDespues43 = (await pedir('GET', `/sales/${destino42}/loans-received`, tokAdmin)).json?.data || [];
+  const pDespues43 = recibidosDespues43.find(p => p.id === prestamo42.json?.data?.id);
+  comprobar('43b. revertir esa última devolución: 200, vuelve a deber 30.000 y la última pasa a ser la de 20.000; la venta vuelve a «préstamo»',
+    revUltima43.status === 200 && pDespues43?.pendiente === 30000 && pDespues43?.lastRepayment?.monto === 20000
+    && (await estadoVenta(destino42)) === 'prestamo',
+    `HTTP ${revUltima43.status} ${JSON.stringify(revUltima43.json?.error)} ${JSON.stringify(recibidosDespues43)}`);
+
   const origen44 = await crear(clienteX.id, { restaurantData: [servicio('Origen44', 100000)] });
   await pedir('POST', `/sales/${origen44}/payments`, tokAdmin, { amount: 100000 });
   const destino44 = await crear(clienteZ.id, { restaurantData: [servicio('Destino44', 150000)] });
@@ -563,6 +595,43 @@ async function main() {
     && cobro45.json?.data?.loanRepayment?.loans?.[1]?.prestamoId === loanB45.json?.data?.id && cobro45.json?.data?.loanRepayment?.loans?.[1]?.monto === 10000
     && s45.recibidoPrestamoPendiente === 10000,
     `HTTP ${cobro45.status} ${JSON.stringify(cobro45.json?.data || cobro45.json?.error)} ${JSON.stringify(s45)}`);
+
+  // El tope cuenta lo que la venta ya tiene sin aplicar: como ingreso solo cabe `pendiente − sinAplicar − prestadoPendiente`.
+  console.log('\n  Préstamo recibido con algo ya sin aplicar en la venta: el tope descuenta ese sin aplicar');
+  const destino46 = await crear(clienteZ.id, { restaurantData: [servicio('Destino46', 100000)] });
+  const origen46 = await crear(clienteX.id, { restaurantData: [servicio('Origen46', 50000)] });
+  await pedir('POST', `/sales/${origen46}/payments`, tokAdmin, { amount: 50000 });
+  const loan46 = await pedir('POST', '/balance-loans', tokAdmin, {
+    ventaOrigenId: origen46, ventaDestinoId: destino46, monto: 50000, allocations: repartoDe(await lineas(destino46), 50000),
+  });
+  // 30.000 sin repartir: quedan sin aplicar. Pendiente 50.000, sin aplicar 30.000, préstamo recibido 50.000.
+  const sinAplicar46 = await pedir('POST', `/sales/${destino46}/payments`, tokAdmin, { amount: 30000 });
+  const sPrep46 = await saldosVenta(destino46);
+  comprobar('46. preparación: pendiente 50.000, sin aplicar 30.000, préstamo recibido 50.000',
+    loan46.status === 201 && sinAplicar46.status === 200 && sinAplicar46.json?.data?.loanRepayment === null
+    && sPrep46.pendiente === 50000 && sPrep46.sinAplicar === 30000 && sPrep46.recibidoPrestamoPendiente === 50000,
+    `préstamo ${loan46.status} · abono ${sinAplicar46.status} ${JSON.stringify(sPrep46)}`);
+
+  const deMas46 = await pedir('POST', `/sales/${destino46}/payments`, tokAdmin, { amount: 70001 });
+  const sDeMas46 = await saldosVenta(destino46);
+  comprobar('46. transferir más de 20.000 que caben + 50.000 del préstamo = 70.000: 400 con el tope, nada cambió',
+    deMas46.status === 400 && /70000/.test(deMas46.json?.error?.message || '')
+    && sDeMas46.sinAplicar === 30000 && sDeMas46.recibidoPrestamoPendiente === 50000,
+    `HTTP ${deMas46.status} ${JSON.stringify(deMas46.json?.error)} ${JSON.stringify(sDeMas46)}`);
+
+  const cobro47 = await pedir('POST', `/sales/${destino46}/payments`, tokAdmin, { amount: 60000 });
+  const s47 = await saldosVenta(destino46);
+  comprobar('47. cobro de 60.000: 200, 20.000 entran como ingreso (sin aplicar 50.000) y 40.000 reponen el préstamo',
+    cobro47.status === 200 && cobro47.json?.data?.loanRepayment?.amount === 40000
+    && s47.sinAplicar === 50000 && s47.recibidoPrestamoPendiente === 10000 && s47.pendiente === 50000,
+    `HTTP ${cobro47.status} ${JSON.stringify(cobro47.json?.data || cobro47.json?.error)} ${JSON.stringify(s47)}`);
+
+  const cobro48 = await pedir('POST', `/sales/${destino46}/payments`, tokAdmin, { isTotal: true });
+  const s48 = await saldosVenta(destino46);
+  comprobar('48. «saldar todo» con lo propio ya recibido sin aplicar: 200, sin ingreso nuevo, repone los 10.000 del préstamo',
+    cobro48.status === 200 && cobro48.json?.data?.payment === null && cobro48.json?.data?.loanRepayment?.amount === 10000
+    && s48.recibidoPrestamoPendiente === 0 && s48.sinAplicar === 50000 && s48.pendiente === 50000,
+    `HTTP ${cobro48.status} ${JSON.stringify(cobro48.json?.data || cobro48.json?.error)} ${JSON.stringify(s48)}`);
 }
 
 ejecutar('Saldos, préstamos entre ventas y devoluciones (spec 071)', PREFIJO, main);

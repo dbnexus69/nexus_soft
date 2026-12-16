@@ -868,6 +868,12 @@ export interface PaymentRecord {
   reverted?: boolean;
   revertedAt?: string | null;
   revertReason?: string | null;
+  /**
+   * El ingreso del que salió este abono (lo que el cliente transfirió). Tras revertir el abono, ESTE es el que se
+   * anula si el monto o el método estaban mal — no el más antiguo de la venta. `null` en lo financiado por un
+   * préstamo y en un abono legado sin revertir.
+   */
+  receipt?: { id: string; amount: number; voided: boolean } | null;
 }
 
 export interface PaymentAllocation {
@@ -950,6 +956,11 @@ export interface ReceivedLoanSummary {
   clienteOrigenName: string | null;
   monto: number;
   pendiente: number;
+  /**
+   * La devolución vigente más reciente, la única que se puede revertir (de la más nueva a la más vieja), o `null`. Un
+   * préstamo ya repuesto del todo sigue en la lista mientras tenga una, para poder deshacer esa reposición.
+   */
+  lastRepayment: { id: string; monto: number; createdAt: string } | null;
 }
 
 /** Saldo disponible y pendiente de recuperar de un cliente, sumado entre todas sus ventas (spec 071). */

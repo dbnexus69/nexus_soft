@@ -69,6 +69,11 @@ export function CollectPaymentDialog({
     api.getSaleBalances(credito.saleId).then(setSaldos).catch(() => { /* se queda sin este dato puntual */ });
   }, [abierto, credito]);
   const recibidoPrestamoPendiente = saldos?.recibidoPrestamoPendiente ?? 0;
+  // Lo mismo que topa el servidor (`registerPayment`): lo que aún cabe como ingreso propio —el pendiente menos lo
+  // que ya está sin aplicar o prestado— más el préstamo por reponer.
+  const topeCobro = saldos
+    ? cents(Math.max(0, saldos.pendiente - saldos.sinAplicar - saldos.prestadoPendiente) + recibidoPrestamoPendiente)
+    : 0;
 
   const cerrar = () => {
     setReparto({}); setMontoTransferido(''); setUnallocatedAmount(''); setMetodo(''); setReferencia(''); setError(null); setAviso(null);
@@ -150,7 +155,7 @@ export function CollectPaymentDialog({
         {recibidoPrestamoPendiente > 0 && (
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Esta venta recibió un préstamo de {formatCurrency(recibidoPrestamoPendiente)} sin reponer: puedes
-            transferir hasta {formatCurrency(pendiente + recibidoPrestamoPendiente)} en total —lo que exceda lo que
+            transferir hasta {formatCurrency(topeCobro)} en total —lo que exceda lo que
             falta por sus propios servicios repone ese préstamo solo, sin que tengas que registrarlo aparte.
           </p>
         )}

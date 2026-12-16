@@ -41,7 +41,7 @@ export function SaleBalancePanel({ saleId, clienteId, clienteName, onChange }: S
   const [error, setError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const [prestando, setPrestando] = useState<'venta' | 'ta' | null>(null);
-  const [accionPrestamo, setAccionPrestamo] = useState<{ prestamo: ReceivedLoanSummary; accion: 'devolver' | 'revertir' } | null>(null);
+  const [accionPrestamo, setAccionPrestamo] = useState<{ prestamo: ReceivedLoanSummary; accion: 'devolver' | 'revertir' | 'revertirDevolucion' } | null>(null);
 
   useEffect(() => {
     let vivo = true;
@@ -134,17 +134,28 @@ export function SaleBalancePanel({ saleId, clienteId, clienteName, onChange }: S
       {prestamosRecibidos.map((prestamo) => (
         <div key={prestamo.id} className="mt-3 rounded-lg border border-highlight/30 bg-highlight-soft px-3 py-2.5 text-xs text-highlight-ink">
           <p className="font-medium">
-            {prestamo.origen === 'ta'
-              ? `Recibió ${formatCurrency(prestamo.monto)} de la T.A de la agencia: pendiente de reponer ${formatCurrency(prestamo.pendiente)}.`
-              : `Recibió ${formatCurrency(prestamo.monto)} de ${prestamo.clienteOrigenName} (venta #${formatSaleId(prestamo.ventaOrigenNumero ?? 0)}): pendiente de reponer ${formatCurrency(prestamo.pendiente)}.`}
+            {(prestamo.origen === 'ta'
+              ? `Recibió ${formatCurrency(prestamo.monto)} de la T.A de la agencia: `
+              : `Recibió ${formatCurrency(prestamo.monto)} de ${prestamo.clienteOrigenName} (venta #${formatSaleId(prestamo.ventaOrigenNumero ?? 0)}): `)
+              + (prestamo.pendiente > 0 ? `pendiente de reponer ${formatCurrency(prestamo.pendiente)}.` : 'ya repuesto del todo.')}
           </p>
-          <div className="mt-1.5 flex gap-3">
-            <button type="button" onClick={() => setAccionPrestamo({ prestamo, accion: 'devolver' })} className="font-semibold underline-offset-2 hover:underline">
-              Devolver
-            </button>
-            <button type="button" onClick={() => setAccionPrestamo({ prestamo, accion: 'revertir' })} className="font-semibold underline-offset-2 hover:underline">
-              Revertir
-            </button>
+          {/* Un préstamo con devoluciones vigentes no se revierte: primero se revierten ellas, de la más reciente a la
+              más antigua (también las que hizo un cobro solo, spec 073). Por eso se ofrece una cosa o la otra. */}
+          <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
+            {prestamo.pendiente > 0 && (
+              <button type="button" onClick={() => setAccionPrestamo({ prestamo, accion: 'devolver' })} className="font-semibold underline-offset-2 hover:underline">
+                Devolver
+              </button>
+            )}
+            {prestamo.lastRepayment ? (
+              <button type="button" onClick={() => setAccionPrestamo({ prestamo, accion: 'revertirDevolucion' })} className="font-semibold underline-offset-2 hover:underline">
+                Revertir la última devolución ({formatCurrency(prestamo.lastRepayment.monto)})
+              </button>
+            ) : (
+              <button type="button" onClick={() => setAccionPrestamo({ prestamo, accion: 'revertir' })} className="font-semibold underline-offset-2 hover:underline">
+                Revertir préstamo
+              </button>
+            )}
           </div>
         </div>
       ))}
@@ -190,11 +201,24 @@ export function SaleBalancePanel({ saleId, clienteId, clienteName, onChange }: S
             open={accionPrestamo.accion === 'revertir'}
             title="Revertir este préstamo"
             description={accionPrestamo.prestamo.origen === 'ta'
-              ? 'El préstamo vuelve a la T.A de la agencia y esta venta vuelve a deber lo que cubría. Solo se puede si no tiene devoluciones vigentes.'
-              : 'El préstamo vuelve al sin aplicar de la venta que lo prestó y esta venta vuelve a deber lo que cubría. Solo se puede si no tiene devoluciones vigentes.'}
+              ? 'El préstamo vuelve a la T.A de la agencia y esta venta vuelve a deber lo que cubría.'
+              : 'El préstamo vuelve al sin aplicar de la venta que lo prestó y esta venta vuelve a deber lo que cubría.'}
             confirmLabel="Revertir préstamo"
             onConfirm={async (motivo) => {
               await api.revertLoan(accionPrestamo.prestamo.id, motivo);
+              setAccionPrestamo(null);
+              setRefreshKey(k => k + 1);
+              onChange?.();
+            }}
+            onClose={() => setAccionPrestamo(null)}
+          />
+          <ReversalDialog
+            open={accionPrestamo.accion === 'revertirDevolucion'}
+            title="Revertir la última devolución"
+            description={`La devolución de ${formatCurrency(accionPrestamo.prestamo.lastRepayment?.monto ?? 0)} se anula como si nunca se hubiera recibido: esta venta vuelve a deber ese monto del préstamo${accionPrestamo.prestamo.origen === 'ta' ? '' : ', y la venta que lo prestó deja de tenerlo sin aplicar'}. Úsalo si se registró por error, también si la hizo un cobro solo al pasar de lo que esta venta debía.`}
+            confirmLabel="Revertir devolución"
+            onConfirm={async (motivo) => {
+              await api.revertReceipt(accionPrestamo.prestamo.lastRepayment!.id, motivo);
               setAccionPrestamo(null);
               setRefreshKey(k => k + 1);
               onChange?.();

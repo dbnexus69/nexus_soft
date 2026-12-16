@@ -44,7 +44,7 @@ const PAYMENT_SELECT = {
   allocations: ALLOCATIONS_SELECT,
   ingreso_id: true,
   prestamo_id: true,
-  cash_receipts: { select: { referencia: true, metodos_pago: { select: { nombre: true } } } },
+  cash_receipts: { select: { id: true, estado: true, monto: true, referencia: true, metodos_pago: { select: { nombre: true } } } },
   prestamoQueFinancia: { select: { origen: true, ventaOrigen: { select: { numero: true } } } },
   // Spec 074: un pago revertido se sigue listando (tachado), no desaparece como una devolución anulada.
   estado: true,
@@ -71,6 +71,11 @@ function paymentResponse(p) {
     reverted: p.estado === 'revertido',
     revertedAt: p.revertido_at ? momentFields('date', p.revertido_at).date : null,
     revertReason: p.motivo_reversion ?? null,
+    // El ingreso del que salió (corregir un abono: revertirlo y luego anular ESE ingreso, no el más antiguo de la
+    // venta). `null` en lo financiado por un préstamo y en el legado que nunca se revirtió.
+    receipt: p.cash_receipts
+      ? { id: p.cash_receipts.id, amount: Number(p.cash_receipts.monto), voided: p.cash_receipts.estado === 'anulado' }
+      : null,
   };
 }
 
@@ -888,15 +893,19 @@ class SalesService {
 
         // Spec 073: si la venta recibió un préstamo sin reponer, lo que exceda su propio pendiente no
         // queda sin aplicar — repone ese préstamo, y el tope de este cobro pasa a ser los dos juntos.
+        // Lo que la venta todavía puede recibir como ingreso propio no es `pendiente` a secas: el tope de
+        // `app_validar_tope_venta` ya cuenta su sin aplicar y lo prestado sin reponer. Con `pendiente`, una venta
+        // con algo sin aplicar mandaba a `registrarIngreso` más de lo que cabe (400 «supera su total»).
         let montoParaReponer = 0;
         if (saldos.recibidoPrestamoPendiente > 0) {
-          const topeCombinado = aCentimos(saldos.pendiente + saldos.recibidoPrestamoPendiente);
+          const cabeComoIngreso = aCentimos(Math.max(0, saldos.pendiente - saldos.sinAplicar - saldos.prestadoPendiente));
+          const topeCombinado = aCentimos(cabeComoIngreso + saldos.recibidoPrestamoPendiente);
           if (monto > topeCombinado) {
             throw new BadRequestError(
               `No puede transferir más de lo que la venta debe en total, incluido el préstamo pendiente que recibió: ${topeCombinado}`
             );
           }
-          montoParaReponer = aCentimos(Math.max(0, monto - saldos.pendiente));
+          montoParaReponer = aCentimos(Math.max(0, monto - cabeComoIngreso));
         }
         const montoIngreso = aCentimos(monto - montoParaReponer);
 

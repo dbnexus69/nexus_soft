@@ -10,3 +10,7 @@
 ## Hallazgo sin resolver, fuera de esta spec
 
 `ventasCartera.js` filtra `WHERE NOT liquidada` (sus propios servicios ya pagados del todo) para listar los créditos de un cliente. Una venta que quedó en `prestamo` con sus propios servicios ya cubiertos (el escenario exacto que esta spec resuelve) nunca aparece ahí, aunque siga debiendo la reposición — no se puede llegar a ella desde Cartera con `CollectPaymentDialog`, solo desde «Abonos» en Ventas (que si la muestra, con el fix de `canAddPayment` de T4). Es una decisión de diseño de Cartera (créditos propios de la venta, no préstamos) más que un bug de esta spec, así que no se tocó — decidir si corresponde cambiarlo queda para quien lo pida.
+
+## Corrección posterior (2026-12-16)
+
+- [x] El tope de `registerPayment` usaba `pendiente` como lo que cabe de ingreso propio; con algo sin aplicar o prestado en la venta, `registrarIngreso` fallaba con 400 («supera su total»), también con `isTotal`. Ahora lo que cabe es `pendiente − sinAplicar − prestadoPendiente` (lo que exige `app_validar_tope_venta`) y el resto repone. Los avisos de tope de `SalePaymentsModal` y `CollectPaymentDialog` usan la misma cuenta. Casos 46-48 de `tests/prestamos-api.js` (sin aplicar y préstamo recibido a la vez: tope, cobro parcial y «saldar todo»); fallan con el tope anterior y pasan con el nuevo. `test:prestamos-api` 91/91 contra la base local.

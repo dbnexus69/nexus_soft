@@ -1,7 +1,15 @@
 const { randomUUID } = require('crypto');
 const { bloquearVenta, bloquearVentas, recalcularVenta } = require('./saleTotals');
 const { validarTope, traducirErrorDeSaldo, saldosVenta } = require('./balances');
-const { BadRequestError, ConflictError, NotFoundError } = require('../errors/AppError');
+const { BadRequestError, ConflictError, ForbiddenError, NotFoundError } = require('../errors/AppError');
+const { esDeOtro } = require('./ventasAlcance');
+
+// Anular un ingreso o revertir un abono es corregir el cobro de UNA venta: vale el alcance de escritura de ventas
+// («editar solo las suyas»), igual que cobrar. Los préstamos y devoluciones cruzan ventas y clientes y siguen sin él
+// (spec 071).
+function comprobarAlcance(venta, alcance) {
+  if (esDeOtro(venta, alcance)) throw new ForbiddenError('No puede modificar una venta de otro asesor');
+}
 
 /**
  * Ingresos, devoluciones (en efectivo o con saldo propio), anulaciones y reversión de devoluciones
@@ -117,13 +125,28 @@ async function registrarDevolucion(tx, { prestamoId, fuente, monto, metodoPagoId
 }
 
 /** Anula un ingreso que todavía no se usó, sin dejarlo en negativo (`app_validar_anulacion_ingreso`). */
-async function anularIngreso(tx, { id, motivo, actorId }) {
+async function anularIngreso(tx, { id, motivo, actorId, alcance = {} }) {
   const ingreso = await tx.cash_receipts.findUnique({ where: { id }, select: { venta_id: true, tipo: true } });
   if (!ingreso) throw new NotFoundError('El ingreso no existe');
   // Una devolución de préstamo (o un traslado de saldo) se revierte, no se anula: `revertirDevolucion` exige que
   // sea la más reciente, bloquea las tres ventas y recalcula el estado de la que recibió el préstamo.
   if (ingreso.tipo !== 'abono') throw new BadRequestError('Una devolución de préstamo se revierte, no se anula');
   await bloquearVenta(tx, ingreso.venta_id);
+
+  // Una venta anulada sí deja anular su ingreso (es la única forma de sacar lo que quedó sin aplicar en ella); una
+  // eliminada no se toca, como en el resto de operaciones de dinero.
+  const venta = await tx.ventas.findFirst({ where: { id: ingreso.venta_id, deleted_at: null }, select: { usuario_id: true } });
+  if (!venta) throw new NotFoundError('El ingreso no existe');
+  comprobarAlcance(venta, alcance);
+
+  // La base lo rechaza igual (`app_validar_anulacion_ingreso`), pero con un mensaje genérico: aquí se dice cuántas
+  // aplicaciones faltan por revertir, porque un ingreso repartido en dos veces exige revertir las dos.
+  const aplicacionesVigentes = await tx.pagos_venta.count({ where: { ingreso_id: id, estado: 'vigente' } });
+  if (aplicacionesVigentes > 0) {
+    throw new ConflictError(aplicacionesVigentes === 1
+      ? 'Este ingreso todavía tiene un abono aplicado: revierte ese abono antes de anularlo'
+      : `Este ingreso todavía tiene ${aplicacionesVigentes} abonos aplicados: revierte todos antes de anularlo (un ingreso se anula entero, nunca a medias)`);
+  }
 
   try {
     await tx.$queryRaw`SELECT app_validar_anulacion_ingreso(${id}::text)`;
@@ -144,10 +167,14 @@ async function anularIngreso(tx, { id, motivo, actorId }) {
  * a diferencia de una devolución, el dinero aplicado nunca se pudo prestar a otra venta (los
  * préstamos solo salen de lo sin aplicar), así que revertir cualquiera de ellas no puede dejar nada
  * en negativo. Lo que libera vuelve a quedar «sin aplicar» en su ingreso sin tocar nada a mano:
- * `app_saldos_venta` ya lo cuenta así en cuanto el `estado` cambia.
+ * `app_saldos_venta` ya lo cuenta así en cuanto el `estado` cambia. Un abono legado (sin ingreso)
+ * recibe aquí el ingreso que nunca tuvo, para que su dinero también quede sin aplicar.
  */
-async function revertirAplicacion(tx, { pagoId, motivo, actorId }) {
-  const pago = await tx.pagos_venta.findUnique({ where: { id: pagoId }, select: { venta_id: true, prestamo_id: true } });
+async function revertirAplicacion(tx, { pagoId, motivo, actorId, alcance = {} }) {
+  const pago = await tx.pagos_venta.findUnique({
+    where: { id: pagoId },
+    select: { venta_id: true, prestamo_id: true, ingreso_id: true, monto: true, metodo_pago_id: true, referencia: true, fecha_pago: true },
+  });
   if (!pago) throw new NotFoundError('El pago no existe');
   // Financia un préstamo: se revierte el préstamo entero (`revertirPrestamo`), no esta aplicación suelta.
   if (pago.prestamo_id != null) {
@@ -155,18 +182,33 @@ async function revertirAplicacion(tx, { pagoId, motivo, actorId }) {
   }
   await bloquearVenta(tx, pago.venta_id);
 
-  const venta = await tx.ventas.findFirst({ where: { id: pago.venta_id }, select: { status: true } });
-  if (venta?.status === 'anulado') {
+  const venta = await tx.ventas.findFirst({ where: { id: pago.venta_id, deleted_at: null }, select: { status: true, cliente_id: true, usuario_id: true } });
+  if (!venta) throw new NotFoundError('El pago no existe');
+  comprobarAlcance(venta, alcance);
+  if (venta.status === 'anulado') {
     throw new BadRequestError('No se pueden revertir pagos sobre una venta anulada');
   }
   // Releer `estado` DESPUÉS del cerrojo: antes de bloquear la venta pudo revertirse por otra petición.
   const actual = await tx.pagos_venta.findUnique({ where: { id: pagoId }, select: { estado: true } });
   if (actual?.estado !== 'vigente') throw new ConflictError('Este pago ya está revertido');
 
-  const revertido = await tx.pagos_venta.update({
+  let revertido = await tx.pagos_venta.update({
     where: { id: pagoId },
     data: { estado: 'revertido', revertido_at: new Date(), revertido_por_id: actorId ?? null, motivo_reversion: motivo },
   });
+
+  // Un abono anterior a la spec 071 (legado) no tiene ingreso al que volver: sin esto, revertirlo borraba el dinero
+  // en vez de dejarlo sin aplicar. Se le crea el ingreso que nunca tuvo, con su monto, método, referencia y fecha
+  // (el cliente sí transfirió ese dinero, ese día), y la aplicación revertida queda apuntándolo. Después de marcarla
+  // `revertido`: así el tope que valida `registrarIngreso` ya no cuenta esa aplicación y la suma no cambia.
+  if (pago.ingreso_id == null) {
+    const ingreso = await registrarIngreso(tx, {
+      ventaId: pago.venta_id, clienteId: venta.cliente_id, monto: pago.monto, metodoPagoId: pago.metodo_pago_id,
+      referencia: pago.referencia, actorId, fecha: pago.fecha_pago,
+    });
+    revertido = await tx.pagos_venta.update({ where: { id: pagoId }, data: { ingreso_id: ingreso.id } });
+  }
+
   await recalcularVenta(tx, pago.venta_id);
   return revertido;
 }

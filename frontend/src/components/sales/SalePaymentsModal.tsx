@@ -152,6 +152,10 @@ export default function SalePaymentsModal({
   const totalSaleAmount = saleProp?.total || 0;
   const totalPaidAmount = payments.reduce((acc, p) => acc + p.amount, 0);
   const remainingBalance = totalSaleAmount - totalPaidAmount;
+  // Spec 073: si la venta recibió un préstamo sin reponer, lo que exceda `remainingBalance` no queda sin
+  // aplicar — el servidor lo usa para reponerlo. Sin esto, con `remainingBalance` ya en 0, la sección de abono
+  // desaparecía y no había forma de cobrar solo la reposición.
+  const recibidoPrestamoPendiente = saldos?.recibidoPrestamoPendiente ?? 0;
 
   // El estado no se elige: lo dicen los pagos.
   //
@@ -170,7 +174,8 @@ export default function SalePaymentsModal({
   const servicesLine = servicesText(sale);
   const dueDateChanged = localCreditDueDate !== savedDueDate;
   // Con el estado de los abonos recién leídos, no con el de la fila del listado, que puede llevar minutos en memoria.
-  const canAddPayment = remainingBalance > 0 && estado !== "pagado";
+  // Spec 073: también se puede cobrar con `remainingBalance` ya en 0 si queda un préstamo recibido por reponer.
+  const canAddPayment = (remainingBalance > 0 || recibidoPrestamoPendiente > 0) && estado !== "pagado";
   const unallocated = linesLoaded && onlyUnclassifiedLeft(lines);
   const paymentAmount = unallocated ? cents(unallocatedAmount) : cents(montoTransferido);
 
@@ -201,10 +206,14 @@ export default function SalePaymentsModal({
       // Spec 072: el servidor devuelve el pago con la forma de la lista (método, origen, proveedor de cada parte).
       if (result.payment) setPayments(prev => [...prev, result.payment as PaymentRecord]);
       const aplicado = result.payment?.amount ?? 0;
-      const sinAplicarAhora = cents(amount - aplicado);
-      setAvisoAbono(sinAplicarAhora > 0
-        ? `Se registró la transferencia de ${formatCurrency(amount)}. Quedaron ${formatCurrency(sinAplicarAhora)} sin aplicar en esta venta.`
-        : null);
+      const repuesto = result.loanRepayment?.amount ?? 0;
+      const sinAplicarAhora = cents(amount - aplicado - repuesto);
+      // Spec 073: si parte de lo transferido repuso un préstamo recibido, se avisa aparte del sin aplicar.
+      const avisos = [
+        repuesto > 0 ? `Se usaron ${formatCurrency(repuesto)} para reponer el préstamo recibido.` : null,
+        sinAplicarAhora > 0 ? `Quedaron ${formatCurrency(sinAplicarAhora)} sin aplicar en esta venta.` : null,
+      ].filter(Boolean);
+      setAvisoAbono(avisos.length > 0 ? `Se registró la transferencia de ${formatCurrency(amount)}. ${avisos.join(" ")}` : null);
       setNewPayment({ method: "Efectivo", reference: "" });
       setReparto({});
       setMontoTransferido("");
@@ -346,6 +355,12 @@ export default function SalePaymentsModal({
               <span>
                 Falta <span className="font-semibold text-highlight tabular-nums">{formatCurrency(remainingBalance)}</span>
               </span>
+            ) : recibidoPrestamoPendiente > 0 ? (
+              // Spec 073: pagada en lo suyo no es lo mismo que sin nada pendiente — un préstamo recibido
+              // sin reponer sigue debiéndose, aunque esta venta ya no tenga nada propio por cobrar.
+              <span className="font-medium text-highlight">
+                Préstamo pendiente de reponer <span className="tabular-nums">{formatCurrency(recibidoPrestamoPendiente)}</span>
+              </span>
             ) : (
               <span className="font-medium text-success">Pagada por completo</span>
             )}
@@ -453,6 +468,14 @@ export default function SalePaymentsModal({
             <h3 id="abono-nuevo" className="font-heading text-sm font-semibold text-primary dark:text-white">
               Registrar abono
             </h3>
+            {recibidoPrestamoPendiente > 0 && (
+              <p className="mt-1.5 text-xs text-accent dark:text-slate-400">
+                Esta venta recibió un préstamo de {formatCurrency(recibidoPrestamoPendiente)} sin reponer: puedes
+                transferir hasta {formatCurrency(remainingBalance + recibidoPrestamoPendiente)} en total —lo que
+                exceda lo que falta por sus propios servicios repone ese préstamo solo, sin que tengas que
+                registrarlo aparte.
+              </p>
+            )}
             {errorLineas ? (
               <p role="alert" className="mt-1.5 text-sm font-medium text-danger">{errorLineas}</p>
             ) : unallocated ? (

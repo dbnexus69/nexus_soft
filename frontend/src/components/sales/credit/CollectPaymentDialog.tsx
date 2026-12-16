@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Modal } from '../../ui/Modal';
 import { Button } from '../../ui/Button';
 import { FormField, Select, Input, CurrencyInput } from '../../ui/Form';
 import { useData } from '../../../context/DataContext';
 import * as api from '../../../api';
 import { formatCurrency } from '../../../utils/formatters';
+import { SaleBalances } from '../../../types';
 import { PaymentAllocationEditor } from '../payments/PaymentAllocationEditor';
 import { usePaymentLines } from '../payments/usePaymentLines';
 import { UnallocatedPaymentField } from '../payments/UnallocatedPaymentField';
@@ -60,6 +61,15 @@ export function CollectPaymentDialog({
   const unallocated = linesLoaded && onlyUnclassifiedLeft(lines);
   const valor = unallocated ? cents(unallocatedAmount) : cents(montoTransferido);
 
+  // Spec 073: si la venta recibió un préstamo sin reponer, lo que exceda `pendiente` no queda sin
+  // aplicar — el servidor lo usa para reponerlo, y el tope de este cobro pasa a ser los dos juntos.
+  const [saldos, setSaldos] = useState<SaleBalances | null>(null);
+  useEffect(() => {
+    if (!abierto || !credito) { setSaldos(null); return; }
+    api.getSaleBalances(credito.saleId).then(setSaldos).catch(() => { /* se queda sin este dato puntual */ });
+  }, [abierto, credito]);
+  const recibidoPrestamoPendiente = saldos?.recibidoPrestamoPendiente ?? 0;
+
   const cerrar = () => {
     setReparto({}); setMontoTransferido(''); setUnallocatedAmount(''); setMetodo(''); setReferencia(''); setError(null); setAviso(null);
     onClose();
@@ -89,11 +99,17 @@ export function CollectPaymentDialog({
       onCobrado();
       // `result.payment` viene null si todo quedó sin aplicar (nada repartido todavía).
       const aplicado = result.payment?.amount ?? 0;
-      const sinAplicarAhora = cents(valor - aplicado);
-      if (sinAplicarAhora > 0) {
+      // Spec 073: si parte de lo transferido repuso un préstamo recibido, se avisa aparte del sin aplicar.
+      const repuesto = result.loanRepayment?.amount ?? 0;
+      const sinAplicarAhora = cents(valor - aplicado - repuesto);
+      const avisos = [
+        repuesto > 0 ? `Se usaron ${formatCurrency(repuesto)} para reponer el préstamo recibido.` : null,
+        sinAplicarAhora > 0 ? `Quedaron ${formatCurrency(sinAplicarAhora)} sin aplicar en esta venta.` : null,
+      ].filter(Boolean);
+      if (avisos.length > 0) {
         // Se queda abierto para que el aviso se vea: cerrar de una ya se encargó `onCobrado` de
         // refrescar la cartera, pero el sin aplicar solo se ve en el panel de saldos de la venta.
-        setAviso(`Se registró la transferencia de ${formatCurrency(valor)}. Quedaron ${formatCurrency(sinAplicarAhora)} sin aplicar en esta venta.`);
+        setAviso(`Se registró la transferencia de ${formatCurrency(valor)}. ${avisos.join(' ')}`);
         setReparto({}); setMontoTransferido(''); setUnallocatedAmount('');
       } else {
         cerrar();
@@ -130,6 +146,14 @@ export function CollectPaymentDialog({
           </span>{' '}
           de esta venta.
         </p>
+
+        {recibidoPrestamoPendiente > 0 && (
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Esta venta recibió un préstamo de {formatCurrency(recibidoPrestamoPendiente)} sin reponer: puedes
+            transferir hasta {formatCurrency(pendiente + recibidoPrestamoPendiente)} en total —lo que exceda lo que
+            falta por sus propios servicios repone ese préstamo solo, sin que tengas que registrarlo aparte.
+          </p>
+        )}
 
         <div className="space-y-3">
           {errorLineas ? (

@@ -496,6 +496,73 @@ async function main() {
   comprobar('41. revertir la devolución y luego el préstamo de la T.A: 200 y 200, T.A disponible 60.000, aplicado 90.000',
     revDev41.status === 200 && revTa41.status === 200 && s41.taDisponible === 60000 && s41.aplicado === 90000,
     `dev ${revDev41.status} · préstamo ${revTa41.status} ${JSON.stringify(revTa41.json?.error)} ${JSON.stringify(s41)}`);
+
+  // ── Cobro con reposición automática de un préstamo recibido (spec 073) ──────────────────────────────────────────
+  console.log('\n  Cobro con reposición automática de un préstamo recibido');
+  const origen42 = await crear(clienteX.id, { restaurantData: [servicio('Origen42', 200000)] });
+  await pedir('POST', `/sales/${origen42}/payments`, tokAdmin, { amount: 200000 }); // sin allocations: todo sin aplicar
+  const destino42 = await crear(clienteY.id, { restaurantData: [servicio('Destino42', 250000)] });
+  const prestamo42 = await pedir('POST', '/balance-loans', tokAdmin, {
+    ventaOrigenId: origen42, ventaDestinoId: destino42, monto: 50000, allocations: repartoDe(await lineas(destino42), 50000),
+  });
+  comprobar('42. preparación: prestar 50.000 a destino42: 201', prestamo42.status === 201, `HTTP ${prestamo42.status} ${JSON.stringify(prestamo42.json?.error)}`);
+
+  const cobro42 = await pedir('POST', `/sales/${destino42}/payments`, tokAdmin, {
+    amount: 220000, allocations: repartoDe(await lineas(destino42), 200000),
+  });
+  const s42 = await saldosVenta(destino42);
+  comprobar('42. cobro de 220.000 (200.000 propios + 20.000 de más): 200, aplica 200.000 a la venta y repone 20.000 del préstamo',
+    cobro42.status === 200 && cobro42.json?.data?.payment?.amount === 200000
+    && cobro42.json?.data?.loanRepayment?.amount === 20000
+    && cobro42.json?.data?.loanRepayment?.loans?.[0]?.prestamoId === prestamo42.json?.data?.id
+    && s42.pendiente === 0 && s42.sinAplicar === 0 && s42.recibidoPrestamoPendiente === 30000,
+    `HTTP ${cobro42.status} ${JSON.stringify(cobro42.json?.data || cobro42.json?.error)} ${JSON.stringify(s42)}`);
+
+  const cobro43 = await pedir('POST', `/sales/${destino42}/payments`, tokAdmin, { isTotal: true });
+  const s43 = await saldosVenta(destino42);
+  const estado43 = await estadoVenta(destino42);
+  comprobar('43. «saldar todo» con solo el préstamo pendiente (30.000): 200, sin aplicación nueva, repone el resto y la venta sale de «préstamo»',
+    cobro43.status === 200 && cobro43.json?.data?.payment === null && cobro43.json?.data?.loanRepayment?.amount === 30000
+    && s43.recibidoPrestamoPendiente === 0 && estado43 === 'pagado',
+    `HTTP ${cobro43.status} ${JSON.stringify(cobro43.json?.data || cobro43.json?.error)} ${JSON.stringify(s43)} estado=${estado43}`);
+
+  const origen44 = await crear(clienteX.id, { restaurantData: [servicio('Origen44', 100000)] });
+  await pedir('POST', `/sales/${origen44}/payments`, tokAdmin, { amount: 100000 });
+  const destino44 = await crear(clienteZ.id, { restaurantData: [servicio('Destino44', 150000)] });
+  await pedir('POST', '/balance-loans', tokAdmin, {
+    ventaOrigenId: origen44, ventaDestinoId: destino44, monto: 40000, allocations: repartoDe(await lineas(destino44), 40000),
+  });
+  const sAntes44 = await saldosVenta(destino44);
+  const cobroDeMas44 = await pedir('POST', `/sales/${destino44}/payments`, tokAdmin, { amount: 150001 });
+  const sDespues44 = await saldosVenta(destino44);
+  comprobar('44. transferir más de lo que la venta debe en total (110.000 propios + 40.000 del préstamo = 150.000): 400, nada cambió',
+    cobroDeMas44.status === 400 && /préstamo pendiente/.test(cobroDeMas44.json?.error?.message || '')
+    && sAntes44.pendiente === sDespues44.pendiente && sAntes44.recibidoPrestamoPendiente === sDespues44.recibidoPrestamoPendiente,
+    `HTTP ${cobroDeMas44.status} ${JSON.stringify(cobroDeMas44.json?.error)} ${JSON.stringify(sAntes44)} ${JSON.stringify(sDespues44)}`);
+
+  console.log('\n  Dos préstamos recibidos a la vez: el resto se reparte del más antiguo al más nuevo');
+  const destino45 = await crear(clienteZ.id, { restaurantData: [servicio('Destino45', 100000)] });
+  const origenA45 = await crear(clienteX.id, { restaurantData: [servicio('OrigenA45', 50000)] });
+  await pedir('POST', `/sales/${origenA45}/payments`, tokAdmin, { amount: 50000 });
+  const loanA45 = await pedir('POST', '/balance-loans', tokAdmin, {
+    ventaOrigenId: origenA45, ventaDestinoId: destino45, monto: 30000, allocations: repartoDe(await lineas(destino45), 30000),
+  });
+  const origenB45 = await crear(clienteX.id, { restaurantData: [servicio('OrigenB45', 50000)] });
+  await pedir('POST', `/sales/${origenB45}/payments`, tokAdmin, { amount: 50000 });
+  const loanB45 = await pedir('POST', '/balance-loans', tokAdmin, {
+    ventaOrigenId: origenB45, ventaDestinoId: destino45, monto: 20000, allocations: repartoDe(await lineas(destino45), 20000),
+  });
+  // Lo que falta de los servicios propios (50.000), sin excedente: no toca los préstamos todavía.
+  await pedir('POST', `/sales/${destino45}/payments`, tokAdmin, { amount: 50000, allocations: repartoDe(await lineas(destino45), 50000) });
+
+  const cobro45 = await pedir('POST', `/sales/${destino45}/payments`, tokAdmin, { amount: 40000 });
+  const s45 = await saldosVenta(destino45);
+  comprobar('45. con el préstamo A (30.000, más antiguo) y el B (20.000) pendientes, un cobro de 40.000 repone A del todo y B parcial, en ese orden',
+    cobro45.status === 200 && cobro45.json?.data?.loanRepayment?.amount === 40000
+    && cobro45.json?.data?.loanRepayment?.loans?.[0]?.prestamoId === loanA45.json?.data?.id && cobro45.json?.data?.loanRepayment?.loans?.[0]?.monto === 30000
+    && cobro45.json?.data?.loanRepayment?.loans?.[1]?.prestamoId === loanB45.json?.data?.id && cobro45.json?.data?.loanRepayment?.loans?.[1]?.monto === 10000
+    && s45.recibidoPrestamoPendiente === 10000,
+    `HTTP ${cobro45.status} ${JSON.stringify(cobro45.json?.data || cobro45.json?.error)} ${JSON.stringify(s45)}`);
 }
 
 ejecutar('Saldos, préstamos entre ventas y devoluciones (spec 071)', PREFIJO, main);

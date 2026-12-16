@@ -252,6 +252,12 @@ export function SaleDetailContent({ selectedSale, layout = "dialog", onSaleChang
                 Falta <span className="font-semibold text-highlight tabular-nums">{formatCurrency(cifras.pendiente)}</span>
               </span>
             </div>
+          ) : sale.status === "prestamo" ? (
+            // Spec 073: pagada en lo suyo no es lo mismo que sin nada pendiente — un préstamo recibido
+            // sin reponer sigue debiéndose (monto exacto en el panel de saldo, abajo).
+            <p className="mt-4 text-sm text-highlight font-medium">
+              Pagado {formatCurrency(cifras.pagado)}, pero sigue pendiente reponer un préstamo recibido
+            </p>
           ) : (
             <p className="mt-4 text-sm text-success font-medium">Pagada por completo</p>
           )}

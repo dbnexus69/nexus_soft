@@ -26,7 +26,7 @@ const {
   loadLineBalances, allocatePayment, checkAllocations, writeAllocations,
   linesResponse, ALLOCATIONS_SELECT, allocationsResponse, noGapLeft,
 } = require('./paymentAllocations');
-const { registrarIngreso } = require('./cashReceipts');
+const { registrarIngreso, registrarDevolucion } = require('./cashReceipts');
 const {
   saldosVenta, validarTope, prestamosOrigenVigentes, prestamosDestinoVigentes, disponibleDeIngreso, DINERO_DE_LA_VENTA,
 } = require('./balances');
@@ -840,6 +840,8 @@ class SalesService {
       const lineas = await loadLineBalances(tx, id);
       let montoParaReparto;
       let idIngresoDeLaAplicacion;
+      // Spec 073: qué préstamo(s) recibidos repuso este cobro, aparte de lo que aplicó a la venta.
+      const reposicionesPrestamo = [];
 
       if (ingresoId) {
         // Spec 071: aplicar lo que ya está sin aplicar de esta venta — nada de plata nueva.
@@ -853,26 +855,65 @@ class SalesService {
         idIngresoDeLaAplicacion = ingresoId;
       } else {
         // `isTotal` sigue siendo la comodidad de pantalla de siempre ("saldar todo"); ya no es un
-        // tope — eso lo decide `validarTope`, dentro de `registrarIngreso`, contra el total real.
+        // tope — eso lo decide `validarTope`, dentro de `registrarIngreso`, contra el total real. Se pide
+        // siempre (no solo con `isTotal`): spec 073 la necesita para el tope combinado de abajo.
+        const saldos = await saldosVenta(tx, id);
         let monto = aCentimos(amount);
         if (isTotal) {
           // Lo que falta por RECIBIR, no por aplicar: la venta ya puede tener plata sin aplicar o prestada a otra,
-          // y el tope (aplicado + sin aplicar + prestado pendiente ≤ total) la cuenta. Las cifras salen de
-          // `app_saldos_venta`; aquí solo se restan.
-          const saldos = await saldosVenta(tx, id);
-          if (!(saldos.pendiente > 0)) throw new BadRequestError('La venta ya está pagada');
-          monto = aCentimos(saldos.pendiente - saldos.sinAplicar - saldos.prestadoPendiente);
+          // y el tope (aplicado + sin aplicar + prestado pendiente ≤ total) la cuenta. Spec 073: si la venta
+          // recibió un préstamo sin reponer, «saldar todo» también lo cubre — si no, el botón de un clic dejaría
+          // el préstamo sin tocar.
+          if (!(saldos.pendiente > 0) && !(saldos.recibidoPrestamoPendiente > 0)) {
+            throw new BadRequestError('La venta ya está pagada');
+          }
+          monto = aCentimos(
+            saldos.pendiente + saldos.recibidoPrestamoPendiente - saldos.sinAplicar - saldos.prestadoPendiente
+          );
           if (!(monto > 0)) {
             throw new BadRequestError('La venta ya recibió lo que le falta: aplica su saldo sin aplicar en lugar de registrar otro abono');
           }
         }
         if (!(monto > 0)) throw new BadRequestError('El monto del pago debe ser mayor que cero');
-        const ingreso = await registrarIngreso(tx, {
-          ventaId: id, clienteId: venta.cliente_id, monto, metodoPagoId: metodo_pago_id,
+
+        // Spec 073: si la venta recibió un préstamo sin reponer, lo que exceda su propio pendiente no
+        // queda sin aplicar — repone ese préstamo, y el tope de este cobro pasa a ser los dos juntos.
+        let montoParaReponer = 0;
+        if (saldos.recibidoPrestamoPendiente > 0) {
+          const topeCombinado = aCentimos(saldos.pendiente + saldos.recibidoPrestamoPendiente);
+          if (monto > topeCombinado) {
+            throw new BadRequestError(
+              `No puede transferir más de lo que la venta debe en total, incluido el préstamo pendiente que recibió: ${topeCombinado}`
+            );
+          }
+          montoParaReponer = aCentimos(Math.max(0, monto - saldos.pendiente));
+        }
+        const montoIngreso = aCentimos(monto - montoParaReponer);
+
+        const ingreso = montoIngreso > 0 ? await registrarIngreso(tx, {
+          ventaId: id, clienteId: venta.cliente_id, monto: montoIngreso, metodoPagoId: metodo_pago_id,
           referencia: reference || null, actorId: alcance.user?.id ?? null,
-        });
-        montoParaReparto = monto;
-        idIngresoDeLaAplicacion = ingreso.id;
+        }) : null;
+        montoParaReparto = montoIngreso;
+        idIngresoDeLaAplicacion = ingreso?.id ?? null;
+
+        // Spec 073: repone los préstamos recibidos vigentes de la venta, del más antiguo al más nuevo, con la
+        // misma plata (mismo método/referencia) — sin esto, el asesor tendría que abrir aparte «Devolver» y
+        // escribir otra vez el monto que ya transfirió el cliente.
+        if (montoParaReponer > 0) {
+          let resto = montoParaReponer;
+          const prestamosPendientes = (await prestamosDestinoVigentes(tx, id)).filter((p) => p.pendiente > 0);
+          for (const prestamo of prestamosPendientes) {
+            if (!(resto > 0)) break;
+            const aplicar = aCentimos(Math.min(resto, prestamo.pendiente));
+            await registrarDevolucion(tx, {
+              prestamoId: prestamo.id, fuente: 'efectivo', monto: aplicar,
+              metodoPagoId: metodo_pago_id, referencia: reference || null, actorId: alcance.user?.id ?? null,
+            });
+            reposicionesPrestamo.push({ prestamoId: prestamo.id, monto: aplicar });
+            resto = aCentimos(resto - aplicar);
+          }
+        }
       }
 
       // Spec 069: el reparto entre servicios, comprobado contra lo que ya se abonó a cada uno (con la venta
@@ -903,16 +944,22 @@ class SalesService {
       // Spec 072: el pago se devuelve con la misma forma que el detalle y la lista (método y referencia del
       // ingreso, origen, proveedor de cada parte); antes la pantalla lo pintaba «Sin proveedor» hasta reabrirla.
       if (pago) pago = await tx.pagos_venta.findUnique({ where: { id: pago.id }, select: PAYMENT_SELECT });
-      return { pago, actualizada };
+      return { pago, actualizada, reposicionesPrestamo };
     });
 
     // `payment` es la aplicación, no el ingreso: si todo quedó sin aplicar (spec 071), no hay
     // ninguna — el ingreso sí se registró, pero eso lo refleja `creditPaidAmount`/`status` igual.
     // Pendiente de que la pantalla (tarea 9) sepa mostrar este caso.
+    //
+    // Spec 073: `loanRepayment` solo aparece si este cobro repuso algo de un préstamo recibido —
+    // `null` en el caso normal (la inmensa mayoría), sin que la pantalla tenga que distinguir montos
+    // en cero.
+    const totalRepuesto = aCentimos(resultado.reposicionesPrestamo.reduce((s, r) => s + r.monto, 0));
     return {
       creditPaidAmount: resultado.actualizada.monto_pagado_credito,
       status: resultado.actualizada.status,
       payment: resultado.pago ? paymentResponse(resultado.pago) : null,
+      loanRepayment: totalRepuesto > 0 ? { amount: totalRepuesto, loans: resultado.reposicionesPrestamo } : null,
     };
   }
 

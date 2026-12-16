@@ -563,7 +563,8 @@ for (const [slug, form] of Object.entries(EJEMPLOS)) {
   })();
   comprobar('escribirProductos con las 16 categorías no lanza', !error, error?.message);
   if (!error) {
-    const sinIds = ({ id, detalle_venta_id, prod_tiqueteria_id, venta_id, parentDetalleId, ...resto }) => resto;
+    // `creado_at` solo lo pone `escribirProductos` (el orden estable de las líneas): se comprueba aparte, abajo.
+    const sinIds = ({ id, detalle_venta_id, prod_tiqueteria_id, venta_id, parentDetalleId, creado_at, ...resto }) => resto;
     const lineas = escrito.detalle_venta;
     let coinciden = true;
     for (const linea of lineas) {
@@ -583,6 +584,17 @@ for (const [slug, form] of Object.entries(EJEMPLOS)) {
     const plan = lineas.find(l => l.categoria === 'plan');
     const hijo = lineas.filter(l => l.categoria === 'hotel')[1];
     comprobar('el hotel hijo cuelga del plan', hijo?.parentDetalleId === plan?.id);
+
+    // Todas las líneas nacen en la misma transacción: sin un `creado_at` propio empatan y `loadLineBalances` (creado_at,
+    // categoría, id) caía en el UUID, al azar. Orden esperado: las categorías como en el enum y, dentro de cada una,
+    // como llegaron en el formulario.
+    const rango = new Map(Object.values(require('@prisma/client').ProductCategory).map((c, i) => [c, i]));
+    const porPosicion = (l) => lineas.filter(o => o.categoria === l.categoria).indexOf(l);
+    const esperado = [...lineas].sort((a, b) => rango.get(a.categoria) - rango.get(b.categoria) || porPosicion(a) - porPosicion(b));
+    const porFecha = [...lineas].sort((a, b) => a.creado_at - b.creado_at);
+    comprobar('cada línea lleva su propio creado_at, sin empates', new Set(lineas.map(l => l.creado_at?.getTime())).size === lineas.length);
+    comprobar('por creado_at: categorías en el orden del enum y, dentro de cada una, en el del formulario',
+      porFecha.every((l, i) => l === esperado[i]), porFecha.map(l => l.categoria).join(','));
   }
   console.log(fallos === 0 ? `\nTodo en orden (${total} comprobaciones).\n` : `\n${fallos} de ${total} comprobación(es) en rojo.\n`);
   process.exit(fallos === 0 ? 0 : 1);

@@ -1,4 +1,5 @@
 const { randomUUID: uuidv4 } = require('crypto');
+const { ProductCategory } = require('@prisma/client');
 const { enHoraColombia, momentFields } = require('../utils/fechas');
 const { datosFinancieros } = require('./saleTotals');
 const { normalizarDocumento } = require('../utils/datosPersona');
@@ -604,6 +605,18 @@ async function escribirProductos(tx, { ventaId, body, catalogos, tarjetaDe, plan
   pendientes.forEach(([, fila], i) => {
     if (personaIds[i]) filas.pasajeros_detalle.push({ id: uuidv4(), persona_id: personaIds[i], ...fila });
   });
+
+  // Orden estable de las líneas. Todas nacen en la misma transacción, así que el `creado_at` por defecto
+  // (`now()`) empata entre ellas, y quien las lee (`paymentAllocations.js::loadLineBalances`: creado_at,
+  // categoría, id) caía en el `id`, un UUID al azar: dos servicios de la misma categoría salían en cualquier
+  // orden. Un `creado_at` creciente las deja como el enum ordena las categorías (lo que ya se veía) y, dentro
+  // de cada una, en el orden en que llegaron en el formulario. El arreglo no se reordena: los planes se
+  // escriben antes que sus hijos.
+  const rangoCategoria = new Map(Object.values(ProductCategory).map((c, i) => [c, i]));
+  const base = Date.now();
+  [...filas.detalle_venta]
+    .sort((a, b) => rangoCategoria.get(a.categoria) - rangoCategoria.get(b.categoria))
+    .forEach((linea, i) => { linea.creado_at = new Date(base + i); });
 
   // En el orden de las claves ajenas: la línea, luego lo que cuelga de ella.
   const orden = ['detalle_venta', ...CATEGORIAS.map(c => c.tabla), 'tramos_vuelo', 'pasajeros_detalle'];

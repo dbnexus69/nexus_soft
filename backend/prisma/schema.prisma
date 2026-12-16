@@ -409,6 +409,13 @@ model pagos_venta {
   /// Spec 071: nada se borra; una aplicación que un préstamo revertido deja sin efecto queda
   /// `revertido`, no desaparece. El legado y lo demás quedan en `vigente` por el default.
   estado         String        @default("vigente")
+  /// Spec 074: corregir un abono ya aplicado — auditoría propia, igual que `cash_receipts`/
+  /// `balance_loans`. Nulo cuando `estado = 'vigente'`; las tres juntas cuando `'revertido'`
+  /// (también cuando lo revierte `revertirPrestamo`, no solo `revertirAplicacion`).
+  revertido_at   DateTime?
+  revertido_por_id Int?
+  revertidoPor   usuarios?     @relation("PagoRevertidoPor", fields: [revertido_por_id], references: [id])
+  motivo_reversion String?
   /// Spec 071: el préstamo que esta aplicación generó, si esta venta fue el destino de uno — la
   /// relación inversa de `balance_loans.pago_id`.
   prestamoGenerado balance_loans? @relation("PrestamoGeneraAplicacion")
@@ -1385,6 +1392,7 @@ model usuarios {
   ingresosCreados  cash_receipts[] @relation("IngresoCreadoPor")
   prestamosRevertidos balance_loans[] @relation("PrestamoRevertidoPor")
   prestamosCreados    balance_loans[] @relation("PrestamoCreadoPor")
+  pagosRevertidos     pagos_venta[] @relation("PagoRevertidoPor")
 
   @@unique([id, empresa_id])
   @@unique([empresa_id, numero])

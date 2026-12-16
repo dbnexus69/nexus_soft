@@ -111,7 +111,12 @@ async function revertirPrestamo(tx, { id, motivo, actorId }) {
     throw new ConflictError('El préstamo tiene devoluciones vigentes: revertilas primero, de la más reciente a la más antigua');
   }
 
-  await tx.pagos_venta.update({ where: { id: prestamo.pago_id }, data: { estado: 'revertido' } });
+  // Spec 074: la misma auditoría que cualquier otra aplicación revertida — antes de esa spec estas tres
+  // columnas no existían y quedaban sin llenar.
+  await tx.pagos_venta.update({
+    where: { id: prestamo.pago_id },
+    data: { estado: 'revertido', revertido_at: new Date(), revertido_por_id: actorId ?? null, motivo_reversion: motivo },
+  });
   const revertido = await tx.balance_loans.update({
     where: { id: prestamo.id },
     data: { estado: 'revertido', revertido_at: new Date(), revertido_por_id: actorId ?? null, motivo_reversion: motivo },

@@ -189,7 +189,8 @@ export function SaleDetailContent({ selectedSale, layout = "dialog", onSaleChang
   // Derivados durante el render, no en estado ni en efectos.
   const cifras = useMemo(() => {
     if (!sale) return null;
-    const pagos = sale.payments || [];
+    // Spec 074: `sale.payments` también trae los revertidos (tachados en la lista); solo los vigentes cuentan.
+    const pagos = (sale.payments || []).filter((p: any) => !p.reverted);
     const pagado = pagos.length
       ? pagos.reduce((a: number, p: any) => a + (Number(p.amount) || 0), 0)
       : Number(sale.creditPaidAmount) || 0;
@@ -337,7 +338,9 @@ export function SaleDetailContent({ selectedSale, layout = "dialog", onSaleChang
               <h3 className="font-heading text-sm font-semibold text-primary dark:text-white">
                 Pagos
               </h3>
-              <span className="text-xs text-accent dark:text-slate-400 tabular-nums">{(sale.payments || []).length}</span>
+              <span className="text-xs text-accent dark:text-slate-400 tabular-nums">
+                {(sale.payments || []).filter((p: any) => !p.reverted).length}
+              </span>
             </div>
             <PaymentList payments={sale.payments as PaymentRecord[]} />
           </section>

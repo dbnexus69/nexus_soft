@@ -1,7 +1,7 @@
 const prisma = require('../config/db');
 const { success } = require('../utils/apiResponse');
 const { prestarSaldo, revertirPrestamo } = require('../services/balanceLoans');
-const { registrarDevolucion, anularIngreso, revertirDevolucion } = require('../services/cashReceipts');
+const { registrarDevolucion, anularIngreso, revertirAplicacion, revertirDevolucion } = require('../services/cashReceipts');
 
 /**
  * Controladores de saldos, préstamos entre ventas y devoluciones (spec 071).
@@ -69,6 +69,19 @@ exports.voidReceipt = async (req, res, next) => {
     const id = req.params.id;
     const resultado = await prisma.transaccion((tx) => anularIngreso(tx, {
       id, motivo: req.validatedBody.motivo, actorId: actorDe(req),
+    }));
+    success(res, { id: resultado.id, estado: resultado.estado });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Spec 074: corregir un abono ya aplicado — revierte la aplicación (no el ingreso ni el préstamo).
+exports.revertPayment = async (req, res, next) => {
+  try {
+    const id = req.params.id;
+    const resultado = await prisma.transaccion((tx) => revertirAplicacion(tx, {
+      pagoId: id, motivo: req.validatedBody.motivo, actorId: actorDe(req),
     }));
     success(res, { id: resultado.id, estado: resultado.estado });
   } catch (err) {

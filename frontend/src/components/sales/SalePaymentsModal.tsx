@@ -13,6 +13,7 @@ import { PaymentList } from "./payments/PaymentList";
 import { usePaymentLines } from "./payments/usePaymentLines";
 import { UnallocatedPaymentField } from "./payments/UnallocatedPaymentField";
 import { SaleBalancePanel } from "./balances/SaleBalancePanel";
+import { ReversalDialog } from "./balances/ReversalDialog";
 import {
   type AllocationDraft, cents, draftProblem, draftToItems, draftTotal, formatPesos, onlyUnclassifiedLeft,
 } from "../../utils/paymentAllocation";
@@ -80,6 +81,8 @@ export default function SalePaymentsModal({
   // `SaleBalancePanel` (préstamos) lleva su propio refresco interno; cambiarle la `key` es la forma de
   // que vuelva a pedir los saldos cuando algo de aquí (aplicar o abonar) los cambió por fuera de él.
   const [balancePanelKey, setBalancePanelKey] = useState(0);
+  // Spec 074: corregir un abono ya aplicado — el pago que se está revirtiendo, o `null` si el diálogo está cerrado.
+  const [revertingPayment, setRevertingPayment] = useState<PaymentRecord | null>(null);
   const [localCreditDueDate, setLocalCreditDueDate] = useState<string>("");
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
@@ -150,7 +153,10 @@ export default function SalePaymentsModal({
   }, [isOpen, saleId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const totalSaleAmount = saleProp?.total || 0;
-  const totalPaidAmount = payments.reduce((acc, p) => acc + p.amount, 0);
+  // Spec 074: `payments` ahora también trae los revertidos (tachados, para el historial) — ningún
+  // cálculo de dinero los cuenta, solo los `vigente`.
+  const vigentes = payments.filter(p => !p.reverted);
+  const totalPaidAmount = vigentes.reduce((acc, p) => acc + p.amount, 0);
   const remainingBalance = totalSaleAmount - totalPaidAmount;
   // Spec 073: si la venta recibió un préstamo sin reponer, lo que exceda `remainingBalance` no queda sin
   // aplicar — el servidor lo usa para reponerlo. Sin esto, con `remainingBalance` ya en 0, la sección de abono
@@ -263,6 +269,18 @@ export default function SalePaymentsModal({
     } finally {
       setRegistrando(false);
     }
+  };
+
+  // Spec 074: revierte una aplicación mal registrada (monto, método, reparto o un duplicado). Lo
+  // que libera vuelve a quedar sin aplicar en su ingreso — mismo refresco que aplicar/prestar.
+  const handleRevertPayment = async (motivo: string) => {
+    if (!revertingPayment) return;
+    await api.revertPayment(revertingPayment.id, motivo);
+    const frescos = await api.getSalePayments(sale.id);
+    if (Array.isArray(frescos)) setPayments(frescos);
+    recargarLineas();
+    refrescarSaldos();
+    setBalancePanelKey(k => k + 1);
   };
 
   /**
@@ -579,13 +597,21 @@ export default function SalePaymentsModal({
             <h3 id="abonos-registrados" className="font-heading text-sm font-semibold text-primary dark:text-white">
               Abonos registrados
             </h3>
-            {payments.length > 0 && (
-              <span className="text-xs text-accent dark:text-slate-400 tabular-nums">{payments.length}</span>
+            {vigentes.length > 0 && (
+              <span className="text-xs text-accent dark:text-slate-400 tabular-nums">{vigentes.length}</span>
             )}
           </div>
-          <PaymentList payments={payments} emptyText="Aún no hay abonos registrados." />
+          <PaymentList payments={payments} emptyText="Aún no hay abonos registrados." onRevert={setRevertingPayment} />
         </section>
       </div>
+      <ReversalDialog
+        open={revertingPayment != null}
+        title="Revertir este abono"
+        description="El abono vuelve a quedar sin aplicar en su ingreso: se puede volver a repartir con el reparto correcto, o anularlo si el monto o el método en sí estaban mal. Esto no borra lo que el cliente transfirió, solo deshace cómo se aplicó."
+        confirmLabel="Revertir abono"
+        onConfirm={handleRevertPayment}
+        onClose={() => setRevertingPayment(null)}
+      />
     </Modal>
   );
 }

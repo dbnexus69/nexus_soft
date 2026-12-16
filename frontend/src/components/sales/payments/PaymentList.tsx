@@ -8,6 +8,12 @@ interface Props {
   payments: PaymentRecord[];
   /** Lo que se muestra sin pagos; sin texto, no se pinta nada. */
   emptyText?: string;
+  /**
+   * Spec 074: corregir un abono ya aplicado. Solo lo ofrece `SalePaymentsModal.tsx` — el detalle de
+   * la venta lista los pagos sin esta acción. No se ofrece sobre un pago que financia un préstamo
+   * (`source === "prestamo"/"prestamo_ta"`): ese se revierte como préstamo, desde `SaleBalancePanel`.
+   */
+  onRevert?: (payment: PaymentRecord) => void;
 }
 
 /** Lo que recibió cada proveedor en un pago, en el orden de sus servicios; la agencia va aparte. */
@@ -32,7 +38,7 @@ const enOrden = (lista: PaymentRecord[]) =>
  * cuándo, cómo, con qué referencia, de dónde salió el dinero y a quién fue (proveedores y agencia); al desplegarla, el
  * reparto por servicio. El proveedor de cada parte es el del servicio: no se guarda aparte.
  */
-export function PaymentList({ payments, emptyText }: Props) {
+export function PaymentList({ payments, emptyText, onRevert }: Props) {
   const base = useId();
   const [abiertos, setAbiertos] = useState<Set<string>>(() => new Set());
 
@@ -56,6 +62,8 @@ export function PaymentList({ payments, emptyText }: Props) {
         const panelId = `${base}-${i}`;
         const proveedores = porProveedor(repartos);
         const agencia = cents(repartos.reduce((s, a) => s + (Number(a.agencyAmount) || 0), 0));
+        // Spec 074: lo que financia un préstamo se revierte como préstamo (`SaleBalancePanel`), no desde aquí.
+        const puedeRevertir = Boolean(onRevert) && !p.reverted && p.source !== "prestamo" && p.source !== "prestamo_ta";
 
         // A quién fue el dinero de este pago: cada proveedor y la agencia, uno por línea, con el monto alineado bajo
         // el total del pago. El reparto por servicio queda para el desplegable.
@@ -65,7 +73,7 @@ export function PaymentList({ payments, emptyText }: Props) {
         ];
 
         const resumen = (
-          <span className="flex w-full flex-col gap-1.5">
+          <span className={`flex w-full flex-col gap-1.5 ${p.reverted ? "line-through decoration-accent/60 opacity-60" : ""}`}>
             <span className="flex items-start justify-between gap-4">
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="text-sm text-primary dark:text-white">
@@ -114,23 +122,44 @@ export function PaymentList({ payments, emptyText }: Props) {
           </span>
         );
 
+        const motivoRevertido = p.reverted ? (
+          // Fuera del `line-through` de arriba: por qué se revirtió sí debe leerse normal.
+          <p className="pl-3 pr-6 text-xs text-warning">
+            Revertido{p.revertedAt ? ` el ${formatDayTime(p.revertedAt)}` : ""}{p.revertReason ? ` — ${p.revertReason}` : ""}
+          </p>
+        ) : null;
+
         return (
           <li key={id}>
-            {sinRepartir ? (
-              // Un abono anterior a la spec 069 no tiene reparto que desplegar.
-              <div className="py-3.5">{resumen}</div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => alternar(id)}
-                aria-expanded={abierto}
-                aria-controls={panelId}
-                aria-label={`${abierto ? "Ocultar" : "Ver"} el reparto del pago de ${formatCurrency(p.amount)} del ${formatDayTime(p.date, p.time)}`}
-                className="-mx-2 block w-[calc(100%+1rem)] rounded-lg px-2 py-3.5 text-left transition-colors hover:bg-slate-900/[0.06] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight/50 dark:hover:bg-white/[0.06]"
-              >
-                {resumen}
-              </button>
-            )}
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                {sinRepartir ? (
+                  // Un abono anterior a la spec 069 no tiene reparto que desplegar.
+                  <div className="py-3.5">{resumen}</div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => alternar(id)}
+                    aria-expanded={abierto}
+                    aria-controls={panelId}
+                    aria-label={`${abierto ? "Ocultar" : "Ver"} el reparto del pago de ${formatCurrency(p.amount)} del ${formatDayTime(p.date, p.time)}`}
+                    className="-mx-2 block w-[calc(100%+1rem)] rounded-lg px-2 py-3.5 text-left transition-colors hover:bg-slate-900/[0.06] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight/50 dark:hover:bg-white/[0.06]"
+                  >
+                    {resumen}
+                  </button>
+                )}
+                {motivoRevertido}
+              </div>
+              {puedeRevertir ? (
+                <button
+                  type="button"
+                  onClick={() => onRevert!(p)}
+                  className="mt-3.5 shrink-0 rounded-md px-2 py-1 text-xs font-medium text-highlight transition-colors hover:bg-highlight/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight/50"
+                >
+                  Revertir
+                </button>
+              ) : null}
+            </div>
 
             {abierto && !sinRepartir ? (
               <div id={panelId} className="mb-3 overflow-x-auto rounded-lg border border-gray-border dark:border-slate-700">

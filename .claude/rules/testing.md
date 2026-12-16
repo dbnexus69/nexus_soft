@@ -28,6 +28,7 @@ paths:
 | Borradores de venta (068): servicio, rutas o `draftId` en `createSale` | `test:sale-drafts` | `test:sale-drafts-api` |
 | Reparto de abonos (069): reglas, cobro, alta o corrección | `test:payment-allocations`; frontend `test:payment-allocation-rules` | `test:revision-039`, `test:correccion-venta-api`, `test:aislamiento-api` |
 | Saldos, préstamos entre ventas y devoluciones (071): las funciones de la migración, el servicio o la API | | `test:balances` (las funciones, directo contra la base, sin servidor), `test:prestamos-api`, `test:revision-039`, `test:correccion-venta-api`, `test:aislamiento`, `test:aislamiento-api` |
+| Corregir un abono ya aplicado (074): revertir una aplicación, o `GET /sales/:id`/`/payments` | | `test:correccion-abonos-api`, `test:prestamos-api`, `test:revision-039`, `test:correccion-venta-api` |
 | Copia local del asistente de venta (`saleDraftStorage.ts`) | `test:sale-draft-storage` | |
 | IVA opcional (041) | | `test:iva-opcional` |
 | Filtros de ventas o cartera | | `test:ventas-filtros` |

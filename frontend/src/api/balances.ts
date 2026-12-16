@@ -62,3 +62,13 @@ export async function revertReceipt(id: string, motivo: string) {
   const res = await api.post<Recurso<EstadoResult>>(`/cash-receipts/${id}/revert`, { motivo });
   return res.data.data;
 }
+
+/**
+ * Spec 074: corrige un abono ya aplicado — revierte la aplicación (no el ingreso, que queda sin
+ * aplicar para volver a registrarse o aplicarse bien). No sirve para la que financia un préstamo:
+ * esa se revierte con `revertLoan` (deshace el préstamo entero).
+ */
+export async function revertPayment(id: string, motivo: string) {
+  const res = await api.post<Recurso<EstadoResult>>(`/payments/${id}/revert`, { motivo });
+  return res.data.data;
+}

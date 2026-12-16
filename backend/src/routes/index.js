@@ -18,5 +18,6 @@ router.use('/quotes', require('./quotes.routes'));
 router.use('/notifications', require('./notifications.routes'));
 router.use('/balance-loans', require('./balanceLoans.routes'));
 router.use('/cash-receipts', require('./cashReceipts.routes'));
+router.use('/payments', require('./payments.routes'));
 
 module.exports = router;

@@ -18,7 +18,7 @@ export {
   getLineForCorrection, correctLine, listCorrections,
 } from './sales';
 export {
-  createLoan, repayLoan, revertLoan, voidReceipt, revertReceipt,
+  createLoan, repayLoan, revertLoan, voidReceipt, revertReceipt, revertPayment,
 } from './balances';
 export {
   listSaleDrafts, getSaleDraft, createSaleDraft, updateSaleDraft, deleteSaleDraft,

@@ -864,6 +864,10 @@ export interface PaymentRecord {
   loanFromSale?: number | null;
   /** Spec 069: el reparto entre servicios; vacío en los abonos anteriores («sin repartir»). */
   allocations?: PaymentAllocation[];
+  /** Spec 074: un pago revertido se sigue listando (tachado), no desaparece como una devolución anulada. */
+  reverted?: boolean;
+  revertedAt?: string | null;
+  revertReason?: string | null;
 }
 
 export interface PaymentAllocation {

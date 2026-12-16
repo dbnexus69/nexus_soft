@@ -138,6 +138,40 @@ async function anularIngreso(tx, { id, motivo, actorId }) {
 }
 
 /**
+ * Spec 074: revierte una aplicación normal (financiada por un ingreso, no por un préstamo) que se
+ * registró mal — monto, método, reparto o un duplicado completo. La que financia un préstamo se
+ * revierte con `revertirPrestamo` (deshace el préstamo entero), no aquí. Sin restricción de orden:
+ * a diferencia de una devolución, el dinero aplicado nunca se pudo prestar a otra venta (los
+ * préstamos solo salen de lo sin aplicar), así que revertir cualquiera de ellas no puede dejar nada
+ * en negativo. Lo que libera vuelve a quedar «sin aplicar» en su ingreso sin tocar nada a mano:
+ * `app_saldos_venta` ya lo cuenta así en cuanto el `estado` cambia.
+ */
+async function revertirAplicacion(tx, { pagoId, motivo, actorId }) {
+  const pago = await tx.pagos_venta.findUnique({ where: { id: pagoId }, select: { venta_id: true, prestamo_id: true } });
+  if (!pago) throw new NotFoundError('El pago no existe');
+  // Financia un préstamo: se revierte el préstamo entero (`revertirPrestamo`), no esta aplicación suelta.
+  if (pago.prestamo_id != null) {
+    throw new BadRequestError('Esta aplicación financia un préstamo: revierte el préstamo, no el abono');
+  }
+  await bloquearVenta(tx, pago.venta_id);
+
+  const venta = await tx.ventas.findFirst({ where: { id: pago.venta_id }, select: { status: true } });
+  if (venta?.status === 'anulado') {
+    throw new BadRequestError('No se pueden revertir pagos sobre una venta anulada');
+  }
+  // Releer `estado` DESPUÉS del cerrojo: antes de bloquear la venta pudo revertirse por otra petición.
+  const actual = await tx.pagos_venta.findUnique({ where: { id: pagoId }, select: { estado: true } });
+  if (actual?.estado !== 'vigente') throw new ConflictError('Este pago ya está revertido');
+
+  const revertido = await tx.pagos_venta.update({
+    where: { id: pagoId },
+    data: { estado: 'revertido', revertido_at: new Date(), revertido_por_id: actorId ?? null, motivo_reversion: motivo },
+  });
+  await recalcularVenta(tx, pago.venta_id);
+  return revertido;
+}
+
+/**
  * Revierte una devolución (`devolucion_prestamo`/`traslado_saldo`), solo si es la más reciente de su
  * préstamo (`app_es_devolucion_mas_reciente`). Es el mismo mecanismo que anular — `estado = 'anulado'`
  * saca la fila de todas las sumas (spec 071) — con otra condición de entrada.
@@ -187,4 +221,4 @@ async function revertirDevolucion(tx, { id, motivo, actorId }) {
   return revertida;
 }
 
-module.exports = { registrarIngreso, registrarDevolucion, anularIngreso, revertirDevolucion };
+module.exports = { registrarIngreso, registrarDevolucion, anularIngreso, revertirAplicacion, revertirDevolucion };

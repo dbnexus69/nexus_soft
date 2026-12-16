@@ -46,6 +46,10 @@ const PAYMENT_SELECT = {
   prestamo_id: true,
   cash_receipts: { select: { referencia: true, metodos_pago: { select: { nombre: true } } } },
   prestamoQueFinancia: { select: { origen: true, ventaOrigen: { select: { numero: true } } } },
+  // Spec 074: un pago revertido se sigue listando (tachado), no desaparece como una devolución anulada.
+  estado: true,
+  revertido_at: true,
+  motivo_reversion: true,
 };
 
 function paymentResponse(p) {
@@ -63,6 +67,10 @@ function paymentResponse(p) {
     loanFromSale: source === 'prestamo' ? (p.prestamoQueFinancia?.ventaOrigen?.numero ?? null) : null,
     // Spec 069: vacío en los abonos anteriores, sin repartir.
     allocations: allocationsResponse(p.allocations),
+    // Spec 074: `vigente` en todo pago de antes de esta spec (migración, default de columna).
+    reverted: p.estado === 'revertido',
+    revertedAt: p.revertido_at ? momentFields('date', p.revertido_at).date : null,
+    revertReason: p.motivo_reversion ?? null,
   };
 }
 
@@ -650,8 +658,10 @@ class SalesService {
           comisionistas: { include: { personas: true } },
           responsables: { include: { personas: true } },
           metodos_pago: true,
-          // Spec 071: un pago `revertido` (de un préstamo revertido) no es dinero vigente de la venta.
-          pagos_venta: { where: { estado: 'vigente' }, select: PAYMENT_SELECT }
+          // Spec 074: se listan vigentes Y revertidos (tachados en pantalla, con su motivo); ningún cálculo de
+          // dinero suma de esta lista — `monto_pagado_credito`/`saldosVenta`/el reparto por servicio siguen
+          // sumando solo lo `vigente` desde sus propias consultas, sin tocar.
+          pagos_venta: { select: PAYMENT_SELECT }
         }
       }),
       // Inventario: solo productos de primer nivel. Los hijos de un plan
@@ -1106,10 +1116,10 @@ class SalesService {
   async listPayments(saleId, alcance = {}) {
     await ventaVisible(saleId, alcance);
     // Los pagos de una venta eliminada tampoco se leen: era el último hueco
-    // por el que una venta borrada seguía asomando. Spec 071: un pago `revertido`
-    // (de un préstamo que se revirtió) tampoco — ya no es dinero vigente de la venta.
+    // por el que una venta borrada seguía asomando. Spec 074: se listan vigentes Y revertidos
+    // (tachados en pantalla, con su motivo) — ningún cálculo de dinero suma de esta lista.
     const payments = await prisma.pagos_venta.findMany({
-      where: { venta_id: saleId, estado: 'vigente', ventas: { deleted_at: null } },
+      where: { venta_id: saleId, ventas: { deleted_at: null } },
       select: PAYMENT_SELECT,
       orderBy: { fecha_pago: 'asc' }
     });

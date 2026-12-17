@@ -154,6 +154,19 @@ export default function SalePaymentsModal({
     refrescarSaldos();
   }, [isOpen, saleId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Prestar, devolver o revertir desde `SaleBalancePanel` cambia también lo pagado a cada servicio y la lista de
+  // abonos (un préstamo crea su propia aplicación): sin recargarlos, «Saldar todo» repartía lo que el préstamo ya
+  // había pagado y el servidor lo rechazaba. El aviso del último abono deja de ser cierto tras cualquiera de ellos.
+  const alCambiarSaldos = () => {
+    if (!saleId) return;
+    setAvisoAbono(null);
+    api.getSalePayments(saleId)
+      .then((frescos: PaymentRecord[]) => { if (Array.isArray(frescos)) setPayments(frescos); })
+      .catch(() => { /* se conserva la lista anterior */ });
+    recargarLineas();
+    refrescarSaldos();
+  };
+
   const totalSaleAmount = saleProp?.total || 0;
   // Spec 074: `payments` ahora también trae los revertidos (tachados, para el historial) — ningún
   // cálculo de dinero los cuenta, solo los `vigente`.
@@ -191,6 +204,13 @@ export default function SalePaymentsModal({
   const canAddPayment = (remainingBalance > 0 || recibidoPrestamoPendiente > 0) && estado !== "pagado";
   const unallocated = linesLoaded && onlyUnclassifiedLeft(lines);
   const paymentAmount = unallocated ? cents(unallocatedAmount) : cents(montoTransferido);
+  // Lo mismo que rechaza el servidor, dicho antes de enviarlo: con algo sin aplicar, la venta ya no puede recibir
+  // todo lo que le falta a sus servicios.
+  const topeSuperado = saldos != null && paymentAmount > topeCobro
+    ? `Esta venta solo puede recibir ${formatCurrency(topeCobro)} más${saldos.sinAplicar > 0
+      ? `: ya tiene ${formatCurrency(saldos.sinAplicar)} sin aplicar. Aplica ese saldo en lugar de registrarlo de nuevo.`
+      : "."}`
+    : null;
 
   // Sin abono optimista: el reparto lo comprueba el servidor contra lo ya abonado a cada servicio, y un rechazo
   // tiene que decir por qué en lugar de hacer desaparecer la fila. Spec 071: ya no hay tope contra el saldo
@@ -201,6 +221,7 @@ export default function SalePaymentsModal({
       ? (paymentAmount > 0 ? null : "Escribe el monto del abono")
       : (paymentAmount > 0 ? draftProblem(lines, reparto, paymentAmount) : "Escribe el monto transferido");
     if (problema) { setErrorAbono(problema); return; }
+    if (topeSuperado) return;
     const amount = paymentAmount;
     setRegistrando(true);
     setErrorAbono(null);
@@ -283,6 +304,7 @@ export default function SalePaymentsModal({
   const handleRevertPayment = async (motivo: string) => {
     if (!revertingPayment) return;
     await api.revertPayment(revertingPayment.id, motivo);
+    setAvisoAbono(null);
     const frescos = await api.getSalePayments(sale.id);
     if (Array.isArray(frescos)) setPayments(frescos);
     recargarLineas();
@@ -295,6 +317,7 @@ export default function SalePaymentsModal({
   const handleVoidReceipt = async (motivo: string) => {
     if (!voidingPayment?.receipt) return;
     await api.voidReceipt(voidingPayment.receipt.id, motivo);
+    setAvisoAbono(null);
     const frescos = await api.getSalePayments(sale.id);
     if (Array.isArray(frescos)) setPayments(frescos);
     refrescarSaldos();
@@ -436,7 +459,7 @@ export default function SalePaymentsModal({
           saleId={sale.id}
           clienteId={sale.clientId}
           clienteName={sale.clientName}
-          onChange={refrescarSaldos}
+          onChange={alCambiarSaldos}
         />
 
         {/* ── Aplicar a esta misma venta lo ya transferido y sin aplicar (spec 071) ──────────────────── */}
@@ -565,18 +588,24 @@ export default function SalePaymentsModal({
                 type="button"
                 onClick={handleAddPayment}
                 className="whitespace-nowrap"
-                disabled={registrando || paymentAmount <= 0}
+                disabled={registrando || paymentAmount <= 0 || topeSuperado != null}
               >
                 {registrando ? "Registrando..." : `Registrar ${formatPesos(paymentAmount)}`}
               </Button>
             </div>
-            {avisoAbono && (
-              <p role="status" className="mt-2 text-sm font-medium text-amber-700 dark:text-amber-400">{avisoAbono}</p>
+            {topeSuperado && (
+              <p role="alert" className="mt-2 text-sm font-medium text-danger">{topeSuperado}</p>
             )}
             {errorAbono && (
               <p role="alert" className="mt-2 text-sm font-medium text-danger">{errorAbono}</p>
             )}
           </section>
+        )}
+
+        {/* Fuera de la sección de abono: si el cobro dejó la venta pagada, la sección desaparece y el aviso de lo que
+            quedó sin aplicar o repuso un préstamo no llegaba a verse. */}
+        {avisoAbono && (
+          <p role="status" className="px-4 sm:px-6 pb-5 text-sm font-medium text-amber-700 dark:text-amber-400">{avisoAbono}</p>
         )}
 
         {/* ── Vencimiento: con saldo pendiente es obligatorio ─────────── */}

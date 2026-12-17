@@ -14,6 +14,8 @@ const {
 } = require('../catalog/products');
 
 const { randomUUID: uuidv4 } = require('crypto');
+
+const pesos = (n) => `$${aCentimos(n).toLocaleString('es-CO')}`;
 const { soloLasSuyas, esDeOtro, ventaVisible } = require('./ventasAlcance');
 const { alcanceDeEscritura, aAlcance } = require('../utils/alcancePermisos');
 const { listSales } = require('./salesList');
@@ -896,16 +898,22 @@ class SalesService {
         // Lo que la venta todavía puede recibir como ingreso propio no es `pendiente` a secas: el tope de
         // `app_validar_tope_venta` ya cuenta su sin aplicar y lo prestado sin reponer. Con `pendiente`, una venta
         // con algo sin aplicar mandaba a `registrarIngreso` más de lo que cabe (400 «supera su total»).
+        const cabeComoIngreso = aCentimos(Math.max(0, saldos.pendiente - saldos.sinAplicar - saldos.prestadoPendiente));
         let montoParaReponer = 0;
         if (saldos.recibidoPrestamoPendiente > 0) {
-          const cabeComoIngreso = aCentimos(Math.max(0, saldos.pendiente - saldos.sinAplicar - saldos.prestadoPendiente));
           const topeCombinado = aCentimos(cabeComoIngreso + saldos.recibidoPrestamoPendiente);
           if (monto > topeCombinado) {
             throw new BadRequestError(
-              `No puede transferir más de lo que la venta debe en total, incluido el préstamo pendiente que recibió: ${topeCombinado}`
+              `No puede transferir más de lo que la venta debe en total, incluido el préstamo pendiente que recibió: ${pesos(topeCombinado)}`
             );
           }
           montoParaReponer = aCentimos(Math.max(0, monto - cabeComoIngreso));
+        } else if (monto > cabeComoIngreso) {
+          // El mismo tope que `app_validar_tope_venta`, pero dicho antes y con el número visible: el mensaje de la base
+          // lleva el `id` global de la venta y cifras sin formato.
+          throw new BadRequestError(saldos.sinAplicar > 0
+            ? `Esta venta solo puede recibir ${pesos(cabeComoIngreso)} más: ya tiene ${pesos(saldos.sinAplicar)} sin aplicar. Aplica ese saldo en lugar de registrarlo de nuevo.`
+            : `Esta venta solo puede recibir ${pesos(cabeComoIngreso)} más.`);
         }
         const montoIngreso = aCentimos(monto - montoParaReponer);
 

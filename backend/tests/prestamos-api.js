@@ -615,7 +615,7 @@ async function main() {
   const deMas46 = await pedir('POST', `/sales/${destino46}/payments`, tokAdmin, { amount: 70001 });
   const sDeMas46 = await saldosVenta(destino46);
   comprobar('46. transferir más de 20.000 que caben + 50.000 del préstamo = 70.000: 400 con el tope, nada cambió',
-    deMas46.status === 400 && /70000/.test(deMas46.json?.error?.message || '')
+    deMas46.status === 400 && /\$70\.000/.test(deMas46.json?.error?.message || '')
     && sDeMas46.sinAplicar === 30000 && sDeMas46.recibidoPrestamoPendiente === 50000,
     `HTTP ${deMas46.status} ${JSON.stringify(deMas46.json?.error)} ${JSON.stringify(sDeMas46)}`);
 
@@ -632,6 +632,16 @@ async function main() {
     cobro48.status === 200 && cobro48.json?.data?.payment === null && cobro48.json?.data?.loanRepayment?.amount === 10000
     && s48.recibidoPrestamoPendiente === 0 && s48.sinAplicar === 50000 && s48.pendiente === 50000,
     `HTTP ${cobro48.status} ${JSON.stringify(cobro48.json?.data || cobro48.json?.error)} ${JSON.stringify(s48)}`);
+
+  // Sin préstamo por reponer, el tope lo decía solo `app_validar_tope_venta`, con el id global de la venta y cifras
+  // sin formato. Ahora lo dice `registerPayment` antes, con lo que cabe y lo que ya está sin aplicar.
+  const deMas49 = await pedir('POST', `/sales/${destino46}/payments`, tokAdmin, { amount: 1000 });
+  const msg49 = deMas49.json?.error?.message || '';
+  const s49 = await saldosVenta(destino46);
+  comprobar('49. sin préstamo pendiente y lo propio ya recibido sin aplicar: 400 legible, sin el id de la venta, nada cambió',
+    deMas49.status === 400 && /solo puede recibir \$0 más: ya tiene \$50\.000 sin aplicar/.test(msg49)
+    && !/venta \d/.test(msg49) && s49.sinAplicar === 50000 && s49.pendiente === 50000,
+    `HTTP ${deMas49.status} ${JSON.stringify(deMas49.json?.error)} ${JSON.stringify(s49)}`);
 }
 
 ejecutar('Saldos, préstamos entre ventas y devoluciones (spec 071)', PREFIJO, main);

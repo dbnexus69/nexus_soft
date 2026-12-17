@@ -272,6 +272,11 @@ async function main() {
   const errTope = await esperarError(validarTope(ventaTope.id));
   comprobar('0 aplicado + 300.000 sin aplicar + 500.000 prestado pendiente supera el total (700.000): SA400',
     errTope === 'SA400', String(errTope));
+  // El texto llega tal cual a la pantalla (`traducirErrorDeSaldo`): en pesos y sin el `id` global de la venta.
+  const msgTope = await validarTope(ventaTope.id).then(() => '', (err) => String(err?.meta?.message || err?.message || ''));
+  comprobar('…y su mensaje va en pesos y sin el id de la venta',
+    msgTope.includes('$700.000') && msgTope.includes('$300.000') && msgTope.includes('$500.000')
+    && !/venta \d/.test(msgTope), msgTope);
 
   console.log('\n  Préstamo de la T.A (2026-12-15) · la agencia adelanta con cargo a la T.A de la misma venta');
   const clienteTa = await crearCliente();

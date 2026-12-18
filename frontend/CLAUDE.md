@@ -23,6 +23,8 @@ Se carga al trabajar dentro de `frontend/`; el `CLAUDE.md` raíz y `.claude/rule
 
 ## Trampas conocidas
 
+- Un `catch` que muestra el error de una llamada a la API siempre lee `err?.response?.data?.error?.message`, nunca `err.message` (el genérico de axios, "Request failed with status code..."): el interceptor de `api/client.ts` no lo normaliza. Bug real encontrado en `Clients.tsx::handleConfirmToggle` (spec 075): sin este fix, el aviso de deuda del backend nunca habría llegado a verse. Ver el patrón correcto en `ResponsibleParties.tsx` o `apiMessage` de `commissionRules.ts`.
+
 - `<fieldset disabled>` no alcanza a `DatePicker` ni a `DateTimePicker` (abren en un portal): pásales también `disabled` con la misma condición.
 - La zona que abre el calendario de `DatePicker`/`DateTimePicker` vive en un portal con coordenadas de ventana: su posición y su dirección las mide solo `sales/forms/ticket/usePopoverAnchor.ts`, con un observador y un frame compartidos por todos los campos. No le añadas a un calendario sus propias escuchas ni un `MutationObserver`.
 - Cotizar reutiliza los formularios de venta con `cotizando`, que solo envuelve campos en su sitio con `{!cotizando && (...)}`; nunca formularios paralelos. La única excepción es el paquete «Por proveedor» de `PlanForm.tsx`; no la repitas en otra categoría. `ImagesField` es lo único que se muestra solo al cotizar.

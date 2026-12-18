@@ -341,6 +341,16 @@ class CommissionsService {
     if (!agent) {
       throw new NotFoundError('Comisionista no encontrado');
     }
+    // Eliminado, nunca más vuelve a aparecer en `createSettlement` (exige `deleted_at: null`): con
+    // comisión pendiente, esa plata quedaría sin forma de pagarse desde la pantalla.
+    const [{ pendiente }] = await prisma.$queryRawUnsafe(`
+      SELECT COALESCE(SUM(v.monto_comision_neto), 0) AS pendiente
+      FROM ventas v
+      WHERE v.comisionista_id = $1 AND ${VENTA_CON_COMISION_PENDIENTE}
+    `, id);
+    if (Number(pendiente) > 0) {
+      throw new BadRequestError(`No se puede eliminar: tiene ${pesos(Number(pendiente))} en comisiones pendientes de liquidar`);
+    }
     // Baja, no borrado. Borrar la fila reutilizaba su número, y además dejaba
     // sin dueño las comisiones ya liquidadas que la nombran.
     await prisma.comisionistas.update({

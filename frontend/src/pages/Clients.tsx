@@ -118,7 +118,7 @@ export default function Clients() {
       success(`Cliente ${confirmToggle.newStatus === 'active' ? 'activado' : 'desactivado'} exitosamente`);
       setConfirmToggle(null);
     } catch (err: any) {
-      error(err.message || `Error al cambiar estado del cliente`);
+      error(err?.response?.data?.error?.message || `Error al cambiar estado del cliente`);
     } finally {
       setIsToggling(false);
     }

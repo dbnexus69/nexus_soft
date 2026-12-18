@@ -77,6 +77,18 @@ function comprobarQueEsSuyo(cliente, alcance = {}) {
 // Errores que la pantalla pinta junto a su campo (`error.details`).
 const documentoRepetido = (mensaje) => new BadRequestError(mensaje, 'DUPLICATE_DOCUMENT', [{ field: 'docNumber', message: mensaje }]);
 
+/** Antes de desactivar: ni deuda propia pendiente, igual que `responsables.service.js::comprobarSinDeuda`. */
+async function comprobarSinDeuda(id) {
+  const [fila] = await prisma.$queryRaw`
+    SELECT SUM(app_sale_pending_balance(v.monto_total, v.monto_pagado_credito)) AS "deuda"
+    FROM ventas v
+    WHERE v.cliente_id = ${id} AND v.status IN ('credito', 'abonado', 'prestamo') AND v.deleted_at IS NULL`;
+  const deuda = Number(fila?.deuda) || 0;
+  if (deuda > 0) {
+    throw new BadRequestError(`No se puede desactivar: el cliente tiene una deuda de $${deuda.toLocaleString('es-CO')}`);
+  }
+}
+
 class ClientsService {
   /**
    * Obtener lista paginada y filtrada de clientes
@@ -414,6 +426,7 @@ class ClientsService {
 
     // El estado pedido; sin él, el contrario del guardado (lo de antes de 2026-11-29).
     const newStatus = status || (cliente.personas.status === 'active' ? 'inactive' : 'active');
+    if (newStatus === 'inactive' && cliente.personas.status === 'active') await comprobarSinDeuda(id);
     await prisma.personas.update({
       where: { id: cliente.persona_id },
       data: { status: newStatus, updated_at: new Date() }

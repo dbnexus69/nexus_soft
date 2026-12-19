@@ -8,10 +8,9 @@
  *
  * Lo que pide el panel del detalle de un comisionista (`AgentDetailPanel`): sus ventas
  * (`GET /sales?commissionAgentId=`, liquidadas tras pagarle) y sus pagos
- * (`GET /commissions/settlements?agentId=`), con un id no numérico como 422 y sin ver los de otra agencia.
+ * (`GET /commissions/settlements?agentId=`), sin ver los de otra agencia ni poder editarlo.
  *
- * Y editarlo (`PUT /commissions/agents/:id`): la respuesta mínima con lo enviado ya guardado, vaciar los opcionales
- * los borra, el número de cuenta solo con dígitos y un documento de otra persona no cambia nada.
+ * Editar y los 422 de esos parámetros se prueban sin BD en `commission-agents.js`.
  *
  * Mismo montaje que las demás (`montaje.js`): servidor propio, agencias `prueba-com-*` y todo
  * desmontado al final.
@@ -110,19 +109,12 @@ async function main() {
   const ventasCerca = (await ventasDe(tokA, `?commissionAgentId=${cerca.id}`)).json;
   comprobar('las de otro siguen pendientes', ventasCerca?.meta?.total === 1 && ventasCerca?.data?.[0]?.isSettled === false,
     JSON.stringify(ventasCerca?.data?.map(v => v.isSettled)));
-  const ventaIdMalo = await ventasDe(tokA, '?commissionAgentId=abc');
-  comprobar('ventas con commissionAgentId no numérico: 422 con el campo', ventaIdMalo.status === 422
-    && ventaIdMalo.json?.error?.details?.some(d => d.field === 'commissionAgentId'), `HTTP ${ventaIdMalo.status}`);
 
   const pagosListo = (await pagosDe(tokA, `?agentId=${listo.id}`)).json;
   const pago = pagosListo?.data?.[0];
   comprobar('sus pagos: el de recién, con monto, medio y venta', pagosListo?.meta?.total === 1 && pago?.agentId === listo.id
     && pago?.amount === 30000 && pago?.paymentSource === 'Caja' && pago?.salesIds?.length === 1, JSON.stringify(pagosListo?.data));
   comprobar('quien no ha cobrado no tiene pagos', (await pagosDe(tokA, `?agentId=${cerca.id}`)).json?.meta?.total === 0);
-  const pagoIdMalo = await pagosDe(tokA, '?agentId=abc');
-  comprobar('pagos con agentId no numérico: 422 con el campo', pagoIdMalo.status === 422
-    && pagoIdMalo.json?.error?.details?.some(d => d.field === 'agentId'), `HTTP ${pagoIdMalo.status}`);
-  comprobar('agentId vacío no filtra', (await pagosDe(tokA, '?agentId='))?.json?.meta?.total === 1);
 
   // B le paga al suyo: A, pidiendo los pagos de ese comisionista por su id, no ve nada.
   const medioB = (await pedir('POST', '/config/cards', tokB, { name: 'Caja B', type: 'cash' })).json?.data;
@@ -132,45 +124,9 @@ async function main() {
   comprobar('ni sus ventas', (await ventasDe(tokA, `?commissionAgentId=${ajeno.id}`)).json?.meta?.total === 0);
   comprobar('B sí ve su pago', (await pagosDe(tokB, `?agentId=${ajeno.id}`)).json?.meta?.total === 1);
 
-  console.log('\n  Editar un comisionista');
-  const editar = (tok, id, cuerpo) => pedir('PUT', `/commissions/agents/${id}`, tok, cuerpo);
-  const filaDe = async (id) => (await listar(tokA, '?perPage=100'))?.data?.find(a => a.id === id);
-
-  const conCuenta = await editar(tokA, cerca.id, {
-    name: 'cerca  editado', status: 'Inactivo', phone: '3001234567', email: 'cerca@prueba.local',
-    banco: ' Davivienda ', tipoCuenta: 'Ahorros', numeroCuenta: '0012345678',
-  });
-  const r = conCuenta.json?.data || {};
-  comprobar('editar: 200', conCuenta.status === 200, `HTTP ${conCuenta.status}`);
-  comprobar('responde lo enviado, ya guardado y normalizado', r.id === cerca.id && r.name === 'Cerca Editado' && r.status === 'Inactivo'
-    && r.banco === 'Davivienda' && r.numeroCuenta === '0012345678' && r.phone === '3001234567' && r.email === 'cerca@prueba.local', JSON.stringify(r));
-  comprobar('y nada más: ni documento, ni acumulado, ni mínimo', !('docNumber' in r) && !('accumulated' in r) && !('paymentThreshold' in r) && !('message' in r),
-    Object.keys(r).join(','));
-  const editado = await filaDe(cerca.id);
-  comprobar('el listado lo refleja', editado?.name === 'Cerca Editado' && editado?.status === 'Inactivo' && editado?.banco === 'Davivienda'
-    && editado?.tipoCuenta === 'Ahorros' && editado?.numeroCuenta === '0012345678', JSON.stringify(editado));
-
-  const vaciado = await editar(tokA, cerca.id, { phone: '', email: '', type: '', banco: '', tipoCuenta: '', numeroCuenta: '' });
-  const v = vaciado.json?.data || {};
-  comprobar('vaciar los opcionales: 200 y vuelven en null', vaciado.status === 200 && v.phone === null && v.email === null && v.type === null
-    && v.banco === null && v.tipoCuenta === null && v.numeroCuenta === null, `HTTP ${vaciado.status} ${JSON.stringify(v)}`);
-  const sinOpcionales = await filaDe(cerca.id);
-  comprobar('y quedan borrados', !sinOpcionales?.phone && !sinOpcionales?.email && !sinOpcionales?.type && sinOpcionales?.banco === null
-    && sinOpcionales?.numeroCuenta === null && sinOpcionales?.name === 'Cerca Editado', JSON.stringify(sinOpcionales));
-
-  const cuentaMala = await editar(tokA, cerca.id, { numeroCuenta: '12-34' });
-  comprobar('número de cuenta con guiones: 422 con el campo', cuentaMala.status === 422
-    && cuentaMala.json?.error?.details?.some(d => d.field === 'numeroCuenta'), `HTTP ${cuentaMala.status}`);
-  const cuentaLarga = await editar(tokA, cerca.id, { numeroCuenta: '1'.repeat(21) });
-  comprobar('número de cuenta de 21 dígitos: 422', cuentaLarga.status === 422, `HTTP ${cuentaLarga.status}`);
-
-  const docAjeno = await editar(tokA, cerca.id, { name: 'No Debe Quedar', docTypeId: 1, docNumber: '941000001' });
-  comprobar('el documento de otra persona: 400 con el campo', docAjeno.status === 400
-    && docAjeno.json?.error?.details?.some(d => d.field === 'docNumber'), `HTTP ${docAjeno.status}`);
-  const trasRechazo = await filaDe(cerca.id);
-  comprobar('y no cambia nada, tampoco el nombre', trasRechazo?.name === 'Cerca Editado' && trasRechazo?.docNumber === '941000002', JSON.stringify(trasRechazo));
-
-  comprobar('B no edita al comisionista de A: 404', (await editar(tokB, cerca.id, { name: 'Intruso' })).status === 404);
+  // Editar (respuesta mínima, vaciar opcionales, número de cuenta, documento ajeno) y los 422 de los
+  // parámetros del panel: `tests/commission-agents.js`, sin BD. Aquí, solo que otra agencia no lo alcanza (RLS).
+  comprobar('B no edita al comisionista de A: 404', (await pedir('PUT', `/commissions/agents/${cerca.id}`, tokB, { name: 'Intruso' })).status === 404);
 }
 
 ejecutar('Listado de comisionistas por la API', PREFIJO, main);

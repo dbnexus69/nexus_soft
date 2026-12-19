@@ -2,12 +2,16 @@
 /**
  * Lo que acepta `PUT /roles/:role/permissions` (spec 059). `pnpm test:roles-schema`
  *
- * Sin base ni servidor: prueba `updateRolePermissionsSchema` y que el middleware `validate`
- * responda 422 con el campo. Sin marco de pruebas, como `validaciones.js`.
+ * Sin base ni servidor: prueba `updateRolePermissionsSchema`, que el middleware `validate`
+ * responda 422 con el campo y, con una base de mentira (`support/fakeDb.js`), que guardar y volver a
+ * leer un rol lo devuelva igual, recortado a Ver y sin los permisos que ya no se declaran. Que cada
+ * agencia vea solo sus roles es de la RLS: sigue en `test:aislamiento-api`.
  */
+const { reset, log } = require('./support/fakeDb');
 const { updateRolePermissionsSchema } = require('../src/schemas/roles.schema');
 const { validate } = require('../src/middleware/validate');
-const { MODULE_ACTIONS, tipoDeAccion, getSchema } = require('../src/services/roles.service');
+const rolesService = require('../src/services/roles.service');
+const { MODULE_ACTIONS, tipoDeAccion, getSchema } = rolesService;
 
 let fallos = 0;
 let total = 0;
@@ -73,5 +77,48 @@ rechaza('permissions como lista', { permissions: [] }, 'permissions');
   comprobar('un cuerpo válido sigue al controller', siguio && req.validatedBody?.permissions?.sales?.view === 'own');
 }
 
-console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
-process.exit(fallos ? 1 : 0);
+// Guardar y volver a leer, con una base de mentira que guarda las filas del rol.
+(async () => {
+  console.log('\nGuardar y leer un rol\n');
+  const catalogo = new Map();
+  let filasDelRol = [];
+  const LEGADO = { modulo: 'prueba059', accion: 'view' };
+  reset({
+    'roles.findFirst': ({ where }) => ({ id: 3, nombre: where.nombre }),
+    'permisos.findFirst': ({ where }) => catalogo.get(`${where.modulo}.${where.accion}`) || null,
+    'permisos.create': ({ data }) => { const f = { id: catalogo.size + 1, ...data }; catalogo.set(`${data.modulo}.${data.accion}`, f); return f; },
+    'permisos_rol.deleteMany': () => { filasDelRol = []; return { count: 0 }; },
+    'permisos_rol.createMany': ({ data }) => { filasDelRol = data; return { count: data.length }; },
+    'permisos_rol.findMany': () => filasDelRol.map(f => ({ ...f, permisos: [...catalogo.values()].find(c => c.id === f.permiso_id) })),
+  });
+  const guardarYLeer = async (permisos) => {
+    await rolesService.updatePermissions('asesor', permisos);
+    return rolesService.getPermissions('asesor');
+  };
+
+  const cambiado = con(p => {
+    Object.assign(p.sales, { view: 'all', edit: 'own', delete: 'none', correct: 'own', backdate: true });
+    Object.assign(p.quotes, { view: 'none', edit: 'none', delete: 'none', create: false });
+    p.users.view = true;
+  }).permissions;
+  comprobar('lo guardado vuelve tal cual', JSON.stringify(await guardarYLeer(cambiado)) === JSON.stringify(cambiado));
+  comprobar('borra y escribe el rol en una transacción',
+    log.indexOf('BEGIN') < log.indexOf('tx:permisos_rol.deleteMany') && log.indexOf('tx:permisos_rol.createMany') < log.indexOf('COMMIT'));
+  const recortado = await guardarYLeer(con(p => { p.clients.view = 'own'; p.clients.edit = 'all'; }).permissions);
+  comprobar('editar más amplio que ver se guarda recortado a ver', recortado.clients.edit === 'own', recortado.clients.edit);
+
+  // Una fila de un permiso que ya no se declara: no se devuelve y guardar lo leído la borra.
+  catalogo.set('prueba059.view', { id: 999, ...LEGADO });
+  filasDelRol.push({ rol_id: 3, permiso_id: 999, valor: 'true' });
+  const conLegado = await rolesService.getPermissions('asesor');
+  comprobar('no devuelve el permiso no declarado', !('prueba059' in conLegado));
+  await rolesService.updatePermissions('asesor', conLegado);
+  comprobar('guardar lo leído borra la fila no declarada', !filasDelRol.some(f => f.permiso_id === 999));
+
+  let rechazo = null;
+  try { await rolesService.updatePermissions('admin', completo()); } catch (e) { rechazo = e; }
+  comprobar('un rol fijo no se edita: 400', rechazo?.statusCode === 400, String(rechazo?.statusCode));
+
+  console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
+  process.exit(fallos ? 1 : 0);
+})().catch((err) => { console.error(err); process.exit(1); });

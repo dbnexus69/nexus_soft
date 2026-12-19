@@ -9,7 +9,8 @@ paths:
 
 - No ejecutes pruebas por rutina: elige la comprobación más pequeña que cubra el cambio, no repitas una ya hecha sin motivo y no afirmes resultados que no observaste. Cambios solo de documentación, comentarios o textos sin lógica no llevan pruebas.
 - Ejecuta desde `backend/` o `frontend/`, nunca desde la raíz. Qué cubre cada suite: `backend/tests/README.md` y `frontend/tests/README.md`.
-- **Sin permiso** (no tocan BD ni levantan servicios): `pnpm build` y todas las `test:*` del frontend (jsdom); en el backend, `check:prisma`, `test:validaciones`, `test:reglas-espejo`, `test:voucher-plantilla`, `test:correccion-venta`, `test:sale-wizard`, `test:sale-drafts`, `test:payment-allocations`, `test:quote-filters`, `test:roles-schema`, `test:previous-period`, `test:ranking` y `test:local-setup`.
+- **Sin permiso** (no tocan BD ni levantan servicios): `pnpm build` y todas las `test:*` del frontend (jsdom); en el backend, `check:prisma`, `test:validaciones`, `test:reglas-espejo`, `test:voucher-plantilla`, `test:correccion-venta`, `test:sale-wizard`, `test:sale-drafts`, `test:deactivation-guards`, `test:payment-allocations`, `test:quote-filters`, `test:roles-schema`, `test:previous-period`, `test:ranking` y `test:local-setup`.
+- **Pruebas nuevas, sin BD.** Al modificar un módulo cuyas pruebas corren contra la BD, la lógica que tocas pasa a probarse con datos de mentira, en una suite que no necesita permiso: se sustituye `config/db` por una base de mentira que anota las consultas y responde lo que pide cada caso. El patrón está en `tests/deactivation-guards.js`; cuando lo necesite una segunda suite, se extrae a un módulo compartido en `tests/`. Las pruebas de ese módulo que ya cubra la suite nueva se quitan de la suite con BD. En la BD queda solo lo que una base de mentira no puede probar: RLS y aislamiento entre agencias, funciones SQL y disparadores, migraciones, restricciones y la concurrencia real entre transacciones.
 - **Con permiso expreso**: el resto de suites del backend (BD local en Docker, spec 038; se niegan si la base o Storage no son locales), `db:seed:*`, `db:generate`, `prisma migrate status/deploy`, Prisma Studio, levantar servidores o abrir el navegador.
 
 ## Qué correr según el cambio
@@ -29,6 +30,7 @@ paths:
 | Reparto de abonos (069): reglas, cobro, alta o corrección | `test:payment-allocations`; frontend `test:payment-allocation-rules` | `test:revision-039`, `test:correccion-venta-api`, `test:aislamiento-api` |
 | Saldos, préstamos entre ventas y devoluciones (071): las funciones de la migración, el servicio o la API | | `test:balances` (las funciones, directo contra la base, sin servidor), `test:prestamos-api`, `test:revision-039`, `test:correccion-venta-api`, `test:aislamiento`, `test:aislamiento-api` |
 | Corregir un abono ya aplicado (074): revertir una aplicación, o `GET /sales/:id`/`/payments` | | `test:correccion-abonos-api`, `test:prestamos-api`, `test:revision-039`, `test:correccion-venta-api` |
+| Desactivar cliente o deudor, dar de baja un comisionista, borrar una cotización, o el cliente/comisionista de una venta (075) | `test:deactivation-guards` | |
 | Copia local del asistente de venta (`saleDraftStorage.ts`) | `test:sale-draft-storage` | |
 | IVA opcional (041) | | `test:iva-opcional` |
 | Filtros de ventas o cartera | | `test:ventas-filtros` |

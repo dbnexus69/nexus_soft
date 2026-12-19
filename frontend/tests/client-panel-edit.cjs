@@ -53,6 +53,8 @@ const stubs = {
   [src('context/AuthContext.tsx')]: { useAuth: () => ({ user: { id: 1, role: 'admin' } }) },
   [src('context/DataContext.tsx')]: { useData: () => ({ data: { config: { documentTypes } } }) },
   [src('components/sales/SaleDetailContent.tsx')]: { SaleDetailContent: () => null },
+  // Los saldos del cliente (spec 071) importan `api/index.ts`, que arrastra `client.ts` con `import.meta`.
+  [src('components/clients/ClientBalancePanel.tsx')]: { ClientBalancePanel: () => null },
   // Como el real: el campo queda en el formulario y el calendario en un portal, fuera de su fieldset.
   [src('components/sales/forms/TicketForm.tsx')]: {
     DatePicker: ({ value, onChange, disabled }) => React.createElement(React.Fragment, null,

@@ -1,8 +1,9 @@
 /**
  * Filtros del listado de cotizaciones por la API real (spec 051). `pnpm test:quote-filters-api`
  *
- * Dos agencias y un asesor de prueba en la base local: búsqueda por cliente, nombre y número visible, rango
- * de vencimiento, validación, alcance por asesor y aislamiento entre agencias. Se desmonta al terminar.
+ * Solo lo que depende de PostgreSQL y de la RLS: que la búsqueda no distinga mayúsculas de verdad, que el
+ * vencimiento guardado entre en el rango de su día y que otra agencia no aparezca ni buscando su número o su id.
+ * El `where`, la validación y el alcance del asesor se prueban sin BD en `quote-filters.js`.
  */
 const { comprobar, pedir, entrar, uniqueDoc, CLAVE, levantarServidor, montarAgencia, ejecutar } = require('./montaje');
 
@@ -67,23 +68,8 @@ async function main() {
   r = await listar(tokA, { search: 'cartagena', expiresFrom: '2026-12-10', expiresTo: '2026-12-10', status: 'borrador' });
   comprobar('búsqueda, vencimiento y estado juntos', mismos(r.ids, [conCliente, delAsesor]) && r.total === 2, JSON.stringify(r.ids));
 
-  // ── 3. Validación
-  console.log('\n  Validación');
-  r = await listar(tokA, { expiresFrom: '2026-12-20', expiresTo: '2026-12-01' });
-  comprobar('rango al revés: 422 en expiresFrom', r.status === 422 && r.campo === 'expiresFrom', `HTTP ${r.status} ${r.campo}`);
-  r = await listar(tokA, { expiresTo: '2026-02-31' });
-  comprobar('un día que no existe: 422 en expiresTo', r.status === 422 && r.campo === 'expiresTo', `HTTP ${r.status} ${r.campo}`);
-  r = await listar(tokA, { search: 'x'.repeat(101) });
-  comprobar('búsqueda de más de 100 caracteres: 422 en search', r.status === 422 && r.campo === 'search', `HTTP ${r.status} ${r.campo}`);
-
-  // ── 4. Alcance y agencia
-  console.log('\n  Alcance y agencia');
-  r = await listar(tokAsesor, { search: 'cartagena' });
-  comprobar('el asesor solo encuentra la suya al buscar', mismos(r.ids, [delAsesor]) && r.total === 1, JSON.stringify(r.ids));
-  r = await listar(tokAsesor, { search: `#${conCliente.numero}` });
-  comprobar('el asesor no ve la del admin buscando su número', !r.ids.includes(conCliente.id), JSON.stringify(r.ids));
-  r = await listar(tokAsesor, { expiresFrom: '2026-12-10', expiresTo: '2026-12-24' });
-  comprobar('el asesor solo ve la suya al filtrar por vencimiento', mismos(r.ids, [delAsesor]), JSON.stringify(r.ids));
+  // ── 3. Otra agencia
+  console.log('\n  Otra agencia');
   r = await listar(tokB, { search: 'cartagena' });
   comprobar('B solo encuentra la suya', mismos(r.ids, [deB]), JSON.stringify(r.ids));
   r = await listar(tokB, { search: `#${conCliente.numero}` });

@@ -2,10 +2,13 @@
 /**
  * Filtros del listado de cotizaciones (spec 051). `pnpm test:quote-filters`
  *
- * No toca la base ni levanta el servidor: prueba el `where` puro que comparten filas y conteo y el esquema
- * de la consulta. Sin marco de pruebas, como `validaciones.js`.
+ * No toca la base ni levanta el servidor: prueba el `where` puro que comparten filas y conteo, el esquema
+ * de la consulta y que `listQuotes` lo use con el alcance del asesor (base de mentira, `support/fakeDb.js`).
+ * Que la búsqueda no distinga mayúsculas y que otra agencia no vea nada es de PostgreSQL y la RLS: sigue en
+ * `test:quote-filters-api`.
  */
 const assert = require('node:assert/strict');
+const { reset, captura } = require('./support/fakeDb');
 const { quoteListWhere } = require('../src/services/quotes/listWhere');
 const { listQuotesQuerySchema } = require('../src/schemas/quotes.schema');
 
@@ -64,4 +67,19 @@ assert.equal(fieldOf({ expiresTo: '2026-12-01T10:00' }), 'expiresTo', 'El vencim
 assert.equal(fieldOf({ expiresFrom: '2026-12-10', expiresTo: '2026-12-01' }), 'expiresFrom', 'Rango al revés');
 assert.equal(fieldOf({ search: 'x'.repeat(101) }), 'search', 'Búsqueda de más de 100 caracteres');
 
-console.log('Filtros de cotizaciones: búsqueda por cliente, nombre y número; vencimiento y validación, correctos.');
+// El servicio: un mismo `where` para la cuenta y las filas, con el alcance del asesor.
+(async () => {
+  const quotesService = require('../src/services/quotes.service');
+  const listar = async (alcance) => {
+    const vistos = {};
+    reset({ 'cotizaciones.count': captura(vistos, 'count', 0), 'cotizaciones.findMany': captura(vistos, 'filas', []) });
+    await quotesService.listQuotes({ pagination: { page: 1, perPage: 10, skip: 0 }, search: '#12', expiresFrom: '2026-12-01', alcance });
+    assert.deepEqual(vistos.count.where, vistos.filas.where, 'La cuenta y las filas comparten el where');
+    return vistos.count.where;
+  };
+  const propio = await listar({ user: { id: 7 }, permissionScope: 'own' });
+  assert.equal(propio.usuario_id, 7, 'Con alcance propio, solo las del asesor');
+  assert.deepEqual(propio.OR.at(-1), { numero: 12 }, 'y la búsqueda sigue aplicándose');
+  assert.ok(!('usuario_id' in await listar({ user: { id: 7 }, permissionScope: 'all' })), 'Con alcance total, de todos');
+  console.log('Filtros de cotizaciones: búsqueda por cliente, nombre y número; vencimiento, validación y alcance, correctos.');
+})().catch((err) => { console.error(err); process.exit(1); });

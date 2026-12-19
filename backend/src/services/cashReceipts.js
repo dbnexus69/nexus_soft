@@ -91,6 +91,11 @@ async function registrarDevolucion(tx, { prestamoId, fuente, monto, metodoPagoId
     if (fuente === 'saldo') {
       const ventaFuente = await tx.ventas.findUnique({ where: { id: Number(ventaFuenteId) }, select: { cliente_id: true, deleted_at: true } });
       if (!ventaFuente || ventaFuente.deleted_at) throw new NotFoundError('La venta de la que sale el saldo no existe');
+      // El saldo de la venta que prestó no repone su propio préstamo: saldría de ella y volvería a ella,
+      // y el préstamo quedaría saldado sin que entrara dinero.
+      if (Number(ventaFuenteId) === prestamo.venta_origen_id) {
+        throw new BadRequestError('El saldo no puede salir de la misma venta que hizo el préstamo');
+      }
       // La spec habla de «el cliente que devuelve usa su propio sin aplicar»: la venta fuente tiene
       // que ser de ese mismo cliente, no de otro — un traslado entre clientes distintos es un préstamo,
       // no una devolución.

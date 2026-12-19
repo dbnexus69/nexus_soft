@@ -11,6 +11,7 @@ const { reutilizarPersona } = require('./personaCompartida');
 const { soloLoPedido } = require('../utils/respuestaMinima');
 const { insensitiveEquals } = require('../utils/insensitiveEquals');
 const { saldosCliente } = require('./balances');
+const { ensureNoDebt } = require('./pendingDebt');
 
 // Qué devuelve un alta por cada campo que llegó (spec 034).
 const CAMPOS_DE_RESPUESTA = {
@@ -76,18 +77,6 @@ function comprobarQueEsSuyo(cliente, alcance = {}) {
 
 // Errores que la pantalla pinta junto a su campo (`error.details`).
 const documentoRepetido = (mensaje) => new BadRequestError(mensaje, 'DUPLICATE_DOCUMENT', [{ field: 'docNumber', message: mensaje }]);
-
-/** Antes de desactivar: ni deuda propia pendiente, igual que `responsables.service.js::comprobarSinDeuda`. */
-async function comprobarSinDeuda(id) {
-  const [fila] = await prisma.$queryRaw`
-    SELECT SUM(app_sale_pending_balance(v.monto_total, v.monto_pagado_credito)) AS "deuda"
-    FROM ventas v
-    WHERE v.cliente_id = ${id} AND v.status IN ('credito', 'abonado', 'prestamo') AND v.deleted_at IS NULL`;
-  const deuda = Number(fila?.deuda) || 0;
-  if (deuda > 0) {
-    throw new BadRequestError(`No se puede desactivar: el cliente tiene una deuda de $${deuda.toLocaleString('es-CO')}`);
-  }
-}
 
 class ClientsService {
   /**
@@ -424,15 +413,21 @@ class ClientsService {
     });
     comprobarQueEsSuyo(cliente, alcance);
 
-    // El estado pedido; sin él, el contrario del guardado (lo de antes de 2026-11-29).
-    const newStatus = status || (cliente.personas.status === 'active' ? 'inactive' : 'active');
-    if (newStatus === 'inactive' && cliente.personas.status === 'active') await comprobarSinDeuda(id);
-    await prisma.personas.update({
-      where: { id: cliente.persona_id },
-      data: { status: newStatus, updated_at: new Date() }
+    // Desactivar bloquea al cliente (`FOR UPDATE`): una venta nueva para él (`FOR SHARE` en
+    // `sales.service.js::lockActiveParties`) espera, o ya está confirmada y entra en la suma. El estado se
+    // vuelve a leer con la fila bloqueada: el de antes de la transacción pudo cambiar entretanto.
+    return transaccion(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM clientes WHERE id = ${id} FOR UPDATE`;
+      const { status: actual } = await tx.personas.findUnique({ where: { id: cliente.persona_id }, select: { status: true } });
+      // El estado pedido; sin él, el contrario del guardado (lo de antes de 2026-11-29).
+      const newStatus = status || (actual === 'active' ? 'inactive' : 'active');
+      if (newStatus === 'inactive' && actual === 'active') await ensureNoDebt('cliente', id, tx);
+      await tx.personas.update({
+        where: { id: cliente.persona_id },
+        data: { status: newStatus, updated_at: new Date() }
+      });
+      return { status: newStatus };
     });
-
-    return { status: newStatus };
   }
 }
 

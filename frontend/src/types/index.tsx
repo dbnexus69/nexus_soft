@@ -1051,6 +1051,8 @@ export interface Sale {
   isCredit?: boolean;
   creditDueDate?: string;
   creditPaidAmount?: number;
+  /** Lo que la venta recibió prestado y aún no repone (solo en estado `prestamo`; listado de ventas). */
+  receivedLoanPending?: number;
   // Comisionista
   commissionAgentId?: number;
   commissionAgentName?: string;

@@ -107,6 +107,10 @@ async function listSales({ pagination, search, status, asesorId, clientId, respo
           v.es_credito as "esCredito",
           v.fecha_vence_credito as "fechaVenceCredito",
           v.monto_pagado_credito as "montoPagadoCredito",
+          -- Lo recibido prestado sin reponer: solo una venta en estado prestamo lo tiene.
+          CASE WHEN v.status = 'prestamo'
+            THEN COALESCE((SELECT s.recibido_prestamo_pendiente FROM app_saldos_venta(v.id) s), 0) ELSE 0 END
+            as "recibidoPrestamoPendiente",
           v.is_reviewed as "isReviewed",
           v.comisionista_id as "comisionistaId",
           v.monto_comision_bruto as "montoComisionBruto",
@@ -187,6 +191,7 @@ async function listSales({ pagination, search, status, asesorId, clientId, respo
       isCredit: v.esCredito,
       creditDueDate: storedDay(v.fechaVenceCredito),
       creditPaidAmount: v.montoPagadoCredito,
+      receivedLoanPending: Number(v.recibidoPrestamoPendiente) || 0,
       isReviewed: v.isReviewed,
       commissionAgentId: v.comisionistaId,
       commissionAgentName: v.commissionAgentName,

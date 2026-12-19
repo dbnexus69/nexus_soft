@@ -6,6 +6,7 @@ const { validarDocumento } = require('../utils/tipoDocumento');
 const { reutilizarPersona } = require('./personaCompartida');
 const { alcanceDeEscritura } = require('../utils/alcancePermisos');
 const { soloLoPedido } = require('../utils/respuestaMinima');
+const { ensureNoDebt } = require('./pendingDebt');
 
 /**
  * Con alcance de ver 'own', los suyos son los que creó (spec 026), como en clientes.
@@ -29,16 +30,16 @@ const CAMPOS_DE_RESPUESTA = {
   phone: ['phone'], email: ['email'], address: ['address'], status: ['status'],
 };
 
-/** No se desactiva a quien debe: suma lo pendiente de sus ventas a crédito vigentes. */
-async function comprobarSinDeuda(id) {
-  const [fila] = await prisma.$queryRaw`
-    SELECT SUM(app_sale_pending_balance(v.monto_total, v.monto_pagado_credito)) AS "deuda"
-    FROM ventas v
-    WHERE v.responsable_id = ${id} AND v.status IN ('credito', 'abonado', 'prestamo') AND v.deleted_at IS NULL`;
-  const deuda = Number(fila?.deuda) || 0;
-  if (deuda > 0) {
-    throw new BadRequestError(`No se puede desactivar: El responsable tiene una deuda de $${deuda.toLocaleString('es-CO')}`);
-  }
+/**
+ * Antes de cambiar el estado, dentro de su transacción: bloquea al deudor (`FOR UPDATE`), vuelve a leer su
+ * estado (el de antes de la transacción pudo cambiar) y, si pasa de activo a inactivo, suma su deuda. Una
+ * venta nueva con él (`FOR SHARE` en `sales.service.js::lockActiveParties`) espera, o ya está confirmada y
+ * entra en la suma.
+ */
+async function lockAndCheckStatus(tx, id, status) {
+  await tx.$queryRaw`SELECT id FROM responsables WHERE id = ${id} FOR UPDATE`;
+  const { status: actual } = await tx.responsables.findUnique({ where: { id }, select: { status: true } });
+  if (status === 'inactive' && actual === 'active') await ensureNoDebt('responsable', id, tx);
 }
 
 class ResponsablesService {
@@ -127,7 +128,7 @@ class ResponsablesService {
             COALESCE(
               (SELECT SUM(app_sale_pending_balance(v.monto_total, v.monto_pagado_credito))
                FROM ventas v
-               -- Mismo filtro que el detalle (getResponsableById) y que comprobarSinDeuda: las tres sumas son la misma.
+               -- Mismo filtro que el detalle (getResponsableById) y que pendingDebt.js::ensureNoDebt: las tres sumas son la misma.
                WHERE v.responsable_id = r.id AND v.status IN ('credito', 'abonado', 'prestamo') AND v.deleted_at IS NULL), 0
             ) as "deudaTotal"
           FROM responsables r
@@ -287,8 +288,6 @@ class ResponsablesService {
     });
     comprobarQueEsSuyo(responsable, alcance);
 
-    if (status === 'inactive' && responsable.status === 'active') await comprobarSinDeuda(id);
-
     if (docNumber && docNumber !== responsable.personas.documento) {
       const existingPersona = await prisma.personas.findFirst({ where: { documento: docNumber } });
       if (existingPersona && existingPersona.id !== responsable.persona_id) {
@@ -299,6 +298,7 @@ class ResponsablesService {
     }
 
     await prisma.transaccion(async (tx) => {
+      if (status) await lockAndCheckStatus(tx, id, status);
       // Solo lo que llegó (spec 033): la persona es compartida por documento (spec 024), y un campo
       // ausente no es "vaciarlo". El tipo, igual: `null` aquí borraba el de la persona.
       await tx.personas.update({
@@ -314,12 +314,8 @@ class ResponsablesService {
           direccion: address,
         }
       });
-      await tx.responsables.update({
-        where: { id },
-        data: {
-          status: status || responsable.status
-        }
-      });
+      // Solo si llegó: reescribir el leído antes de la transacción podía deshacer un cambio de otro.
+      if (status) await tx.responsables.update({ where: { id }, data: { status } });
     });
 
     // Solo lo que se pidió cambiar, ya guardado y normalizado (spec 033): la ficha entera (deuda,
@@ -334,8 +330,10 @@ class ResponsablesService {
   async setStatus(id, status, alcance = {}) {
     const responsable = await prisma.responsables.findUnique({ where: { id } });
     comprobarQueEsSuyo(responsable, alcance);
-    if (status === 'inactive' && responsable.status === 'active') await comprobarSinDeuda(id);
-    await prisma.responsables.update({ where: { id }, data: { status } });
+    await prisma.transaccion(async (tx) => {
+      await lockAndCheckStatus(tx, id, status);
+      await tx.responsables.update({ where: { id }, data: { status } });
+    });
     return { id, status };
   }
 }

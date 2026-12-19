@@ -49,9 +49,14 @@ function Field({ label, children, wide = false }: { label: string; children: Rea
   );
 }
 
-/** Lo que falta por cobrar de una venta: solo las de crédito o abonadas deben algo. */
+/**
+ * Lo que el deudor debe de una venta: su pendiente propio (crédito, abonada o con préstamo). El préstamo recibido
+ * es deuda del cliente, no del deudor: la misma cuenta que `deudaTotal` del servidor.
+ */
 const pendingOf = (sale: Sale) =>
-  sale.status === 'credito' || sale.status === 'abonado' ? Math.max((sale.total || 0) - (sale.creditPaidAmount || 0), 0) : 0;
+  sale.status === 'credito' || sale.status === 'abonado' || sale.status === 'prestamo'
+    ? Math.max((sale.total || 0) - (sale.creditPaidAmount || 0), 0)
+    : 0;
 
 /** Una venta a cargo del deudor, en dos líneas, con lo que aún debe en ella. Pulsarla abre su detalle. */
 const DebtorSaleItem = memo(function DebtorSaleItem({ sale, onOpen }: { sale: Sale; onOpen: (sale: Sale, trigger: HTMLElement) => void }) {

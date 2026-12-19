@@ -536,7 +536,8 @@ export default function Quotes() {
                     >
                       <Download size={15} />
                     </button>
-                    {canDelete("quotes") && (
+                    {/* Aceptada o rechazada no se borra: el servidor responde 400. */}
+                    {canDelete("quotes") && q.estado !== "aceptada" && q.estado !== "rechazada" && (
                       <button
                         type="button"
                         title="Borrar"

@@ -297,13 +297,15 @@ class QuotesService {
 
   async deleteQuote(id, alcance = {}) {
     const cotizacion = await cotizacionVisible(id, alcance, { paraEscribir: true });
-    // Un borrador (el estado inicial) se sigue borrando libre: se crea y se descarta
-    // sin restricción, se puede reutilizar. Aceptada o rechazada, no: esta es la única
-    // escritura del archivo que no lo comprobaba, y una aceptada puede ya tener venta.
-    if (ESTADOS_CERRADOS.includes(cotizacion.estado)) {
-      throw new BadRequestError('No se puede borrar una cotización aceptada o rechazada');
-    }
-    await prisma.cotizaciones.update({ where: { id: cotizacion.id }, data: { deleted_at: new Date() } });
+    // Aceptada o rechazada no se borra: una aceptada puede ya tener venta. El estado va en el
+    // mismo UPDATE, no en una lectura previa, para que aceptarla a la vez no se cuele entre los dos.
+    const cerrada = new BadRequestError('No se puede borrar una cotización aceptada o rechazada');
+    if (ESTADOS_CERRADOS.includes(cotizacion.estado)) throw cerrada;
+    const { count } = await prisma.cotizaciones.updateMany({
+      where: { id: cotizacion.id, deleted_at: null, estado: { notIn: ESTADOS_CERRADOS } },
+      data: { deleted_at: new Date() },
+    });
+    if (count === 0) throw cerrada;
   }
 
   async duplicateQuote(id, alcance = {}) {

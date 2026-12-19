@@ -67,13 +67,9 @@ export function useClients() {
   };
 
   const handleToggleStatus = async (id: number, status?: Client['status']) => {
-    try {
-      await toggleClientStatus(id, status);
-      await fetchClients();
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error al cambiar estado';
-      throw new Error(msg);
-    }
+    // Sin envolver el error: la pantalla lee el mensaje del servidor (p. ej. la deuda que impide desactivar).
+    await toggleClientStatus(id, status);
+    await fetchClients();
   };
 
   return {

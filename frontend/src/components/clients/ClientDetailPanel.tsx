@@ -61,9 +61,14 @@ function ageOf(birthDate: string): number | null {
   return age >= 0 ? age : null;
 }
 
-/** Lo que falta por cobrar de una compra: solo las de crédito o abonadas deben algo. */
+/**
+ * Lo que el cliente debe de una compra: su pendiente propio (crédito, abonada o con préstamo) más lo que recibió
+ * prestado y aún no repone. La misma cuenta con la que el servidor impide desactivarlo (`pendingDebt.js`).
+ */
 const pendingOf = (sale: Sale) =>
-  sale.status === 'credito' || sale.status === 'abonado' ? Math.max((sale.total || 0) - (sale.creditPaidAmount || 0), 0) : 0;
+  sale.status === 'credito' || sale.status === 'abonado' || sale.status === 'prestamo'
+    ? Math.max((sale.total || 0) - (sale.creditPaidAmount || 0), 0) + (sale.receivedLoanPending || 0)
+    : 0;
 
 /** Una compra del cliente en dos líneas: número y servicios, fecha y estado, total y lo que debe. Pulsarla abre su detalle. */
 const ClientSaleItem = memo(function ClientSaleItem({ sale, onOpen }: { sale: Sale; onOpen: (sale: Sale, trigger: HTMLElement) => void }) {

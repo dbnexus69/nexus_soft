@@ -2,7 +2,7 @@ const prisma = require('../config/db');
 const { AppError, NotFoundError, BadRequestError, ForbiddenError, ConflictError } = require('../errors/AppError');
 const { enHoraColombia, fechaEnColombia, momentFields, storedDay } = require('../utils/fechas');
 const { buildMeta } = require('../utils/paginationHelper');
-const { recalcularVenta, aCentimos, comisionNeta, bloquearVenta } = require('./saleTotals');
+const { recalcularVenta, aCentimos, comisionNeta, bloquearVenta, bloquearVentas } = require('./saleTotals');
 const productValidation = require('./productValidation');
 
 // Los includes, transforms y helpers de producto viven en el catálogo:
@@ -221,6 +221,42 @@ async function comprobarReferencias(definiciones, valores) {
 }
 
 /**
+ * Dentro de la transacción que escribe la venta: el cliente y el deudor tienen que estar activos y
+ * el comisionista, sin dar de baja. `FOR SHARE` deja que entren varias ventas a la vez pero hace
+ * esperar a quien los desactiva o da de baja (`FOR UPDATE` en `toggleClientStatus`,
+ * `responsables.service.js::lockAndEnsureNoDebt` y `deleteAgent`), que así ve esta venta al sumar lo pendiente. El estado se
+ * lee después del bloqueo, en su propia consulta, para ver lo que el otro ya confirmó.
+ */
+async function lockActiveParties(tx, { clientId, responsableId, agentId } = {}) {
+  if (clientId) {
+    await tx.$queryRaw`SELECT id FROM clientes WHERE id = ${Number(clientId)} FOR SHARE`;
+    const [cliente] = await tx.$queryRaw`
+      SELECT p.status FROM clientes c JOIN personas p ON p.id = c.persona_id
+      WHERE c.id = ${Number(clientId)} AND c.deleted_at IS NULL`;
+    if (!cliente) throw new BadRequestError('El cliente no existe');
+    if (cliente.status !== 'active') {
+      throw new BadRequestError('El cliente está inactivo: actívalo antes de registrarle una venta');
+    }
+  }
+  if (responsableId) {
+    await tx.$queryRaw`SELECT id FROM responsables WHERE id = ${Number(responsableId)} FOR SHARE`;
+    const responsable = await tx.responsables.findFirst({
+      where: { id: Number(responsableId), deleted_at: null }, select: { status: true },
+    });
+    if (!responsable) throw new BadRequestError('El responsable no existe');
+    if (responsable.status !== 'active') {
+      throw new BadRequestError('El responsable está inactivo: actívalo o elige otro');
+    }
+  }
+  if (agentId) {
+    await tx.$queryRaw`SELECT id FROM comisionistas WHERE id = ${Number(agentId)} FOR SHARE`;
+    const agente = await tx.comisionistas.findFirst({ where: { id: Number(agentId) }, select: { deleted_at: true } });
+    if (!agente) throw new BadRequestError('El comisionista no existe');
+    if (agente.deleted_at) throw new BadRequestError('El comisionista fue eliminado: elige otro');
+  }
+}
+
+/**
  * El responsable de una venta tiene que estar al alcance de quien la escribe (spec 026):
  * con ver responsables en 'own', uno que creó; en 'none', ninguno. El asistente ya solo
  * ofrece esos, y esto cierra el mismo hueco por la API. El alcance es el de ver
@@ -400,6 +436,8 @@ class SalesService {
     }
 
     const created = await prisma.transaccion(async (tx) => {
+      await lockActiveParties(tx, { clientId, responsableId, agentId: commissionAgentId });
+
       // 1. Create sale record
       //
       // El número que verá la agencia no se pide: lo pone un disparador de la
@@ -843,8 +881,20 @@ class SalesService {
     // los enviaba —eran superficie de ataque y nada más—, así que se van.
     const resultado = await prisma.transaccion(async (tx) => {
       // Primero el cerrojo, después la lectura: si no, dos cobros a la vez leen
-      // el mismo pendiente y los dos caben.
-      await bloquearVenta(tx, id);
+      // el mismo pendiente y los dos caben. Spec 073: el cobro puede reponer los préstamos que la venta
+      // recibió (`registrarDevolucion` bloquea también su venta de origen), así que esas ventas se
+      // bloquean ya, todas juntas y en orden ascendente, como prestar y devolver: con la destino primero y
+      // la origen después, un préstamo entre las dos a la vez las bloqueaba al revés y una se abortaba.
+      const origenesDe = async () => (await tx.$queryRaw`
+        SELECT DISTINCT venta_origen_id AS id FROM balance_loans
+        WHERE venta_destino_id = ${id} AND estado = 'vigente' AND venta_origen_id IS NOT NULL`).map((o) => Number(o.id));
+      const bloqueadas = [id, ...(await origenesDe())];
+      await bloquearVentas(tx, bloqueadas);
+      // Con la venta ya bloqueada no puede entrarle otro préstamo (prestar también la bloquea). Si entró uno
+      // entre la lectura y el bloqueo, su venta de origen quedó fuera del orden: se pide repetir el cobro.
+      if ((await origenesDe()).some((origen) => !bloqueadas.includes(origen))) {
+        throw new ConflictError('Esta venta recibió un préstamo mientras se registraba el cobro. Vuelve a registrarlo.');
+      }
       const venta = await tx.ventas.findFirst({
         where: { id, deleted_at: null },
         select: { cliente_id: true, monto_total: true, monto_pagado_credito: true, status: true },
@@ -1083,6 +1133,17 @@ class SalesService {
     }
 
     await prisma.transaccion(async (tx) => {
+      // Solo lo que cambia: editar otra cosa de una venta cuyo cliente o deudor ya está inactivo, o
+      // cuyo comisionista ya se dio de baja, sigue valiendo. Subirle la comisión a un comisionista
+      // de baja no: no se podría liquidar nunca (`createSettlement` exige `deleted_at: null`).
+      const cambiaAgente = 'comisionista_id' in data && data.comisionista_id !== venta.comisionista_id;
+      const subeComision = 'monto_comision_neto' in data
+        && aCentimos(data.monto_comision_neto) > aCentimos(venta.monto_comision_neto);
+      await lockActiveParties(tx, {
+        clientId: 'cliente_id' in data && data.cliente_id !== venta.cliente_id ? data.cliente_id : null,
+        responsableId: 'responsable_id' in data && data.responsable_id !== venta.responsable_id ? data.responsable_id : null,
+        agentId: cambiaAgente ? data.comisionista_id : (subeComision ? venta.comisionista_id : null),
+      });
       await tx.ventas.update({ where: { id: ventaId }, data });
       // Ningún campo editable mueve dinero, así que el recálculo es un no-op
       // hoy. Va igual: si mañana entra un campo que sí lo mueva, el total y el
@@ -1198,4 +1259,4 @@ class SalesService {
 }
 
 // El listado y la cartera viven en sus propios archivos; el controlador los sigue viendo aquí.
-module.exports = Object.assign(new SalesService(), { listSales, getCreditPortfolio, getClientCredits, resolveBackdate });
+module.exports = Object.assign(new SalesService(), { listSales, getCreditPortfolio, getClientCredits, resolveBackdate, lockActiveParties });

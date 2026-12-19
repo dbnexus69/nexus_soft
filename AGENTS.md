@@ -10,7 +10,7 @@ Nexus Soft es un sistema multiempresa para agencias de viaje. Cada agencia (`emp
 - `frontend/`: React 19 + Vite + TypeScript + Tailwind; componentes por dominio, páginas, contextos, hooks y API.
 - Dos paquetes pnpm independientes, sin workspace raíz. Node.js 22 y pnpm 10; cada comando se ejecuta desde su paquete.
 - Despliegue: frontend en Vercel y backend en Render; nada se escribe en el disco local (los adjuntos van al bucket privado `adjuntos`).
-- Convenciones, puesta en marcha y mediciones existentes: `README.md`. Cómo funciona hoy algo: `docs/architecture/` (empieza por `overview.md`). Las specs (`docs/specs/`, índice en su `README.md`) y `docs/decisions/` son el historial y el porqué. Antes de tocar multitenencia, permisos o transacciones, lee la spec y la decisión pertinentes.
+- Puesta en marcha local y convenciones: `README.md`. Convenciones de la API y de las consultas, con sus mediciones: `docs/designs/consultas-y-rendimiento.md`. Cómo funciona hoy algo: `docs/architecture/` (empieza por `overview.md`). Las specs (`docs/specs/`, índice en su `README.md`) y `docs/decisions/` son el historial y el porqué. Antes de tocar multitenencia, permisos o transacciones, lee la spec y la decisión pertinentes.
 
 ## Forma de trabajar
 

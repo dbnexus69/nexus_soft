@@ -13,7 +13,7 @@ Fuentes: specs [007](../specs/007-cotizaciones/spec.md) (de Darío), [011](../sp
 - Cada cotización tiene un nombre libre (007 T13), y su número es propio de la agencia, desde 1, como el de las ventas (007 C4).
 - La descripción de cada línea se genera sola a partir del servicio, por ejemplo «BOG → CTG (ida y vuelta)» (007).
 - El total se calcula con la misma fórmula que una venta: costo + ganancia + IVA, con el IVA opcional por servicio (007 C1, 041).
-- Estados: borrador, enviada, aceptada y rechazada. Solo se edita en borrador o enviada; una aceptada o rechazada no se edita ni se envía (400). El vencimiento no lo marca un proceso programado: se deriva al leer, comparando `fecha_vencimiento` con hoy, y una cerrada no vence (007 C2).
+- Estados: borrador, enviada, aceptada y rechazada. Solo se edita en borrador o enviada; una aceptada o rechazada no se edita, ni se envía, ni se borra (400; un borrador sí, 075). El vencimiento no lo marca un proceso programado: se deriva al leer, comparando `fecha_vencimiento` con hoy, y una cerrada no vence (007 C2).
 - Duplicar crea una cotización independiente en borrador, con el mismo detalle por línea, y copia también sus imágenes (007 C3, 023).
 - Solo una cotización aceptada se convierte en venta. El asistente abre con el detalle de cada servicio y pide el cliente en su primer paso; la venta se enlaza con `quoteId` dentro del mismo `POST /sales` (007 C7, 039 H19).
 - Permisos: módulo `quotes`, con ver, editar y borrar con alcance `all`/`own`/`none` (007 C8, 020; ver [multitenencia y permisos](multitenencia-y-permisos.md)).

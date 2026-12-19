@@ -1,12 +1,13 @@
 /**
- * Planes de equipaje y su uso desde los paquetes del catálogo, por la API real. `pnpm test:baggage-api`
+ * Planes de equipaje y su uso desde los paquetes del catálogo, contra la base real. `pnpm test:baggage-api`
  *
- * Dos agencias y un superadministrador de prueba en la base local: el nombre de aerolínea único, alta del
- * plan con la aerolínea por id, repetidos sin distinguir mayúsculas, el paquete con su aerolínea y su plan
- * por id, renombrar el plan y no poder borrarlo mientras lo use un paquete o un tiquete, también de otra
- * agencia. Los planes son un
- * catálogo compartido (sin agencia): la prueba borra los suyos al empezar y al terminar. Las agencias se
- * desmontan.
+ * Solo lo que depende de PostgreSQL o de la ruta: que «_» no sea comodín al buscar repetidos, que el catálogo
+ * común lo vean todas las agencias y solo el superadministrador lo edite o borre, que el paquete se lea con el
+ * nombre de su aerolínea y su plan (también tras renombrarlo) y que un plan no se borre mientras lo use un
+ * paquete o un tiquete, también de otra agencia que quien borra no ve. Las reglas (aerolínea y plan por id,
+ * repetidos, estados de cada pieza, terrestre) se prueban sin BD en `baggage-catalog.js`.
+ * Los planes son un catálogo compartido (sin agencia): la prueba borra los suyos al empezar y al terminar.
+ * Las agencias se desmontan.
  */
 const { admin, comprobar, pedir, entrar, levantarServidor, montarAgencia, montarSuperadmin, ejecutar } = require('./montaje');
 
@@ -53,25 +54,11 @@ async function main() {
     const tokB = await entrar(B.correo);
     const airline = await admin.aerolineas.findFirst({ orderBy: { id: 'asc' } });
 
-    console.log('\n  Aerolíneas: nombre único');
-    const sameName = await pedir('POST', '/config/airlines', tokSuper, { name: airline.nombre.toUpperCase() });
-    if (sameName.status === 201) await admin.aerolineas.delete({ where: { id: sameName.json.data.id } }); // no debía crearse
-    comprobar('otra aerolínea con el mismo nombre en mayúsculas: 422 en name', sameName.status === 422 && errorField(sameName) === 'name', describe(sameName));
-
     console.log('\n  Alta de un plan de equipaje');
-    let r = await pedir('POST', '/config/baggage', tokSuper, { ...STATUSES, airlineName: airline.nombre, fareType: FARE });
-    comprobar('solo con el nombre de la aerolínea: 422 en airlineId', r.status === 422 && errorField(r) === 'airlineId', describe(r));
-    r = await pedir('POST', '/config/baggage', tokSuper, { ...STATUSES, airlineId: 999999, fareType: FARE });
-    comprobar('aerolínea que no existe: 422 en airlineId', r.status === 422 && errorField(r) === 'airlineId', describe(r));
-    r = await pedir('POST', '/config/baggage', tokSuper, { ...STATUSES, airlineId: airline.id });
-    comprobar('sin tarifa: 422 en fareType, con el mensaje en español',
-      r.status === 422 && errorField(r) === 'fareType' && r.json.error.details[0].message === 'El tipo de tarifa es obligatorio', describe(r));
-    r = await pedir('POST', '/config/baggage', tokSuper, { ...STATUSES, airlineId: String(airline.id), fareType: ` ${FARE} ` });
+    let r = await pedir('POST', '/config/baggage', tokSuper, { ...STATUSES, airlineId: String(airline.id), fareType: ` ${FARE} ` });
     const plan1 = r.json?.data;
     comprobar('alta válida: 201 con airlineId, airlineName y la tarifa recortada',
       r.status === 201 && plan1?.airlineId === airline.id && plan1?.airlineName === airline.nombre && plan1?.fareType === FARE, describe(r));
-    r = await pedir('POST', '/config/baggage', tokSuper, { ...STATUSES, airlineId: airline.id, fareType: FARE.toUpperCase() });
-    comprobar('la misma tarifa en mayúsculas: 422 en fareType', r.status === 422 && errorField(r) === 'fareType', describe(r));
     r = await pedir('POST', '/config/baggage', tokSuper, { ...STATUSES, airlineId: airline.id, fareType: `${FARE} Dos` });
     const plan2 = r.json?.data;
     comprobar('otra tarifa de la misma aerolínea: 201', r.status === 201, describe(r));
@@ -94,40 +81,6 @@ async function main() {
     r = await pedir('DELETE', `/config/baggage/${planB?.id}`, tokB);
     comprobar('…ni lo borra: 403', r.status === 403, describe(r));
 
-    console.log('\n  Editar un plan');
-    r = await pedir('PUT', `/config/baggage/${plan2.id}`, tokSuper, { ...plan2, fareType: FARE.toLowerCase() });
-    comprobar('a una tarifa que ya tiene otro plan: 422 en fareType', r.status === 422 && errorField(r) === 'fareType', describe(r));
-    r = await pedir('PUT', `/config/baggage/${plan2.id}`, tokSuper, { ...plan2, notes: 'Sin cambiar la tarifa' });
-    comprobar('sin cambiar la tarifa no choca consigo mismo: 200', r.status === 200, describe(r));
-
-    console.log('\n  Estado de cada pieza (spec 067)');
-    r = await pedir('POST', '/config/baggage', tokSuper, { airlineId: airline.id, fareType: `${FARE} Sin estado` });
-    comprobar('al crear sin estados: 422 en las tres piezas',
-      r.status === 422 && errorField(r) === 'personalItemStatus,carryOnStatus,checkedBagStatus', describe(r));
-    r = await pedir('POST', '/config/baggage', tokSuper, { ...STATUSES, carryOnStatus: 'gratis', airlineId: airline.id, fareType: `${FARE} Raro` });
-    comprobar('un estado desconocido: 422 en su campo, en español',
-      r.status === 422 && errorField(r) === 'carryOnStatus' && r.json.error.details[0].message === 'Elige si va incluido, con costo o no incluido', describe(r));
-    r = await pedir('POST', '/config/baggage', tokSuper, {
-      ...STATUSES, checkedBagStatus: 'not_included', checkedBag: '23 kg', carryOn: '10 kg', airlineId: airline.id, fareType: `${FARE} Light`,
-    });
-    const light = r.json?.data;
-    const lightRow = light && await admin.politicas_equipaje.findUnique({ where: { id: light.id } });
-    comprobar('se guardan los estados y lo no incluido pierde su detalle',
-      r.status === 201 && lightRow?.estado_equipaje_mano === 'extra_cost' && lightRow?.estado_equipaje_bodega === 'not_included'
-      && lightRow?.equipaje_mano === '10 kg' && lightRow?.equipaje_bodega === null, describe(r));
-    const read = await pedir('GET', `/config/baggage/${light?.id}`, tokSuper);
-    comprobar('se leen de vuelta', read.json?.data?.checkedBagStatus === 'not_included' && read.json?.data?.personalItemStatus === 'included', describe(read));
-    r = await pedir('PUT', `/config/baggage/${light.id}`, tokSuper, { airlineId: airline.id, fareType: `${FARE} Light`, checkedBag: '23 kg' });
-    const keptRow = await admin.politicas_equipaje.findUnique({ where: { id: light.id } });
-    comprobar('editar sin el estado conserva el guardado: lo no incluido sigue sin detalle',
-      r.status === 200 && keptRow?.estado_equipaje_bodega === 'not_included' && keptRow?.equipaje_bodega === null, describe(r));
-    // Una política anterior a la spec: sin estado en la base. Al editarla no se exige.
-    await admin.politicas_equipaje.update({ where: { id: light.id }, data: { estado_articulo_personal: null, estado_equipaje_mano: null, estado_equipaje_bodega: null } });
-    const legacy = (await pedir('GET', `/config/baggage/${light.id}`, tokSuper)).json?.data;
-    comprobar('una política sin estado se lee con null', legacy?.personalItemStatus === null && legacy?.carryOnStatus === null, describe({ status: 200, json: legacy }));
-    r = await pedir('PUT', `/config/baggage/${light.id}`, tokSuper, { ...legacy, notes: 'Editada sin estado' });
-    comprobar('al editar se puede guardar sin estado: 200', r.status === 200, describe(r));
-
     console.log('\n  Paquetes: aerolínea y plan por id');
     const packageBody = (flight) => ({ name: 'Paquete de prueba', destination: 'Cartagena', origin: 'own', flight });
     r = await pedir('POST', '/config/packages', tokB, packageBody({ transportType: 'Aereo', airlineId: airline.id, baggagePlanId: plan1.id }));
@@ -135,21 +88,6 @@ async function main() {
     comprobar('paquete aéreo: 201 con el id y el nombre de la aerolínea y del plan',
       r.status === 201 && pkgB?.flight?.airlineId === airline.id && pkgB?.flight?.airline === airline.nombre
         && pkgB?.flight?.baggagePlanId === plan1.id && pkgB?.flight?.baggagePlan === `${airline.nombre} - ${FARE}`, describe(r));
-    r = await pedir('POST', '/config/packages', tokB, packageBody({ transportType: 'Aereo', airline: airline.nombre }));
-    comprobar('la aerolínea solo por nombre: 422 en flight.airlineId', r.status === 422 && errorField(r) === 'flight.airlineId', describe(r));
-    r = await pedir('POST', '/config/packages', tokB, packageBody({ transportType: 'Aereo', airlineId: 999999 }));
-    comprobar('una aerolínea que no existe: 422 en flight.airlineId', r.status === 422 && errorField(r) === 'flight.airlineId', describe(r));
-    r = await pedir('POST', '/config/packages', tokB, packageBody({ transportType: 'Aereo', baggagePlanId: 999999 }));
-    comprobar('un plan que no existe: 422 en flight.baggagePlanId', r.status === 422 && errorField(r) === 'flight.baggagePlanId', describe(r));
-    const otherAirline = await admin.aerolineas.findFirst({ where: { id: { not: airline.id } }, orderBy: { id: 'asc' } });
-    r = await pedir('POST', '/config/packages', tokB, packageBody({ transportType: 'Aereo', airlineId: otherAirline.id, baggagePlanId: plan1.id }));
-    comprobar('un plan de otra aerolínea: 422 en flight.baggagePlanId', r.status === 422 && errorField(r) === 'flight.baggagePlanId', describe(r));
-    r = await pedir('POST', '/config/packages', tokB, packageBody({ transportType: 'Aereo', baggagePlanId: 'Avianca - Classic' }));
-    comprobar('el plan como texto, la forma antigua: 422 en flight.baggagePlanId', r.status === 422 && errorField(r) === 'flight.baggagePlanId', describe(r));
-    r = await pedir('POST', '/config/packages', tokB, packageBody({ transportType: 'Terrestre', airline: 'Expreso Prueba', airlineId: airline.id, baggagePlanId: plan1.id }));
-    const pkgGround = r.json?.data;
-    comprobar('terrestre: guarda la empresa como texto, sin aerolínea ni plan',
-      r.status === 201 && pkgGround?.flight?.airline === 'Expreso Prueba' && pkgGround?.flight?.airlineId === null && pkgGround?.flight?.baggagePlanId === null, describe(r));
 
     const readPackage = async (id, token) => (await pedir('GET', `/config/packages/${id}`, token)).json?.data;
     r = await pedir('PUT', `/config/packages/${pkgB.id}`, tokB, await readPackage(pkgB.id, tokB));
@@ -168,8 +106,7 @@ async function main() {
     const pkgA = r.json?.data;
     comprobar('el superadministrador crea un paquete en su agencia con el otro plan', r.status === 201, describe(r));
     r = await pedir('DELETE', `/config/baggage/${plan2.id}`, tokSuper);
-    comprobar('lo usa un paquete de su agencia: 409 que nombra los paquetes y no propone desactivar (el plan no tiene estado)',
-      r.status === 409 && /paquetes \(1\)/.test(r.json?.error?.message || '') && !/inactivo/.test(r.json?.error?.message || ''), describe(r));
+    comprobar('lo usa un paquete de su agencia: 409', r.status === 409, describe(r));
     const planDetail = (await pedir('GET', `/config/baggage/${plan2.id}`, tokSuper)).json?.data;
     comprobar('el detalle del plan cuenta el paquete', planDetail?.usage?.some(u => u.etiqueta === 'paquetes' && u.count === 1), JSON.stringify(planDetail?.usage));
 
@@ -186,7 +123,6 @@ async function main() {
       r.status === 409 && r.json?.error?.code === 'IN_USE' && ticketB?.planEquipajeId === plan3?.id, `${describe(r)} plan del tiquete: ${ticketB?.planEquipajeId}`);
 
     await pedir('DELETE', `/config/packages/${pkgB.id}`, tokB);
-    await pedir('DELETE', `/config/packages/${pkgGround.id}`, tokB);
     await pedir('DELETE', `/config/packages/${pkgA.id}`, tokSuper);
     r = await pedir('DELETE', `/config/baggage/${plan1.id}`, tokSuper);
     const r2 = await pedir('DELETE', `/config/baggage/${plan2.id}`, tokSuper);

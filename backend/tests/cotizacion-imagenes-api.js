@@ -1,17 +1,20 @@
 /**
  * Imágenes en los servicios de una cotización, por la API real (spec 021). `pnpm test:cotizacion-imagenes`
  *
- * Dos agencias y un asesor de prueba; el servidor de prueba sube al bucket `cotizacion-imagenes` bajo la
- * carpeta `prueba/`, que se borra al desmontar (igual que `test:voucher`).
+ * Solo lo que depende de Storage, la RLS y el PDF reales: subir al bucket y recibir una URL firmada, que otra
+ * agencia no alcance la cotización, que guardar reconozca las URLs firmadas como fotos propias, que el PDF se
+ * genere con la foto y que duplicar o guardar sin una foto copie o borre archivos de verdad. Tipos, tope, línea
+ * ajena, cotización cerrada y borrar por índice se prueban sin BD en `quote-images.js`.
+ * El servidor de prueba sube al bucket `cotizacion-imagenes` bajo la carpeta `prueba/`, que se borra al desmontar
+ * (igual que `test:voucher`).
  */
 const {
   comprobar, pedir, entrar,
-  levantarServidor, montarAgencia, ejecutar, WEBP, PNG_DANADO,
+  levantarServidor, montarAgencia, ejecutar,
 } = require('./montaje');
 
 const PREFIJO = 'prueba-coti-img-';
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
-const GIF = Buffer.from('R0lGODlhAQABAAAAACw=', 'base64');
+const { PNG } = require('./support/images');
 
 const conArchivo = (buffer, tipo, nombre) => {
   const form = new FormData();
@@ -44,52 +47,15 @@ async function main() {
   comprobar('la imagen viene como URL firmada, no la ruta cruda',
     /^https?:\/\//.test(subida1.json?.data?.lines?.[0]?.detalle?.images?.[0] || ''));
 
-  const tipoInvalido = await pedir('POST', `/quotes/${cotizacionId}/lines/${lineId}/images`, tokA, undefined, { form: conArchivo(GIF, 'image/gif', 'foto.gif') });
-  comprobar('un GIF se rechaza: 422', tipoInvalido.status === 422, `HTTP ${tipoInvalido.status}`);
-  const fotoWebp = await pedir('POST', `/quotes/${cotizacionId}/lines/${lineId}/images`, tokA, undefined, { form: conArchivo(WEBP, 'image/webp', 'foto.webp') });
-  comprobar('una foto WebP se rechaza: 422', fotoWebp.status === 422, `HTTP ${fotoWebp.status}`);
-  const fotoDanada = await pedir('POST', `/quotes/${cotizacionId}/lines/${lineId}/images`, tokA, undefined, { form: conArchivo(PNG_DANADO, 'image/png', 'foto.png') });
-  comprobar('una foto dañada se rechaza: 422', fotoDanada.status === 422, `HTTP ${fotoDanada.status}`);
-
-  for (let i = 0; i < 4; i++) {
-    await pedir('POST', `/quotes/${cotizacionId}/lines/${lineId}/images`, tokA, undefined, { form: conArchivo(PNG, 'image/png', `foto${i + 2}.png`) });
-  }
-  const conCinco = await pedir('GET', `/quotes/${cotizacionId}`, tokA);
-  comprobar('llegó a 5 imágenes', conCinco.json?.data?.lines?.[0]?.detalle?.images?.length === 5,
-    String(conCinco.json?.data?.lines?.[0]?.detalle?.images?.length));
-
-  const sexta = await pedir('POST', `/quotes/${cotizacionId}/lines/${lineId}/images`, tokA, undefined, { form: conArchivo(PNG, 'image/png', 'foto6.png') });
-  comprobar('una sexta imagen se rechaza: 400', sexta.status === 400, `HTTP ${sexta.status}`);
-
-  // ── 2. Ajena y cerrada
-  console.log('\n  Alcance y estado');
+  // ── 2. Otra agencia
+  console.log('\n  Otra agencia');
   const deB = await pedir('POST', `/quotes/${cotizacionId}/lines/${lineId}/images`, tokB, undefined, { form: conArchivo(PNG, 'image/png', 'x.png') });
   comprobar('B no sube a una cotización de A: 404', deB.status === 404, `HTTP ${deB.status}`);
 
-  const lineaAjena = await pedir('POST', '/quotes', tokB, cotizacionMinima());
-  const subeEnLineaAjena = await pedir(
-    'POST', `/quotes/${cotizacionId}/lines/${lineaAjena.json.data.lines[0].id}/images`, tokA, undefined,
-    { form: conArchivo(PNG, 'image/png', 'x.png') },
-  );
-  comprobar('una línea que no es de esta cotización: 404', subeEnLineaAjena.status === 404, `HTTP ${subeEnLineaAjena.status}`);
-
-  await pedir('PUT', `/quotes/${cotizacionId}`, tokA, cotizacionMinima());
-  await pedir('POST', `/quotes/${cotizacionId}/send`, tokA);
-  await pedir('POST', `/quotes/${cotizacionId}/respond`, tokA, { accepted: true });
-  const enCerrada = await pedir('POST', `/quotes/${cotizacionId}/lines/${lineId}/images`, tokA, undefined, { form: conArchivo(PNG, 'image/png', 'x.png') });
-  comprobar('una cotización aceptada no admite imágenes nuevas: 400', enCerrada.status === 400, `HTTP ${enCerrada.status}`);
-
-  // ── 3. Borrar (en una cotización nueva, todavía en borrador)
-  console.log('\n  Borrar');
+  // ── 3. Otra cotización, con una foto
   const otra = await pedir('POST', '/quotes', tokA, cotizacionMinima());
   const otraLineId = otra.json.data.lines[0].id;
   await pedir('POST', `/quotes/${otra.json.data.id}/lines/${otraLineId}/images`, tokA, undefined, { form: conArchivo(PNG, 'image/png', 'a.png') });
-  await pedir('POST', `/quotes/${otra.json.data.id}/lines/${otraLineId}/images`, tokA, undefined, { form: conArchivo(PNG, 'image/png', 'b.png') });
-  const borrada = await pedir('DELETE', `/quotes/${otra.json.data.id}/lines/${otraLineId}/images/0`, tokA);
-  comprobar('borra la primera: queda 1', borrada.status === 200 && borrada.json?.data?.lines?.[0]?.detalle?.images?.length === 1, `HTTP ${borrada.status}`);
-
-  const indiceInvalido = await pedir('DELETE', `/quotes/${otra.json.data.id}/lines/${otraLineId}/images/9`, tokA);
-  comprobar('un índice que no existe: 400', indiceInvalido.status === 400, `HTTP ${indiceInvalido.status}`);
 
   // ── 3b. Guardar la cotización entera con las fotos que devolvió el GET (URLs firmadas) — spec 023 T5
   console.log('\n  Guardar con fotos');

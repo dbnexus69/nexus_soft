@@ -2,19 +2,20 @@
  * Perfil de la empresa y voucher por la API real (spec 011). `pnpm test:voucher`
  *
  * Dos agencias, un asesor y un superadministrador de prueba; el servidor de prueba sube a Storage bajo la
- * carpeta `prueba/`, que se borra al desmontar. Hoy cubre el perfil y el logo (T3, T4); el voucher se añade
- * con T7–T8.
+ * carpeta `prueba/`, que se borra al desmontar. Cubre lo que depende de la base, Storage y el PDF reales:
+ * guardar y leer el perfil, el disparador que limita la fila de la agencia, los permisos de las rutas, las URLs
+ * firmadas, el superadministrador suplantando, y el voucher (caché, envío, anulada, vista previa). Lo que rechaza
+ * el esquema, vaciar campos y la validación de las imágenes se prueban sin BD en `company-profile.js`.
  */
 const {
   comprobar, pedir, entrar, CLAVE,
-  levantarServidor, montarAgencia, montarSuperadmin, ejecutar, WEBP, PNG_DANADO, uniqueDoc, abonoRepartido,
+  levantarServidor, montarAgencia, montarSuperadmin, ejecutar, uniqueDoc, abonoRepartido,
 } = require('./montaje');
 
 const { isDeepStrictEqual } = require('util');
 
 const PREFIJO = 'prueba-vou-';
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
-const GIF = Buffer.from('R0lGODlhAQABAAAAACw=', 'base64');
+const { PNG } = require('./support/images');
 
 const conArchivo = (buffer, tipo, nombre) => {
   const form = new FormData();
@@ -26,7 +27,6 @@ const conImagen = (buffer, tipo, nombre) => {
   form.append('imagen', new Blob([buffer], { type: tipo }), nombre);
   return form;
 };
-const camposDe = (r) => (r.json?.error?.details || []).map(d => d.field).sort();
 
 async function main() {
   console.log('  Montando dos agencias y arrancando el servidor…');
@@ -60,20 +60,6 @@ async function main() {
     && Object.entries(datos).every(([k, v]) => isDeepStrictEqual(leido[k], v)),
     `HTTP ${guardado.status} ${Object.keys(datos).filter(k => !isDeepStrictEqual(leido[k], datos[k])).map(k => `${k}=${JSON.stringify(leido[k])}`).join(' ')}`);
 
-  const malo = await pedir('PATCH', '/company-profile', tokA, {
-    // Un NIT corto: el dígito de verificación ya no se comprueba (a0cafee), la base sí.
-    nit: '12345', colorPrimario: 'rojo', sitioWeb: 'viajes.co',
-    voucherTerminos: Array.from({ length: 16 }, (_, i) => ({ titulo: `C${i}`, texto: 'x' })),
-  });
-  comprobar('NIT sin la base de 9 o 10 dígitos, color, web sin http y 16 cláusulas: 422 con cada campo',
-    malo.status === 422 && ['colorPrimario', 'nit', 'sitioWeb', 'voucherTerminos'].every(c => camposDe(malo).includes(c)),
-    `HTTP ${malo.status} ${camposDe(malo).join(',')}`);
-  comprobar('lo rechazado no se guardó', (await pedir('GET', '/company-profile', tokA)).json?.data?.nit === '900123456-8');
-
-  await pedir('PATCH', '/company-profile', tokA, { direccion: '', voucherTerminos: null });
-  const vaciado = (await pedir('GET', '/company-profile', tokA)).json?.data || {};
-  comprobar('un texto vacío borra el dato y null vuelve a los términos por defecto',
-    vaciado.direccion === null && vaciado.voucherTerminos === null && vaciado.nit === '900123456-8');
   comprobar('B no ve nada de A', (await pedir('GET', '/company-profile', tokB)).json?.data?.nit == null);
 
   // La base, no solo el código: con el rol de la app y la empresa A en contexto, cambiar una columna que no es
@@ -103,20 +89,11 @@ async function main() {
     url && (await fetch(url.replace('/object/sign/', '/object/public/').split('?')[0])).status !== 200);
   comprobar('/branding también trae el logo firmado',
     ((await pedir('GET', '/branding', tokA)).json?.data?.logoUrl || '').includes(`/prueba/${A.id}/`));
-  const gif = await pedir('PUT', '/company-profile/logo', tokA, undefined, { form: conArchivo(GIF, 'image/gif', 'l.gif') });
-  comprobar('un GIF: 422 en el campo logo', gif.status === 422 && camposDe(gif).includes('logo'), `HTTP ${gif.status}`);
   comprobar('B sigue sin logo', (await pedir('GET', '/company-profile', tokB)).json?.data?.logoUrl === null);
 
   // ── 2b. Imágenes propias del voucher (spec 040, corregidas en la 039)
   console.log('\n  Imágenes del voucher');
   const subirA = (ruta, form, tok = tokA) => pedir('PUT', `/company-profile/${ruta}`, tok, undefined, { form });
-  const webpLogo = await pedir('PUT', '/company-profile/logo', tokA, undefined, { form: conArchivo(WEBP, 'image/webp', 'l.webp') });
-  comprobar('un logo WebP: 422 en el campo logo', webpLogo.status === 422 && camposDe(webpLogo).includes('logo'), `HTTP ${webpLogo.status}`);
-  const webpEnc = await subirA('voucher-encabezado', conImagen(WEBP, 'image/webp', 'e.webp'));
-  comprobar('un encabezado WebP: 422 en el campo imagen', webpEnc.status === 422 && camposDe(webpEnc).includes('imagen'), `HTTP ${webpEnc.status}`);
-  const danada = await subirA('voucher-pie-imagen', conImagen(PNG_DANADO, 'image/png', 'p.png'));
-  comprobar('un PNG dañado: 422 en el campo imagen', danada.status === 422 && camposDe(danada).includes('imagen'), `HTTP ${danada.status}`);
-  comprobar('…y el servidor sigue vivo', (await pedir('GET', '/company-profile', tokA)).status === 200);
   comprobar('el asesor no sube un encabezado: 403', (await subirA('voucher-encabezado', conImagen(PNG, 'image/png', 'e.png'), tokAsesor)).status === 403);
   comprobar('el asesor no quita un encabezado: 403', (await pedir('DELETE', '/company-profile/voucher-encabezado', tokAsesor)).status === 403);
   const enc = await subirA('voucher-encabezado', conImagen(PNG, 'image/png', 'e.png'));

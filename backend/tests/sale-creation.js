@@ -117,6 +117,33 @@ async function vender(extra = {}, alcance = { user: { id: 1 }, permissionScope: 
   await vender();
   nada(/sale_drafts/, 'una venta sin borrador no toca los borradores');
 
+  // ── Comisión (revisión 039, H7): el neto lo calcula el servidor y el bruto no pasa de la TA ───
+  const comision = { commissionAgentId: 3, commissionAgentAmount: 100, commissionAgentRetentionPercentage: 10, commissionAgentNetPayment: 999999 };
+  const conComisionista = {
+    'comisionistas.findFirst': () => ({ id: 3 }),
+    raw: (sql) => (sql.includes('SELECT p.status FROM clientes') ? [{ status: 'active' }] : sql.includes('FROM comisionistas') ? [{ deleted_at: null }] : []),
+  };
+  v = await vender(comision, undefined, conComisionista);
+  assert.equal(v.venta.monto_comision_neto, 90, 'el neto lo calcula el servidor, no el que manda el navegador');
+  await falla(() => vender({ ...comision, commissionAgentAmount: 501 }, undefined, conComisionista), 400, 'comisión', 'un bruto mayor que la TA: 400, que deshace la venta');
+
+  // ── Un abono con un método que no existe (H12): 400 antes de escribir nada ───────────────────
+  await falla(() => vender({ payments: [{ amount: 1, method: 999999, allocations: reparto(1) }] }, undefined, { 'metodos_pago.findFirst': () => null }),
+    400, 'no existe', 'un método de pago inexistente: 400');
+  nada(/ventas\.create|cash_receipts|pagos_venta/, 'y no guarda la venta ni el pago');
+
+  // ── Convertir una cotización (H19): solo una aceptada y sin venta, en la misma transacción ───
+  let enlace;
+  const cotizacion = (count) => ({ 'cotizaciones.updateMany': (args) => { enlace = args; return { count }; } });
+  await vender({ quoteId: 8 }, { user: { id: 4 }, permissionScope: 'all' }, cotizacion(1));
+  assert.deepEqual(enlace.where, { id: 8, deleted_at: null, estado: 'aceptada', venta_id: null }, 'solo una aceptada, viva y sin venta');
+  assert.deepEqual(enlace.data, { venta_id: 77 }, 'queda enlazada a la venta nueva');
+  assert.ok(log.indexOf('tx:cotizaciones.updateMany') > log.indexOf('tx:ventas.create') && log.indexOf('tx:cotizaciones.updateMany') < log.indexOf('COMMIT'),
+    'en la transacción de la venta');
+  await falla(() => vender({ quoteId: 8 }, undefined, cotizacion(0)), 409, null, 'sin aceptar, ya convertida o borrada: 409, que deshace la venta');
+  await vender({ quoteId: 8 }, { user: { id: 4 }, permissionScope: 'all', cotizacionesSoloPropias: true }, cotizacion(1));
+  assert.equal(enlace.where.usuario_id, 4, 'con alcance propio en cotizaciones, solo las suyas');
+
   console.log('sale-creation: todo en verde');
 })().catch((err) => {
   console.error(err);

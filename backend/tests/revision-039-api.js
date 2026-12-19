@@ -7,6 +7,9 @@
  * convertir una cotización (H19), más las decisiones del 2026-11-08: comisión (H7), precio por producto (H6), abonos
  * (H9, H16), eliminar ventas (H10), catálogos compartidos (H15) y cambio de rol (H2).
  *
+ * Una cotización sin aceptar y un bruto de comisión mayor que la TA al crear la venta se prueban sin BD en
+ * `sale-creation.js`.
+ *
  * Levanta su propio servidor y solo toca agencias cuyo slug empieza por `prueba-rev039-`.
  */
 const { PrismaClient } = require('@prisma/client');
@@ -148,10 +151,6 @@ async function main() {
   comprobar('convertirla otra vez: 409', (await pedir('POST', '/sales', tokA, ventaMinima(cliA.id, { quoteId: q1 }))).status === 409);
   comprobar('…y no se creó otra venta', (await ventasDeA()) === antes);
 
-  const borrador = (await pedir('POST', '/quotes', tokA, cotizacionMinima())).json?.data?.id;
-  comprobar('una sin aceptar: 409', (await pedir('POST', '/sales', tokA, ventaMinima(cliA.id, { quoteId: borrador }))).status === 409);
-  comprobar('…y tampoco crea venta', (await ventasDeA()) === antes);
-
   await crearUsuario(tokA, A.slug, 'asesor');
   const tokAsesor = await entrar(`${A.slug}-asesor@prueba.local`);
   const cliAsesor = (await pedir('POST', '/clients', tokAsesor, { firstName: 'Cliente', lastName: 'Asesor', docType: 'CC', docNumber: '959000003' })).json?.data;
@@ -221,9 +220,6 @@ async function main() {
   }));
   const idCom = conComision.json?.data?.id;
   comprobar('el neto lo calcula el servidor', (await admin.ventas.findUnique({ where: { id: idCom } })).monto_comision_neto === 90, `HTTP ${conComision.status}`);
-  antes = await ventasDeA();
-  comprobar('un bruto mayor que la TA: 400', (await pedir('POST', '/sales', tokA, ventaMinima(cliA.id, { commissionAgentId: agente.id, commissionAgentAmount: 501 }))).status === 400);
-  comprobar('…y no crea la venta', (await ventasDeA()) === antes);
   comprobar('al editar también se recalcula', (await pedir('PUT', `/sales/${idCom}`, tokA, { commissionAgentAmount: 200, commissionAgentRetentionPercentage: 50, commissionAgentNetPayment: 5 })).status === 200
     && (await admin.ventas.findUnique({ where: { id: idCom } })).monto_comision_neto === 100);
   comprobar('al editar, un bruto mayor que la TA: 400', (await pedir('PUT', `/sales/${idCom}`, tokA, { commissionAgentAmount: 501 })).status === 400);

@@ -2,8 +2,10 @@
 /**
  * Corregir los servicios de una venta (spec 045), por la API real. `pnpm test:correccion-venta-api`
  *
- * Alcance del permiso nuevo, venta anulada, dinero (total y comisión), check-in bloqueado, pasajeros,
- * asientos por tramo, revisada que se desmarca, concurrencia (409), paquetes, historial y RLS.
+ * Alcance del permiso nuevo, dinero contra lo abonado de verdad, check-in bloqueado, pasajeros, asientos por
+ * tramo, revisada que se desmarca, concurrencia con el disparador de `version` (409), paquetes, historial y RLS.
+ * Sin cambios, la comisión, la venta anulada y el orden de `correctLine` se prueban sin BD en
+ * `sale-correction-flow.js`.
  * El check-in de un tramo se marca y se devuelve a pendiente directamente en la base (`admin`): lo
  * que se prueba es la corrección, no la pantalla de vuelos.
  *
@@ -90,10 +92,6 @@ async function main() {
   comprobar('4. corregir la fecha del tramo 2: 200 y changed', p4.status === 200 && p4.json?.data?.changed === true, `HTTP ${p4.status} ${JSON.stringify(p4.json?.error || '')}`);
   const historial = (await pedir('GET', `/sales/${vA.ventaId}/corrections`, tokAsesor)).json?.data || [];
   comprobar('4. una entrada de historial con outboundStops.0.time', historial.length === 1 && historial[0].changes.some(c => c.campo === 'outboundStops.0.time'), JSON.stringify(historial));
-  const reabierto = (await abrir(tokAsesor, vA.ventaId, tA)).json?.data;
-  const p5 = await guardar(tokAsesor, vA.ventaId, tA, reabierto.version, reabierto.item);
-  comprobar('5. guardar sin cambios: changed false', p5.status === 200 && p5.json?.data?.changed === false, `HTTP ${p5.status} ${JSON.stringify(p5.json)}`);
-  comprobar('5. …y sin historial nuevo', ((await pedir('GET', `/sales/${vA.ventaId}/corrections`, tokAsesor)).json?.data || []).length === 1);
 
   console.log('\n  Check-in bloqueado');
   const vC = await crear(tokAdmin, { ticketData: [tiquete()] });
@@ -114,18 +112,10 @@ async function main() {
   comprobar('6. …el tramo conserva su id y sus documentos', JSON.stringify(tramo1?.checkin_docs) === JSON.stringify(['/uploads/doc-045.pdf']));
 
   console.log('\n  Dinero');
-  let a = (await abrir(tokAdmin, vA.ventaId, tA)).json.data;
   const cabeceraAntes = await admin.ventas.findUnique({ where: { id: vA.ventaId } });
-  await admin.ventas.update({ where: { id: vA.ventaId }, data: { monto_comision_bruto: cabeceraAntes.ta_total - 10 } });
-  a = (await abrir(tokAdmin, vA.ventaId, tA)).json.data;
-  const p8 = await guardar(tokAdmin, vA.ventaId, tA, a.version, { ...a.item, ta: a.item.ta - 1000 });
-  const cabecera8 = await admin.ventas.findUnique({ where: { id: vA.ventaId } });
-  comprobar('8. TA por debajo de la comisión: 400', p8.status === 400, `HTTP ${p8.status} ${JSON.stringify(p8.json?.error || '')}`);
-  comprobar('8. …y la venta no cambia', cabecera8.monto_total === cabeceraAntes.monto_total && cabecera8.ta_total === cabeceraAntes.ta_total);
-  await admin.ventas.update({ where: { id: vA.ventaId }, data: { monto_comision_bruto: 0 } });
   // El hotel de la venta vale 359.500: con 600.000 abonados, bajar el tiquete a 1 deja el total por debajo de lo pagado.
   await preparar('abono hasta 600.000', pedir('POST', `/sales/${vA.ventaId}/payments`, tokAdmin, await abonoRepartido(vA.ventaId, tokAdmin, 400000)));
-  a = (await abrir(tokAdmin, vA.ventaId, tA)).json.data;
+  let a = (await abrir(tokAdmin, vA.ventaId, tA)).json.data;
   const p9 = await guardar(tokAdmin, vA.ventaId, tA, a.version, { ...a.item, supplierCost: 1, ta: 0 }); // el costo tiene que ser > 0
   comprobar('9. total por debajo de lo abonado: 400', p9.status === 400, `HTTP ${p9.status} ${JSON.stringify(p9.json?.error || '')}`);
   const lineaAntes = await admin.detalle_venta.findUnique({ where: { id: tA } });
@@ -240,13 +230,7 @@ async function main() {
   comprobar('21. …escribir un vuelo de 2 caracteres: 422 en su campo',
     p21c.status === 422 && (p21c.json?.error?.details || []).some(d => d.field === 'item.legs.0.flightNumber'), `HTTP ${p21c.status} ${JSON.stringify(p21c.json?.error)}`);
 
-  console.log('\n  Venta anulada, historial y otra agencia');
-  const vN = await crear(tokAdmin, { restaurantData: [{ reservationName: 'Anulada', peopleCount: 2, supplierCost: 1000, ta: 500 }] });
-  const n = (await abrir(tokAdmin, vN.ventaId, linea(vN, 'restaurant'))).json.data;
-  await pedir('POST', `/sales/${vN.ventaId}/cancellation`, tokAdmin, { reason: 'Prueba de la spec 045' });
-  comprobar('13. abrir la corrección de una venta anulada: 400', (await abrir(tokAdmin, vN.ventaId, linea(vN, 'restaurant'))).status === 400);
-  const p13 = await guardar(tokAdmin, vN.ventaId, linea(vN, 'restaurant'), n.version + 1, n.item);
-  comprobar('13. …ni guardarla: 400 o 409', [400, 409].includes(p13.status), `HTTP ${p13.status}`);
+  console.log('\n  Historial y otra agencia');
   comprobar('14. el asesor ve el historial de su venta', ((await pedir('GET', `/sales/${vA.ventaId}/corrections`, tokAsesor)).json?.data || []).length >= 1);
   comprobar('15. otra agencia no abre la corrección: 404', (await abrir(tokAdminB, vA.ventaId, tA)).status === 404);
   comprobar('15. …ni la guarda: 404', (await guardar(tokAdminB, vA.ventaId, tA, 1, item)).status === 404);

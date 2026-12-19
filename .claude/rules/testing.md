@@ -9,8 +9,8 @@ paths:
 
 - No ejecutes pruebas por rutina: elige la comprobación más pequeña que cubra el cambio, no repitas una ya hecha sin motivo y no afirmes resultados que no observaste. Cambios solo de documentación, comentarios o textos sin lógica no llevan pruebas.
 - Ejecuta desde `backend/` o `frontend/`, nunca desde la raíz. Qué cubre cada suite: `backend/tests/README.md` y `frontend/tests/README.md`.
-- **Sin permiso** (no tocan BD ni levantan servicios): `pnpm build` y todas las `test:*` del frontend (jsdom); en el backend, `check:prisma`, `test:validaciones`, `test:reglas-espejo`, `test:voucher-plantilla`, `test:correccion-venta`, `test:sale-wizard`, `test:sale-drafts`, `test:deactivation-guards`, `test:payment-allocations`, `test:quote-filters`, `test:roles-schema`, `test:previous-period`, `test:ranking` y `test:local-setup`.
-- **Pruebas nuevas, sin BD.** Al modificar un módulo cuyas pruebas corren contra la BD, la lógica que tocas pasa a probarse con datos de mentira, en una suite que no necesita permiso: se sustituye `config/db` por una base de mentira que anota las consultas y responde lo que pide cada caso. El patrón está en `tests/deactivation-guards.js`; cuando lo necesite una segunda suite, se extrae a un módulo compartido en `tests/`. Las pruebas de ese módulo que ya cubra la suite nueva se quitan de la suite con BD. En la BD queda solo lo que una base de mentira no puede probar: RLS y aislamiento entre agencias, funciones SQL y disparadores, migraciones, restricciones y la concurrencia real entre transacciones.
+- **Sin permiso** (no tocan BD ni levantan servicios): `pnpm build` y todas las `test:*` del frontend (jsdom); en el backend, `check:prisma`, `test:validaciones`, `test:reglas-espejo`, `test:voucher-plantilla`, `test:correccion-venta`, `test:sale-wizard`, `test:sale-drafts`, `test:deactivation-guards`, `test:commission-agents`, `test:client-destinations`, `test:sale-creation`, `test:baggage-catalog`, `test:quote-images`, `test:company-profile`, `test:sale-correction-flow`, `test:payment-allocations`, `test:quote-filters`, `test:roles-schema`, `test:previous-period`, `test:ranking` y `test:local-setup`.
+- **Pruebas nuevas, sin BD.** Al modificar un módulo cuyas pruebas corren contra la BD, la lógica que tocas pasa a probarse con datos de mentira, en una suite que no necesita permiso: se sustituye `config/db` por la base de mentira compartida de `tests/support/fakeDb.js`, que anota las consultas y responde lo que pide cada caso (Storage, el inquilino y los middlewares se simulan igual, con `tests/support/`). Las pruebas de ese módulo que ya cubra la suite nueva se quitan de la suite con BD. En la BD queda solo lo que una base de mentira no puede probar: RLS y aislamiento entre agencias, funciones SQL y disparadores, migraciones, restricciones y la concurrencia real entre transacciones.
 - **Con permiso expreso**: el resto de suites del backend (BD local en Docker, spec 038; se niegan si la base o Storage no son locales), `db:seed:*`, `db:generate`, `prisma migrate status/deploy`, Prisma Studio, levantar servidores o abrir el navegador.
 
 ## Qué correr según el cambio
@@ -20,26 +20,26 @@ paths:
 | Consultas Prisma | `check:prisma` | |
 | Reglas de datos de persona (`datosPersona`) | `test:validaciones`, `test:reglas-espejo` | |
 | Multitenencia, RLS, autenticación o permisos | | `test:aislamiento`, `test:aislamiento-api` |
-| Alta de agencia, suplantación, paquetes o convertir cotización (revisión 039) | | `test:revision-039` |
-| Módulos/acciones de permisos o guardar un rol | `test:roles-schema` | `test:roles-api` |
-| Voucher o PDF (plantillas, secciones, imágenes) | `test:voucher-plantilla` | `test:voucher` (perfil y logo) |
-| Corregir servicios de una venta (045) | `test:correccion-venta` | `test:correccion-venta-api` |
+| Alta de agencia, suplantación, paquetes o convertir cotización (revisión 039) | `test:sale-creation` (comisión, método de pago, convertir cotización) | `test:revision-039` |
+| Módulos/acciones de permisos o guardar un rol | `test:roles-schema` | |
+| Voucher o PDF (plantillas, secciones, imágenes) | `test:voucher-plantilla` | `test:voucher` |
+| Perfil de la empresa, logo o imágenes del voucher | `test:company-profile` | `test:voucher` |
+| Corregir servicios de una venta (045) | `test:correccion-venta`, `test:sale-correction-flow` | `test:correccion-venta-api` |
 | Validación del asistente de venta | `test:sale-wizard` | |
-| Venta con fecha anterior (047) | | `test:venta-fecha-anterior` |
-| Borradores de venta (068): servicio, rutas o `draftId` en `createSale` | `test:sale-drafts` | `test:sale-drafts-api` |
+| Crear una venta (`createSale`): IVA por línea (041), fecha anterior (047), comisión | `test:sale-creation` | `test:venta-fecha-anterior` (fecha anterior) |
+| Borradores de venta (068): servicio, rutas o `draftId` en `createSale` | `test:sale-drafts`, `test:sale-creation` | `test:sale-drafts-api` |
 | Reparto de abonos (069): reglas, cobro, alta o corrección | `test:payment-allocations`; frontend `test:payment-allocation-rules` | `test:revision-039`, `test:correccion-venta-api`, `test:aislamiento-api` |
 | Saldos, préstamos entre ventas y devoluciones (071): las funciones de la migración, el servicio o la API | | `test:balances` (las funciones, directo contra la base, sin servidor), `test:prestamos-api`, `test:revision-039`, `test:correccion-venta-api`, `test:aislamiento`, `test:aislamiento-api` |
 | Corregir un abono ya aplicado (074): revertir una aplicación, o `GET /sales/:id`/`/payments` | | `test:correccion-abonos-api`, `test:prestamos-api`, `test:revision-039`, `test:correccion-venta-api` |
 | Desactivar cliente o deudor, dar de baja un comisionista, borrar una cotización, o el cliente/comisionista de una venta (075) | `test:deactivation-guards` | |
 | Copia local del asistente de venta (`saleDraftStorage.ts`) | `test:sale-draft-storage` | |
-| IVA opcional (041) | | `test:iva-opcional` |
 | Filtros de ventas o cartera | | `test:ventas-filtros` |
-| Catálogo de Equipaje, aerolínea o plan de equipaje de un paquete, o borrar un catálogo de Configuración | | `test:baggage-api` |
+| Catálogo de Equipaje, aerolínea o plan de equipaje de un paquete, o borrar un catálogo de Configuración | `test:baggage-catalog` | `test:baggage-api` |
 | Vuelos y check-in | | `test:vuelos-api`; con la ventana «crítico» o avisos, `test:notificaciones` |
-| Comisionistas (listado, liquidaciones, panel) | frontend `test:agent-panel-edit` | `test:comisionistas-api` |
-| Destinos de clientes | | `test:clientes-destinos` |
+| Comisionistas (listado, liquidaciones, panel) | `test:commission-agents`; frontend `test:agent-panel-edit` | `test:comisionistas-api` |
+| Destinos de clientes | `test:client-destinations` | `test:clientes-destinos` |
 | Límite de usuarios | | `test:limite-usuarios` |
-| Imágenes de cotización | | `test:cotizacion-imagenes` |
+| Imágenes de cotización | `test:quote-images` | `test:cotizacion-imagenes` |
 | Filtros de cotizaciones | `test:quote-filters`; frontend `test:quotes-hook` | `test:quote-filters-api` |
 | «Por cobrar» del dashboard (070) | | `test:credit-breakdown-api` |
 | Informe de Estadísticas (053) | `test:previous-period`, `test:ranking`; frontend `test:period-report` | `test:estadisticas-api` |

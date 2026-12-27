@@ -1,6 +1,6 @@
 # Spec 071 — Saldos, préstamos entre clientes y devoluciones
 
-**Estado: implementada (rama `feat-luna`, llegó a `feat-bayrol` con el merge); el préstamo desde la T.A (2026-12-15) está implementado y verificado contra la base local, pendiente de revisión en pantalla.** · **Reemplaza el diseño anterior «saldo a favor del cliente»** (aprobado el 2026-12-11 y ya superado: el saldo ya no pertenece al cliente ni existe saldo a favor). · **Toca la base compartida:** sí (tablas nuevas y cambios en `pagos_venta`) · **Rama:** `feat-luna` · **Relacionadas:** 069 (reparto por servicio, cuya regla de cuadre cambia aquí), 070 (por cobrar), 045 (corrección de servicios).
+**Estado: completada, con el préstamo desde la T.A (2026-12-15); en producción y revisada en pantalla por el usuario (2026-12-27).** · **Reemplaza el diseño anterior «saldo a favor del cliente»** (aprobado el 2026-12-11 y ya superado: el saldo ya no pertenece al cliente ni existe saldo a favor). · **Toca la base compartida:** sí (tablas nuevas y cambios en `pagos_venta`) · **Rama:** `feat-luna` · **Relacionadas:** 069 (reparto por servicio, cuya regla de cuadre cambia aquí), 070 (por cobrar), 045 (corrección de servicios).
 
 ## Qué y por qué
 

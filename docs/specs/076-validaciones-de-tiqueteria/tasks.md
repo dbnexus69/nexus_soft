@@ -23,7 +23,8 @@
 
 ## Resultado
 
-- Base local: migración `20261226120000_aerolineas_status` aplicada y cliente de Prisma regenerado. Producción sin tocar.
+- Base local: migración `20261226120000_aerolineas_status` aplicada y cliente de Prisma regenerado.
+- Producción (2026-12-27): las dos migraciones aplicadas y el código desplegado; el usuario revisó un tiquete con un tramo sin fechas y su voucher.
 - Sin base de datos, en verde: `test:ticket-validation` (backend, mock), `test:ticket-rules-mirror`, `test:reglas-espejo`, `test:validaciones`, `test:sale-wizard` (contrato actualizado a ids y tiquete de 6 a 16), `test:sale-creation`, `test:correccion-venta` (stub de `planEquipajeId` ahora acepta ids), `test:sale-correction-flow`, `test:payment-allocations`, `test:deactivation-guards`, `test:sale-drafts`, `check:prisma`; en frontend, `test:ticket-validation` (85 casos), `test:sale-draft-storage`, `test:payment-allocation-rules`, y `pnpm build`.
 - Corregido durante la verificación: los tramos con solo ids no se guardaban (la escritura exigía el código de texto del aeropuerto); la columna de texto `origen`/`destino` del tiquete sale ahora del id.
 - No verificado: la pantalla (asistente y Configuración) en el navegador, y la corrección de una venta antigua (045), que no rellena el cliente del pasajero: hay que volver a elegirlo (P2).

@@ -103,7 +103,7 @@ el campo afectado.
 
 ## Puntos abiertos
 
-**P1. «Desactivar» una aerolínea.** La tabla `aerolineas` no tiene columna de estado: no se puede exigir que no esté
+**P1. «Desactivar» una aerolínea.** *Resuelto: opción (a), implementada (`tasks.md`, T1, T7 y T8).* La tabla `aerolineas` no tiene columna de estado: no se puede exigir que no esté
 desactivada sin añadirla. Opciones: (a) añadir `status` a `aerolineas` con una migración nueva, y un control en su
 pantalla de catálogo; (b) no exigir estado a las aerolíneas por ahora. Recomiendo (a). La migración necesita aprobación
 expresa para aplicarla, y el control de pantalla queda fuera de esta spec si se elige (b). Hasta decidir, la regla de

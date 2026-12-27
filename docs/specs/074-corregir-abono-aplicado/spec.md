@@ -1,6 +1,6 @@
 # Spec 074 — Corregir un abono ya aplicado
 
-**Estado: implementada y verificada con `test:correccion-abonos-api` contra la base local (2026-12-15); sin confirmar `test:prestamos-api`/`test:revision-039`/`test:correccion-venta-api` ni revisión en pantalla (`tasks.md`, T9).** · **Toca la base compartida:** sí (migración: tres columnas de auditoría en `pagos_venta`, aplicada) · **Rama:** `feat-bayrol` · **Relacionadas:** 069 (reparto de abonos), 071 (saldos, préstamos y devoluciones), 072 (pagos detallados por proveedor), 073 (cobro con reposición automática de un préstamo)
+**Estado: completada (2026-12-16), con las pruebas en verde; en producción y revisada en pantalla por el usuario (2026-12-27).** · **Toca la base compartida:** sí (migración: tres columnas de auditoría en `pagos_venta`, aplicada en local y en producción) · **Rama:** `feat-bayrol` · **Relacionadas:** 069 (reparto de abonos), 071 (saldos, préstamos y devoluciones), 072 (pagos detallados por proveedor), 073 (cobro con reposición automática de un préstamo)
 
 ## Qué y por qué
 

@@ -1,6 +1,6 @@
 # Spec 073 — Cobro con reposición automática de un préstamo recibido
 
-**Estado: diseño aprobado por el usuario (2026-12-15), sin implementar.** · **Toca la base compartida:** no (reutiliza `registerPayment` y `registrarDevolucion`, sin tablas ni columnas nuevas) · **Rama:** `feat-bayrol` · **Relacionadas:** 071 (saldos, préstamos y devoluciones), 072 (pagos detallados por proveedor)
+**Estado: completada (2026-12-15), revisada en pantalla el 2026-12-16 y en producción (2026-12-27).** · **Toca la base compartida:** no (reutiliza `registerPayment` y `registrarDevolucion`, sin tablas ni columnas nuevas) · **Rama:** `feat-bayrol` · **Relacionadas:** 071 (saldos, préstamos y devoluciones), 072 (pagos detallados por proveedor)
 
 ## Qué y por qué
 

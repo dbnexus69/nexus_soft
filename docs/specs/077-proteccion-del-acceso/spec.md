@@ -1,6 +1,6 @@
 # 077 — Protección del acceso: límite por cuenta y servidor solo a través de Vercel
 
-**Estado:** en curso (2026-12-27): las tres entregas en producción (2026-12-27); falta probar con una cuenta real que restablecer la contraseña quita la espera (T23) · **Rama:** `feat-bayrol` · **Toca la base compartida:** sí, una tabla nueva · **Relacionadas:** 032 (despliegue), 035 (cookie y proxy), 036 (`/api/v1`)
+**Estado:** completada (2026-12-27): las tres entregas en producción; el usuario confirmó con una cuenta de prueba la espera y que restablecer la contraseña la quita · **Rama:** `feat-bayrol` · **Toca la base compartida:** sí, una tabla nueva · **Relacionadas:** 032 (despliegue), 035 (cookie y proxy), 036 (`/api/v1`)
 
 ## Por qué
 

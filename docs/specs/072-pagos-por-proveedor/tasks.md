@@ -4,7 +4,7 @@
 - [x] T2 Frontend: `utils/paymentAllocation.ts` (`suppliersOf`, `linesOfSupplier`, `onlySupplier`), «Pagar a» en `PaymentAllocationEditor.tsx` (`bySupplier`) y `payments/PaymentList.tsx` en el detalle de la venta y en «Abonos registrados». `pnpm build` y `test:payment-allocation-rules` correctos.
 - [x] T3 `GET /sales/323` y `/sales/323/payments` devuelven el mismo pago (método «Transferencia», referencia, `source: ingreso`, proveedor «Accor» con su ruta) y `/payment-lines` trae `supplierId` (2026-12-14).
 - [x] T4 `test:prestamos-api` y `test:revision-039` en verde (2026-12-14).
-- [ ] T5 Revisión en pantalla del detalle de la venta y de «Abonos».
+- [x] T5 Revisión en pantalla del detalle de la venta y de «Abonos» (el usuario, en producción, 2026-12-27).
 - [x] T6 (2026-12-15) Origen «Préstamo de la T.A» en cada pago: `source: 'prestamo_ta'` en `paymentResponse` y su etiqueta en `PaymentList.tsx`. Depende de la 071 T11 y T12.
 
 ## Revisión de código (2026-12-14)

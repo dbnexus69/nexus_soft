@@ -1,6 +1,6 @@
 # Spec 072 — Pagos detallados y abonos por proveedor
 
-**Estado: implementada (2026-12-14), pendiente de revisión en pantalla.** · **Toca la base compartida:** no (solo lectura) · **Rama:** `feat-bayrol` · **Relacionadas:** 069 (reparto de abonos), 071 (saldos, préstamos y devoluciones)
+**Estado: completada (2026-12-14); en producción y revisada en pantalla por el usuario (2026-12-27).** · **Toca la base compartida:** no (solo lectura) · **Rama:** `feat-bayrol` · **Relacionadas:** 069 (reparto de abonos), 071 (saldos, préstamos y devoluciones)
 
 ## Qué y por qué
 

@@ -36,3 +36,6 @@ services:
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
+      # La misma clave que en Vercel (spec 077); admite varias separadas por comas para cambiarla sin corte.
+      - key: ORIGIN_SECRET
+        sync: false

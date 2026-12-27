@@ -62,5 +62,7 @@ jobs:
         working-directory: backend
       - run: pnpm test:voucher-plantilla
         working-directory: backend
+      - run: pnpm test:origin-guard
+        working-directory: backend
       - run: pnpm test:reglas-espejo
         working-directory: backend

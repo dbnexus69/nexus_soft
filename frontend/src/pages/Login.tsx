@@ -1,11 +1,31 @@
 import { useState, useEffect } from 'react';
 import { REQUISITOS_CONTRASENA } from '../utils/contrasena';
 import { useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Loader2, ChevronRight, Info, ArrowLeft, Check, X, Mail, Lock, ShieldCheck } from 'lucide-react';
+import { Loader2, ChevronRight, Info, ArrowLeft, Check, X, Mail, Lock, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
-import { Input, FormField } from '../components/ui/Form';
+import { AuthField } from '../components/auth/AuthField';
 import { forgotPassword, verifyCode, resetPassword } from '../api/auth';
+
+const EMAIL_MAX = 180;
+const RESEND_WAIT_MS = 60_000;
+
+type Notice = { tone: 'error' | 'success' | 'info'; text: string };
+
+const NOTICE_STYLES = {
+  error: { box: 'bg-rose-50 border-rose-200 text-rose-800', Icon: X },
+  success: { box: 'bg-emerald-50 border-emerald-200 text-emerald-800', Icon: Check },
+  info: { box: 'bg-slate-50 border-slate-200 text-slate-700', Icon: Info },
+};
+
+function NoticeBox({ tone, text }: Notice) {
+  const { box, Icon } = NOTICE_STYLES[tone];
+  return (
+    <div className={`mb-5 flex items-start gap-2 rounded-2xl border px-4 py-3 text-sm ${box}`}>
+      <Icon size={16} className="mt-0.5 flex-shrink-0" aria-hidden="true" />
+      <p>{text}</p>
+    </div>
+  );
+}
 
 export default function Login() {
   const navigate = useNavigate();
@@ -14,20 +34,7 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
 
-  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-
-  const { isDarkMode } = useTheme();
-
-  useEffect(() => {
-    // Force light mode on login page
-    document.documentElement.classList.remove('dark');
-    return () => {
-      if (isDarkMode) {
-        document.documentElement.classList.add('dark');
-      }
-    };
-  }, [isDarkMode]);
 
   // Password Recovery States
   const [view, setView] = useState<'login' | 'forgot' | 'verify' | 'reset'>('login');
@@ -35,49 +42,58 @@ export default function Login() {
   const [code, setCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [showNewPassword, setShowNewPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  
-  // Toast States
-  const [showSuccess, setShowSuccess] = useState(false);
-  const [successMessage, setSuccessMessage] = useState('');
-  const [showErrorToast, setShowErrorToast] = useState(false);
-  const [errorToastMessage, setErrorToastMessage] = useState('');
+
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [isResending, setIsResending] = useState(false);
+  // Hasta cuándo no se puede volver a pedir un código, por correo.
+  const [resendAt, setResendAt] = useState<Record<string, number>>({});
+  const [now, setNow] = useState(Date.now);
 
   // Live Password Validation Criteria
   const passwordCriteria = REQUISITOS_CONTRASENA.map((r) => ({ label: r.etiqueta, met: r.cumple(newPassword) }));
   const allCriteriaMet = passwordCriteria.every(c => c.met);
 
-  // Email Validation (valid format and max 40 characters)
+  // El largo máximo es el del servidor (`auth.schema.js`): con uno menor, quien tiene un correo largo entraba
+  // pero no podía recuperar su contraseña.
   const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-  const isEmailValid = emailRegex.test(resetEmail) && resetEmail.length <= 40;
+  const isEmailValid = emailRegex.test(resetEmail) && resetEmail.length <= EMAIL_MAX;
 
-  const triggerSuccessToast = (msg: string) => {
-    setSuccessMessage(msg);
-    setShowSuccess(true);
-    setTimeout(() => {
-      setShowSuccess(false);
-    }, 4000);
+  const emailKey = resetEmail.trim().toLowerCase();
+  const waitSeconds = Math.max(0, Math.ceil(((resendAt[emailKey] ?? 0) - now) / 1000));
+  const isCounting = Object.values(resendAt).some(deadline => deadline > now);
+
+  useEffect(() => {
+    if (!isCounting) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [isCounting]);
+
+  const showError = (text: string) => setNotice({ tone: 'error', text });
+
+  const goTo = (next: typeof view) => {
+    setNotice(null);
+    setView(next);
   };
 
-  const triggerErrorToast = (msg: string) => {
-    setErrorToastMessage(msg);
-    setShowErrorToast(true);
-    setTimeout(() => {
-      setShowErrorToast(false);
-    }, 4000);
+  const sendCode = async () => {
+    await forgotPassword(resetEmail);
+    const sentAt = Date.now();
+    setNow(sentAt);
+    setResendAt(current => ({ ...current, [emailKey]: sentAt + RESEND_WAIT_MS }));
+    setNotice({ tone: 'info', text: 'Si el correo está registrado, te enviamos un código. Vence en 15 minutos.' });
   };
 
   // Si se llegó aquí porque la sesión caducó, se dice: si no, parece un fallo.
   useEffect(() => {
     if (avisoSesion) {
-      triggerErrorToast(avisoSesion);
+      setNotice({ tone: 'info', text: avisoSesion });
       limpiarAvisoSesion();
     }
   }, [avisoSesion]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setNotice(null);
     setIsLoading(true);
 
     const result = await login(email, password, rememberMe);
@@ -87,39 +103,50 @@ export default function Login() {
     if (result.success) {
       navigate('/');
     } else {
-      triggerErrorToast(result.error || 'Credenciales incorrectas. Intenta de nuevo.');
+      showError(result.error || 'Credenciales incorrectas. Intenta de nuevo.');
     }
   };
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isEmailValid) return;
+    if (!isEmailValid || waitSeconds > 0) return;
+    setNotice(null);
     setIsLoading(true);
     try {
-      await forgotPassword(resetEmail);
-      triggerSuccessToast('Código enviado. Revisa tu bandeja de entrada.');
-      setTimeout(() => {
-        setView('verify');
-      }, 1500);
+      await sendCode();
+      setView('verify');
     } catch (err: any) {
-      triggerErrorToast(err?.response?.data?.error?.message || err?.message || 'Error al enviar el código de recuperación.');
+      showError(err?.response?.data?.error?.message || 'Error al enviar el código de recuperación.');
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleResendCode = async () => {
+    setNotice(null);
+    setIsResending(true);
+    try {
+      await sendCode();
+      // El código anterior deja de valer.
+      setCode('');
+    } catch (err: any) {
+      showError(err?.response?.data?.error?.message || 'Error al enviar el código de recuperación.');
+    } finally {
+      setIsResending(false);
     }
   };
 
   const handleVerifyCode = async (e: React.FormEvent) => {
     e.preventDefault();
     if (code.length !== 6) return;
+    setNotice(null);
     setIsLoading(true);
     try {
       await verifyCode(resetEmail, code);
-      triggerSuccessToast('Código verificado correctamente.');
-      setTimeout(() => {
-        setView('reset');
-      }, 1500);
+      setNotice({ tone: 'success', text: 'Código verificado correctamente.' });
+      setView('reset');
     } catch (err: any) {
-      triggerErrorToast(err?.response?.data?.error?.message || err?.message || 'Código incorrecto o expirado.');
+      showError(err?.response?.data?.error?.message || 'Código incorrecto o expirado.');
     } finally {
       setIsLoading(false);
     }
@@ -128,27 +155,25 @@ export default function Login() {
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!allCriteriaMet) return;
-    setConfirmPassword('');
+    setNotice(null);
 
     if (newPassword !== confirmPassword) {
-      triggerErrorToast('Las contraseñas no coinciden.');
+      showError('Las contraseñas no coinciden.');
       return;
     }
 
     setIsLoading(true);
     try {
       await resetPassword(resetEmail, code, newPassword);
-      triggerSuccessToast('Contraseña restablecida con éxito. Redirigiendo...');
+      setNotice({ tone: 'success', text: 'Contraseña restablecida con éxito.' });
       setEmail(resetEmail);
-      setTimeout(() => {
-        setView('login');
-        setResetEmail('');
-        setCode('');
-        setNewPassword('');
-        setConfirmPassword('');
-      }, 2000);
+      setView('login');
+      setResetEmail('');
+      setCode('');
+      setNewPassword('');
+      setConfirmPassword('');
     } catch (err: any) {
-      triggerErrorToast(err?.response?.data?.error?.message || err?.message || 'Error al restablecer la contraseña.');
+      showError(err?.response?.data?.error?.message || 'Error al restablecer la contraseña.');
     } finally {
       setIsLoading(false);
     }
@@ -156,32 +181,6 @@ export default function Login() {
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-[#f8fafc] dark:bg-[#090b11] overflow-x-hidden font-body text-slate-800 dark:text-slate-200">
-      {/* Toast de Éxito Flotante */}
-      {showSuccess && (
-        <div className="fixed top-6 right-6 z-[200] bg-emerald-50/95 dark:bg-emerald-950/95 backdrop-blur-md border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 px-6 py-4 rounded-2xl shadow-2xl flex items-center gap-3 animate-slide-in-right">
-          <div className="bg-emerald-500 text-white rounded-full p-1.5 flex-shrink-0">
-            <Check size={16} className="stroke-[3px]" />
-          </div>
-          <div>
-            <p className="font-bold text-sm">Operación Exitosa</p>
-            <p className="text-xs opacity-90">{successMessage}</p>
-          </div>
-        </div>
-      )}
-
-      {/* Toast de Error/Advertencia Flotante */}
-      {showErrorToast && (
-        <div className="fixed top-6 right-6 z-[200] bg-rose-50/95 dark:bg-rose-950/95 backdrop-blur-md border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 px-6 py-4 rounded-2xl shadow-2xl flex items-center gap-3 animate-slide-in-right">
-          <div className="bg-rose-500 text-white rounded-full p-1.5 flex-shrink-0">
-            <X size={16} className="stroke-[3px]" />
-          </div>
-          <div>
-            <p className="font-bold text-sm">Error</p>
-            <p className="text-xs opacity-90">{errorToastMessage}</p>
-          </div>
-        </div>
-      )}
-
       {/* PANEL IZQUIERDO: Formularios */}
       <div className="flex-1 flex items-center justify-center p-6 md:p-12 lg:p-16 z-20">
         <div className="w-full max-w-md space-y-8">
@@ -205,57 +204,42 @@ export default function Login() {
             <p className="text-slate-500 dark:text-slate-400 text-sm mt-2">
               {view === 'login' && 'Ingresa tus credenciales para acceder a la suite.'}
               {view === 'forgot' && 'Ingresa tu correo para recibir un código de recuperación.'}
-              {view === 'verify' && 'Ingresa el código de 6 dígitos enviado a tu correo.'}
+              {view === 'verify' && 'Ingresa el código de 6 dígitos que llega por correo.'}
               {view === 'reset' && 'Define y confirma tu nueva contraseña de acceso.'}
             </p>
           </div>
 
+          <div>
+          {/* Las regiones vivas están siempre en el DOM: un lector no anuncia la que nace ya con texto. */}
+          <div role="alert">{notice?.tone === 'error' && <NoticeBox {...notice} />}</div>
+          <div role="status">{notice && notice.tone !== 'error' && <NoticeBox {...notice} />}</div>
+
           {/* VISTA: LOGIN PREDETERMINADO */}
           {view === 'login' && (
             <form onSubmit={handleSubmit} className="space-y-5">
-              <FormField label="Correo electrónico" className="mb-0">
-                <div className="relative group font-body">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-primary transition-colors z-10">
-                    <Mail size={18} />
-                  </span>
-                  <Input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={e => setEmail(e.target.value)}
-                    placeholder="usuario@nexus.com"
-                    disabled={isLoading}
-                    autoComplete="email"
-                    className="pl-12 pr-4 py-3 bg-white dark:bg-[#131524] border border-slate-200 dark:border-slate-800 rounded-2xl text-sm transition-all focus:border-primary focus:ring-4 focus:ring-primary/10 w-full"
-                  />
-                </div>
-              </FormField>
+              <AuthField
+                label="Correo electrónico"
+                icon={Mail}
+                type="email"
+                required
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+                placeholder="usuario@nexus.com"
+                disabled={isLoading}
+                autoComplete="email"
+              />
 
-              <FormField label="Contraseña" className="mb-0">
-                <div className="relative group font-body">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-primary transition-colors z-10">
-                    <Lock size={18} />
-                  </span>
-                  <Input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    value={password}
-                    onChange={e => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    disabled={isLoading}
-                    autoComplete="current-password"
-                    className="pl-12 pr-12 py-3 bg-white dark:bg-[#131524] border border-slate-200 dark:border-slate-800 rounded-2xl text-sm transition-all focus:border-primary focus:ring-4 focus:ring-primary/10 w-full"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-primary transition-colors z-10"
-                    tabIndex={-1}
-                  >
-                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
-                </div>
-              </FormField>
+              <AuthField
+                label="Contraseña"
+                icon={Lock}
+                type="password"
+                required
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                placeholder="••••••••"
+                disabled={isLoading}
+                autoComplete="current-password"
+              />
 
               {/* Se quitó en 06716ed «para permitir sesiones indefinidas», que el servidor nunca dio: sin ella
                   todos entraban con 30 min de inactividad. Con ella, 7 días sin uso y 30 de tope. */}
@@ -274,7 +258,8 @@ export default function Login() {
                 </label>
                 <button
                   type="button" 
-                  onClick={() => { setView('forgot'); setErrorToastMessage(''); setResetEmail(email); }}
+                  onClick={() => { goTo('forgot'); setResetEmail(email); }}
+                  disabled={isLoading}
                   className="text-xs text-primary font-bold hover:underline tracking-wide hover:text-primary-dark transition-colors"
                 >
                   ¿Olvidaste tu contraseña?
@@ -304,31 +289,23 @@ export default function Login() {
           {/* VISTA: SOLICITAR CÓDIGO */}
           {view === 'forgot' && (
             <form onSubmit={handleForgotPassword} className="space-y-5">
-              <FormField label="Correo electrónico" className="mb-0">
-                <div className="relative group font-body">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-primary transition-colors z-10">
-                    <Mail size={18} />
-                  </span>
-                  <Input
-                    type="email"
-                    required
-                    value={resetEmail}
-                    onChange={e => setResetEmail(e.target.value)}
-                    placeholder="usuario@nexus.com"
-                    disabled={isLoading}
-                    maxLength={41}
-                    className="pl-12 pr-4 py-3 bg-white dark:bg-[#131524] border border-slate-200 dark:border-slate-800 rounded-2xl text-sm transition-all focus:border-primary focus:ring-4 focus:ring-primary/10 w-full"
-                  />
-                </div>
-                {resetEmail.length > 40 && (
-                  <p className="text-xs text-rose-500 mt-1">El correo no puede exceder los 40 caracteres.</p>
-                )}
-              </FormField>
+              <AuthField
+                label="Correo electrónico"
+                icon={Mail}
+                type="email"
+                required
+                value={resetEmail}
+                onChange={e => setResetEmail(e.target.value)}
+                placeholder="usuario@nexus.com"
+                disabled={isLoading}
+                maxLength={EMAIL_MAX}
+                autoComplete="email"
+              />
 
               <button 
                 type="submit" 
                 className="w-full py-3.5 px-6 text-sm font-bold text-white bg-gradient-to-r from-primary to-accent hover:from-primary-dark hover:to-accent-dark rounded-2xl shadow-lg shadow-primary/10 transition-all hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed" 
-                disabled={isLoading || !isEmailValid}
+                disabled={isLoading || !isEmailValid || waitSeconds > 0}
               >
                 {isLoading ? (
                   <div className="flex items-center justify-center gap-2">
@@ -337,15 +314,27 @@ export default function Login() {
                   </div>
                 ) : (
                   <div className="flex items-center justify-center gap-2">
-                    <span>Enviar código</span>
+                    <span>{waitSeconds > 0 ? `Enviar código (${waitSeconds} s)` : 'Enviar código'}</span>
                     <ChevronRight size={18} />
                   </div>
                 )}
               </button>
 
+              {/* Quien volvió atrás durante la espera ya tiene un código que sirve. */}
+              {waitSeconds > 0 && (
+                <button
+                  type="button"
+                  onClick={() => goTo('verify')}
+                  className="w-full py-2 text-xs font-bold text-primary hover:underline"
+                  disabled={isLoading}
+                >
+                  Ya tengo un código
+                </button>
+              )}
+
               <button
                 type="button"
-                onClick={() => { setView('login'); setErrorToastMessage(''); }}
+                onClick={() => goTo('login')}
                 className="w-full py-3.5 text-xs font-bold text-slate-500 hover:text-slate-800 dark:hover:text-white flex items-center justify-center gap-2 transition-colors border border-slate-200 dark:border-slate-800 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-900"
                 disabled={isLoading}
               >
@@ -358,28 +347,24 @@ export default function Login() {
           {/* VISTA: VERIFICAR CÓDIGO */}
           {view === 'verify' && (
             <form onSubmit={handleVerifyCode} className="space-y-5">
-              <FormField label="Código de recuperación" className="mb-0">
-                <div className="relative group font-body">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-primary transition-colors z-10">
-                    <ShieldCheck size={18} />
-                  </span>
-                  <Input
-                    type="text"
-                    required
-                    maxLength={6}
-                    value={code}
-                    onChange={e => setCode(e.target.value.replace(/\D/g, ''))}
-                    placeholder="123456"
-                    disabled={isLoading}
-                    className="pl-12 pr-4 py-3 bg-white dark:bg-[#131524] border border-slate-200 dark:border-slate-800 rounded-2xl text-lg font-bold tracking-[0.25em] text-center focus:border-primary focus:ring-4 focus:ring-primary/10 w-full"
-                  />
-                </div>
-              </FormField>
+              <AuthField
+                label="Código de recuperación"
+                icon={ShieldCheck}
+                required
+                maxLength={6}
+                value={code}
+                onChange={e => setCode(e.target.value.replace(/\D/g, ''))}
+                placeholder="123456"
+                disabled={isLoading || isResending}
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                className="text-lg font-bold tracking-[0.25em] text-center"
+              />
 
               <button 
                 type="submit" 
                 className="w-full py-3.5 px-6 text-sm font-bold text-white bg-gradient-to-r from-primary to-accent hover:from-primary-dark hover:to-accent-dark rounded-2xl shadow-lg shadow-primary/10 transition-all hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed" 
-                disabled={isLoading || code.length !== 6}
+                disabled={isLoading || isResending || code.length !== 6}
               >
                 {isLoading ? (
                   <div className="flex items-center justify-center gap-2">
@@ -396,9 +381,18 @@ export default function Login() {
 
               <button
                 type="button"
-                onClick={() => { setView('forgot'); setErrorToastMessage(''); setCode(''); }}
+                onClick={handleResendCode}
+                className="w-full py-2 text-xs font-bold text-primary hover:underline disabled:text-slate-500 disabled:no-underline disabled:cursor-not-allowed"
+                disabled={isLoading || isResending || waitSeconds > 0}
+              >
+                {waitSeconds > 0 ? `Reenviar código (${waitSeconds} s)` : 'Reenviar código'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => { goTo('forgot'); setCode(''); }}
                 className="w-full py-3.5 text-xs font-bold text-slate-500 hover:text-slate-800 dark:hover:text-white flex items-center justify-center gap-2 transition-colors border border-slate-200 dark:border-slate-800 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-900"
-                disabled={isLoading}
+                disabled={isLoading || isResending}
               >
                 <ArrowLeft size={14} />
                 Volver a solicitar código
@@ -409,30 +403,17 @@ export default function Login() {
           {/* VISTA: RESTABLECER CONTRASEÑA */}
           {view === 'reset' && (
             <form onSubmit={handleResetPassword} className="space-y-5">
-              <FormField label="Nueva contraseña" className="mb-0">
-                <div className="relative group font-body">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-primary transition-colors z-10">
-                    <Lock size={18} />
-                  </span>
-                  <Input
-                    type={showNewPassword ? 'text' : 'password'}
-                    required
-                    value={newPassword}
-                    onChange={e => setNewPassword(e.target.value)}
-                    placeholder="Escribe tu nueva contraseña"
-                    disabled={isLoading}
-                    className="pl-12 pr-12 py-3 bg-white dark:bg-[#131524] border border-slate-200 dark:border-slate-800 rounded-2xl text-sm transition-all focus:border-primary focus:ring-4 focus:ring-primary/10 w-full"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowNewPassword(!showNewPassword)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-primary transition-colors z-10"
-                    tabIndex={-1}
-                  >
-                    {showNewPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
-                </div>
-              </FormField>
+              <AuthField
+                label="Nueva contraseña"
+                icon={Lock}
+                type="password"
+                required
+                value={newPassword}
+                onChange={e => setNewPassword(e.target.value)}
+                placeholder="Escribe tu nueva contraseña"
+                disabled={isLoading}
+                autoComplete="new-password"
+              />
 
               {/* Requisitos de contraseña */}
               <div className="p-4 bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-slate-100 dark:border-slate-800/80 space-y-2 text-xs text-slate-500 dark:text-slate-400 font-body">
@@ -451,30 +432,17 @@ export default function Login() {
                 ))}
               </div>
 
-              <FormField label="Confirmar nueva contraseña" className="mb-0">
-                <div className="relative group font-body">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-primary transition-colors z-10">
-                    <Lock size={18} />
-                  </span>
-                  <Input
-                    type={showConfirmPassword ? 'text' : 'password'}
-                    required
-                    value={confirmPassword}
-                    onChange={e => setConfirmPassword(e.target.value)}
-                    placeholder="Repite la contraseña"
-                    disabled={isLoading}
-                    className="pl-12 pr-12 py-3 bg-white dark:bg-[#131524] border border-slate-200 dark:border-slate-800 rounded-2xl text-sm transition-all focus:border-primary focus:ring-4 focus:ring-primary/10 w-full"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-primary transition-colors z-10"
-                    tabIndex={-1}
-                  >
-                    {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
-                </div>
-              </FormField>
+              <AuthField
+                label="Confirmar nueva contraseña"
+                icon={Lock}
+                type="password"
+                required
+                value={confirmPassword}
+                onChange={e => setConfirmPassword(e.target.value)}
+                placeholder="Repite la contraseña"
+                disabled={isLoading}
+                autoComplete="new-password"
+              />
 
               {newPassword && confirmPassword && newPassword !== confirmPassword && (
                 <p className="text-xs text-rose-500 font-body">Las contraseñas no coinciden.</p>
@@ -497,8 +465,21 @@ export default function Login() {
                   </div>
                 )}
               </button>
+
+              {/* El código dura 15 minutos: si vence en este paso, aquí se pide otro. */}
+              <button
+                type="button"
+                onClick={() => { goTo('forgot'); setCode(''); setNewPassword(''); setConfirmPassword(''); }}
+                className="w-full py-3.5 text-xs font-bold text-slate-500 hover:text-slate-800 dark:hover:text-white flex items-center justify-center gap-2 transition-colors border border-slate-200 dark:border-slate-800 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-900"
+                disabled={isLoading}
+              >
+                <ArrowLeft size={14} />
+                Solicitar un código nuevo
+              </button>
             </form>
           )}
+
+          </div>
 
           {/* Footer del Formulario */}
           <div className="pt-6 border-t border-slate-100 dark:border-slate-800/80 font-body">

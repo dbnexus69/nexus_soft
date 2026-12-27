@@ -7,6 +7,7 @@ En estas pruebas, los nodos se comparan con `assert.ok(a === b, mensaje)`, nunca
 - `test:list-toolbar` — `ListToolbar`: escritura, límite, limpieza, retorno del foco y vistas sin buscador.
 - `test:data-table` — `DataTable` (spec 050): contratos comunes y permisos de los envoltorios.
 - `test:page-header` — `PageHeader`: presentación, acciones y teclado de las pestañas.
+- `test:login` — la `App` real hasta el login: siempre en claro sin perder la preferencia guardada, un fallo al comprobar la sesión ofrece reintentar (solo un 401 la termina) los avisos dentro del formulario, las etiquetas y el autocompletado, y la recuperación de contraseña con su espera para reenviar el código.
 - `test:sidebar` — navegación (spec 052): permisos, títulos, enlace activo y menú de perfil.
 - `test:config-sections` — que cada módulo de Configuración se monte con `key={section}` y una operación abierta no pase al siguiente.
 - `test:baggage-form` — `BaggageForm` (067): estado por pieza, «No incluido» vacía y bloquea el detalle, vista previa del nombre, aviso de repetido, política anterior sin estado y errores por campo conectados a su control.

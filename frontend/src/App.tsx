@@ -15,6 +15,7 @@ import { CONFIG_SECTIONS } from './components/layout/navigation';
 import Login from './pages/Login';
 
 import { LoadingScreen } from './components/ui/LoadingScreen';
+import { SessionCheckError } from './components/ui/SessionCheckError';
 
 // Cada pantalla se descarga al entrar en ella, no todas juntas al abrir la aplicación: el paquete único
 // pesaba 2,3 MB y el login cargaba también las quince pantallas que aún no se ven.
@@ -32,10 +33,11 @@ const CommissionAgents = lazy(() => import('./pages/CommissionAgents'));
 const Quotes = lazy(() => import('./pages/Quotes'));
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, sessionCheckFailed } = useAuth();
   if (isLoading) {
     return <LoadingScreen />;
   }
+  if (!user && sessionCheckFailed) return <SessionCheckError />;
   if (!user) return <Navigate to="/login" replace />;
   return <PermissionsProvider user={user}>{children}</PermissionsProvider>;
 }
@@ -64,12 +66,14 @@ function SuperadminRoute({ children }: { children: React.ReactNode }) {
 }
 
 function AppRoutes() {
-  const { user } = useAuth();
+  const { user, isLoading } = useAuth();
+  // Con la sesión aún sin comprobar no se enseña el formulario: quien sigue dentro lo vería un instante.
+  const loginElement = isLoading ? <LoadingScreen /> : user ? <Navigate to="/" replace /> : <Login />;
 
   return (
     <Suspense fallback={<LoadingScreen />}>
     <Routes>
-      <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
+      <Route path="/login" element={loginElement} />
       <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
         {/* Resumen y Estadísticas son pestañas de la misma página (spec 052). */}
         <Route element={<DashboardLayout />}>

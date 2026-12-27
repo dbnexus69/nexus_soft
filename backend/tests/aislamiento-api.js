@@ -19,6 +19,8 @@
  * superadministrador de prueba y desmontar). Tarda ~1-2 min: cada petición
  * viaja al pooler. Sin marco de pruebas, igual que `aislamiento.js`.
  */
+const { randomUUID } = require('crypto');
+const bcrypt = require('bcryptjs');
 const {
   admin, BASE, API, CLAVE, comprobar, pedir, entrar, una,
   levantarServidor, montarAgencia, montarSuperadmin, ventaMinima, ejecutar, uniqueDoc, abonoRepartido,
@@ -103,6 +105,22 @@ async function main() {
   comprobar('…sin rastro de reseteo ajeno', (await admin.logs_usuarios.count({ where: { usuario_id: otroAdmin.id, accion: 'cambio_contrasena' } })) === 0);
   const tokSuperCuentas = await entrar(correoSuper);
   comprobar('el superadmin sí resetea a otro admin: 200', (await pedir('PUT', `/users/${otroAdmin.id}`, tokSuperCuentas, { password: CLAVE })).status === 200);
+
+  // El código de recuperación con peticiones a la vez: solo PostgreSQL puede probar que se esperan unas a otras.
+  console.log('\n  Código de recuperación, a la vez');
+  const CODIGO = '123456';
+  const { id: codigoId } = await admin.codigos_recuperacion.create({
+    data: { id: randomUUID(), usuario_id: otroAsesor.id, empresa_id: A.id, codigo_hash: await bcrypt.hash(CODIGO, 10), expires_at: new Date(Date.now() + 15 * 60 * 1000) },
+  });
+  const codigoGuardado = () => admin.codigos_recuperacion.findUnique({ where: { id: codigoId } });
+  const aLaVez = (n, ruta, cuerpo) => Promise.all(Array.from({ length: n }, () => pedir('POST', ruta, null, { email: correoOtroAsesor, ...cuerpo })));
+  const errados = await aLaVez(4, '/auth/verify-code', { code: '000000' });
+  comprobar('cuatro intentos fallidos a la vez cuentan como cuatro',
+    errados.every(r => r.status === 400) && (await codigoGuardado()).intentos === 4, `intentos=${(await codigoGuardado()).intentos}`);
+  const cambios = await aLaVez(2, '/auth/reset-password', { code: CODIGO, password: NUEVA });
+  comprobar('dos cambios a la vez con el mismo código: solo uno entra', cambios.map(r => r.status).sort().join() === '200,400', cambios.map(r => r.status).join());
+  comprobar('…y el código queda gastado', (await codigoGuardado()).usado_at !== null
+    && (await pedir('POST', '/auth/verify-code', null, { email: correoOtroAsesor, code: CODIGO })).status === 400);
 
   // Datos propios de cada agencia.
   const cliA = (await pedir('POST', '/clients', tokA, { firstName: 'Cliente', lastName: 'Ay', docType: 'CC', docNumber: '910000001' })).json?.data;

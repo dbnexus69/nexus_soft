@@ -9,7 +9,7 @@ Fuentes: specs [006](../specs/006-calendario-y-modales/spec.md), [008](../specs/
 - La interfaz tiene siempre los mismos colores en todas las agencias; solo cambian el nombre y el logo. Los colores de la agencia van al voucher (001).
 - Las modales usan tarjetas planas con una franja de color, sin degradados ni iconos gigantes de fondo (006). La franja es `primary` en claro y `slate-800` en oscuro, donde `primary` es un gris claro que no sostiene texto blanco (064).
 - El pie de una modal agrupa los botones por lo que hacen y, si no caben, pasan a una segunda línea en lugar de salirse (006).
-- El modo oscuro se resuelve de forma global en `index.css`. En superficies claras, el texto gris secundario es como mínimo `-500`, y el tamaño mínimo de texto es 12 px (`text-xs`) (010 T9).
+- El modo oscuro se resuelve de forma global en `index.css`. La clase `dark` la pone solo `ThemeContext`; el login va siempre en claro, sin tocar la preferencia guardada. En superficies claras, el texto gris secundario es como mínimo `-500`, y el tamaño mínimo de texto es 12 px (`text-xs`) (010 T9).
 - Las tablas tienen ancho mínimo y desplazamiento horizontal en móvil (010 T11).
 
 ### Sin adornos (064)
@@ -32,7 +32,7 @@ La interfaz no debe parecer generada: se conservan la paleta y las tipografías 
 - Cada campo anuncia qué es y su error, cada botón tiene nombre (también los de solo icono), el foco del teclado se ve y quien pide «reducir movimiento» no recibe animaciones (008).
 - Una acción que solo aparece al pasar el puntero o con el foco (`opacity-0 group-hover:opacity-100`) se ve siempre en pantallas sin puntero (`[@media(hover:none)]:opacity-100`): en una tablet no hay «pasar por encima» (067).
 - Una confirmación de borrado nombra lo que se borra, no su id, y no repite lo que el servidor ya impide (el 409 sale en la propia modal) (067).
-- No se usan `alert()` ni `window.prompt()`: los errores y las preguntas van en la propia app (avisos o modales). Los avisos de error duran 10 s (010 T4).
+- No se usan `alert()` ni `window.prompt()`: los errores y las preguntas van en la propia app (avisos o modales). Los avisos de error duran 10 s (010 T4), salvo en el login, donde el mensaje va dentro del formulario y queda hasta el siguiente envío o cambio de vista.
 
 ## Componentes compartidos
 

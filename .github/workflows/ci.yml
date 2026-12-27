@@ -32,6 +32,7 @@ jobs:
           cache-dependency-path: frontend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm build   # tsc && vite build
+      - run: pnpm test:login
 
   backend:
     name: Backend (esquema y reglas de personas)
@@ -61,6 +62,8 @@ jobs:
       - run: pnpm test:validaciones
         working-directory: backend
       - run: pnpm test:voucher-plantilla
+        working-directory: backend
+      - run: pnpm test:password-recovery
         working-directory: backend
       - run: pnpm test:reglas-espejo
         working-directory: backend

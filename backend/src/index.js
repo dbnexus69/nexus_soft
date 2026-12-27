@@ -32,6 +32,12 @@ if (!env.frontendOrigins.length || env.frontendOrigins.includes('*')) {
   process.exit(1);
 }
 
+// Sin clave no se firma ni se verifica ninguna sesión, y un valor por defecto en el repo lo conoce cualquiera.
+if (!env.jwtSecret) {
+  console.error('[MISSING_JWT_SECRET] Refusing to start: JWT_SECRET must be set.');
+  process.exit(1);
+}
+
 app.use(cors({
   origin: (origin, callback) => {
     // Permitir solicitudes sin origen (como curl, postman o apps de celular)

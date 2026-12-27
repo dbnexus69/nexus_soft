@@ -36,8 +36,9 @@ api.interceptors.response.use(
   (error) => {
     if (error.response?.status === 401) {
       // El 401 del propio logout (sesión ya caducada) no es un aviso que dar:
-      // el usuario pidió salir.
-      if (haySesionLocal() && !String(error.config?.url || '').endsWith('/auth/logout')) {
+      // el usuario pidió salir. El del login tampoco: es la contraseña, aunque quede la marca de una sesión que
+      // no se pudo comprobar.
+      if (haySesionLocal() && !/\/auth\/(login|logout)$/.test(String(error.config?.url || ''))) {
         window.dispatchEvent(new CustomEvent(SESION_CADUCADA, {
           detail: { mensaje: error.response?.data?.error?.message },
         }));

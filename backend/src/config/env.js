@@ -1,6 +1,6 @@
 require('dotenv').config();
 
-// En producción un JWT_SECRET ausente firmaría con la clave por defecto, que está en el repo.
+// En producción, sin estas variables no se arranca.
 if (process.env.NODE_ENV === 'production') {
   const faltan = ['JWT_SECRET', 'FRONTEND_URL', 'DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'].filter((v) => !process.env[v]);
   if (faltan.length) {
@@ -16,7 +16,7 @@ if (process.env.NODE_ENV === 'production') {
 const env = {
   port: parseInt(process.env.PORT, 10) || 3000,
   databaseUrl: process.env.DATABASE_URL,
-  jwtSecret: process.env.JWT_SECRET || 'nexus-jwt-secret-change-in-production',
+  jwtSecret: process.env.JWT_SECRET,
   // Los únicos orígenes que acepta CORS: FRONTEND_URL, una URL o varias separadas por comas, sin barra
   // final. Sin valor por defecto: `index.js` no arranca sin ella (ningún origen vive en el código).
   frontendOrigins: (process.env.FRONTEND_URL || '').split(',').map((url) => url.trim().replace(/\/+$/, '')).filter(Boolean),

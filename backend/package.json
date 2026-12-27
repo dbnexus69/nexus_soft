@@ -49,6 +49,7 @@
     "test:roles-schema": "node tests/roles-schema.js",
     "test:sale-drafts": "node tests/sale-drafts.js",
     "test:deactivation-guards": "node tests/deactivation-guards.js",
+    "test:password-recovery": "node tests/password-recovery.js",
     "test:commission-agents": "node tests/commission-agents.js",
     "test:client-destinations": "node tests/client-destinations.js",
     "test:sale-creation": "node tests/sale-creation.js",

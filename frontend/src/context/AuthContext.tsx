@@ -30,6 +30,9 @@ interface AuthContextType {
   logout: () => void;
   isAdmin: boolean;
   isLoading: boolean;
+  /** No se pudo comprobar la sesión (red o servidor), que no es lo mismo que haber terminado. */
+  sessionCheckFailed: boolean;
+  retrySessionCheck: () => void;
   /** Nombre, logo y colores de la agencia en la que estás. */
   marca: Marca | null;
   /** Por qué se cerró la sesión sin que el usuario lo pidiera (caducó, se revocó). */
@@ -44,6 +47,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<LoginResponse['user'] | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [sessionCheckFailed, setSessionCheckFailed] = useState(false);
   const [avisoSesion, setAvisoSesion] = useState<string | null>(null);
   const [marca, setMarca] = useState<Marca | null>(null);
 
@@ -55,13 +59,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     document.title = m ? `${m.nombre} | Software de Agencias de Viajes` : TITULO_POR_DEFECTO;
   };
 
-  useEffect(() => {
+  const checkSession = () => {
+    setSessionCheckFailed(false);
     // El token está en una cookie que JavaScript no ve (spec 035): lo que dice si
     // hubo sesión es la marca de `sesionLocal`. Sin ella no se pregunta.
     if (haySesionLocal()) {
       // Hasta saber quién es (tras suplantar o salir, la empresa cambió), ningún
       // caché lee con la clave de antes.
       guardarSesionLocal(PENDIENTE);
+      setIsLoading(true);
       getMe()
         .then(async (userData) => {
           guardarSesionLocal(userData);
@@ -70,12 +76,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // del token, no de la URL. La pantalla de entrada es común a todas.
           await getBranding().then(ponerMarca).catch(() => {});
         })
-        .catch(() => borrarSesionLocal())
+        .catch((err) => {
+          // Solo un 401 dice que la sesión terminó. Con un corte de red o un 502 la cookie sigue valiendo:
+          // se conserva la marca y se ofrece reintentar, en vez de mandar al login a quien sigue dentro.
+          if (err?.response?.status === 401) borrarSesionLocal();
+          else setSessionCheckFailed(true);
+        })
         .finally(() => setIsLoading(false));
     } else {
       setIsLoading(false);
     }
-  }, []);
+  };
+
+  useEffect(checkSession, []);
 
   const login = async (email: string, password: string, remember = false): Promise<{ success: boolean; error?: string }> => {
     try {
@@ -86,6 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // de pintar la de la casa y cambiarla un instante después.
       guardarSesionLocal(data.user);
       await getBranding().then(ponerMarca).catch(() => {});
+      setSessionCheckFailed(false);
       setUser(data.user);
 
       return { success: true };
@@ -104,6 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /** Lo que `logout` hace en el navegador, sin avisar al servidor. */
   const cerrarSesionLocal = () => {
     setUser(null);
+    setSessionCheckFailed(false);
     // Fuera la marca: la pantalla de entrada es común, y dejarla puesta haría
     // que quien sale de una agencia viera sus colores al ir a entrar en otra.
     ponerMarca(null);
@@ -171,6 +186,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // de PermissionsContext, que ya distingue los dos roles.
       isAdmin: user?.role === 'admin' || user?.role === 'superadmin',
       isLoading,
+      sessionCheckFailed,
+      retrySessionCheck: checkSession,
     }}>
       {children}
     </AuthContext.Provider>

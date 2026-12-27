@@ -434,7 +434,7 @@ function ticketLegs(t) {
   if (formShape) {
     returnFrom = (t.legs?.length || 0) + (t.outboundStops?.length || 0);
   } else if (t.flightMode === 'round_trip' && all.length > 1) {
-    const directions = roundTripDirections(all.map((l, k) => ({ id: k, orden: l.seatKey, salida: departure(l) || 0, llegada: arrival(l) })));
+    const directions = roundTripDirections(all.map((l, k) => ({ id: k, orden: l.seatKey, salida: departure(l), llegada: arrival(l), sentido: l.direction })));
     const first = all.findIndex((_, k) => directions[k] === 'regreso');
     if (first > 0) returnFrom = first;
   }

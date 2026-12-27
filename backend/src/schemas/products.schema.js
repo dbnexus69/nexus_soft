@@ -1,7 +1,8 @@
 const { z } = require('zod');
 const { Prisma } = require('@prisma/client');
 const { calcularIva } = require('../services/saleTotals');
-const { parseCruiseStopDate } = require('../utils/fechas');
+const { parseCruiseStopDate, splitLegacyMoment } = require('../utils/fechas');
+const { parseImporte, esIdPositivo, esFechaReal, esReserva, esTiquete, esVuelo, esAsiento, MENSAJES } = require('../utils/ticketRules');
 
 /**
  * Validación de los productos de una venta, en su única puerta: `POST /sales`.
@@ -46,6 +47,20 @@ const costoObligatorio = z.union([z.string(), z.number()], {
 
 /** Cantidad libre (peso, noches, personas): número, y no negativo. */
 const cantidad = dinero;
+
+/**
+ * Importe de un tiquete (spec 076, D3): texto colombiano («1.500,75») o número JSON, con hasta 2 decimales.
+ * Se convierte a número aquí, antes de `precioCuadra`, que lee el valor ya convertido.
+ */
+const importeDeTiquete = ({ obligatorio = false, mensajeVacio = 'el importe es obligatorio' } = {}) => z.union([z.string(), z.number()]).nullable().optional()
+  .superRefine((v, ctx) => {
+    if (vacio(v)) {
+      if (obligatorio) ctx.addIssue({ code: z.ZodIssueCode.custom, message: mensajeVacio });
+      return;
+    }
+    if (!parseImporte(v).ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: `debe ser ${MENSAJES.importe}` });
+  })
+  .transform(v => (vacio(v) ? null : parseImporte(v).value));
 
 /**
  * Fecha interpretable. No se convierte: el handler la pasa por
@@ -166,7 +181,8 @@ const SOBRE = {
 // Un asiento por tramo (spec 012). Que el tramo exista en el tiquete lo comprueba `_validarTiquetes`.
 const asientos = z.array(z.object({
   tramo: z.coerce.number().int('el tramo es un número entero').min(1, 'el tramo empieza en 1'),
-  asiento: z.string().trim().regex(/^[A-Za-z0-9]{1,4}$/, 'el asiento lleva de 1 a 4 letras o números (ej. 12A)'),
+  // Se recorta y pasa a mayúsculas antes de validar: «12a» se guarda como «12A».
+  asiento: z.string().transform(s => s.trim().toUpperCase()).refine(esAsiento, `el asiento lleva ${MENSAJES.asiento} (ej. 12A)`),
 })).nullable().optional()
   .refine(l => !l || new Set(l.map(a => Number(a.tramo))).size === l.length, 'un tramo tiene un solo asiento por pasajero');
 
@@ -175,15 +191,58 @@ const asientos = z.array(z.object({
  * o números, el tiquete de 8 a 16 caracteres y el vuelo de 3 a 6. Aquí solo el formato de lo que se escribe; que el
  * titular y cada tramo los lleven en una venta lo exige `productValidation.js::validarTiquetes`.
  */
-const RESERVA_TIQUETE = /^[A-Z0-9]{3,8}$/;
-const reservaTiquete = z.string().nullable().optional()
-  .refine(v => vacio(v) || RESERVA_TIQUETE.test(v.trim()), 'la reserva lleva de 3 a 8 letras mayúsculas o números');
-const numeroTiquete = z.string().nullable().optional()
-  .refine(v => vacio(v) || (v.trim().length >= 8 && v.trim().length <= 16), 'el número de tiquete lleva de 8 a 16 caracteres');
+// Se recorta antes de validar (y el resultado es el valor recortado): «  ABC123 » se guarda como «ABC123».
+const recortado = () => z.string().nullable().optional()
+  .transform(v => (typeof v === 'string' ? v.trim() : v));
+const reservaTiquete = recortado()
+  .refine(v => vacio(v) || esReserva(v), `la reserva lleva ${MENSAJES.reserva}`);
+const numeroTiquete = recortado()
+  .refine(v => vacio(v) || esTiquete(v), `el número de tiquete lleva ${MENSAJES.tiquete}`);
+// Los ids de un catálogo (spec 076): número o texto de dígitos. Que existan y estén activos lo comprueba `productValidation.js`.
+const idDeCatalogo = (nombre) => z.union([z.number(), z.string()]).nullable().optional()
+  .refine(v => vacio(v) || esIdPositivo(v), `${nombre}: no es un id válido`)
+  .transform(v => (vacio(v) ? null : Number(v)));
+const fechaDeTramo = z.string().nullable().optional()
+  .refine(v => vacio(v) || esFechaReal(v), `la fecha debe ser ${MENSAJES.fecha}`);
 const tramoTiquete = tramo.extend({
-  flightNumber: z.string().nullable().optional()
-    .refine(v => vacio(v) || (v.length >= 3 && v.length <= 6), 'el número de vuelo lleva de 3 a 6 caracteres'),
+  date: fechaDeTramo,
+  arrivalDate: fechaDeTramo,
+  originId: idDeCatalogo('el aeropuerto de origen'),
+  destinationId: idDeCatalogo('el aeropuerto de destino'),
+  airlineId: idDeCatalogo('la aerolínea del tramo'),
+  baggagePlanId: idDeCatalogo('el plan de equipaje del tramo'),
+  flightNumber: recortado()
+    .refine(v => vacio(v) || esVuelo(v), `el número de vuelo lleva ${MENSAJES.vuelo}`),
+  ticketNumber: numeroTiquete,
 });
+// En una cotización (spec 076) se acepta el tramo de antes: la fecha como instante ISO se parte en día y hora de
+// Bogotá (como al leerla, `splitLegacyItem`) y su número de tiquete no exige el formato de la venta.
+const fechasDeAntes = (tramoViejo) => {
+  if (!tramoViejo || typeof tramoViejo !== 'object') return tramoViejo;
+  const out = { ...tramoViejo };
+  for (const [dia, hora] of [['date', 'time'], ['arrivalDate', 'arrivalTime']]) {
+    const v = out[dia];
+    if (typeof v !== 'string' || !v.includes('T') || !esFechaReal(v.slice(0, 10))) continue;
+    const momento = splitLegacyMoment(v);
+    if (!momento.day) continue;
+    out[dia] = momento.day;
+    out[hora] = out[hora] || momento.time;
+  }
+  return out;
+};
+const tramoTiqueteRelajado = z.preprocess(fechasDeAntes, tramoTiquete.extend({ ticketNumber: texto(60) }));
+const tramosRelajados = z.array(tramoTiqueteRelajado).max(24, 'demasiados tramos').nullable().optional();
+const TRAMOS_RELAJADOS = {
+  legs: tramosRelajados, outboundStops: tramosRelajados, returnStops: tramosRelajados,
+  returnLeg: tramoTiqueteRelajado.nullable().optional(),
+};
+
+const pasajeroTiquete = z.object({
+  clientId: idDeCatalogo('el cliente del pasajero'),
+  asientos,
+  nroReserva: reservaTiquete,
+  nroTiquete: numeroTiquete,
+}).passthrough();
 
 /**
  * Los números de un paquete propio (no «por proveedor»), con las reglas del asistente: son opcionales, pero si se
@@ -215,8 +274,13 @@ const REGLAS_DE_CATEGORIA = { plan: numerosDePaquete };
 
 const EXTRAS = {
   ticket: {
-    flightMode: valorEnum('FlightMode'), supplierCost: costoObligatorio,
-    passengers: z.array(z.object({ asientos, nroReserva: reservaTiquete, nroTiquete: numeroTiquete }).passthrough()).nullable().optional(),
+    flightMode: valorEnum('FlightMode'),
+    supplierCost: importeDeTiquete({ obligatorio: true, mensajeVacio: 'el costo del proveedor es obligatorio' }),
+    ta: importeDeTiquete({ obligatorio: true, mensajeVacio: 'la ganancia es obligatoria' }),
+    airlineId: idDeCatalogo('la aerolínea'),
+    supplierId: idDeCatalogo('el proveedor'),
+    baggagePlanId: idDeCatalogo('el plan de equipaje'),
+    passengers: z.array(pasajeroTiquete).nullable().optional(),
     legs: z.array(tramoTiquete).max(24, 'demasiados tramos').nullable().optional(),
     outboundStops: z.array(tramoTiquete).max(24, 'demasiados tramos').nullable().optional(),
     returnLeg: tramoTiquete.nullable().optional(),
@@ -282,10 +346,16 @@ const ESQUEMAS = Object.fromEntries(
  * categoría o un valor fuera de catálogo sigue rechazándose si se manda, solo que
  * nada se exige por mandar.
  */
+// En una cotización, el costo y la ganancia del tiquete son importes opcionales con su formato (spec 076).
+const relajar = (slug, campo, regla) => {
+  if (slug === 'ticket' && (campo === 'supplierCost' || campo === 'ta')) return importeDeTiquete();
+  if (slug === 'ticket' && TRAMOS_RELAJADOS[campo]) return TRAMOS_RELAJADOS[campo];
+  return campo === 'supplierCost' ? dinero : regla;
+};
 const EXTRAS_RELAJADOS = Object.fromEntries(
   Object.entries(EXTRAS).map(([slug, extra]) => [
     slug,
-    Object.fromEntries(Object.entries(extra).map(([campo, regla]) => [campo, campo === 'supplierCost' ? dinero : regla])),
+    Object.fromEntries(Object.entries(extra).map(([campo, regla]) => [campo, relajar(slug, campo, regla)])),
   ])
 );
 const ESQUEMAS_RELAJADOS = Object.fromEntries(

@@ -10,6 +10,8 @@ import { usePopoverAnchor } from "./ticket/usePopoverAnchor";
 import { TicketData, FlightLeg } from "../../../types";
 import type { CorrectionLock } from "../../../types";
 import { DateTimePicker } from "./ticket/DateTimePicker";
+import { ImporteInput } from "./ticket/ImporteInput";
+import { cambiarAerolineaDelTiquete } from "../../../utils/ticketForm";
 export { DateTimePicker };
 import { useData } from "../../../context/DataContext";
 import { useOptionalToast } from "../../../context/ToastContext";
@@ -22,13 +24,14 @@ import { SectionHeading } from "../../ui/SectionHeading";
 interface TicketFormProps {
   ticket: TicketData;
   onChange: (updates: Partial<TicketData>) => void;
-  airlines: { name: string }[];
-  suppliers: { name: string }[];
+  airlines: { id: number; name: string; status?: string }[];
+  suppliers: { id: number; name: string; status?: string }[];
   airports: ConfigData['airports'];
   /** Medios de pago de la agencia (`data.config.cards`). */
   paymentMethods: ConfigData['cards'];
   baggage: {
     id: number;
+    airlineId: number;
     airlineName: string;
     fareType: string;
     personalItem: string;
@@ -256,6 +259,7 @@ export function DatePicker({
       */}
       {posicionActiva && !disabled && createPortal(
         <div
+          data-calendar-zone=""
           style={{ position: "fixed", top: posicionActiva.top, left: posicionActiva.left, width: 32, height: 32 }}
           className="z-[300] cursor-pointer [&>div]:w-full [&>div]:h-full [&_input]:w-full [&_input]:h-full [&_input]:cursor-pointer [&_input]:opacity-0 [&_input]:absolute [&_input]:inset-0 [&_div.absolute]:right-0 [&_div.absolute]:left-auto"
         >
@@ -315,10 +319,53 @@ export function TicketForm({
   // Un id por instancia: con dos servicios iguales en pantalla, un id fijo hacía que el texto del segundo marcara el primero.
   const idIva = useId();
   const { data } = useData();
-  const airportOptions = airports.map((a) => ({
-    value: a.abbreviation,
-    label: `${a.abbreviation} - ${a.name} (${a.location})`,
-  }));
+  // Spec 076: los catálogos se eligen por id. Solo los activos se pueden elegir; un inactivo sigue en la lista
+  // (deshabilitado y marcado) para que un valor guardado que ya no vale se vea y no deje el select vacío.
+  // El valor vacío es «sin elegir».
+  const activo = (x: { status?: string }) => x.status !== "Inactivo";
+  const opcionDeCatalogo = (x: { id: number; status?: string }, etiqueta: string) => ({
+    value: String(x.id),
+    label: activo(x) ? etiqueta : `${etiqueta} (desactivado)`,
+    disabled: !activo(x),
+  });
+  const airportOptions = [{ value: "", label: "Seleccione aeropuerto" }, ...airports.map((a) =>
+    opcionDeCatalogo(a, `${a.abbreviation} - ${a.name} (${a.location})`))];
+  const airlineOptions = [{ value: "", label: "Seleccione aerolínea" }, ...airlines.map((a) => opcionDeCatalogo(a, a.name))];
+  const supplierOptions = [{ value: "", label: "Seleccione proveedor" }, ...suppliers.map((s) => opcionDeCatalogo(s, s.name))];
+  const idTexto = (v: number | null | undefined) => (v !== null && v !== undefined ? String(v) : "");
+  const idDe = (v: string) => (v ? Number(v) : null);
+  const codigoDe = (v: string) => airports.find((a) => String(a.id) === v)?.abbreviation || "";
+  const nombreDe = (lista: { id: number; name: string }[], v: string) => lista.find((x) => String(x.id) === v)?.name || "";
+  const etiquetaPlan = (v: string) => {
+    const b = baggage.find((x) => String(x.id) === v);
+    return b ? `${b.airlineName} - ${b.fareType}` : "";
+  };
+  const patchOrigen = (v: string) => ({ origin: codigoDe(v), originId: idDe(v) });
+  const patchDestino = (v: string) => ({ destination: codigoDe(v), destinationId: idDe(v) });
+  // Al cambiar de aerolínea, el plan de equipaje elegido puede ser de otra: se limpia para elegir uno de la nueva.
+  const patchAerolinea = (v: string) => ({ airline: nombreDe(airlines, v), airlineId: idDe(v), baggagePlanId: null, baggagePlan: "" });
+  const patchProveedor = (v: string) => ({ supplier: nombreDe(suppliers, v), supplierId: idDe(v) });
+  const patchPlan = (v: string) => ({ baggagePlan: etiquetaPlan(v), baggagePlanId: idDe(v) });
+  // Solo los planes de la aerolínea elegida (la del tramo, o la del tiquete si el tramo no tiene).
+  const planOptions = (airlineId?: number | null) => [
+    { value: "", label: "Sin plan de equipaje" },
+    ...baggage
+      .filter((b) => !airlineId || b.airlineId === airlineId)
+      .map((b) => ({ value: String(b.id), label: `${b.airlineName} - ${b.fareType}` })),
+  ];
+  const clientesActivos = (clients || []).filter((c) => c.status !== "inactive" && c.id != null);
+  const nombreDeCliente = (c: Client) => c.name || `${c.firstName} ${c.lastName || ""}`.trim();
+  // Un cliente no viaja dos veces en el mismo tiquete: no aparecen los ya elegidos por OTROS pasajeros; el propio sí.
+  // Además, un pasajero que no es el titular no puede ser el cliente del titular.
+  const clientesDisponibles = (pasajeros: TicketData["passengers"], indice: number) => {
+    const pax = pasajeros[indice];
+    const titularId = pasajeros.find((p) => p.esTitular)?.clientId;
+    const elegidosPorOtros = new Set(pasajeros.filter((_, i) => i !== indice).map((p) => p.clientId));
+    return clientesActivos.filter((c) => c.id === pax?.clientId
+      || (!elegidosPorOtros.has(c.id) && (pax?.esTitular || c.id !== titularId)));
+  };
+  const EMPTY_LEG: FlightLeg = { origin: "", destination: "", flightNumber: "", seat: "", date: "", arrivalDate: "", airline: "", baggagePlan: "" };
+  const cambioVuelta = (patch: Partial<FlightLeg>) => onChange({ returnLeg: { ...(ticket.returnLeg || EMPTY_LEG), ...patch } });
 
   React.useEffect(() => {
     // Cotizando no hay titular que ponerle (spec 007): un pasajero en blanco con
@@ -333,6 +380,7 @@ export function TicketForm({
           docType: mainClient?.docType || '',
           docNumber: mainClient?.docNumber || '',
           birthDate: mainClient?.birthDate ? mainClient.birthDate.split('T')[0] : '',
+          clientId: mainClient?.id ?? null,
           esTitular: true,
           asiento: '',
           nroReserva: '',
@@ -459,23 +507,11 @@ export function TicketForm({
                 {bloqueado(stop) && <AvisoBloqueo />}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <FormField label={<span>Origen <span className="text-red-500">*</span></span>}>
-                    <Combobox
-                      value={stop.origin || ""}
-                      onChange={(val) => updateStop(type, sIdx, { origin: val })}
-                      options={airportOptions}
-                      placeholder="BOG"
-                      className="text-xs"
-                    />
+                    <Select value={idTexto(stop.originId)} onChange={(e) => updateStop(type, sIdx, patchOrigen(e.target.value))} options={airportOptions} className="text-xs" />
                   </FormField>
                   
                   <FormField label={<span>Destino <span className="text-red-500">*</span></span>}>
-                    <Combobox
-                      value={stop.destination || ""}
-                      onChange={(val) => updateStop(type, sIdx, { destination: val })}
-                      options={airportOptions}
-                      placeholder="MDE"
-                      className="text-xs"
-                    />
+                    <Select value={idTexto(stop.destinationId)} onChange={(e) => updateStop(type, sIdx, patchDestino(e.target.value))} options={airportOptions} className="text-xs" />
                   </FormField>
                   
                   {!cotizando && (
@@ -501,30 +537,15 @@ export function TicketForm({
                 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <FormField label="Aerolínea">
-                    <Combobox
-                      value={stop.airline || ticket.airline || ""}
-                      onChange={(val) => updateStop(type, sIdx, { airline: val })}
-                      options={airlines.map((a) => ({ value: a.name, label: a.name }))}
-                      placeholder="Ej: Avianca"
-                    />
+                    <Select value={idTexto(stop.airlineId ?? ticket.airlineId)} onChange={(e) => updateStop(type, sIdx, patchAerolinea(e.target.value))} options={airlineOptions} />
                   </FormField>
                   <FormField label="Plan de equipaje">
-                    <Combobox
-                      value={stop.baggagePlan || ticket.baggagePlan || ""}
-                      onChange={(val) => updateStop(type, sIdx, { baggagePlan: val })}
-                      options={baggage
-                        .filter((b) => !(stop.airline || ticket.airline) || b.airlineName.toLowerCase() === (stop.airline || ticket.airline).toLowerCase())
-                        .map((b) => ({
-                          value: `${b.airlineName} - ${b.fareType}`,
-                          label: `${b.airlineName} - ${b.fareType}`,
-                        }))}
-                      placeholder="Seleccionar plan..."
-                    />
+                    <Select value={idTexto(stop.baggagePlanId)} onChange={(e) => updateStop(type, sIdx, patchPlan(e.target.value))} options={planOptions(stop.airlineId ?? ticket.airlineId)} />
                   </FormField>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <FormField label={<span>Salida <span className="text-red-500">*</span></span>}>
+                  <FormField label={<span>Salida</span>}>
                     <DateTimePicker
                       disabled={bloqueado(stop)}
                       date={stop.date || ""}
@@ -536,7 +557,7 @@ export function TicketForm({
                     />
                   </FormField>
                   
-                  <FormField label={<span>Llegada <span className="text-red-500">*</span></span>}>
+                  <FormField label={<span>Llegada</span>}>
                     <DateTimePicker
                       disabled={bloqueado(stop)}
                       date={stop.arrivalDate || ""}
@@ -549,9 +570,9 @@ export function TicketForm({
                   </FormField>
 
                   {!cotizando && (
-                  <FormField label="N° tiquete (opcional)">
+                  <FormField label="N° tiquete">
                     <Input
-                      minLength={8}
+                      minLength={6}
                       maxLength={16}
                       value={stop.ticketNumber || ""}
                       onChange={(e) => {
@@ -561,9 +582,9 @@ export function TicketForm({
                       placeholder="Tiquete de escala"
                       className="text-xs"
                     />
-                    {stop.ticketNumber && stop.ticketNumber.length > 0 && stop.ticketNumber.length < 8 && (
+                    {stop.ticketNumber && stop.ticketNumber.length > 0 && stop.ticketNumber.length < 6 && (
                       <p className="text-xs text-amber-500 mt-1 font-medium">
-                        <TriangleAlert size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Mínimo 8 caracteres.
+                        <TriangleAlert size={12} aria-hidden="true" className="inline -mt-0.5 mr-1" /> Mínimo 6 caracteres.
                       </p>
                     )}
                   </FormField>
@@ -593,12 +614,7 @@ export function TicketForm({
         <SectionHeading as="h4">Información general del vuelo</SectionHeading>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <FormField label="Aerolínea principal" required>
-            <Combobox
-              value={ticket.airline || ""}
-              onChange={(val) => onChange({ airline: val })}
-              options={airlines.map((a) => ({ value: a.name, label: a.name }))}
-              placeholder="Ej: Avianca"
-            />
+            <Select value={idTexto(ticket.airlineId)} onChange={(e) => onChange(cambiarAerolineaDelTiquete(ticket, patchAerolinea(e.target.value)))} options={airlineOptions} />
           </FormField>
         </div>
       </div>
@@ -713,22 +729,10 @@ export function TicketForm({
                 {bloqueado(leg) && <AvisoBloqueo />}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <FormField label={<span>Origen <span className="text-red-500">*</span></span>}>
-                    <Combobox
-                      value={leg.origin || ""}
-                      onChange={(val) => updateLeg(idx, { origin: val })}
-                      options={airportOptions}
-                      placeholder="BOG"
-                      className="text-xs"
-                    />
+                    <Select value={idTexto(leg.originId)} onChange={(e) => updateLeg(idx, patchOrigen(e.target.value))} options={airportOptions} className="text-xs" />
                   </FormField>
                   <FormField label={<span>Destino <span className="text-red-500">*</span></span>}>
-                    <Combobox
-                      value={leg.destination || ""}
-                      onChange={(val) => updateLeg(idx, { destination: val })}
-                      options={airportOptions}
-                      placeholder="MDE"
-                      className="text-xs"
-                    />
+                    <Select value={idTexto(leg.destinationId)} onChange={(e) => updateLeg(idx, patchDestino(e.target.value))} options={airportOptions} className="text-xs" />
                   </FormField>
                   {!cotizando && (
                   <FormField label={<span>N° vuelo <span className="text-red-500">*</span></span>}>
@@ -751,29 +755,14 @@ export function TicketForm({
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <FormField label="Aerolínea">
-                    <Combobox
-                      value={leg.airline || ticket.airline || ""}
-                      onChange={(val) => updateLeg(idx, { airline: val })}
-                      options={airlines.map((a) => ({ value: a.name, label: a.name }))}
-                      placeholder="Ej: Avianca"
-                    />
+                    <Select value={idTexto(leg.airlineId ?? ticket.airlineId)} onChange={(e) => updateLeg(idx, patchAerolinea(e.target.value))} options={airlineOptions} />
                   </FormField>
                   <FormField label="Plan de equipaje">
-                    <Combobox
-                      value={leg.baggagePlan || ticket.baggagePlan || ""}
-                      onChange={(val) => updateLeg(idx, { baggagePlan: val })}
-                      options={baggage
-                        .filter((b) => !(leg.airline || ticket.airline) || b.airlineName.toLowerCase() === (leg.airline || ticket.airline).toLowerCase())
-                        .map((b) => ({
-                          value: `${b.airlineName} - ${b.fareType}`,
-                          label: `${b.airlineName} - ${b.fareType}`,
-                        }))}
-                      placeholder="Seleccionar plan..."
-                    />
+                    <Select value={idTexto(leg.baggagePlanId)} onChange={(e) => updateLeg(idx, patchPlan(e.target.value))} options={planOptions(leg.airlineId ?? ticket.airlineId)} />
                   </FormField>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <FormField label={<span>Fecha y hora salida <span className="text-red-500">*</span></span>}>
+                  <FormField label={<span>Fecha y hora salida</span>}>
                     <DateTimePicker
                       disabled={bloqueado(leg)}
                       date={leg.date || ""}
@@ -784,7 +773,7 @@ export function TicketForm({
                       fieldName="Salida"
                     />
                   </FormField>
-                  <FormField label={<span>Fecha y hora llegada <span className="text-red-500">*</span></span>}>
+                  <FormField label={<span>Fecha y hora llegada</span>}>
                     <DateTimePicker
                       disabled={bloqueado(leg)}
                       date={leg.arrivalDate || ""}
@@ -821,22 +810,10 @@ export function TicketForm({
                 {bloqueado(ticket.returnLeg) && <AvisoBloqueo />}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <FormField label={<span>Origen <span className="text-red-500">*</span></span>}>
-                  <Combobox
-                    value={ticket.returnLeg?.origin || ""}
-                    onChange={(val) => onChange({ returnLeg: { ...(ticket.returnLeg || { origin: "", destination: "", flightNumber: "", seat: "", date: "", arrivalDate: "", airline: "", baggagePlan: "" }), origin: val } })}
-                    options={airportOptions}
-                    placeholder="MDE"
-                    className="text-xs"
-                  />
+                  <Select value={idTexto(ticket.returnLeg?.originId)} onChange={(e) => cambioVuelta(patchOrigen(e.target.value))} options={airportOptions} className="text-xs" />
                 </FormField>
                 <FormField label={<span>Destino <span className="text-red-500">*</span></span>}>
-                  <Combobox
-                    value={ticket.returnLeg?.destination || ""}
-                    onChange={(val) => onChange({ returnLeg: { ...(ticket.returnLeg || { origin: "", destination: "", flightNumber: "", seat: "", date: "", arrivalDate: "", airline: "", baggagePlan: "" }), destination: val } })}
-                    options={airportOptions}
-                    placeholder="BOG"
-                    className="text-xs"
-                  />
+                  <Select value={idTexto(ticket.returnLeg?.destinationId)} onChange={(e) => cambioVuelta(patchDestino(e.target.value))} options={airportOptions} className="text-xs" />
                 </FormField>
                 {!cotizando && (
                 <FormField label={<span>N° vuelo <span className="text-red-500">*</span></span>}>
@@ -856,29 +833,14 @@ export function TicketForm({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <FormField label="Aerolínea">
-                  <Combobox
-                    value={ticket.returnLeg?.airline || ticket.airline || ""}
-                    onChange={(val) => onChange({ returnLeg: { ...(ticket.returnLeg || { origin: "", destination: "", flightNumber: "", seat: "", date: "", arrivalDate: "", airline: "", baggagePlan: "" }), airline: val } })}
-                    options={airlines.map((a) => ({ value: a.name, label: a.name }))}
-                    placeholder="Ej: Avianca"
-                  />
+                  <Select value={idTexto(ticket.returnLeg?.airlineId ?? ticket.airlineId)} onChange={(e) => cambioVuelta(patchAerolinea(e.target.value))} options={airlineOptions} />
                 </FormField>
                 <FormField label="Plan de equipaje">
-                  <Combobox
-                    value={ticket.returnLeg?.baggagePlan || ticket.baggagePlan || ""}
-                    onChange={(val) => onChange({ returnLeg: { ...(ticket.returnLeg || { origin: "", destination: "", flightNumber: "", seat: "", date: "", arrivalDate: "", airline: "", baggagePlan: "" }), baggagePlan: val } })}
-                    options={baggage
-                      .filter((b) => !(ticket.returnLeg?.airline || ticket.airline) || b.airlineName.toLowerCase() === (ticket.returnLeg?.airline || ticket.airline).toLowerCase())
-                      .map((b) => ({
-                        value: `${b.airlineName} - ${b.fareType}`,
-                        label: `${b.airlineName} - ${b.fareType}`,
-                      }))}
-                    placeholder="Seleccionar plan..."
-                  />
+                  <Select value={idTexto(ticket.returnLeg?.baggagePlanId)} onChange={(e) => cambioVuelta(patchPlan(e.target.value))} options={planOptions(ticket.returnLeg?.airlineId ?? ticket.airlineId)} />
                 </FormField>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <FormField label={<span>Fecha y hora salida <span className="text-red-500">*</span></span>}>
+                <FormField label={<span>Fecha y hora salida</span>}>
                   <DateTimePicker
                     disabled={bloqueado(ticket.returnLeg)}
                     date={ticket.returnLeg?.date || ""}
@@ -889,7 +851,7 @@ export function TicketForm({
                     fieldName="Salida vuelta"
                   />
                 </FormField>
-                <FormField label={<span>Fecha y hora llegada <span className="text-red-500">*</span></span>}>
+                <FormField label={<span>Fecha y hora llegada</span>}>
                   <DateTimePicker
                     disabled={bloqueado(ticket.returnLeg)}
                     date={ticket.returnLeg?.arrivalDate || ""}
@@ -923,7 +885,7 @@ export function TicketForm({
             onClick={() => {
               const currentPax = ticket.passengers || [];
               onChange({
-                passengers: [...currentPax, { name: "", docType: "", docNumber: "", birthDate: "", esTitular: currentPax.length === 0, asiento: "", nroReserva: "", nroTiquete: "" }],
+                passengers: [...currentPax, { clientId: null, name: "", docType: "", docNumber: "", birthDate: "", esTitular: currentPax.length === 0, asiento: "", nroReserva: "", nroTiquete: "" }],
               });
             }}
             className="flex items-center gap-1 text-xs font-semibold text-slate-700 dark:text-slate-200 border border-gray-border hover:bg-gray-100 dark:hover:bg-slate-800 px-2.5 py-1.5 rounded-lg transition-colors"
@@ -959,52 +921,31 @@ export function TicketForm({
               <div className="space-y-3 pt-2">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <FormField label={<span>Nombre completo <span className="text-red-500">*</span></span>}>
-                    <Combobox
-                      value={pax.name || ""}
-                      onChange={(val) => {
-                        const cl = clients.find((c) => c.name === val || `${c.firstName} ${c.lastName || ''}`.trim() === val);
+                    <Select
+                      value={idTexto(pax.clientId)}
+                      onChange={(e) => {
+                        const cl = clientesActivos.find((c) => String(c.id) === e.target.value);
                         const updatedPax = [...(ticket.passengers || [])];
                         updatedPax[pIdx] = {
                           ...updatedPax[pIdx],
-                          name: val,
-                          ...(cl ? { docType: cl.docType || "", docNumber: cl.docNumber || "", birthDate: cl.birthDate ? cl.birthDate.split("T")[0] : "" } : {}),
+                          clientId: cl ? cl.id : null,
+                          name: cl ? nombreDeCliente(cl) : "",
+                          docType: cl?.docType || "",
+                          docNumber: cl?.docNumber || "",
+                          birthDate: cl?.birthDate ? cl.birthDate.split("T")[0] : "",
                         };
                         onChange({ passengers: updatedPax });
                       }}
-                      options={(clients || [])
-                        .filter((c) => c.name || c.firstName)
-                        .map((c) => ({
-                          value: c.name || `${c.firstName} ${c.lastName || ''}`.trim(),
-                          label: c.name || `${c.firstName} ${c.lastName || ''}`.trim(),
-                        }))
-                        .filter(opt => {
-                          if (opt.value === pax.name) return true;
-                          const titularName = (ticket.passengers || []).find((p) => p.esTitular)?.name;
-                          if (!pax.esTitular && titularName && opt.value === titularName) return false;
-                          return true;
-                        })
-                      }
-                      placeholder="Nombre del pasajero"
+                      options={[{ value: "", label: "Seleccione un cliente" }, ...clientesDisponibles(ticket.passengers || [], pIdx).map((c) => ({ value: String(c.id), label: nombreDeCliente(c) }))]}
                     />
                   </FormField>
                   <FormField label="Tipo de documento">
-                    <Combobox
-                      value={pax.docType || ""}
-                      onChange={(val) => {
-                        const updatedPax = [...(ticket.passengers || [])];
-                        updatedPax[pIdx] = { ...updatedPax[pIdx], docType: val, docNumber: "" };
-                        onChange({ passengers: updatedPax });
-                      }}
-                      options={(data?.config?.documentTypes || []).map((d) => ({
-                        value: d.abbreviation || d.name,
-                        label: d.name || d.abbreviation,
-                      }))}
-                      placeholder="Seleccionar..."
-                    />
+                    <Input value={pax.docType || ""} readOnly placeholder="Lo toma del cliente" />
                   </FormField>
                   <FormField label="Número de documento">
                     <Input
                       value={pax.docNumber || ""}
+                      readOnly
                       onChange={(e) => {
                         let cleaned = e.target.value;
                         if (pax.docType === "CC" || pax.docType === "TI") {
@@ -1053,10 +994,10 @@ export function TicketForm({
                   </FormField>
 
                   <FormField 
-                    label={pax.esTitular ? <span>N° tiquete <span className="text-red-500">*</span></span> : "N° Tiquete (Opcional)"}
+                    label={pax.esTitular ? <span>N° tiquete <span className="text-red-500">*</span></span> : "N° Tiquete"}
                     error={
-                      pax.nroTiquete && pax.nroTiquete.trim().length > 0 && (pax.nroTiquete.trim().length < 8 || pax.nroTiquete.trim().length > 16)
-                        ? "Debe tener entre 8 y 16 caracteres"
+                      pax.nroTiquete && pax.nroTiquete.trim().length > 0 && (pax.nroTiquete.trim().length < 6 || pax.nroTiquete.trim().length > 16)
+                        ? "Debe tener entre 6 y 16 caracteres"
                         : undefined
                     }
                   >
@@ -1133,27 +1074,14 @@ export function TicketForm({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {!cotizando && (
           <FormField label="Proveedor" required>
-            <Combobox
-              value={ticket.supplier || ""}
-              onChange={(val) => onChange({ supplier: val })}
-              options={suppliers.map((s) => ({ value: s.name, label: s.name }))}
-              placeholder="Ej: Viajes Éxito"
-            />
+            <Select value={idTexto(ticket.supplierId)} onChange={(e) => onChange(patchProveedor(e.target.value))} options={supplierOptions} />
           </FormField>
           )}
-          <FormField label="Valor pagado al proveedor">
-            <CurrencyInput
-              required
-              value={ticket.supplierCost === 0 ? "" : ticket.supplierCost}
-              onChange={(val) => onChange({ supplierCost: val === "" ? 0 : Number(val) })}
-            />
+          <FormField label="Valor pagado al proveedor" required={!cotizando}>
+            <ImporteInput value={ticket.supplierCost} onChange={(valor) => onChange({ supplierCost: valor })} />
           </FormField>
-          <FormField label="Ganancia">
-            <CurrencyInput
-              required
-              value={ticket.ta === 0 ? "" : ticket.ta}
-              onChange={(val) => onChange({ ta: val === "" ? 0 : Number(val) })}
-            />
+          <FormField label="Ganancia" required={!cotizando}>
+            <ImporteInput value={ticket.ta} onChange={(valor) => onChange({ ta: valor })} />
           </FormField>
           {!cotizando && (
           <FormField label="Pagado al proveedor con">

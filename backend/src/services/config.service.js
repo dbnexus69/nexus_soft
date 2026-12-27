@@ -117,6 +117,8 @@ const SECTION_MAP = {
   },
   'airlines': {
     model: 'aerolineas', idField: 'id',
+    // Spec 076 (P1): una aerolínea desactivada no se elige en un tiquete nuevo.
+    hasStatus: true,
     buscarEn: ['nombre', 'codigo_iata'],
     orden: { defecto: 'name', campos: { name: 'nombre', code: 'codigo_iata', type: 'tipo', id: 'id' } },
     usos: [
@@ -125,7 +127,7 @@ const SECTION_MAP = {
       { etiqueta: 'políticas de equipaje', modelo: 'politicas_equipaje', campo: 'aerolinea_id' },
       { etiqueta: 'planes vendidos', modelo: 'prod_planes', campo: 'aerolineaId' },
     ],
-    transform: (r) => ({ id: r.id, name: r.nombre, code: r.codigo_iata, type: r.tipo, website: r.web }),
+    transform: (r) => ({ id: r.id, name: r.nombre, code: r.codigo_iata, type: r.tipo, website: r.web, status: r.status === 'active' || r.status === 'Activo' ? 'Activo' : 'Inactivo' }),
     // Las ventas buscan la aerolínea, y el plan de equipaje, por su nombre: con dos iguales salía cualquiera.
     // El índice único de la base lo garantiza; esto da el 422 con su campo.
     checkDuplicate: async (fila, id) => {
@@ -139,11 +141,14 @@ const SECTION_MAP = {
       nombre: d.name || 'Sin nombre',
       codigo_iata: d.code,
       tipo: d.type === 'Nacional' ? 'Nacional' : (d.type === 'Ambos' ? 'Ambos' : 'Internacional'),
-      web: d.website
+      web: d.website,
+      // Solo si el formulario lo manda: una edición sin estado no reactiva una aerolínea desactivada.
+      ...(d.status !== undefined ? { status: d.status === 'Inactivo' ? 'inactive' : 'active' } : {}),
     })
   },
   'suppliers': {
     model: 'proveedores', idField: 'id',
+    hasStatus: true,
     buscarEn: ['nombre', 'email_contacto', 'telefono'],
     usos: [
       { etiqueta: 'servicios de venta', modelo: 'detalle_venta', campo: 'proveedor_id' },
@@ -156,6 +161,7 @@ const SECTION_MAP = {
       id: r.id, numero: r.numero, name: r.nombre, type: r.tipo, email: r.email_contacto, phone: r.telefono, website: r.web,
       observations: r.observaciones || '',
       docTypeId: r.tipo_documento_id ?? null, docNumber: r.documento ?? null,
+      status: r.status === 'active' || r.status === 'Activo' ? 'Activo' : 'Inactivo',
     }),
     reverseTransform: async (d) => ({
       nombre: d.name || 'Sin nombre',
@@ -166,6 +172,7 @@ const SECTION_MAP = {
       observaciones: d.observations || d.observaciones || '',
       // Spec 037, fase 0: el documento con que se relaciona en el software contable.
       ...(await columnasDeDocumento(d)),
+      ...(d.status !== undefined ? { status: d.status === 'Inactivo' ? 'inactive' : 'active' } : {}),
     })
   },
   'airports': {

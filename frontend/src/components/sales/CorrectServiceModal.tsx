@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, RefreshCw, TriangleAlert } from "lucide-react";
 import * as api from "../../api";
 import { Modal } from "../ui/Modal";
@@ -6,6 +6,8 @@ import { Button } from "../ui/Button";
 import { useData } from "../../context/DataContext";
 import { ProductFormsModal, PRODUCT_MAP } from "./wizard/ProductFormsModal";
 import { INITIAL_FORM, WizardFormData, resolveField, type SetField } from "./wizardData";
+import { hayImporteInvalido, useTicketCatalogIds } from "../../utils/ticketForm";
+import { MENSAJES } from "../../utils/ticketRules";
 import type { CorrectionResult, FlightLeg, LineCorrection, SaleProductId } from "../../types";
 
 interface CorrectServiceModalProps {
@@ -27,6 +29,20 @@ const tramosDe = (t: any): FlightLeg[] => [
   ...(t?.legs || []), ...(t?.outboundStops || []), ...(t?.returnLeg ? [t.returnLeg] : []), ...(t?.returnStops || []),
 ];
 const rutaDe = (l: FlightLeg) => (l.origin && l.destination ? `${l.origin} → ${l.destination}` : "sin ruta");
+
+// Dónde está el campo de un error del servidor, dicho para la persona: «item.passengers.1.clientId» es «Pasajero 2».
+const LISTAS: Record<string, string> = {
+  passengers: "Pasajero", legs: "Tramo", outboundStops: "Escala de ida", returnStops: "Escala de vuelta",
+};
+const lugarDe = (field: string) => {
+  const partes = field.replace(/^item\./, "").split(".");
+  const i = partes.findIndex((p, j) => LISTAS[p] && /^\d+$/.test(partes[j + 1] ?? ""));
+  if (i >= 0) return `${LISTAS[partes[i]]} ${Number(partes[i + 1]) + 1}`;
+  return partes[0] === "returnLeg" ? "Vuelo de vuelta" : "";
+};
+// Cada aviso una sola vez: el mismo error puede llegar de dos validaciones con dos rutas.
+const avisosDe = (campos: { field: string; message: string }[]) =>
+  [...new Set(campos.map(c => { const lugar = lugarDe(c.field); return lugar ? `${lugar}: ${c.message}` : c.message; }))];
 
 /**
  * Corregir UN servicio de una venta ya creada (spec 045), con el mismo formulario de su categoría que
@@ -74,6 +90,11 @@ export default function CorrectServiceModal({ isOpen, saleId, lineId, onClose, o
 
   const guardar = async (confirmado = false) => {
     if (!linea || !item) return;
+    // Un importe mal escrito viajaría como `null` y el servidor lo daría por vacío (spec 076).
+    if (categoria === "ticket" && hayImporteInvalido([item])) {
+      setAviso({ tipo: "error", mensaje: `Cada importe debe ser un ${MENSAJES.importe}.` });
+      return;
+    }
     if (!confirmado && tramosConDocumentosQueSeBorran.length) {
       setAviso({ tipo: "borrado", tramos: tramosConDocumentosQueSeBorran });
       return;
@@ -96,9 +117,16 @@ export default function CorrectServiceModal({ isOpen, saleId, lineId, onClose, o
   };
 
   const set: SetField = (field, val) => setDraft(prev => (prev ? { ...prev, [field]: resolveField(val, prev[field]) } : prev));
+  useTicketCatalogIds(draft?.tickets, data.config, set, data.clients);
+
+  // El aviso sale arriba del formulario y el botón de guardar está abajo: se lleva a la vista al aparecer.
+  const avisoRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (aviso) avisoRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [aviso]);
 
   const notice = aviso ? (
-    <div role="alert" className={`mb-5 rounded-xl border px-4 py-3 text-sm ${
+    <div ref={avisoRef} role="alert" className={`mb-5 rounded-xl border px-4 py-3 text-sm ${
       aviso.tipo === "error"
         ? "border-red-200 bg-red-50 text-red-800 dark:border-red-500/30 dark:bg-red-900/20 dark:text-red-300"
         : "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-900/20 dark:text-amber-200"
@@ -123,10 +151,13 @@ export default function CorrectServiceModal({ isOpen, saleId, lineId, onClose, o
         </div>
       ) : (
         <div className="space-y-1.5">
-          <p className="flex items-start gap-2 font-medium"><AlertCircle size={16} className="shrink-0 mt-0.5" />{aviso.mensaje}</p>
+          <p className="flex items-start gap-2 font-medium">
+            <AlertCircle size={16} className="shrink-0 mt-0.5" />
+            {aviso.campos?.length ? "Revisa estos datos antes de guardar:" : aviso.mensaje}
+          </p>
           {aviso.campos?.length ? (
             <ul className="list-disc pl-9 text-xs space-y-0.5">
-              {aviso.campos.map((c, i) => <li key={i}><span className="font-mono">{c.field.replace(/^item\./, "")}</span>: {c.message}</li>)}
+              {avisosDe(aviso.campos).map(texto => <li key={texto}>{texto}</li>)}
             </ul>
           ) : null}
         </div>

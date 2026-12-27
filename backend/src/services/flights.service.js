@@ -185,7 +185,7 @@ async function resolverTipos(tramos) {
 
   const hermanos = await prisma.tramos_vuelo.findMany({
     where: { prod_tiqueteria_id: { in: productos } },
-    select: { id: true, orden: true, salida: true, llegada: true, prod_tiqueteria_id: true },
+    select: { id: true, orden: true, salida: true, llegada: true, sentido: true, prod_tiqueteria_id: true },
     orderBy: [{ prod_tiqueteria_id: 'asc' }, { orden: 'asc' }],
   });
 
@@ -631,11 +631,13 @@ async function vuelosDePlan({ status, dateFrom, dateTo, search, permissionScope,
   return { filas, counts };
 }
 
-/** Mismo orden que la consulta de tramos: salida ascendente, id de desempate. */
+/** Mismo orden que la consulta de tramos: salida ascendente (sin fecha al final, como `NULLS LAST` de
+ *  PostgreSQL en un orden ascendente), id de desempate. */
 function ordenarPorSalida(a, b) {
-  const da = a._salida instanceof Date ? a._salida.getTime() : new Date(a._salida).getTime();
-  const db = b._salida instanceof Date ? b._salida.getTime() : new Date(b._salida).getTime();
-  if (da !== db) return da - db;
+  const ms = (v) => (v ? new Date(v).getTime() : Infinity);
+  const da = ms(a._salida);
+  const db = ms(b._salida);
+  if (da !== db) return da < db ? -1 : 1;
   return String(a.id).localeCompare(String(b.id));
 }
 

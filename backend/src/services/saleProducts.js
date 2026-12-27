@@ -127,53 +127,61 @@ const CATEGORIAS = [
     personas: (p) => invitados(p.guests),
   },
   {
-    campo: 'ticketData', categoria: 'ticket', tabla: 'prod_tiqueteria', proveedor: 'supplier',
-    linea: (t) => ({
+    campo: 'ticketData', categoria: 'ticket', tabla: 'prod_tiqueteria', proveedor: 'supplier', proveedorIdCampo: 'supplierId',
+    // Spec 076: el código del aeropuerto de la columna de texto sale del id elegido (`ctx`); sin él, el texto viejo.
+    linea: (t, ctx) => ({
       observaciones: t.observations || null,
-      origen: t.legs?.[0]?.origin || null,
-      destino: t.legs?.[t.legs.length - 1]?.destination || null,
+      origen: ctx?.codigoAeropuerto?.(t.legs?.[0]?.originId) || t.legs?.[0]?.origin || null,
+      destino: ctx?.codigoAeropuerto?.(t.legs?.[t.legs.length - 1]?.destinationId) || t.legs?.[t.legs.length - 1]?.destination || null,
     }),
     fila: (t, c) => ({
-      aerolineaId: c.aerolineaId(t.airline),
+      aerolineaId: t.airlineId ?? c.aerolineaId(t.airline),
       nro_reserva: reservaDelTitular(t),
       nro_vuelo: t.flightNumber || null,
       nro_tiquete: t.passengers?.[0]?.nroTiquete || null,
       modo_vuelo: t.flightMode || 'one_way',
       checkin_status: 'pendiente',
-      planEquipajeId: c.planEquipajeId(t.baggagePlan),
+      planEquipajeId: c.planEquipajeId(t.baggagePlanId ?? t.baggagePlan),
     }),
-    personas: (t) => (t.passengers || []).map(pax => unaPersona(pax.name, pax.docType, pax.docNumber, {
+    personas: (t) => (t.passengers || []).map(pax => ({ ...unaPersona(pax.name, pax.docType, pax.docNumber, {
       es_titular: pax.esTitular || false,
       // Sin reserva propia, la del titular: casi siempre van en la misma.
       nro_reserva: pax.nroReserva || reservaDelTitular(t),
       nro_tiquete: pax.nroTiquete || null,
       asientos: asientosDe(pax) ?? undefined,
-    })),
+    }), clienteId: pax.clientId ?? null })),
     tramos: (t, ticketId, c, keepLegIds = false) => {
       const todos = [...(t.legs || []), ...(t.outboundStops || []), ...(t.returnLeg ? [t.returnLeg] : []), ...(t.returnStops || [])];
-      const aerolineaDelTiquete = c.aerolineaId(t.airline);
+      const aerolineaDelTiquete = t.airlineId ?? c.aerolineaId(t.airline);
+      // El formulario trae partidos la ida (tramos y escalas) y el regreso: el sentido se guarda tal cual. Un ida y
+      // vuelta con todos los tramos en `legs` (sin `returnLeg`) no dice cuál es cuál: sin sentido, se deduce al leer.
+      const nIda = (t.legs || []).length + (t.outboundStops || []).length;
+      const partido = Boolean(t.returnLeg || (t.returnStops || []).length);
+      const sentidoDe = (i) => (t.flightMode !== 'round_trip' ? 'ida' : (partido ? (i < nIda ? 'ida' : 'regreso') : null));
       const filas = [];
       todos.forEach((leg, i) => {
-        if (!leg || !leg.origin || !leg.destination) return;
+        // Un tramo se guarda con sus aeropuertos por id (spec 076) o, en un dato viejo, con su código.
+        if (!leg || !(leg.originId ?? leg.origin) || !(leg.destinationId ?? leg.destination)) return;
         // `enHoraColombia` en vez de `new Date('...T06:40:00')`: esa forma, sin designador de zona, se interpreta
         // como hora LOCAL DEL PROCESO, así que el instante guardado dependía de dónde corriera el servidor. En un
         // servidor UTC los vuelos se corrían cinco horas y los de madrugada cambiaban de día.
-        const salida = enHoraColombia(leg.date, leg.departureTime || leg.time) || new Date();
-        // Sin hora de llegada se asume una hora de vuelo, como antes.
-        const llegada = enHoraColombia(leg.arrivalDate, leg.arrivalTime) || new Date(salida.getTime() + 3600000);
+        // Spec 076 (D6): las fechas son opcionales; sin ellas el tramo queda sin fecha, nunca con una inventada.
+        const salida = enHoraColombia(leg.date, leg.departureTime || leg.time);
+        const llegada = enHoraColombia(leg.arrivalDate, leg.arrivalTime);
         filas.push({
           // Al corregir (spec 045) un tramo conserva su id; al crear, nunca se acepta uno del cliente.
           id: keepLegIds && leg.id ? String(leg.id) : uuidv4(), prod_tiqueteria_id: ticketId,
           // Del mapa precargado; que existan ya se comprobó en `_validarTiquetes`.
-          aeropuerto_origen_id: c.aeropuertoId(leg.origin),
-          aeropuerto_destino_id: c.aeropuertoId(leg.destination),
+          aeropuerto_origen_id: leg.originId ?? c.aeropuertoId(leg.origin),
+          aeropuerto_destino_id: leg.destinationId ?? c.aeropuertoId(leg.destination),
           salida, llegada,
+          sentido: sentidoDe(i),
           nro_vuelo_tramo: leg.flightNumber || null,
           // El asiento es de cada pasajero en cada tramo (spec 012, `pasajeros_detalle.asientos`).
           orden: i + 1,
           nro_tiquete: leg.ticketNumber || null,
-          aerolinea_id: leg.airline && leg.airline !== t.airline ? (c.aerolineaId(leg.airline) ?? aerolineaDelTiquete) : aerolineaDelTiquete,
-          plan_equipaje_id: c.planEquipajeId(leg.baggagePlan) ?? c.planEquipajeId(t.baggagePlan),
+          aerolinea_id: leg.airlineId ?? (leg.airline && leg.airline !== t.airline ? (c.aerolineaId(leg.airline) ?? aerolineaDelTiquete) : aerolineaDelTiquete),
+          plan_equipaje_id: leg.baggagePlanId ?? c.planEquipajeId(leg.baggagePlan) ?? t.baggagePlanId ?? c.planEquipajeId(t.baggagePlan),
         });
       });
       return filas;
@@ -195,16 +203,21 @@ const CATEGORIAS = [
         ...mf('date', l.salida), ...mf('arrivalDate', l.llegada),
         flightNumber: txt(l.nro_vuelo_tramo), ticketNumber: txt(l.nro_tiquete), seat: '',
         airline: l.aerolineas?.nombre || '', baggagePlan: nombrePlan(l.politicas_equipaje),
+        // Spec 076: los ids que el formulario de tiquetes elige por select.
+        originId: l.aeropuerto_origen_id ?? null, destinationId: l.aeropuerto_destino_id ?? null,
+        airlineId: l.aerolinea_id ?? null, baggagePlanId: l.plan_equipaje_id ?? null,
       });
       const idPorOrden = new Map(tramos.map(l => [l.orden, l.id]));
       return {
-        airline: t.aerolineas?.nombre || '', flightNumber: txt(t.nro_vuelo), reservationNumber: txt(t.nro_reserva),
+        airline: t.aerolineas?.nombre || '', airlineId: t.aerolineaId ?? null, supplierId: d.proveedor_id ?? null,
+        baggagePlanId: t.planEquipajeId ?? null,
+        flightNumber: txt(t.nro_vuelo), reservationNumber: txt(t.nro_reserva),
         ticketNumber: txt(t.nro_tiquete), flightMode: t.modo_vuelo || 'one_way', baggagePlan: nombrePlan(t.politicas_equipaje),
         observations: txt(d.observaciones),
         legs: ida.slice(0, 1).map(aTramo), outboundStops: ida.slice(1).map(aTramo), hasStops: ida.length > 1,
         returnLeg: regreso.length ? aTramo(regreso[0]) : undefined, returnStops: regreso.slice(1).map(aTramo), returnHasStops: regreso.length > 1,
         passengers: people.map(p => ({
-          name: p.name, docType: p.docType, docNumber: p.docNumber, esTitular: Boolean(p.es_titular),
+          name: p.name, docType: p.docType, docNumber: p.docNumber, esTitular: Boolean(p.es_titular), clientId: p.clientId,
           nroReserva: txt(p.nro_reserva), nroTiquete: txt(p.nro_tiquete),
           // Cada asiento con el id de su tramo: así sigue a su tramo aunque cambie el orden (spec 045).
           asientos: (Array.isArray(p.asientos) ? p.asientos : []).map(a => ({ tramo: a.tramo, asiento: a.asiento, legId: idPorOrden.get(Number(a.tramo)) ?? null })),
@@ -452,8 +465,11 @@ function lineRows(cat, x, ctx, { detalleId, ownId, keepLegIds = false }) {
   const line = {
     id: detalleId, categoria: cat.categoria, tarjeta_proveedor_id: ctx.tarjetaDe(x),
     ...datosFinancieros(x),
-    ...(cat.linea ? cat.linea(x) : {}),
-    proveedor_id: ctx.proveedorId(x[cat.proveedor || 'supplierName']),
+    ...(cat.linea ? cat.linea(x, ctx) : {}),
+    // Spec 076: el proveedor que llega por id (el formulario de tiquetes) se usa tal cual; si no, por nombre.
+    proveedor_id: cat.proveedorIdCampo && x[cat.proveedorIdCampo] != null
+      ? Number(x[cat.proveedorIdCampo])
+      : ctx.proveedorId(x[cat.proveedor || 'supplierName']),
   };
   const own = { id: ownId, detalle_venta_id: detalleId, ...cat.fila(x, ctx) };
   const legs = cat.tramos ? cat.tramos(x, ownId, ctx, keepLegIds) : [];
@@ -488,6 +504,8 @@ function lineToForm(slug, loaded) {
     .map(pd => ({
       ...pd, name: nombreDePersona(pd),
       docType: pd.personas?.tipos_documento?.abreviatura || '', docNumber: pd.personas?.documento || '',
+      // Spec 076: si la persona guardada es un cliente, el formulario lo trae (la corrección no tiene que adivinarlo).
+      clientId: pd.personas?.clientes?.id ?? null,
     }));
   return {
     lineId: loaded.id,
@@ -508,6 +526,8 @@ function rowsContext(catalogos, { tarjetaDe, planEquipajeId }) {
     planEquipajeId,
     tarjetaDe,
     aeropuertoId: (codigo) => catalogos.aeropuertos.get(norm(codigo)),
+    // El código IATA de un aeropuerto por su id (spec 076), para las columnas de texto del tiquete.
+    codigoAeropuerto: (id) => (id === undefined || id === null ? undefined : catalogos.aeropuertosPorId?.get(Number(id))?.codigo_iata),
     // Del catálogo precargado, sin distinguir mayúsculas: el nombre exacto primero y, si no hay, uno que lo
     // contenga (lo de siempre, para borradores viejos). Solo con `includes`, «Avianca» podía caer en «Avianca
     // Express» y volver a guardar un servicio le cambiaba la aerolínea (spec 045).
@@ -601,9 +621,13 @@ async function escribirProductos(tx, { ventaId, body, catalogos, tarjetaDe, plan
     }
   }
 
-  const personaIds = await resolvePeople(tx, pendientes.map(([p]) => p), catalogos, tipoDocumento);
-  pendientes.forEach(([, fila], i) => {
-    if (personaIds[i]) filas.pasajeros_detalle.push({ id: uuidv4(), persona_id: personaIds[i], ...fila });
+  // Spec 076: un pasajero de tiquete con cliente es la persona de ese cliente; sin cliente, como antes (por documento).
+  const sinCliente = pendientes.filter(([p]) => !p.clienteId).map(([p]) => p);
+  const personasSinCliente = await resolvePeople(tx, sinCliente, catalogos, tipoDocumento);
+  let k = 0;
+  pendientes.forEach(([p, fila]) => {
+    const personaId = p.clienteId ? catalogos.clientesPorId.get(p.clienteId)?.persona_id : personasSinCliente[k++];
+    if (personaId) filas.pasajeros_detalle.push({ id: uuidv4(), persona_id: personaId, ...fila });
   });
 
   // Orden estable de las líneas. Todas nacen en la misma transacción, así que el `creado_at` por defecto

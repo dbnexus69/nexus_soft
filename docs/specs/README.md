@@ -81,3 +81,4 @@ El estado de cada spec se copia literal de la primera línea de su `spec.md`; si
 | [073](073-cobro-con-reposicion-de-prestamo/spec.md) | Cobro con reposición automática de un préstamo recibido | implementada y verificada contra la base local (2026-12-15); falta la revisión en pantalla | Ventas |
 | [074](074-corregir-abono-aplicado/spec.md) | Corregir un abono ya aplicado | implementada; falta confirmar `test:prestamos-api`/`test:revision-039`/`test:correccion-venta-api` y revisión en pantalla | Ventas |
 | [075](075-revision-prelanzamiento/spec.md) | Revisión previa al lanzamiento: bloqueos faltantes antes de borrar o desactivar | implementada (Clientes, Comisionistas, Cotizaciones); falta la revisión en pantalla | Transversal |
+| [076](076-validaciones-de-tiqueteria/spec.md) | Validaciones de tiquetería: mismas reglas en el asistente y en el servidor | spec escrita; pendiente de decidir P1 (estado de aerolíneas), plan y tareas | Ventas |

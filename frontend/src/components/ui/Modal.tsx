@@ -54,8 +54,9 @@ export function Modal({
           className="fixed inset-0 bg-slate-900/50 dark:bg-black/60"
           onClick={onClose}
         />
-        {/* Panel */}
-        <div className="relative z-[101] w-full max-w-6xl h-[85vh] bg-white flex flex-col shadow-lg rounded-xl overflow-hidden border border-gray-border animate-modal-in">
+        {/* Panel. `overflow-clip` y no `overflow-hidden`: los dos recortan, pero un contenedor `hidden` se puede
+            desplazar desde código, y un desplegable o un `scrollIntoView` lo subía y dejaba un hueco bajo los botones. */}
+        <div className="relative z-[101] w-full max-w-6xl h-[85vh] bg-white flex flex-col shadow-lg rounded-xl overflow-clip border border-gray-border animate-modal-in">
           {children}
         </div>
       </div>,

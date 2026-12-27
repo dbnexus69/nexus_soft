@@ -88,6 +88,8 @@ const ctx = {
   aerolineaId: (n) => porNombre(AEROLINEAS, n),
   planEquipajeId: (v) => {
     if (v === undefined || v === null || String(v).trim() === '') return null;
+    // Como el real (spec 076): el id del plan, o el texto «<aerolínea> - <tarifa>».
+    if (/^\d+$/.test(String(v).trim())) return PLANES[Number(v)] ? Number(v) : undefined;
     const hallado = Object.entries(PLANES).find(([, p]) => `${p.aerolinea} - ${p.tipo_tarifa}`.toLowerCase() === String(v).toLowerCase());
     return hallado ? Number(hallado[0]) : null;
   },
@@ -278,8 +280,38 @@ for (const [slug, form] of Object.entries(EJEMPLOS)) {
     comprobar('one_way con 2 escalas: ida y vuelta da las mismas filas', isDeepStrictEqual(r.rows1, r.rows2));
     comprobar('one_way con 2 escalas: un tramo en legs y dos en outboundStops', r.formulario.legs.length === 1 && r.formulario.outboundStops.length === 2);
     comprobar('cada tramo lleva su id y su check-in', r.formulario.legs[0].id === r.rows1.legs[0].id && r.formulario.legs[0].checkinStatus === 'pendiente');
+
+    // Spec 076 (D6): sin fechas, el tramo queda sin fecha (no «ahora») y el sentido guardado reparte la ida y el regreso.
+    const sinFecha = (o, d) => ({ ...tramo(o, d, '', ''), date: '', time: '', arrivalDate: '', arrivalTime: '' });
+    const sinFechas = {
+      ...EJEMPLOS.ticket, flightMode: 'round_trip',
+      legs: [sinFecha('BOG', 'PTY')], outboundStops: [sinFecha('PTY', 'MAD')],
+      returnLeg: sinFecha('MAD', 'MIA'), returnStops: [sinFecha('MIA', 'BOG')],
+    };
+    const s = idaYVuelta('ticket', sinFechas);
+    comprobar('sin fechas: salida y llegada quedan vacías', s.rows1.legs.every(l => l.salida === null && l.llegada === null),
+      JSON.stringify(s.rows1.legs.map(l => [l.salida, l.llegada])));
+    comprobar('sin fechas: el sentido se guarda (2 de ida, 2 de regreso)', s.rows1.legs.map(l => l.sentido).join() === 'ida,ida,regreso,regreso');
+    comprobar('sin fechas: el formulario vuelve con 1+1 de ida y 1+1 de regreso',
+      s.formulario.legs.length === 1 && s.formulario.outboundStops.length === 1 && s.formulario.returnLeg?.id === s.rows1.legs[2].id
+        && s.formulario.returnStops.length === 1 && s.formulario.legs[0].date === '');
+    comprobar('sin fechas: ida y vuelta da las mismas filas', isDeepStrictEqual(s.rows1, s.rows2));
   });
   if (error) comprobar('tiquetes: reparto de tramos sin lanzar', false, error.message);
+}
+
+// Sin sentido guardado ni fechas no hay hueco que mirar: la ida es la primera mitad por orden.
+{
+  const { roundTripDirections } = require('../src/utils/flightDirections');
+  const sentidos = (n, extra = () => ({})) => {
+    const tramos = Array.from({ length: n }, (_, i) => ({ id: i, orden: i + 1, salida: null, llegada: null, ...extra(i) }));
+    const r = roundTripDirections(tramos);
+    return tramos.map(t => r[t.id]).join();
+  };
+  comprobar('sin fechas, 4 tramos: 2 y 2', sentidos(4) === 'ida,ida,regreso,regreso', sentidos(4));
+  comprobar('sin fechas, 3 tramos: 2 y 1', sentidos(3) === 'ida,ida,regreso', sentidos(3));
+  const conUna = sentidos(4, i => (i === 0 ? { salida: '2027-01-01T10:00:00Z' } : {}));
+  comprobar('con fechas incompletas, también por la mitad', conUna === 'ida,ida,regreso,regreso', conUna);
 }
 
 // Ventas antiguas o incompletas (foco 1): abrir la corrección no revienta.

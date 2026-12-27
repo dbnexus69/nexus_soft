@@ -95,6 +95,8 @@ function mapLegs(legs) {
     airline: l.aerolineas?.nombre || null,
     baggagePlan: l.politicas_equipaje ? `${l.politicas_equipaje.aerolineas?.nombre || l.aerolineas?.nombre || ''} - ${l.politicas_equipaje.tipo_tarifa}` : null,
     orden: l.orden,
+    // Spec 076: 'ida' o 'regreso' si se guardó; null en los tramos de antes (el voucher lo deduce por fechas).
+    direction: l.sentido ?? null,
     checkinStatus: l.checkin_status || 'pendiente',
     checkinReason: l.reason_canceled || null
   }));

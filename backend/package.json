@@ -35,6 +35,8 @@
     "test:voucher-plantilla": "node tests/voucher-template.js",
     "test:revision-039": "node tests/revision-039-api.js",
     "test:reglas-espejo": "node tests/reglas-espejo.js",
+    "test:ticket-rules-mirror": "node tests/ticket-rules-mirror.js",
+    "test:ticket-validation": "node tests/ticket-validation.js",
     "test:correccion-venta": "node tests/sale-correction.js",
     "test:correccion-venta-api": "node tests/sale-correction-api.js",
     "test:venta-fecha-anterior": "node tests/sale-backdate-api.js",

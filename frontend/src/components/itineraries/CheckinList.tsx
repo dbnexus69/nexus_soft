@@ -509,7 +509,7 @@ export function CheckinList({ refreshKey, onCheckinChange, onCountsChange, notif
                               {flight.route && (
                                 <span className="flex items-center gap-1"><Route size={12} aria-hidden="true" /> {flight.route}</span>
                               )}
-                              <span className="flex items-center gap-1"><Clock size={12} aria-hidden="true" /> {formatDate(flight.date)} · {flight.time}</span>
+                              <span className="flex items-center gap-1"><Clock size={12} aria-hidden="true" /> {flight.date ? `${formatDate(flight.date)} · ${flight.time || ''}` : 'Sin fecha'}</span>
                               {flight.airline && <span>{flight.airline}</span>}
                               {flight.reservationNumber ? (
                                 <span>Reserva <span className="font-mono font-semibold text-gray-700 dark:text-slate-200">{flight.reservationNumber}</span></span>

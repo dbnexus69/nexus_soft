@@ -20,8 +20,9 @@ const { momentFields } = require('../../utils/fechas');
 const rules = require('./rules');
 const { loadLineBalances } = require('../paymentAllocations');
 
+// El mensaje lleva solo los textos para la persona (sin repetir); la ruta de cada campo va en `details`.
 const invalido = (titulo, detalles) => new AppError(
-  `${titulo}: ${detalles.map(d => `${d.field}: ${d.message}`).join('; ')}`, 422, 'VALIDATION_ERROR', detalles,
+  `${titulo}: ${[...new Set(detalles.map(d => d.message))].join('; ')}`, 422, 'VALIDATION_ERROR', detalles,
 );
 
 /** La línea con todo lo que necesitan `lineToForm` y `lockState`. */
@@ -29,7 +30,7 @@ function includeDeLinea(slug) {
   const propio = JSON.parse(JSON.stringify(PRODUCT_INCLUDES[slug]));
   // El plan de equipaje del tiquete se escribe por su nombre "<aerolínea> - <tarifa>".
   if (slug === 'ticket') propio.prod_tiqueteria.include.politicas_equipaje = { include: { aerolineas: true } };
-  return { ...propio, proveedores: true, pasajeros_detalle: { include: { personas: { include: { tipos_documento: true } } } } };
+  return { ...propio, proveedores: true, pasajeros_detalle: { include: { personas: { include: { tipos_documento: true, clientes: { select: { id: true } } } } } } };
 }
 
 async function cargarLinea(db, ventaId, lineId) {
@@ -76,6 +77,34 @@ const withoutAt = (obj, path) => {
   return copia;
 };
 
+// Spec 076, corrección: un pasajero sin cambios frente a lo guardado no se juzga con la regla de cliente de una venta
+// nueva. «Sin cambios» = mismo documento normalizado y mismo nombre que un pasajero guardado de la línea, y el mismo
+// cliente (o ninguno). Un pasajero nuevo, cambiado o con otro cliente sigue exigiendo su `clientId`.
+const nombreLimpio = (s) => String(s ?? '').trim().replace(/\s+/g, ' ');
+const documentoDe = (s) => (s ? normalizarDocumento(String(s)) : '');
+function pasajeroSinCambios(p, guardados) {
+  const guardado = (guardados || []).find(g => documentoDe(g.docNumber) === documentoDe(p?.docNumber)
+    && nombreLimpio(g.name) === nombreLimpio(p?.name));
+  if (!guardado) return false;
+  return p?.clientId == null || Number(p.clientId) === Number(guardado.clientId);
+}
+// El detalle `ticketData.0.passengers.<j>.clientId` de un pasajero sin cambios no cuenta como error.
+function clienteDeSinCambios(campo, datos, previous) {
+  const m = /^ticketData\.0\.passengers\.(\d+)\.clientId$/.exec(campo);
+  return Boolean(m) && pasajeroSinCambios(datos.passengers?.[Number(m[1])], previous?.passengers);
+}
+
+// Spec 076, corrección: un id de catálogo que ya estaba guardado no se juzga por estar desactivado o (aerolínea y
+// proveedor) por faltar. Los tramos se emparejan por su `id`, no por posición: uno nuevo nunca cuenta como sin cambios.
+const tramosDe = (t) => [...(t?.legs || []), ...(t?.outboundStops || []), ...(t?.returnLeg ? [t.returnLeg] : []), ...(t?.returnStops || [])];
+const catalogoSinCambio = (datos, previous) => (campo) => {
+  const ruta = campo.split('.').slice(2).map(k => (/^\d+$/.test(k) ? Number(k) : k));
+  const clave = ruta.pop();
+  const actual = ruta.length ? valueAt(datos, ruta) : datos;
+  const guardado = ruta.length ? actual?.id && tramosDe(previous).find(l => l.id === actual.id) : previous;
+  return Boolean(guardado) && sinValor(actual[clave]) === sinValor(guardado[clave]);
+};
+
 /**
  * Valida el servicio igual que la creación de la venta; los campos del 422 van con `item.`. `previous` es la línea
  * guardada en la forma del formulario: lo que no cambia de ella no se juzga con las reglas más estrictas.
@@ -108,12 +137,13 @@ async function validar(slug, item, previous = null) {
   try {
     if (slug === 'ticket') {
       try {
-        productValidation.validarTiquetes([datos], catalogos);
+        productValidation.validarTiquetes([datos], catalogos, { sinCambio: catalogoSinCambio(datos, previous) });
       } catch (err) {
         if (!Array.isArray(err.details)) throw err;
         // El número de tiquete del titular y el vuelo de cada tramo son obligatorios desde hace poco: una línea
         // guardada sin ellos se corrige igual mientras no se toquen.
-        const resto = err.details.filter(d => !keptFromStored(d.field.replace(/^ticketData\.0\./, '').split('.').map(k => (/^\d+$/.test(k) ? Number(k) : k)), datos, previous, NEWLY_REQUIRED_TICKET_FIELDS));
+        const resto = err.details.filter(d => !keptFromStored(d.field.replace(/^ticketData\.0\./, '').split('.').map(k => (/^\d+$/.test(k) ? Number(k) : k)), datos, previous, NEWLY_REQUIRED_TICKET_FIELDS)
+          && !clienteDeSinCambios(d.field, datos, previous));
         if (resto.length) throw invalido('Datos de vuelo inválidos', resto);
       }
     }
@@ -139,14 +169,15 @@ function mismo(guardado, nuevo) {
 }
 const cambia = (guardada, nueva, ignorar = []) => Object.keys(nueva).some(k => !ignorar.includes(k) && !mismo(guardada?.[k], nueva[k]));
 
-// Una persona de la línea, comparable con una de `lineRows` sin depender del orden (no se guarda).
+// Una persona de la línea, comparable con una de `lineRows` sin depender del orden (no se guarda). Un pasajero con
+// cliente (spec 076) se compara por la persona de ese cliente, no por el documento y nombre que manda el formulario.
 const firmaAsientos = (a) => (Array.isArray(a) && a.length ? a.map(x => [Number(x.tramo), String(x.asiento)]) : null);
-const firmaGuardada = (pd) => JSON.stringify([
-  pd.personas?.documento ? `d:${pd.personas.documento}` : `n:${`${pd.personas?.nombres || ''} ${pd.personas?.apellidos || ''}`.trim()}`,
+const firmaGuardada = (pd, deClientes) => JSON.stringify([
+  deClientes.has(pd.persona_id) ? `p:${pd.persona_id}` : pd.personas?.documento ? `d:${pd.personas.documento}` : `n:${`${pd.personas?.nombres || ''} ${pd.personas?.apellidos || ''}`.trim()}`,
   Boolean(pd.es_titular), pd.nro_reserva ?? null, pd.nro_tiquete ?? null, firmaAsientos(pd.asientos),
 ]);
-const firmaNueva = (p) => JSON.stringify([
-  p.docNumber ? `d:${normalizarDocumento(p.docNumber)}` : `n:${(p.name || '').trim()}`,
+const firmaNueva = (p, personaId) => JSON.stringify([
+  personaId ? `p:${personaId}` : p.docNumber ? `d:${normalizarDocumento(p.docNumber)}` : `n:${(p.name || '').trim()}`,
   Boolean(p.extra.es_titular), p.extra.nro_reserva ?? null, p.extra.nro_tiquete ?? null, firmaAsientos(p.extra.asientos),
 ]);
 
@@ -224,7 +255,9 @@ class SaleCorrectionService {
         const alterados = rules.planRowViolations(own, rows.own, lock);
         if (alterados.length) throw invalido('No se puede corregir', alterados);
       }
-      const guardados = own.tramos_vuelo || [];
+      // Un tramo de antes de la spec 076 no tiene `sentido`: completarlo al corregir no es un cambio del tramo.
+      const guardados = (own.tramos_vuelo || []).map(g => (g.sentido == null
+        ? { ...g, sentido: rows.legs.find(l => l.id === g.id)?.sentido ?? null } : g));
       // Un tramo bloqueado tampoco cambia por lo que hereda del tiquete (su plan de equipaje, su aerolínea).
       const bloqueados = new Set(lock.legIds);
       const tocaBloqueado = rows.legs.some(l => bloqueados.has(l.id)
@@ -239,9 +272,12 @@ class SaleCorrectionService {
       const idsNuevos = rows.legs.map(l => l.id);
       const tramosCambian = guardados.length !== rows.legs.length
         || rows.legs.some(l => cambia(guardados.find(g => g.id === l.id), l, ['prod_tiqueteria_id']));
-      const personasConClave = rows.people.filter(p => p.name || p.docNumber);
-      const personasCambian = JSON.stringify(loaded.pasajeros_detalle.map(firmaGuardada).sort())
-        !== JSON.stringify(personasConClave.map(firmaNueva).sort());
+      // Como al crear (`escribirProductos`): un pasajero con cliente es la persona de ese cliente.
+      const personaDe = (p) => (p.clienteId ? catalogos.clientesPorId.get(p.clienteId)?.persona_id : undefined);
+      const personasConClave = rows.people.filter(p => personaDe(p) || p.name || p.docNumber);
+      const deClientes = new Set(personasConClave.map(personaDe).filter(Boolean));
+      const personasCambian = JSON.stringify(loaded.pasajeros_detalle.map(pd => firmaGuardada(pd, deClientes)).sort())
+        !== JSON.stringify(personasConClave.map(p => firmaNueva(p, personaDe(p))).sort());
       const estabaRevisada = Boolean(venta.is_reviewed);
       const voucherSent = await tieneVoucherEnviado(tx, venta.id);
 
@@ -274,7 +310,9 @@ class SaleCorrectionService {
       }
 
       if (personasCambian) {
-        const ids = await resolvePeople(tx, personasConClave, catalogos, tipoDocumento);
+        const sinCliente = await resolvePeople(tx, personasConClave.filter(p => !personaDe(p)), catalogos, tipoDocumento);
+        let k = 0;
+        const ids = personasConClave.map(p => personaDe(p) ?? sinCliente[k++]);
         // El asiento heredado de antes de la spec 012 no se escribe al crear: se conserva por persona.
         const heredado = new Map(loaded.pasajeros_detalle.filter(p => p.asiento).map(p => [p.persona_id, p.asiento]));
         await tx.pasajeros_detalle.deleteMany({ where: { detalle_venta_id: loaded.id } });

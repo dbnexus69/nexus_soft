@@ -11,7 +11,7 @@
  *
  * Levanta su propio servidor y solo toca agencias cuyo slug empieza por `prueba-corr045-`.
  */
-const { admin, CLAVE, comprobar, pedir, entrar, levantarServidor, montarAgencia, montarSuperadmin, ejecutar, uniqueDoc, abonoRepartido } = require('./montaje');
+const { admin, CLAVE, comprobar, pedir, entrar, levantarServidor, montarAgencia, montarSuperadmin, ejecutar, uniqueDoc, abonoRepartido, catalogoDeTiquetes, tiquete076 } = require('./montaje');
 
 const PREFIJO = 'prueba-corr045-';
 const h = (dia, hora) => `2027-03-${String(dia).padStart(2, '0')}T${hora}:00-05:00`;
@@ -49,7 +49,12 @@ async function main() {
   const tokFree = await entrar(`${A.slug}-free@prueba.local`);
 
   const cliente = (await pedir('POST', '/clients', tokAdmin, { firstName: 'Cliente', lastName: 'Corr', docType: 'CC', docNumber: '1045000' })).json?.data;
+  // Spec 076: los tiquetes van por id (aerolínea, proveedor, aeropuertos y el cliente de cada pasajero).
+  const catalogo = await catalogoDeTiquetes(tokAdmin);
   const crear = async (tok, productos) => {
+    if (productos.ticketData) {
+      productos = { ...productos, ticketData: await Promise.all(productos.ticketData.map(t => tiquete076(catalogo, t))) };
+    }
     const r = await pedir('POST', '/sales', tok, venta(cliente.id, productos));
     if (r.status !== 201) throw new Error(`alta de venta: ${r.status} ${JSON.stringify(r.json?.error)}`);
     return { ventaId: r.json.data.id, lineas: r.json.data.products };
@@ -191,7 +196,7 @@ async function main() {
   const [s1, s2] = (await prodTiquete(tS)).tramos_vuelo;
   await admin.tramos_vuelo.update({ where: { id: s2.id }, data: { checkin_status: 'realizado', checkin_docs: ['/uploads/doc-045b.pdf'] } });
   const s = (await abrir(tokAdmin, vS.ventaId, tS)).json.data;
-  const p19 = await guardar(tokAdmin, vS.ventaId, tS, s.version, { ...s.item, legs: [s.item.outboundStops[0]], outboundStops: [] });
+  const p19 = await guardar(tokAdmin, vS.ventaId, tS, s.version, { ...s.item, legs: [s.item.outboundStops[0]], outboundStops: [], hasStops: false });
   const despues = await prodTiquete(tS);
   const pax = await admin.pasajeros_detalle.findFirst({ where: { detalle_venta_id: tS } });
   comprobar('19. quitar el tramo 1 con el 2 realizado: 200', p19.status === 200, `HTTP ${p19.status} ${JSON.stringify(p19.json?.error || '')}`);

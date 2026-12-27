@@ -9,7 +9,7 @@
  * Los planes son un catálogo compartido (sin agencia): la prueba borra los suyos al empezar y al terminar.
  * Las agencias se desmontan.
  */
-const { admin, comprobar, pedir, entrar, levantarServidor, montarAgencia, montarSuperadmin, ejecutar } = require('./montaje');
+const { admin, comprobar, pedir, entrar, levantarServidor, montarAgencia, montarSuperadmin, ejecutar, catalogoDeTiquetes, tiquete076 } = require('./montaje');
 
 const PREFIX = 'prueba-equipaje-';
 const TEST_FARE_PREFIX = 'Prueba equipaje-api';
@@ -21,8 +21,8 @@ const describe = (r) => `HTTP ${r.status} ${JSON.stringify(r.json?.error ?? r.js
 
 // El día de Bogotá a `n` días de hoy, 'AAAA-MM-DD'; un tiquete mínimo, como en `vuelos-api.js`.
 const bogotaDay = (n) => new Date(Date.now() - 5 * 3600e3 + n * 86400e3).toISOString().slice(0, 10);
-const ticket = (baggagePlan) => ({
-  ta: 50000, supplierCost: 300000, flightMode: 'one_way', reservationNumber: 'EQP001', baggagePlan,
+const ticket = (baggagePlanId) => ({
+  ta: 50000, supplierCost: 300000, flightMode: 'one_way', reservationNumber: 'EQP001', baggagePlanId,
   legs: [{ origin: 'BOG', destination: 'MDE', date: bogotaDay(10), departureTime: '08:00', flightNumber: 'AV101' }],
   passengers: [{ name: 'Viajero Equipaje Prueba', docType: 'CC', docNumber: '1040009901', esTitular: true, nroTiquete: '1340009901' }],
 });
@@ -113,8 +113,10 @@ async function main() {
     console.log('\n  Borrar un plan que usa un tiquete de otra agencia');
     const plan3 = (await pedir('POST', '/config/baggage', tokSuper, { ...STATUSES, airlineId: airline.id, fareType: `${FARE} Tres` })).json?.data;
     const clientB = (await pedir('POST', '/clients', tokB, { firstName: 'Cliente', lastName: 'Equipaje', docTypeId: 1, docNumber: '930009901' })).json?.data;
+    // Spec 076: el tiquete va por id (aerolínea del plan, proveedor, aeropuertos y el cliente del pasajero).
+    const catalogoB = await catalogoDeTiquetes(tokB, { aerolineaId: airline.id });
     r = await pedir('POST', '/sales', tokB, {
-      clientId: clientB?.id, total: 1, status: 'credito', creditDueDate: bogotaDay(60), ticketData: [ticket(String(plan3?.id))],
+      clientId: clientB?.id, total: 1, status: 'credito', creditDueDate: bogotaDay(60), ticketData: [await tiquete076(catalogoB, ticket(plan3?.id))],
     });
     comprobar('B vende un tiquete con ese plan', r.status === 201, describe(r));
     r = await pedir('DELETE', `/config/baggage/${plan3?.id}`, tokSuper);

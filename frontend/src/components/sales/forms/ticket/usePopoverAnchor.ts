@@ -58,6 +58,21 @@ function unsubscribe(measure: Measure) {
 
 export type PopoverAnchor = { top: number; left: number };
 
+/** Marca de la zona activa (en `DatePicker`/`DateTimePicker`): se salta al buscar qué hay debajo de un punto. */
+export const CALENDAR_ZONE_ATTR = "data-calendar-zone";
+
+/**
+ * Si en el centro de la zona se ve el propio campo. La zona vive en un portal por encima de todo (z-[300]): sin esto,
+ * la de un campo de la página quedaba ENCIMA de una modal abierta, y un clic en la modal justo sobre ese punto abría
+ * el calendario de atrás. Lo mismo con un campo recortado por el scroll de su contenedor. Sin `elementsFromPoint`
+ * (jsdom), se da por visible.
+ */
+function isVisibleAt(wrapper: HTMLElement, x: number, y: number): boolean {
+  if (typeof document.elementsFromPoint !== "function") return true;
+  const top = document.elementsFromPoint(x, y).find(el => !el.closest(`[${CALENDAR_ZONE_ATTR}]`));
+  return !top || wrapper.contains(top);
+}
+
 /**
  * `fixedDirection`: quien la decide ya (no se calcula). Sin ella, «up» si abajo no cabe el calendario y arriba hay
  * más sitio; `initialDirection` es la de antes de la primera medición.
@@ -71,12 +86,15 @@ export function usePopoverAnchor(
 
   useLayoutEffect(() => {
     const measure = () => {
-      const rect = wrapperRef.current?.getBoundingClientRect();
-      if (!rect) return;
+      const wrapper = wrapperRef.current;
+      const rect = wrapper?.getBoundingClientRect();
+      if (!wrapper || !rect) return;
       // 32×32, igual que el icono que se ve: 4px del borde derecho y centrado en el alto del campo.
       const top = rect.top + (rect.height - 32) / 2;
       const left = rect.right - 36;
-      setAnchor(prev => (prev && prev.top === top && prev.left === left ? prev : { top, left }));
+      // Tapado (por una modal) o fuera de la vista: sin zona activa, que no robe el clic de lo que está encima.
+      if (!isVisibleAt(wrapper, left + 16, top + 16)) setAnchor(null);
+      else setAnchor(prev => (prev && prev.top === top && prev.left === left ? prev : { top, left }));
       if (fixedDirection) return;
       const below = window.innerHeight - rect.bottom;
       setAutoDirection(below < CALENDAR_HEIGHT && rect.top > below ? "up" : "down");

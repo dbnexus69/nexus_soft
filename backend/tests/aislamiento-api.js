@@ -22,6 +22,7 @@
 const {
   admin, BASE, API, CLAVE, comprobar, pedir, entrar, una,
   levantarServidor, montarAgencia, montarSuperadmin, ventaMinima, ejecutar, uniqueDoc, abonoRepartido,
+  catalogoDeTiquetes, tiquete076,
 } = require('./montaje');
 
 const PREFIJO = 'prueba-api-';
@@ -594,20 +595,24 @@ async function main() {
 
   // ── 5c. El dashboard de B (agencia sin más ventas que las de esta sección y la mínima de arriba)
   console.log('\n  Dashboard');
-  const pax = (n) => Array.from({ length: n }, (_, k) => ({ name: `Viajero ${k} Prueba`, docType: 'CC', docNumber: String(1030000000 + k), nroTiquete: String(4400000000000 + k) }));
+  const pax = (n, desde = 0) => Array.from({ length: n }, (_, i) => { const k = desde + i; return { name: `Viajero ${k} Prueba`, docType: 'CC', docNumber: String(1030000000 + k), esTitular: i === 0, nroTiquete: String(4400000000000 + k) }; });
   const tiquete = (pasajeros) => ({ ta: 50000, supplierCost: 300000, flightMode: 'one_way', reservationNumber: 'DASH01',
     legs: [{ origin: 'BOG', destination: 'MDE', date: '2027-03-10', departureTime: '08:00', flightNumber: 'AV101' }], passengers: pasajeros });
+  let catB;
+  const catalogoB = async () => (catB ??= await catalogoDeTiquetes(tokB));
+  await catalogoB();
   const dashAntes = (await pedir('GET', '/stats/dashboard', tokB)).json?.data;
   const vTiq = await pedir('POST', '/sales', tokB, ventaMinima(cliB.id, {
     restaurantData: undefined,
-    ticketData: [tiquete(pax(2)), tiquete([])],
+    // Spec 076: un tiquete de venta lleva al menos un pasajero, y todo por id.
+    ticketData: await Promise.all([tiquete(pax(2)), tiquete(pax(1, 2))].map(async t => tiquete076(await catalogoB(), t))),
     hotelData: [{ ta: 1000, supplierCost: 1000, hotelType: 'hotel', hotelName: 'Hotel Prueba', guests: [] }],
     insuranceData: [{ ta: 1000, supplierCost: 1000, members: [] }],
   }));
-  comprobar('B vende 2 tiquetes (uno con 2 pasajeros, otro sin), un hotel y un seguro', vTiq.status === 201, `HTTP ${vTiq.status} ${JSON.stringify(vTiq.json?.error)}`);
+  comprobar('B vende 2 tiquetes (uno con 2 pasajeros y otro con 1), un hotel y un seguro', vTiq.status === 201, `HTTP ${vTiq.status} ${JSON.stringify(vTiq.json?.error)}`);
   const dash = (await pedir('GET', '/stats/dashboard', tokB)).json?.data;
   const delta = (campo) => (dash?.[campo] ?? 0) - (dashAntes?.[campo] ?? 0);
-  comprobar('tiquetes emitidos: uno por pasajero (2) más uno sin pasajeros = 3', delta('totalFlights') === 3, `+${delta('totalFlights')}`);
+  comprobar('tiquetes emitidos: uno por pasajero (2 + 1) = 3', delta('totalFlights') === 3, `+${delta('totalFlights')}`);
   comprobar('el desglose trae las categorías con su clave (hotel, insurance)',
     dash?.categoryBreakdown?.hotel?.count >= 1 && dash?.categoryBreakdown?.insurance?.count >= 1, JSON.stringify(Object.keys(dash?.categoryBreakdown || {})));
   const ops = dash?.totalOperations;

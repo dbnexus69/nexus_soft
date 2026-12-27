@@ -331,6 +331,11 @@ export interface FlightLeg {
   checkinStatus?: string;
   origin: string;
   destination: string;
+  /** Spec 076: los aeropuertos, la aerolínea y el plan se eligen por id de catálogo (select). */
+  originId?: number | null;
+  destinationId?: number | null;
+  airlineId?: number | null;
+  baggagePlanId?: number | null;
   flightNumber: string;
   seat: string;
   date: string;
@@ -462,6 +467,10 @@ export interface InsuranceData {
 }
 
 export interface TicketData {
+  /** Spec 076: la aerolínea, el proveedor y el plan se eligen por id (select); el nombre es para mostrar. */
+  airlineId?: number | null;
+  supplierId?: number | null;
+  baggagePlanId?: number | null;
   airline: string;
   /** El nombre de la aerolínea tal como lo devuelve la API al leer la venta. */
   airlineName?: string | null;
@@ -470,8 +479,9 @@ export interface TicketData {
   flightNumber: string;
   departureDate: string;
   arrivalDate: string;
-  supplierCost: number;
-  ta: number;
+  /** `null` mientras no se escribe un importe válido (spec 076). */
+  supplierCost: number | null;
+  ta: number | null;
   /** Si este servicio lleva IVA (spec 041); por defecto sí. */
   incluyeIva?: boolean;
   supplierPaymentMethod: string;
@@ -487,6 +497,8 @@ export interface TicketData {
   returnLeg?: FlightLeg;
   passengers: {
     name: string;
+    /** Spec 076: el cliente del pasajero (select). El documento se toma de él. */
+    clientId?: number | null;
     docType: string;
     docNumber: string;
     birthDate: string;
@@ -1268,6 +1280,8 @@ export interface ConfigData {
     code: string;
     type: "Nacional" | "Internacional";
     website: string;
+    /** Spec 076: una aerolínea desactivada no se elige en un tiquete nuevo. */
+    status?: "Activo" | "Inactivo";
   }[];
   suppliers: {
     id: number;
@@ -1276,6 +1290,7 @@ export interface ConfigData {
     email: string;
     phone: string;
     website: string;
+    status?: "Activo" | "Inactivo";
   }[];
   airports: {
     id: number;

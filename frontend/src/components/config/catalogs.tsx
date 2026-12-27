@@ -257,12 +257,14 @@ export const CATALOGS: CatalogDefinition[] = [
       { rotulo: 'Código IATA', render: i => <Codigo valor={i.code} /> },
       { rotulo: 'Cobertura', render: i => texto(i.type) },
       { rotulo: 'Sitio web', ancho: true, render: i => <Enlace url={i.website} /> },
+      { rotulo: 'Estado', render: i => <Estado valor={i.status} /> },
     ],
     columnas: [
       COL_NOMBRE,
       { clave: 'code', rotulo: 'IATA', orden: 'code', render: i => <Codigo valor={i.code} /> },
       { clave: 'type', rotulo: 'Cobertura', orden: 'type', render: i => texto(i.type) },
       { clave: 'website', rotulo: 'Sitio web', render: i => <Enlace url={i.website} /> },
+      { clave: 'status', rotulo: 'Estado', render: i => <Estado valor={i.status} /> },
     ],
   },
   {
@@ -278,6 +280,7 @@ export const CATALOGS: CatalogDefinition[] = [
       { rotulo: 'Sitio web', render: i => <Enlace url={i.website} /> },
       // No cabía en la tabla y es donde se anota con quién se habla.
       { rotulo: 'Observaciones', ancho: true, render: i => texto(i.observations) },
+      { rotulo: 'Estado', render: i => <Estado valor={i.status} /> },
     ],
     columnas: [
       COL_ID,
@@ -293,6 +296,7 @@ export const CATALOGS: CatalogDefinition[] = [
         ) : <Vacio />),
       },
       { clave: 'website', rotulo: 'Sitio web', render: i => <Enlace url={i.website} /> },
+      { clave: 'status', rotulo: 'Estado', render: i => <Estado valor={i.status} /> },
     ],
   },
   {

@@ -4,7 +4,7 @@ No hay runner: cada suite es un script de Node que se corre desde `backend/` con
 
 Las suites sin BD que prueban servicios sustituyen `config/db` por la base de mentira de `tests/support/fakeDb.js` (anota cada consulta, con `tx:` dentro de una transacción, y contesta lo que pide cada caso); `tests/support/middleware.js` pasa una petición simulada por un middleware real (`validate`, `validateQuery`) y `tests/support/images.js` tiene las imágenes de prueba. Requiere `fakeDb` antes que cualquier servicio.
 
-Las suites con BD corren contra la base y el Storage locales en Docker (spec 038: `pnpm local:up` y `pnpm local:preparar`) y se niegan si no son locales (`scripts/localOnly.js`). Las que levantan servidor usan el montaje común `tests/montaje.js`: su propio servidor en `:3917` (`TEST_PORT`), agencias de prueba con prefijo propio que se desmontan al terminar, y el servidor se cierra aunque la prueba se corte.
+Las suites con BD corren contra la base y el Storage locales en Docker (spec 038: `pnpm local:up` y `pnpm local:preparar`) y se niegan si no son locales (`scripts/localOnly.js`). Las que levantan servidor usan el montaje común `tests/montaje.js`: su propio servidor en `:3917` (`TEST_PORT`), agencias de prueba con prefijo propio que se desmontan al terminar, y el servidor se cierra aunque la prueba se corte. Un tiquete de venta se arma con `catalogoDeTiquetes(token)` y `tiquete076(catalogo, tiquete)` del mismo montaje (contrato de la spec 076: todo por id, y día y hora por separado).
 
 ## Sin BD ni servicios
 

@@ -18,6 +18,8 @@ model aerolineas {
   nombre             String
   codigo_iata        String?              @unique
   tipo               Cobertura            @default(Internacional)
+  /// Spec 076: una aerolínea desactivada no se puede elegir en un tiquete nuevo.
+  status             UserStatus           @default(active)
   web                String?
   paquete_vuelo      paquete_vuelo[]
   politicas_equipaje politicas_equipaje[]
@@ -1309,8 +1311,10 @@ model tramos_vuelo {
   prod_tiqueteria_id                                          String
   aeropuerto_origen_id                                        Int
   aeropuerto_destino_id                                       Int
-  salida                                                      DateTime
-  llegada                                                     DateTime
+  salida                                                      DateTime?
+  llegada                                                     DateTime?
+  // 'ida' o 'regreso' (CHECK en la migración); vacío en los tramos anteriores a la spec 076, que se deducen por fechas.
+  sentido                                                     String?
   nro_vuelo_tramo                                             String?
   asiento                                                     String?
   orden                                                       Int                 @default(1)

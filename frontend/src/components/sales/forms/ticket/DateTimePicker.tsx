@@ -200,6 +200,7 @@ export function DateTimePicker({
           comentario de arriba y el de `DatePicker` en `TicketForm.tsx`, mismo arreglo. */}
       {posicionActiva && !disabled && createPortal(
         <div
+          data-calendar-zone=""
           style={{ position: "fixed", top: posicionActiva.top, left: posicionActiva.left, width: 32, height: 32 }}
           className="z-[300] cursor-pointer [&>div]:w-full [&>div]:h-full [&_input]:w-full [&_input]:h-full [&_input]:cursor-pointer [&_input]:opacity-0 [&_input]:absolute [&_input]:inset-0 [&_div.absolute]:right-0 [&_div.absolute]:left-auto"
         >

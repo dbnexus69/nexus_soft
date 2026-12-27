@@ -281,7 +281,8 @@ export function Combobox({ value, onChange, options, placeholder, error, classNa
 }
 
 interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
-  options?: { value: string; label: string }[];
+  /** `disabled` (opcional) deja la opción visible pero no elegible: un valor guardado que ya no se puede elegir sigue mostrándose. */
+  options?: { value: string; label: string; disabled?: boolean }[];
   error?: string;
 }
 
@@ -295,7 +296,7 @@ export function Select({ options, error, className = '', children, value, ...pro
       {...props}
     >
       {Array.isArray(options) ? options.map(opt => (
-        <option key={opt.value} value={opt.value}>{opt.label}</option>
+        <option key={opt.value} value={opt.value} disabled={opt.disabled}>{opt.label}</option>
       )) : children}
     </select>
   );

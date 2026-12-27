@@ -245,6 +245,70 @@ function ejecutar(titulo, prefijo, prueba) {
     });
 }
 
+/**
+ * Spec 076: un tiquete de venta lleva su aerolínea, su proveedor, sus aeropuertos y el cliente de cada pasajero
+ * por id, y cada fecha como día `AAAA-MM-DD` con su hora aparte. `catalogoDeTiquetes(token)` prepara lo de una
+ * agencia (aeropuertos y aerolínea comunes; un proveedor y los clientes, propios) y `tiquete076(cat, t)`
+ * convierte un tiquete escrito con el contrato de antes (códigos IATA, nombres, instantes ISO) al de ahora.
+ */
+async function catalogoDeTiquetes(token, { aerolineaId, proveedorId } = {}) {
+  const aeropuertos = new Map((await admin.aeropuertos.findMany({ select: { id: true, codigo_iata: true } }))
+    .map(a => [String(a.codigo_iata).toUpperCase(), a.id]));
+  const aerolinea = aerolineaId
+    ?? (await admin.aerolineas.findFirst({ where: { status: 'active' }, orderBy: { id: 'asc' }, select: { id: true } }))?.id;
+  // Quien no puede crear proveedores (un asesor) usa el de su agencia: `proveedorId`.
+  let proveedor = proveedorId;
+  if (!proveedor) {
+    const prov = await pedir('POST', '/config/suppliers', token, { name: `Proveedor tiquetes ${Date.now()}`, type: 'Aerolinea' });
+    if (prov.status !== 201) throw new Error(`proveedor de tiquetes: ${prov.status} ${JSON.stringify(prov.json?.error)}`);
+    proveedor = prov.json.data.id;
+  }
+  const clientes = new Map();
+  const clientePara = async (p) => {
+    const doc = String(p.docNumber);
+    if (!clientes.has(doc)) {
+      // Un nombre de persona no lleva dígitos: «Viajero 10 Prueba» se da de alta como «Viajero BA Prueba».
+      const limpio = String(p.name || 'Viajero Prueba').replace(/\d/g, d => 'ABCDEFGHIJ'[d]);
+      const [nombre, ...resto] = limpio.trim().split(/\s+/);
+      const r = await pedir('POST', '/clients', token, { firstName: nombre, lastName: resto.join(' ') || 'Prueba', docType: p.docType || 'CC', docNumber: doc });
+      if (r.status !== 201) throw new Error(`cliente del pasajero ${doc}: ${r.status} ${JSON.stringify(r.json?.error)}`);
+      clientes.set(doc, r.json.data.id);
+    }
+    return clientes.get(doc);
+  };
+  return { aeropuertoId: (c) => aeropuertos.get(String(c).toUpperCase()) ?? 999999, aerolineaId: aerolinea, proveedorId: proveedor, clientePara };
+}
+
+// Un instante ISO con hora (`2027-03-01T06:00:00-05:00`) es día + hora; un día solo, solo día.
+const diaYHora = (v) => {
+  const m = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?/.exec(String(v || ''));
+  return m ? { dia: m[1], hora: m[2] || '' } : { dia: '', hora: '' };
+};
+const tramo076 = (cat, l) => {
+  const { origin, destination, date, arrivalDate, departureTime, time, arrivalTime, airline, baggagePlan, ...resto } = l;
+  const salida = diaYHora(date);
+  const llegada = diaYHora(arrivalDate);
+  return {
+    ...resto,
+    originId: l.originId ?? cat.aeropuertoId(origin), destinationId: l.destinationId ?? cat.aeropuertoId(destination),
+    date: salida.dia, time: departureTime || time || salida.hora, arrivalDate: llegada.dia, arrivalTime: arrivalTime || llegada.hora,
+  };
+};
+async function tiquete076(cat, t) {
+  const pasajeros = [];
+  for (const p of t.passengers || []) pasajeros.push({ ...p, clientId: p.clientId ?? await cat.clientePara(p) });
+  const { airline, supplier, baggagePlan, ...resto } = t;
+  return {
+    ...resto,
+    airlineId: t.airlineId ?? cat.aerolineaId, supplierId: t.supplierId ?? cat.proveedorId,
+    legs: (t.legs || []).map(l => tramo076(cat, l)),
+    ...(t.outboundStops ? { outboundStops: t.outboundStops.map(l => tramo076(cat, l)) } : {}),
+    ...(t.returnLeg ? { returnLeg: tramo076(cat, t.returnLeg) } : {}),
+    ...(t.returnStops ? { returnStops: t.returnStops.map(l => tramo076(cat, l)) } : {}),
+    passengers: pasajeros,
+  };
+}
+
 // Un usuario nuevo lleva documento (spec 046): una cédula distinta en cada alta de la corrida.
 let docCounter = 0;
 const uniqueDoc = () => ({ docType: 'CC', docNumber: `8${String(Date.now()).slice(-7)}${String(++docCounter % 100).padStart(2, '0')}` });
@@ -252,5 +316,5 @@ const uniqueDoc = () => ({ docType: 'CC', docNumber: `8${String(Date.now()).slic
 module.exports = {
   admin, BASE, API, CLAVE, comprobar, pedir, entrar, una, uniqueDoc,
   levantarServidor, montarAgencia, montarSuperadmin, ventaMinima, ejecutar, WEBP, PNG_DANADO,
-  repartoDe, abonoRepartido, repartoMinimo,
+  repartoDe, abonoRepartido, repartoMinimo, catalogoDeTiquetes, tiquete076,
 };

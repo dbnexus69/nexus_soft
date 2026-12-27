@@ -95,7 +95,19 @@ const wait = (ms) => act(async () => { await new Promise(resolve => setTimeout(r
   await wait(120);
   assert.equal(reads, 3, `un cambio del DOM es una sola pasada de medición, sin bucle (lecturas: ${reads})`);
 
+  // Una modal tapa el campo: su zona (que vive por encima de todo) desaparece y no roba el clic; al cerrarla, vuelve.
+  const modal = document.createElement('div');
+  document.elementsFromPoint = () => [calendarZones()[0], modal].filter(Boolean);
+  await act(async () => { document.body.appendChild(modal); });
+  await wait(40);
+  assert.equal(calendarZones().length, 0, 'con el campo tapado por una modal no queda zona activa encima');
+  document.elementsFromPoint = () => [fields[0].container.querySelector('input')];
+  await act(async () => { modal.remove(); });
+  await wait(40);
+  assert.ok(calendarZones().length >= 1, 'sin la modal, la zona del campo vuelve');
+  delete document.elementsFromPoint;
+
   fields.forEach(f => f.unmount());
   assert.equal(connected, 0, 'al desmontar el último calendario el observador se desconecta');
-  console.log('Calendarios: un observador compartido que vuelve a medir las zonas al cambiar la página y se suelta al final, correcto.');
+  console.log('Calendarios: un observador compartido que vuelve a medir las zonas al cambiar la página, las quita si una modal tapa el campo y se suelta al final, correcto.');
 })().catch(err => { console.error(err); process.exit(1); });

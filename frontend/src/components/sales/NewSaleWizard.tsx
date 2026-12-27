@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { localDraftKey, readLocalDraft, writeLocalDraft, removeLocalDraft } from "../../utils/saleDraftStorage";
+import { useTicketCatalogIds } from "../../utils/ticketForm";
 import { useSaveSaleDraft, type ServerDraftRef } from "./wizard/useSaveSaleDraft";
 import { validateStep as validateWizardStep } from "./wizard/validateStep";
 import { todayInBogota } from "../../utils/formatters";
@@ -173,8 +174,8 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId, serverD
       const paxList = ticket.passengers || ((ticket as any).passengerInfo ? [(ticket as any).passengerInfo] : []);
       const titular = paxList.find((p: any) => p.esTitular) || paxList[0];
       const hasTicketNumber = titular ? !!titular.nroTiquete?.trim() : false;
-      const hasCost = ticket.supplierCost > 0;
-      const hasTa = ticket.ta > 0;
+      const hasCost = (ticket.supplierCost ?? 0) > 0;
+      const hasTa = (ticket.ta ?? 0) > 0;
       
       // Comprobar si hay tramos con texto
       let hasLegsContent = false;
@@ -386,6 +387,9 @@ export default function NewSaleWizard({ onClose, onSuccess, fromQuoteId, serverD
       });
     }
   };
+
+  // Borradores y cotizaciones guardados con texto: sus tiquetes reciben los ids de catálogo al cargarse (spec 076).
+  useTicketCatalogIds(form.tickets, data.config, set, data.clients);
 
   const toggleProduct = (id: SaleProductId) => {
     setForm((prev) => {

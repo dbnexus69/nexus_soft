@@ -11,7 +11,7 @@
  * Las salidas y los vencimientos exactos se fijan en la base con el rol de migraciones (la API no deja crear
  * un crédito vencido); todo lo demás va por la API. Solo toca agencias cuyo slug empieza por `prueba-avisos058-`.
  */
-const { admin, BASE, CLAVE, comprobar, pedir, entrar, uniqueDoc, levantarServidor, montarAgencia, ventaMinima, ejecutar, abonoRepartido } = require('./montaje');
+const { admin, BASE, CLAVE, comprobar, pedir, entrar, uniqueDoc, levantarServidor, montarAgencia, ventaMinima, ejecutar, abonoRepartido, catalogoDeTiquetes, tiquete076 } = require('./montaje');
 const crypto = require('crypto');
 const { fechaEnColombia } = require('../src/utils/fechas');
 
@@ -49,14 +49,17 @@ async function main() {
   };
 
   // Un tiquete de un tramo; la salida exacta se fija después en la base. Devuelve el id del tramo.
+  // Spec 076: los tiquetes van por id; el asesor usa el proveedor de su agencia (no puede crear uno).
+  const catA = await catalogoDeTiquetes(tokA);
+  const catalogos = new Map([[tokA, catA], [tokAsesor, await catalogoDeTiquetes(tokAsesor, { proveedorId: catA.proveedorId })], [tokB, await catalogoDeTiquetes(tokB)]]);
   let pnr = 0;
   const tiquete = async (token, clienteId, horasDesdeAhora) => {
     const reserva = `AV58${String(++pnr).padStart(2, '0')}`;
     const venta = await vender(token, clienteId, {
       restaurantData: undefined,
-      ticketData: [{ ta: 50000, supplierCost: 300000, flightMode: 'one_way', reservationNumber: reserva,
+      ticketData: [await tiquete076(catalogos.get(token), { ta: 50000, supplierCost: 300000, flightMode: 'one_way', reservationNumber: reserva,
         legs: [{ origin: 'BOG', destination: 'MDE', date: diaLejano, departureTime: '08:00', flightNumber: 'AV101' }],
-        passengers: [{ name: `Viajero ${pnr} Avisos`, docType: 'CC', docNumber: String(1058100 + pnr), esTitular: true, nroTiquete: String(13058100 + pnr) }] }],
+        passengers: [{ name: `Viajero ${pnr} Avisos`, docType: 'CC', docNumber: String(1058100 + pnr), esTitular: true, nroTiquete: String(13058100 + pnr) }] })],
     });
     const tramo = await admin.tramos_vuelo.findFirst({ where: { empresa_id: { in: [A.id, B.id] }, prod_tiqueteria: { nro_reserva: reserva } }, select: { id: true } });
     await admin.tramos_vuelo.update({ where: { id: tramo.id }, data: { salida: new Date(Date.now() + horasDesdeAhora * HORA) } });

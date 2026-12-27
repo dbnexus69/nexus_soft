@@ -3,7 +3,7 @@
  * Vuelos y check-in por la API de verdad. `pnpm test:vuelos-api`
  *
  * La prueba de la spec 004 (T8), que vivía fuera del repositorio: alta de tiquetes validada,
- * días de Bogotá y dirección deducida en `/flights`, contadores, check-in (registrar, revertir,
+ * días de Bogotá y dirección (guardada, spec 076) en `/flights`, contadores, check-in (registrar, revertir,
  * cancelar con motivo), los vuelos de paquete (check-in y cancelación, T6), el panel "requiere
  * atención" con los vuelos de paquete (T7), la carrera de check-ins simultáneos, otra agencia,
  * ids mal formados y una venta anulada.
@@ -11,7 +11,7 @@
  * Mismo montaje que `aislamiento-api.js` (`montaje.js`): servidor propio, agencias `prueba-vue-*`
  * y todo desmontado al final. Los clientes no llevan correo, así que el check-in no envía nada.
  */
-const { admin, comprobar, pedir, entrar, una, levantarServidor, montarAgencia, ejecutar } = require('./montaje');
+const { admin, comprobar, pedir, entrar, una, levantarServidor, montarAgencia, ejecutar, catalogoDeTiquetes, tiquete076 } = require('./montaje');
 const { storage } = require('../src/utils/almacenamiento');
 
 const PREFIJO = 'prueba-vue-';
@@ -35,32 +35,38 @@ async function main() {
   const cliA = (await pedir('POST', '/clients', tokA, { firstName: 'Cliente', lastName: 'Vuelos', docTypeId: 1, docNumber: '930000001' })).json?.data;
   const cliB = (await pedir('POST', '/clients', tokB, { firstName: 'Cliente', lastName: 'Ajeno', docTypeId: 1, docNumber: '930000002' })).json?.data;
   comprobar('cada agencia tiene su cliente (A, de momento, sin correo)', cliA?.id && cliB?.id);
-  const vender = (tok, cliente, productos) => pedir('POST', '/sales', tok, {
-    clientId: cliente.id, total: 1, status: 'credito', creditDueDate: dia(60), ...productos,
-  });
+  // Spec 076: los tiquetes van por id (aerolínea, proveedor, aeropuertos y el cliente de cada pasajero).
+  const catalogos = new Map([[tokA, await catalogoDeTiquetes(tokA)], [tokB, await catalogoDeTiquetes(tokB)]]);
+  const vender = async (tok, cliente, productos) => {
+    if (productos.ticketData) {
+      productos = { ...productos, ticketData: await Promise.all(productos.ticketData.map(t => tiquete076(catalogos.get(tok), t))) };
+    }
+    return pedir('POST', '/sales', tok, { clientId: cliente.id, total: 1, status: 'credito', creditDueDate: dia(60), ...productos });
+  };
 
   // ── 1. Alta de tiquetes validada (T2)
   console.log('\n  Alta de tiquetes');
   const aeropuertoFalso = await vender(tokA, cliA, { ticketData: [tiquete([tramo('BOG', 'ZZZ', 10)])] });
   comprobar('un aeropuerto que no existe: 422 en su campo',
-    aeropuertoFalso.status === 422 && (aeropuertoFalso.json?.error?.details || []).some(d => d.field === 'ticketData.0.legs.0.destination'), `HTTP ${aeropuertoFalso.status}`);
-  const planFalso = await vender(tokA, cliA, { ticketData: [tiquete([tramo('BOG', 'MDE', 10)], { baggagePlan: 'Aerolínea Fantasma - Oro' })] });
+    aeropuertoFalso.status === 422 && (aeropuertoFalso.json?.error?.details || []).some(d => d.field === 'ticketData.0.legs.0.destinationId'), `HTTP ${aeropuertoFalso.status}`);
+  const planFalso = await vender(tokA, cliA, { ticketData: [tiquete([tramo('BOG', 'MDE', 10)], { baggagePlanId: 999999 })] });
   comprobar('un plan de equipaje que no existe: 422', planFalso.status === 422, `HTTP ${planFalso.status}`);
   const politica = await admin.politicas_equipaje.findFirst({ include: { aerolineas: true } });
   const conPlan = await vender(tokA, cliA, { ticketData: [
-    tiquete([tramo('bog', 'mde', 11)], { baggagePlan: `${politica.aerolineas.nombre} - ${politica.tipo_tarifa}`, reservationNumber: 'MINUS1' }),
-    tiquete([tramo('MDE', 'BOG', 12)], { baggagePlan: String(politica.id), reservationNumber: 'PORID1' }),
+    tiquete([tramo('BOG', 'MDE', 11)], { airlineId: politica.aerolinea_id, baggagePlanId: politica.id, reservationNumber: 'PLANID' }),
+    tiquete([tramo('MDE', 'BOG', 12, '08:00', { airlineId: politica.aerolinea_id, baggagePlanId: politica.id })],
+      { airlineId: politica.aerolinea_id, reservationNumber: 'PORID1' }),
   ] });
-  comprobar('aeropuertos en minúscula y plan de equipaje por texto y por id: 201', conPlan.status === 201, `HTTP ${conPlan.status} ${JSON.stringify(conPlan.json?.error)}`);
+  comprobar('plan de equipaje por id, en el tiquete y en el tramo: 201', conPlan.status === 201, `HTTP ${conPlan.status} ${JSON.stringify(conPlan.json?.error)}`);
 
-  // ── 2. El calendario: días de Bogotá y dirección deducida (T1)
+  // ── 2. El calendario: días de Bogotá y dirección (T1; guardada desde la spec 076)
   console.log('\n  Calendario');
-  const idaVuelta = await vender(tokA, cliA, { ticketData: [tiquete([
-    tramo('BOG', 'CTG', 5, '07:30'), tramo('CTG', 'BOG', 9, '18:00'),
-  ], { flightMode: 'round_trip', reservationNumber: 'RT0001', passengers: pax(2, 2) })] });
-  const tresTramos = await vender(tokA, cliA, { ticketData: [tiquete([
-    tramo('BOG', 'MDE', 13, '06:00'), tramo('MDE', 'CTG', 13, '10:00'), tramo('CTG', 'BAQ', 13, '14:00'), tramo('BAQ', 'BOG', 17, '09:00'),
-  ], { flightMode: 'round_trip', reservationNumber: 'MULTI1' })] });
+  // Spec 076: un ida y vuelta llega como lo arma el formulario (ida, escalas y `returnLeg`) y el sentido se guarda.
+  const idaVuelta = await vender(tokA, cliA, { ticketData: [tiquete([tramo('BOG', 'CTG', 5, '07:30')], {
+    flightMode: 'round_trip', returnLeg: tramo('CTG', 'BOG', 9, '18:00'), reservationNumber: 'RT0001', passengers: pax(2, 2) })] });
+  const tresTramos = await vender(tokA, cliA, { ticketData: [tiquete([tramo('BOG', 'MDE', 13, '06:00')], {
+    flightMode: 'round_trip', hasStops: true, outboundStops: [tramo('MDE', 'CTG', 13, '10:00'), tramo('CTG', 'BAQ', 13, '14:00')],
+    returnLeg: tramo('BAQ', 'BOG', 17, '09:00'), reservationNumber: 'MULTI1' })] });
   const nocturno = await vender(tokA, cliA, { ticketData: [tiquete([tramo('BOG', 'MIA', 20, '23:30')], { reservationNumber: 'NOCHE1' })] });
   const critico = await vender(tokA, cliA, { ticketData: [tiquete([tramo('BOG', 'CLO', 1, '10:00')], { reservationNumber: 'CRIT01' })] });
   const ahora = Date.now();
@@ -77,12 +83,12 @@ async function main() {
   const filas = mes.json?.data || [];
   const de = (pnr) => filas.filter(f => f.reservationNumber === pnr);
   const rt = de('RT0001');
-  comprobar('ida y vuelta: la ida y el regreso deducidos', rt.length === 2 && rt.find(f => f.type === 'ida')?.origin === 'BOG' && rt.find(f => f.type === 'regreso')?.origin === 'CTG',
+  comprobar('ida y vuelta: la ida y el regreso, cada uno en su sentido', rt.length === 2 && rt.find(f => f.type === 'ida')?.origin === 'BOG' && rt.find(f => f.type === 'regreso')?.origin === 'CTG',
     rt.map(f => `${f.origin}-${f.destination}:${f.type}`).join(' '));
   comprobar('la hora y el día son los de Bogotá', rt.find(f => f.type === 'ida')?.time === '07:30' && rt.find(f => f.type === 'ida')?.date === dia(5),
     `${rt[0]?.date} ${rt[0]?.time}`);
   const multi = de('MULTI1');
-  comprobar('tres tramos de ida y uno de vuelta: el corte va en el hueco más largo',
+  comprobar('tres tramos de ida y uno de vuelta: el regreso es solo el último',
     multi.filter(f => f.type === 'ida').length === 3 && multi.filter(f => f.type === 'regreso').length === 1, multi.map(f => f.type).join(','));
   comprobar('la salida de las 23:30 cae en su día de Bogotá', de('NOCHE1')[0]?.date === dia(20) && de('NOCHE1')[0]?.time === '23:30');
   const soloEseDia = (await pedir('GET', `/flights?dateFrom=${dia(20)}&dateTo=${dia(20)}`, tokA)).json?.data || [];
@@ -226,7 +232,8 @@ async function asientosYReserva(tokA, cliA, vender) {
       asientos: [{ tramo: 1, asiento: '12a' }, { tramo: 2, asiento: '14B' }] },
     { name: 'Acompana Asientos Prueba', docType: 'CC', docNumber: '1040009902', asientos: [{ tramo: 1, asiento: '12C' }, { tramo: 2, asiento: '14C' }] },
   ];
-  const ok = await vender(tokA, cliA, { ticketData: [tiquete(legs, { flightMode: 'round_trip', reservationNumber: undefined, passengers: pasajeros })] });
+  // Spec 076: el ida y vuelta llega como lo arma el formulario, con la vuelta en `returnLeg` (tramo 2).
+  const ok = await vender(tokA, cliA, { ticketData: [tiquete([legs[0]], { flightMode: 'round_trip', returnLeg: legs[1], reservationNumber: undefined, passengers: pasajeros })] });
   const filas = await admin.pasajeros_detalle.findMany({
     where: { detalle_venta: { venta_id: ok.json?.data?.id } }, orderBy: { es_titular: 'desc' },
     select: { asientos: true, nro_reserva: true },

@@ -20,6 +20,8 @@ import { ProductFormsModal } from "../components/sales/wizard/ProductFormsModal"
 import { ServiceRow } from "../components/sales/detail/ServiceRow";
 import { PackageDocument } from "../components/sales/detail/PackageDocument";
 import { localDraftKey, writeLocalDraft } from "../utils/saleDraftStorage";
+import { hayImporteInvalido, useTicketCatalogIds } from "../utils/ticketForm";
+import { MENSAJES } from "../utils/ticketRules";
 import { useQuotesContext } from "../context/QuotesContext";
 import { usePermissions } from "../context/PermissionsContext";
 import { useAuth } from "../context/AuthContext";
@@ -158,6 +160,7 @@ export default function Quotes() {
   }, []);
 
   const set: SetField = (key, value) => setDraft((prev) => ({ ...prev, [key]: resolveField(value, prev[key]) }));
+  useTicketCatalogIds(draft.tickets, data.config, set, data.clients);
 
   const toggleProduct = (id: SaleProductId) => {
     setDraft((prev) => {
@@ -245,7 +248,15 @@ export default function Quotes() {
     setIsModalOpen(true);
   };
 
+  // `errorMsg` lo comparten la lista y la modal: cerrar sin guardar no debe dejar el aviso en la lista.
+  const cerrarFormulario = () => { setIsModalOpen(false); setErrorMsg(""); };
+
   const handleSave = async () => {
+    // Un importe mal escrito viajaría como `null` y se perdería sin aviso (spec 076).
+    if (hayImporteInvalido(draft.tickets)) {
+      setErrorMsg(`Revisa los tiquetes: cada importe debe ser un ${MENSAJES.importe}.`);
+      return;
+    }
     setSaving(true);
     setErrorMsg("");
     try {
@@ -555,7 +566,7 @@ export default function Quotes() {
       </Card>
 
       {/* ===== MODAL: crear/editar — mismo cuerpo de productos que el asistente de venta ===== */}
-      <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="" size="panel">
+      <Modal isOpen={isModalOpen} onClose={cerrarFormulario} title="" size="panel">
         <div className="flex flex-col h-full">
           {activeForm ? (
             <ProductFormsModal
@@ -583,7 +594,7 @@ export default function Quotes() {
                   <Badge variant={ESTADO_BADGE[editing.estado]}>{ESTADO_LABEL[editing.estado]}</Badge>
                 </div>
                 <button
-                  onClick={() => setIsModalOpen(false)}
+                  onClick={cerrarFormulario}
                   aria-label="Cerrar"
                   className="text-white/60 hover:text-white transition-all p-1.5 rounded-lg hover:bg-white/10 hover:scale-110"
                 >
@@ -628,7 +639,7 @@ export default function Quotes() {
               </div>
 
               <div className="px-5 sm:px-6 py-4 bg-white border-t border-gray-100 flex justify-end flex-shrink-0 rounded-b-2xl">
-                <Button variant="outline" onClick={() => setIsModalOpen(false)}>Cerrar</Button>
+                <Button variant="outline" onClick={cerrarFormulario}>Cerrar</Button>
               </div>
             </>
           ) : (
@@ -641,7 +652,7 @@ export default function Quotes() {
                   {editing ? (editing.name || `Cotización #${editing.numero ?? editing.id}`) : "Nueva Cotización"}
                 </h2>
                 <button
-                  onClick={() => setIsModalOpen(false)}
+                  onClick={cerrarFormulario}
                   aria-label="Cerrar"
                   className="text-white/60 hover:text-white transition-all p-1.5 rounded-lg hover:bg-white/10 hover:scale-110"
                 >
@@ -703,7 +714,7 @@ export default function Quotes() {
               </div>
 
               <div className="px-5 sm:px-6 py-4 bg-white border-t border-gray-100 flex flex-wrap justify-end gap-2 flex-shrink-0 rounded-b-2xl">
-                <Button variant="outline" onClick={() => setIsModalOpen(false)} disabled={saving}>Cancelar</Button>
+                <Button variant="outline" onClick={cerrarFormulario} disabled={saving}>Cancelar</Button>
                 <Button onClick={handleSave} disabled={saving || draft.selectedProducts.length === 0}>
                   {saving ? "Guardando…" : "Guardar"}
                 </Button>

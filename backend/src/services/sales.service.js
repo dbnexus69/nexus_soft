@@ -223,8 +223,8 @@ async function comprobarReferencias(definiciones, valores) {
 /**
  * Dentro de la transacción que escribe la venta: el cliente y el deudor tienen que estar activos y
  * el comisionista, sin dar de baja. `FOR SHARE` deja que entren varias ventas a la vez pero hace
- * esperar a quien los desactiva o da de baja (`FOR UPDATE` en `toggleClientStatus`,
- * `responsables.service.js::lockAndEnsureNoDebt` y `deleteAgent`), que así ve esta venta al sumar lo pendiente. El estado se
+ * esperar a quien los desactiva o da de baja (`FOR UPDATE` en `clients.service.js::toggleClientStatus`,
+ * `responsables.service.js::lockAndCheckStatus` y `commissions.service.js::deleteAgent`), que así ve esta venta al sumar lo pendiente. El estado se
  * lee después del bloqueo, en su propia consulta, para ver lo que el otro ya confirmó.
  */
 async function lockActiveParties(tx, { clientId, responsableId, agentId } = {}) {

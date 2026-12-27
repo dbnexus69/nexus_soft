@@ -130,20 +130,27 @@ for (const [updates, message] of [[{ adultsCount: 21 }, 'Número de adultos'], [
   assert(check({ selectedProducts: ['cruise'], cruises: [{ ...cruise, ...updates }] }, false).messages.some(text => text.includes(message)), `crucero: ${JSON.stringify(updates)} se rechaza`);
 }
 
-// Tiquete: reserva de 3 a 8, tiquete de 8 a 16 y vuelo de 3 a 6, como el servidor; costo 0 y medio de pago opcionales.
+// Tiquete (spec 076): aerolínea, proveedor, clientes y aeropuertos por id; reserva de 3 a 8, tiquete de 6 a 16 y vuelo
+// de 3 a 6, como el servidor; costo 0 y medio de pago opcionales.
 const { ticketSchema } = loadSource(path.join(sourceRoot, 'validations/sales/ticketSchema.ts'));
-const leg = { origin: 'BOG', destination: 'MDE', flightNumber: 'AV123', date: future, arrivalDate: future };
-const ticket = { airline: 'Avianca', supplier: 'Proveedor', flightMode: 'one_way', legs: [leg], supplierCost: 0, ta: 0,
-  passengers: [{ name: 'Ana Perez', esTitular: true, nroReserva: 'ABC', nroTiquete: '12345678' }, { name: 'Luis Gomez' }] };
+const leg = { origin: 'BOG', destination: 'MDE', originId: 100, destinationId: 101, flightNumber: 'AV123', date: future, arrivalDate: future };
+const ticket = { airline: 'Avianca', airlineId: 1, supplier: 'Proveedor', supplierId: 10, flightMode: 'one_way', legs: [leg], supplierCost: 0, ta: 0,
+  passengers: [{ clientId: 7, name: 'Ana Perez', esTitular: true, nroReserva: 'ABC', nroTiquete: '12345678' }, { clientId: 8, name: 'Luis Gomez' }] };
 assert(ticketSchema.safeParse(ticket).success, 'tiquete: costo 0, sin medio de pago y reserva de 3 avanza');
 for (const [updates, label] of [
+  [{ airlineId: null }, 'sin aerolínea'],
+  [{ supplierId: null }, 'sin proveedor'],
+  [{ passengers: [{ ...ticket.passengers[0], clientId: null }] }, 'titular sin cliente'],
   [{ passengers: [{ ...ticket.passengers[0], nroReserva: 'AB' }] }, 'reserva de 2'],
   [{ passengers: [{ ...ticket.passengers[0], nroReserva: 'ABCDEFGHI' }] }, 'reserva de 9'],
-  [{ passengers: [ticket.passengers[0], { name: 'Luis Gomez', nroReserva: 'X1' }] }, 'reserva corta de otro pasajero'],
-  [{ passengers: [{ ...ticket.passengers[0], nroTiquete: '1234567' }] }, 'tiquete de 7'],
+  [{ passengers: [ticket.passengers[0], { clientId: 8, name: 'Luis Gomez', nroReserva: 'X1' }] }, 'reserva corta de otro pasajero'],
+  [{ passengers: [{ ...ticket.passengers[0], nroTiquete: '12345' }] }, 'tiquete de 5'],
+  [{ passengers: [{ ...ticket.passengers[0], nroTiquete: '12345678901234567' }] }, 'tiquete de 17'],
+  [{ legs: [{ ...leg, originId: null }] }, 'origen sin id'],
   [{ legs: [{ ...leg, flightNumber: 'AV12345' }] }, 'vuelo de 7'],
 ]) {
   assert(!ticketSchema.safeParse({ ...ticket, ...updates }).success, `tiquete: ${label} se rechaza`);
 }
+assert(ticketSchema.safeParse({ ...ticket, passengers: [{ ...ticket.passengers[0], nroTiquete: '123456' }] }).success, 'tiquete: de 6 caracteres avanza');
 
 console.log('Asistente: ventas históricas, permiso, orden de fechas, seis exclusiones y reglas compartidas con el servidor, en orden.');

@@ -1,8 +1,7 @@
-const { saldosVenta: saldosVentaSql } = require('@prisma/client/sql');
-const { saldosCliente: saldosClienteSql } = require('@prisma/client/sql');
-const { prestamosOrigen: prestamosOrigenSql } = require('@prisma/client/sql');
-const { prestamosDestino: prestamosDestinoSql } = require('@prisma/client/sql');
 const { BadRequestError, ConflictError } = require('../errors/AppError');
+// Al usarlas, no al cargar: la CI genera el cliente sin las consultas tipadas (`--sql` necesita una base) y las suites
+// sin base cargan este módulo.
+const typedSql = () => require('@prisma/client/sql');
 // `saleTotals.js` también requiere este módulo (`recibidoPrestamoPendiente`): se resuelve al llamar, no al cargar.
 const aCentimos = (n) => require('./saleTotals').aCentimos(n);
 
@@ -91,7 +90,7 @@ async function ingresoDisponible(tx, ventaId, sinAplicar) {
  * aplicaría para gastar ese sin aplicar en esta misma venta (`null` si no hay nada sin aplicar).
  */
 async function saldosVenta(tx, ventaId) {
-  const [fila] = await tx.$queryRawTyped(saldosVentaSql(Number(ventaId)));
+  const [fila] = await tx.$queryRawTyped(typedSql().saldosVenta(Number(ventaId)));
   if (!fila || fila.total === null) throw new BadRequestError(`La venta ${ventaId} no existe`);
   const sinAplicar = Number(fila.sinAplicar);
   return {
@@ -112,7 +111,7 @@ async function saldosVenta(tx, ventaId) {
  * esa llamada no usa.
  */
 async function recibidoPrestamoPendiente(tx, ventaId) {
-  const [fila] = await tx.$queryRawTyped(saldosVentaSql(Number(ventaId)));
+  const [fila] = await tx.$queryRawTyped(typedSql().saldosVenta(Number(ventaId)));
   return Number(fila?.recibidoPrestamoPendiente || 0);
 }
 
@@ -124,7 +123,7 @@ async function recibidoPrestamoPendiente(tx, ventaId) {
  * visita actual del navegador.
  */
 async function prestamosOrigenVigentes(tx, ventaId) {
-  const filas = await tx.$queryRawTyped(prestamosOrigenSql(Number(ventaId)));
+  const filas = await tx.$queryRawTyped(typedSql().prestamosOrigen(Number(ventaId)));
   return filas.map((fila) => ({
     id: fila.id,
     ventaDestinoId: fila.ventaDestinoId,
@@ -145,7 +144,7 @@ async function prestamosOrigenVigentes(tx, ventaId) {
  * prestó.
  */
 async function prestamosDestinoVigentes(tx, ventaId) {
-  const filas = await tx.$queryRawTyped(prestamosDestinoSql(Number(ventaId)));
+  const filas = await tx.$queryRawTyped(typedSql().prestamosDestino(Number(ventaId)));
   return filas.map((fila) => ({
     id: fila.id,
     origen: fila.origen,
@@ -164,7 +163,7 @@ async function prestamosDestinoVigentes(tx, ventaId) {
 
 /** `{ disponible, pendienteRecuperar }` de un cliente (`app_saldos_cliente`). */
 async function saldosCliente(tx, clienteId) {
-  const [fila] = await tx.$queryRawTyped(saldosClienteSql(Number(clienteId)));
+  const [fila] = await tx.$queryRawTyped(typedSql().saldosCliente(Number(clienteId)));
   return {
     disponible: Number(fila?.disponible || 0),
     pendienteRecuperar: Number(fila?.pendienteRecuperar || 0),

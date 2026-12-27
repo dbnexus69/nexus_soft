@@ -15,9 +15,10 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      # Vercel reenvía /api a este servicio (spec 035): dos proxies delante, Vercel y el balanceador de Render.
+      # Proxies delante de este servicio: Vercel (spec 035), Cloudflare y los de Render. Medido en producción (spec 077):
+      # con 2, `req.ip` era la de un proxy y cambiaba en cada petición, así que los límites por IP no servían.
       - key: TRUST_PROXY
-        value: "2"
+        value: "4"
       # Rol app_nexus, pooler 6543 (ver backend/.env.example). Nunca postgres: index.js no arranca con él.
       - key: DATABASE_URL
         sync: false

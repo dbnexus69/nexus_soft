@@ -11,8 +11,8 @@ Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [010](..
 - El navegador habla solo con su dominio: Vercel reenvía `/api` a Render con un rewrite, y `vercel.json` manda cualquier otra ruta a `index.html` (032, 035).
 - Node 22 en los dos paquetes (`engines.node`), como en la CI (032): el backend admite `22.x`; el frontend exige `^22.22.2` porque jsdom, que usa `test:list-toolbar`, no funciona con versiones anteriores (050).
 - Las migraciones no corren en el build ni al arrancar. En producción se aplican a mano con `pnpm db:migrate:produ` y solo por orden expresa del usuario (032, 038; `.claude/rules/database.md`).
-- En producción, el servidor no arranca sin `JWT_SECRET`, `FRONTEND_URL`, `DATABASE_URL`, `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` (`[MISSING_ENV]`), ni con un rol de base que salte la RLS (002 B1, 032 B3, 033).
-- `trust proxy` sale de `TRUST_PROXY` (1 por defecto; `render.yaml` pone 2: Vercel más el balanceador de Render). Hueco conocido: quien llame directo a Render con un `X-Forwarded-For` inventado puede esquivar el límite por IP (035, decisión 4).
+- En producción, el servidor no arranca sin `JWT_SECRET`, `FRONTEND_URL`, `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` y `ORIGIN_SECRET` (`[MISSING_ENV]`), ni con un rol de base que salte la RLS (002 B1, 032 B3, 033).
+- `trust proxy` sale de `TRUST_PROXY` (1 por defecto; `render.yaml` pone 4: Vercel, Cloudflare y los proxies de Render). Con 2, `req.ip` era la de un proxy y cambiaba entre peticiones, y los límites por IP no servían, sin dar error. Para comprobarlo tras un cambio de infraestructura: en peticiones seguidas a `/api/health` por Vercel, `X-RateLimit-Remaining` debe bajar de uno en uno. Quien llame directo a Render podría inventar su `X-Forwarded-For`; lo impide la clave de origen (077), que en producción rechaza con 403 lo que no llega por Vercel.
 - CORS solo acepta `FRONTEND_URL`, la URL de producción de Vercel; las vistas previas de Vercel quedan fuera (032, 035).
 
 ## Sesión y cabeceras del navegador

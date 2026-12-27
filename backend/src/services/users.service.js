@@ -1,4 +1,4 @@
-const { welcomeEmailHtml, passwordChangedEmailHtml } = require('../utils/emailTemplates');
+const { welcomeEmailHtml } = require('../utils/emailTemplates');
 const { storedDay, momentFields } = require('../utils/fechas');
 const bcrypt = require('bcryptjs');
 const prisma = require('../config/db');
@@ -11,6 +11,7 @@ const { formatName } = require('../utils/stringUtils');
 const { validarDocumento } = require('../utils/tipoDocumento');
 const { reutilizarPersona } = require('./personaCompartida');
 const { soloLoPedido } = require('../utils/respuestaMinima');
+const { sendPasswordChangedNotice } = require('../utils/passwordNotice');
 
 // Qué devuelve crear o editar un usuario por cada campo que llegó (spec 034). `password` no está:
 // nunca vuelve. `getUserById` llama `birthDate` a lo que aquí es `birth_date`; se piden los dos.
@@ -485,7 +486,7 @@ class UsersService {
     // El rol nuevo vale desde su siguiente petición, sin esperar a que caduque la caché (spec 039, H2).
     const cambiaRol = updateData.rol_id !== undefined && updateData.rol_id !== usuario.rol_id;
     if (cortaSesiones || cambiaRol) olvidarUsuario(id);
-    if (reseteoAjeno) await this._avisarCambioDeContrasena(updated);
+    if (reseteoAjeno) await sendPasswordChangedNotice(updated);
 
     // Solo lo editado (spec 034); la contraseña no está en el mapa y no vuelve nunca.
     return soloLoPedido({
@@ -520,17 +521,6 @@ class UsersService {
    * seguir sabiendo quién las hizo. Las sesiones y el registro de accesos son
    * suyos y se van con él.
    */
-  /** Quien no lo hizo tiene que enterarse. `sendEmail` no lanza: un correo que falla no deshace el cambio. */
-  async _avisarCambioDeContrasena(usuario) {
-    const { nombre: agencia } = await emailService.marcaDeCorreo();
-    const envio = await emailService.sendEmail({
-      to: usuario.email,
-      subject: `${agencia} · se cambió la contraseña de tu cuenta`,
-      html: passwordChangedEmailHtml({ agency: agencia, firstName: usuario.personas?.nombres || '' }),
-    });
-    if (!envio.success) console.error('[PASSWORD_NOTICE_FAILED]', 'usuario', usuario.id);
-  }
-
   /**
    * Que quede otro superadministrador activo además de `id`. Es el único rol que reescribe permisos y
    * gestiona agencias: perder el último no tiene vuelta desde la interfaz.

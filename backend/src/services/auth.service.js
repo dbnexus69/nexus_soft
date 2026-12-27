@@ -5,6 +5,7 @@ const prisma = require('../config/db');
 const { generateToken, idleWindowMs } = require('../utils/tokenUtils');
 const { UnauthorizedError, NotFoundError, BadRequestError } = require('../errors/AppError');
 const emailService = require('../utils/emailService');
+const { sendPasswordChangedNotice } = require('../utils/passwordNotice');
 const { olvidarToken, olvidarUsuario } = require('../middleware/authCache');
 const { conEmpresa } = require('../config/tenant');
 const crypto = require('crypto');
@@ -24,6 +25,9 @@ const CREDENCIALES_MAL = 'Correo o contraseña incorrectos';
 
 const CODIGO_VIGENCIA_MIN = 15;
 const CODIGO_MAX_INTENTOS = 5;
+
+// Fuera de la llamada: `check:prisma` lee un `select` anidado como si fuera del modelo de arriba.
+const ROLE_NAME_ONLY = { select: { nombre: true } };
 
 /**
  * El token de sesión se guarda hasheado.
@@ -69,7 +73,7 @@ class AuthService {
       where: { id: identidad.usuario_id },
       include: {
         personas: { include: { tipos_documento: true } },
-        roles: { include: { permisos_rol: { include: { permisos: true } } } },
+        roles: ROLE_NAME_ONLY,
       }
     }));
 
@@ -170,16 +174,23 @@ class AuthService {
    * se invalidan, para que pedir uno nuevo no deje dos válidos a la vez.
    */
   async forgotPassword({ email }) {
-    const generico = { message: 'Si el correo está registrado, recibirás un código para restablecer la contraseña' };
+    // Sin `await`: si la respuesta esperara a la búsqueda o al envío, lo que tarda diría qué correos existen.
+    // El registro no lleva el mensaje del error: puede traer el correo o el código.
+    this._sendRecoveryCode(email).catch((err) => {
+      console.error('[RECOVERY_CODE_FAILED]', err?.code || err?.name || 'unknown');
+    });
+    return { message: 'Si el correo está registrado, recibirás un código para restablecer la contraseña' };
+  }
 
+  async _sendRecoveryCode(email) {
     // Igual que el login: el correo no dice de qué empresa es hasta resolverlo.
     const identidad = await this._identidadPorCorreo(email);
-    if (!identidad) return generico;
+    if (!identidad) return;
     const usuario = await conEmpresa(identidad.empresa_id, () => prisma.usuarios.findFirst({
       where: { id: identidad.usuario_id },
       select: { id: true, status: true, personas: { select: { nombres: true } } },
     }));
-    if (!usuario || usuario.status === 'inactive') return generico;
+    if (!usuario || usuario.status === 'inactive') return;
 
     const codigo = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
     const expira = new Date(Date.now() + CODIGO_VIGENCIA_MIN * 60 * 1000);
@@ -201,16 +212,14 @@ class AuthService {
       const { nombre: agencia } = await emailService.marcaDeCorreo();
       return emailService.sendEmail({
         to: email,
-        subject: `${agencia} · tu código para restablecer la contraseña: ${codigo}`,
+        // El código va solo en el cuerpo: el asunto se ve en notificaciones y registros de correo.
+        subject: `${agencia} · tu código para restablecer la contraseña`,
         html: resetCodeEmailHtml({ agency: agencia, firstName: usuario.personas?.nombres || '', code: codigo, minutes: CODIGO_VIGENCIA_MIN }),
       });
     });
     // `sendEmail` no lanza, devuelve { success }. Si el correo falla se anota
-    // en el log del servidor, pero la respuesta al cliente no cambia: decirle
-    // "no se pudo enviar" también le confirmaría que el correo existe.
+    // en el log del servidor; la respuesta al cliente ya salió.
     if (!envio.success) console.error('[RECOVERY_EMAIL_FAILED]', 'usuario', usuario.id);
-
-    return generico;
   }
 
   /**
@@ -219,15 +228,23 @@ class AuthService {
    * Devuelve la fila o null, y cuenta el intento fallido. Sin ese contador,
    * seis cifras se adivinan a base de peticiones; con él, el código muere al
    * quinto fallo aunque siga en plazo.
+   *
+   * La fila se lee con `FOR UPDATE`: sin el bloqueo, varios intentos a la vez leían
+   * el mismo contador y contaban como uno solo.
    */
   async _codigoValido(email, code) {
+    // Sin código que comparar se compara igual con el señuelo, para no responder antes (ver `HASH_SENUELO`).
+    const rechazar = async () => {
+      await bcrypt.compare(code, HASH_SENUELO);
+      return null;
+    };
     const identidad = await this._identidadPorCorreo(email);
-    if (!identidad) return null;
+    if (!identidad) return rechazar();
     const usuario = await conEmpresa(identidad.empresa_id, () => prisma.usuarios.findFirst({
       where: { id: identidad.usuario_id },
       select: { id: true, status: true },
     }));
-    if (!usuario || usuario.status === 'inactive') return null;
+    if (!usuario || usuario.status === 'inactive') return rechazar();
 
     // El código vive en la empresa del usuario, así que leerlo y quemarlo va
     // dentro de su contexto. Se devuelve la empresa para que `resetPassword`
@@ -241,8 +258,9 @@ class AuthService {
              AND usado_at IS NULL
              AND expires_at > NOW()
            ORDER BY creado_at DESC
-           LIMIT 1`;
-        if (!fila) return null;
+           LIMIT 1
+             FOR UPDATE`;
+        if (!fila) return rechazar();
   
         if (await bcrypt.compare(code, fila.codigo_hash)) {
           return { usuarioId: usuario.id, codigoId: fila.id, empresaId: identidad.empresa_id };
@@ -254,7 +272,7 @@ class AuthService {
         await tx.$executeRaw`
           UPDATE codigos_recuperacion
              SET intentos = ${intentos},
-                 usado_at = CASE WHEN ${intentos} >= ${CODIGO_MAX_INTENTOS} THEN NOW() ELSE NULL END
+                 usado_at = CASE WHEN ${intentos} >= ${CODIGO_MAX_INTENTOS} THEN NOW() ELSE usado_at END
            WHERE id = ${fila.id}`;
         return null;
       });
@@ -289,12 +307,24 @@ class AuthService {
     if (!valido) throw new BadRequestError('El código no es válido o ha caducado');
 
     const password_hash = await bcrypt.hash(password, 10);
-    await conEmpresa(valido.empresaId, () => prisma.transaccion(async (tx) => {
-      await tx.usuarios.update({ where: { id: valido.usuarioId }, data: { password_hash } });
-      await tx.$executeRaw`UPDATE codigos_recuperacion SET usado_at = NOW() WHERE id = ${valido.codigoId}`;
+    const usuario = await conEmpresa(valido.empresaId, () => prisma.transaccion(async (tx) => {
+      // Primero se gasta el código, y solo si sigue vivo: dos cambios a la vez con el mismo código pasan los
+      // dos la comprobación de arriba, y aquí solo uno lo encuentra sin usar.
+      const gastados = await tx.$executeRaw`UPDATE codigos_recuperacion SET usado_at = NOW() WHERE id = ${valido.codigoId} AND usado_at IS NULL`;
+      if (!gastados) throw new BadRequestError('El código no es válido o ha caducado');
+      const fila = await tx.usuarios.update({
+        where: { id: valido.usuarioId },
+        data: { password_hash },
+        select: { id: true, email: true, personas: { select: { nombres: true } } },
+      });
       await tx.sesiones.deleteMany({ where: { usuario_id: valido.usuarioId } });
+      return fila;
     }));
     olvidarUsuario(valido.usuarioId);
+    // Sin `await`: el cambio ya está confirmado y el correo no debe demorarlo ni hacerlo fallar.
+    conEmpresa(valido.empresaId, () => sendPasswordChangedNotice(usuario)).catch((err) => {
+      console.error('[PASSWORD_NOTICE_FAILED]', 'usuario', valido.usuarioId, err?.code || err?.name || 'unknown');
+    });
 
     return { message: 'Contraseña actualizada. Ya puedes entrar con ella' };
   }
@@ -304,7 +334,7 @@ class AuthService {
       where: { id: userId },
       include: {
         personas: { include: { tipos_documento: true } },
-        roles: { include: { permisos_rol: { include: { permisos: true } } } },
+        roles: ROLE_NAME_ONLY,
       }
     });
 

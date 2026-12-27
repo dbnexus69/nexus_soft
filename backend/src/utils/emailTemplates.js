@@ -35,8 +35,8 @@ function welcomeEmailHtml({ agency, firstName, email }) {
 function passwordChangedEmailHtml({ agency, firstName }) {
   return `
         <p>Hola ${escapeHtml(firstName)},</p>
-        <p>Un administrador cambió la contraseña de tu cuenta en ${escapeHtml(agency)}, y las sesiones que tenías abiertas se cerraron.</p>
-        <p>Si no lo esperabas, comunícate con tu agencia.</p>`;
+        <p>Se cambió la contraseña de tu cuenta en ${escapeHtml(agency)}, y las sesiones que tenías abiertas se cerraron.</p>
+        <p>Si no fuiste tú ni lo esperabas, comunícate con tu agencia de inmediato.</p>`;
 }
 
 function resetCodeEmailHtml({ agency, firstName, code, minutes }) {

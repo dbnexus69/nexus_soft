@@ -12,7 +12,9 @@ Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [010](..
 - Node 22 en los dos paquetes (`engines.node`), como en la CI (032): el backend admite `22.x`; el frontend exige `^22.22.2` porque jsdom, que usa `test:list-toolbar`, no funciona con versiones anteriores (050).
 - Las migraciones no corren en el build ni al arrancar. En producción se aplican a mano con `pnpm db:migrate:produ` y solo por orden expresa del usuario (032, 038; `.claude/rules/database.md`).
 - En producción, el servidor no arranca sin `JWT_SECRET`, `FRONTEND_URL`, `DATABASE_URL`, `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` (`[MISSING_ENV]`), ni con un rol de base que salte la RLS (002 B1, 032 B3, 033). `JWT_SECRET` y `FRONTEND_URL` son obligatorios en cualquier entorno: no hay clave por defecto en el código.
-- `trust proxy` sale de `TRUST_PROXY` (1 por defecto; `render.yaml` pone 2: Vercel más el balanceador de Render). Hueco conocido: quien llame directo a Render con un `X-Forwarded-For` inventado puede esquivar el límite por IP (035, decisión 4).
+- `trust proxy` sale de `TRUST_PROXY` (1 por defecto; `render.yaml` pone 2: Vercel más el balanceador de Render). Hueco conocido: quien llame directo a Render con un `X-Forwarded-For` inventado puede esquivar el límite por IP (035, decisión 4). Sigue abierto: la clave de origen (abajo) todavía no se exige.
+- Clave de origen (077): `vercel.json` añade a todo `/api` la cabecera `x-origin-secret` con la variable `ORIGIN_SECRET` de Vercel (Production y Preview), reemplazando lo que mande el visitante. Render tiene la misma variable y, de momento, solo la compara para que `/api/health` diga en `viaProxy` si la petición la trajo; no rechaza ninguna.
+- Cambiar la clave sin corte: añadir la nueva a `ORIGIN_SECRET` en Render separada por una coma, ponerla en Vercel y quitar la vieja de Render, desplegando tras cada cambio.
 - CORS solo acepta `FRONTEND_URL`, la URL de producción de Vercel; las vistas previas de Vercel quedan fuera (032, 035).
 
 ## Sesión y cabeceras del navegador
@@ -44,7 +46,7 @@ Fuentes: specs [002](../specs/002-estabilizacion-multi-tenant/spec.md), [010](..
 ## Comprobaciones
 
 - No hay runner de pruebas: cada suite es un script de Node en `backend/tests/` o `frontend/tests/` (jsdom) con su `pnpm test:<nombre>`; qué cubre cada una está en el `README.md` de esas carpetas y cuál corre según el cambio, en `.claude/rules/testing.md`. En `frontend/` también se comprueba con `pnpm build` (`tsc && vite build`).
-- La CI (`.github/workflows/ci.yml`) corre en cada push y pull request: `pnpm build` y `test:login` del frontend y, en el backend, `prisma generate`, `check:prisma`, `test:validaciones`, `test:voucher-plantilla`, `test:password-recovery` y `test:reglas-espejo`. Las suites con base no corren en la CI (010 T2, 022, 038).
+- La CI (`.github/workflows/ci.yml`) corre en cada push y pull request: `pnpm build` y `test:login` del frontend y, en el backend, `prisma generate`, `check:prisma`, `test:validaciones`, `test:voucher-plantilla`, `test:password-recovery`, `test:origin-guard` y `test:reglas-espejo`. Las suites con base no corren en la CI (010 T2, 022, 038).
 - `check:prisma` revisa los nombres de campo de las consultas y falla si un `$queryRawUnsafe` o `$executeRawUnsafe` interpola un `${…}` que no esté en la lista de fragmentos permitidos (036 A).
 - `test:reglas-espejo` compara las reglas de personas del backend y del frontend (003 T6). Ningún test compara las dos copias de `SCOPED_ACTIONS` (045).
 - El aislamiento se comprueba en la base (`test:aislamiento`) y por la API con usuarios reales de dos agencias (`test:aislamiento-api`) (001, 002).

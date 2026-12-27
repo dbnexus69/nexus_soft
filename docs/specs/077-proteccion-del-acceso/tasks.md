@@ -4,10 +4,10 @@ Cada entrega es un commit. **[U]** lo hace el usuario; **[P]** necesita su permi
 
 ## Entrega 1 — Vercel manda la clave
 
-- [ ] T1. `env.originSecrets` y `hasOriginSecret` en `middleware/originGuard.js`. *Hecho cuando:* acepta cualquiera de los valores de la lista y rechaza ausente, vacío, distinto, de otra longitud y el literal `$ORIGIN_SECRET`.
-- [ ] T2. `viaProxy` en `/api/health`; `ORIGIN_SECRET` en `render.yaml` y, comentada, en `backend/.env.example`.
-- [ ] T3. Regla de `routes` en `frontend/vercel.json`. *Hecho cuando:* el JSON es válido y `rewrites` y `headers` quedan idénticos.
-- [ ] T4. `backend/tests/origin-guard.js` y `test:origin-guard`.
+- [x] T1. `env.originSecrets` y `hasOriginSecret` en `middleware/originGuard.js`. *Hecho cuando:* acepta cualquiera de los valores de la lista y rechaza ausente, vacío, distinto, de otra longitud y el literal `$ORIGIN_SECRET`.
+- [x] T2. `viaProxy` en `/api/health`; `ORIGIN_SECRET` en `render.yaml` y, comentada, en `backend/.env.example`.
+- [x] T3. Regla de `routes` en `frontend/vercel.json`. *Hecho cuando:* el JSON es válido y `rewrites` y `headers` quedan idénticos.
+- [x] T4. `backend/tests/origin-guard.js` y `test:origin-guard`.
 - [ ] T5. **[U]** Generar la clave con `openssl rand -hex 32` y ponerla en Render y en Vercel (Production y Preview).
 - [ ] T6. **[U]** Desplegar. *Hecho cuando:* `/api/health` da `viaProxy: true` por la URL de Vercel, `false` por `onrender.com` y `false` si el visitante manda su propia `x-origin-secret` a `onrender.com`; por Vercel, esa cabecera inventada no impide el `true`. La página conserva la CSP, y el login y una subida de archivo funcionan.
 

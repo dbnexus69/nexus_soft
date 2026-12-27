@@ -21,6 +21,8 @@ const env = {
   // final. Sin valor por defecto: `index.js` no arranca sin ella (ningún origen vive en el código).
   frontendOrigins: (process.env.FRONTEND_URL || '').split(',').map((url) => url.trim().replace(/\/+$/, '')).filter(Boolean),
   nodeEnv: process.env.NODE_ENV || 'development',
+  // Claves de `x-origin-secret` que manda Vercel (spec 077). Varias para cambiar de clave sin corte.
+  originSecrets: (process.env.ORIGIN_SECRET || '').split(',').map((secret) => secret.trim()).filter(Boolean),
 };
 
 module.exports = env;

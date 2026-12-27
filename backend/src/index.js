@@ -11,6 +11,7 @@ const prisma = require('./config/db');
 const errorHandler = require('./middleware/errorHandler');
 const { AppError } = require('./errors/AppError');
 const { error } = require('./utils/apiResponse');
+const { hasOriginSecret } = require('./middleware/originGuard');
 const routes = require('./routes');
 
 const app = express();
@@ -119,7 +120,8 @@ app.use('/api/v1', routes);
 
 // Health check
 app.get('/api/health', (req, res) => {
-  res.json({ success: true, data: { status: 'ok', uptime: process.uptime() } });
+  // `viaProxy` dice si la petición trajo la clave de Vercel; sin ella solo se ve `false` (spec 077).
+  res.json({ success: true, data: { status: 'ok', uptime: process.uptime(), viaProxy: hasOriginSecret(req, env.originSecrets) } });
 });
 
 // Una ruta de la API que no existe responde en el formato de la API, no con la

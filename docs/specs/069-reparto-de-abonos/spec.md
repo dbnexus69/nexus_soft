@@ -1,6 +1,6 @@
 # Spec 069 — Reparto de abonos entre proveedor y agencia
 
-**Estado: completada (2026-12-07): migración aplicada en local, pruebas en verde y confirmada en pantalla; pendiente la migración en producción.** · **Toca la base compartida:** sí (tabla nueva `sale_payment_allocations` y un único `(id, empresa_id)` en `pagos_venta`; aditiva) · **Rama:** `feat-bayrol` · **Relacionadas:** 002 T7 (cobros), 041 (IVA opcional), 045 (corregir servicios), 047 (fecha anterior), 068 (borradores)
+**Estado: completada (2026-12-07): migración aplicada en local, pruebas en verde y confirmada en pantalla; migración aplicada en producción (2026-12-07).** · **Toca la base compartida:** sí (tabla nueva `sale_payment_allocations` y un único `(id, empresa_id)` en `pagos_venta`; aditiva) · **Rama:** `feat-bayrol` · **Relacionadas:** 002 T7 (cobros), 041 (IVA opcional), 045 (corregir servicios), 047 (fecha anterior), 068 (borradores)
 
 ## Qué y por qué
 

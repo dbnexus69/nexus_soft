@@ -26,8 +26,82 @@ const {
   levantarServidor, montarAgencia, montarSuperadmin, ventaMinima, ejecutar, uniqueDoc, abonoRepartido,
   catalogoDeTiquetes, tiquete076,
 } = require('./montaje');
+const { accountHash } = require('../src/services/authThrottle');
 
 const PREFIJO = 'prueba-api-';
+
+// ── Límite de intentos por cuenta (spec 077, B) ────────────────────────────
+
+async function accountThrottle(A, tokA) {
+  console.log('\n  Límite de intentos por cuenta');
+  // Cuentas propias del caso: las esperas no estorban a las demás pruebas.
+  const emails = ['espera', 'general', 'nadie'].map((name) => `${A.slug}-${name}@prueba.local`);
+  const [paired, spread, unknown] = emails;
+  const hashes = emails.map(accountHash);
+  for (const email of [paired, spread]) {
+    const created = await pedir('POST', '/users', tokA, { firstName: 'Cuenta', lastName: 'Espera', email, password: CLAVE, role: 'asesor', ...uniqueDoc() });
+    comprobar(`cuenta de prueba ${email.split('@')[0]}: 201`, created.status === 201, `HTTP ${created.status}`);
+  }
+  // El servidor de prueba confía en un salto: con X-Forwarded-For se simula otra IP.
+  const attempt = (email, host, password = 'Clave-mala-1!') => pedir('POST', '/auth/login', null, { email, password },
+    { headers: { 'X-Forwarded-For': `198.51.100.${host}` } });
+  const atOnce = (n, email, host) => Promise.all(Array.from({ length: n }, () => attempt(email, host)));
+  const rows = async (email) => Number((await admin.$queryRaw`SELECT COUNT(*)::int AS total FROM auth_throttles WHERE account_hash = ${accountHash(email)}::text`)[0].total);
+  const statuses = (list) => `401=${list.filter((r) => r.status === 401).length} 429=${list.filter((r) => r.status === 429).length}`;
+
+  try {
+    const burst = await atOnce(20, paired, 1);
+    comprobar('20 fallos a la vez: 5 dan 401 y 15 dan 429', statuses(burst) === '401=5 429=15', statuses(burst));
+    const blocked = await attempt(paired, 1, CLAVE);
+    comprobar('en espera, la contraseña correcta desde esa IP: 429 con Retry-After',
+      blocked.status === 429 && blocked.json?.error?.code === 'TOO_MANY_ATTEMPTS' && Number(blocked.retryAfter) > 0, `HTTP ${blocked.status}, Retry-After ${blocked.retryAfter}`);
+    comprobar('…y desde otra IP: 200', (await attempt(paired, 2, CLAVE)).status === 200);
+
+    // Se vence la espera moviendo la fecha, sin dormir un minuto.
+    await admin.$executeRaw`UPDATE auth_throttles SET blocked_until = now() - interval '1 second' WHERE account_hash = ${accountHash(paired)}::text`;
+    comprobar('vencida la espera, entra desde la primera IP', (await attempt(paired, 1, CLAVE)).status === 200);
+    comprobar('…y sus contadores desaparecen', (await rows(paired)) === 0);
+
+    // Sin el bloqueo de la fila del usuario, cada petición leería cero códigos y crearía el suyo.
+    const pairedUser = await admin.usuarios.findFirst({ where: { email: paired }, select: { id: true } });
+    const codes = () => admin.codigos_recuperacion.count({ where: { usuario_id: pairedUser.id } });
+    await Promise.all(Array.from({ length: 5 }, () => pedir('POST', '/auth/forgot-password', null, { email: paired })));
+    // El código se crea después de responder: se espera al primero y un margen para los demás.
+    for (let i = 0; i < 50 && (await codes()) === 0; i += 1) await new Promise((resolve) => setTimeout(resolve, 200));
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    comprobar('cinco peticiones de código a la vez crean uno solo', (await codes()) === 1, `códigos=${await codes()}`);
+
+    const unknownBurst = await atOnce(5, unknown, 3);
+    const unknownBlocked = await attempt(unknown, 3);
+    comprobar('un correo sin registrar recibe la misma respuesta, antes y durante la espera',
+      JSON.stringify(unknownBurst[0].json) === JSON.stringify(burst.find((r) => r.status === 401)?.json)
+      && unknownBlocked.status === 429 && JSON.stringify(unknownBlocked.json) === JSON.stringify(blocked.json),
+      `${statuses(unknownBurst)}, después ${unknownBlocked.status}`);
+
+    // Cinco por IP, para llegar a 50 sin que la espera sea la de correo + IP.
+    const failed = [];
+    for (let host = 10; host < 20; host += 1) failed.push(...await atOnce(5, spread, host));
+    comprobar('50 fallos desde diez IP: todos 401', statuses(failed) === '401=50 429=0', statuses(failed));
+    comprobar('tras 50 fallos espera desde una IP nueva, con la contraseña correcta: 429', (await attempt(spread, 20, CLAVE)).status === 429);
+
+    const user = await admin.usuarios.findFirst({ where: { email: spread }, select: { id: true } });
+    await admin.codigos_recuperacion.create({
+      data: { id: randomUUID(), usuario_id: user.id, empresa_id: A.id, codigo_hash: await bcrypt.hash('654321', 10), expires_at: new Date(Date.now() + 15 * 60 * 1000) },
+    });
+    const newPassword = 'Otra-clave-api-3!';
+    const changed = await pedir('POST', '/auth/reset-password', null, { email: spread, code: '654321', password: newPassword });
+    comprobar('restablecer la contraseña: 200 y borra los contadores', changed.status === 200 && (await rows(spread)) === 0, `HTTP ${changed.status}`);
+    comprobar('…y entra desde una IP nueva', (await attempt(spread, 21, newPassword)).status === 200);
+
+    const grants = await admin.$queryRaw`
+      SELECT rolname, has_table_privilege(rolname, 'auth_throttles', 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') AS granted
+        FROM pg_roles WHERE rolname IN ('anon', 'authenticated')`;
+    comprobar('anon y authenticated no tienen ningún permiso sobre auth_throttles',
+      grants.length === 2 && grants.every((g) => g.granted === false), JSON.stringify(grants));
+  } finally {
+    for (const hash of hashes) await admin.$executeRaw`DELETE FROM auth_throttles WHERE account_hash = ${hash}::text`;
+  }
+}
 
 // ── La prueba ──────────────────────────────────────────────────────────────
 
@@ -105,6 +179,8 @@ async function main() {
   comprobar('…sin rastro de reseteo ajeno', (await admin.logs_usuarios.count({ where: { usuario_id: otroAdmin.id, accion: 'cambio_contrasena' } })) === 0);
   const tokSuperCuentas = await entrar(correoSuper);
   comprobar('el superadmin sí resetea a otro admin: 200', (await pedir('PUT', `/users/${otroAdmin.id}`, tokSuperCuentas, { password: CLAVE })).status === 200);
+
+  await accountThrottle(A, tokA);
 
   // El código de recuperación con peticiones a la vez: solo PostgreSQL puede probar que se esperan unas a otras.
   console.log('\n  Código de recuperación, a la vez');

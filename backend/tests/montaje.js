@@ -81,8 +81,8 @@ function comprobar(descripcion, condicion, detalle = '') {
 }
 
 /** Una petición; devuelve `{ status, json }` sin lanzar por un 4xx. */
-async function pedir(metodo, ruta, token, cuerpo, { base = API, form } = {}) {
-  const cabeceras = {};
+async function pedir(metodo, ruta, token, cuerpo, { base = API, form, headers } = {}) {
+  const cabeceras = { ...headers };
   if (token) cabeceras.Authorization = `Bearer ${token}`;
   let body;
   if (form) body = form;
@@ -91,7 +91,7 @@ async function pedir(metodo, ruta, token, cuerpo, { base = API, form } = {}) {
   const json = await r.json().catch(() => null);
   // El token de sesión ya no va en el cuerpo, solo en la cookie (spec 035); las pruebas lo sacan de ahí.
   const cookie = r.headers.getSetCookie().find((c) => c.startsWith('nexus_sesion=') && !c.startsWith('nexus_sesion=;'));
-  return { status: r.status, json, token: cookie ? decodeURIComponent(cookie.split(';')[0].slice('nexus_sesion='.length)) : null };
+  return { status: r.status, json, retryAfter: r.headers.get('retry-after'), token: cookie ? decodeURIComponent(cookie.split(';')[0].slice('nexus_sesion='.length)) : null };
 }
 
 const entrar = async (email) => {

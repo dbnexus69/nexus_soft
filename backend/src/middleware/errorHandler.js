@@ -89,6 +89,7 @@ function errorHandler(err, req, res, _next) {
 
   // ── Errores nuestros: el mensaje se escribió para el usuario ────────────
   if (err.statusCode) {
+    if (err.retryAfter) res.set('Retry-After', String(err.retryAfter));
     return error(res, err.message, err.statusCode, err.code || 'BAD_REQUEST', err.details || null);
   }
 

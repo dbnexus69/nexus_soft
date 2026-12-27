@@ -9,6 +9,8 @@ const { sendPasswordChangedNotice } = require('../utils/passwordNotice');
 const { olvidarToken, olvidarUsuario } = require('../middleware/authCache');
 const { conEmpresa } = require('../config/tenant');
 const crypto = require('crypto');
+const limits = require('../config/authLimits');
+const { consumeAttempt, clearAttempts, clearAccount } = require('./authThrottle');
 
 /**
  * Un hash con el que comparar cuando el correo no existe.
@@ -62,8 +64,11 @@ class AuthService {
     return fila || null;
   }
 
-  async login({ email, password, remember, userAgent }) {
+  async login({ email, password, remember, userAgent, ip }) {
     if (!email || !password) throw new BadRequestError('Correo y contraseña requeridos');
+
+    // Antes de mirar el correo: en espera no se comprueba nada, exista o no la cuenta (spec 077).
+    await consumeAttempt(email, ip);
 
     const identidad = await this._identidadPorCorreo(email);
 
@@ -86,6 +91,9 @@ class AuthService {
     // sabe a quién atacar.
     const valida = await bcrypt.compare(password, usuario?.password_hash || HASH_SENUELO);
     if (!usuario || !valida) throw new UnauthorizedError(CREDENCIALES_MAL);
+
+    // La contraseña es la buena: no cuenta como fallo, aunque el usuario o la agencia no puedan entrar.
+    await clearAttempts(email, ip);
 
     if (usuario.status === 'inactive') throw new UnauthorizedError('Usuario inactivo. Contacte al administrador');
 
@@ -196,14 +204,27 @@ class AuthService {
     const expira = new Date(Date.now() + CODIGO_VIGENCIA_MIN * 60 * 1000);
 
     const codigoHash = await bcrypt.hash(codigo, 10);
-    await conEmpresa(identidad.empresa_id, () => prisma.transaccion(async (tx) => {
+    const created = await conEmpresa(identidad.empresa_id, () => prisma.transaccion(async (tx) => {
+      // Se bloquea al usuario para que dos peticiones a la vez no pasen el tope ni dejen dos códigos vivos (spec 077).
+      // El recuento va en otra sentencia, que así ya ve lo que confirmó la petición anterior.
+      await tx.$queryRaw`SELECT id FROM usuarios WHERE id = ${usuario.id} FOR UPDATE`;
+      // Con `NOW()`, como se rellena `creado_at`, que no lleva zona: una fecha de JS podría desplazarse.
+      const [recent] = await tx.$queryRaw`
+        SELECT COUNT(*)::int AS total,
+               BOOL_OR(creado_at > NOW() - make_interval(secs => ${limits.RECOVERY_CODE_COOLDOWN_SECONDS}::int)) AS cooling
+          FROM codigos_recuperacion
+         WHERE usuario_id = ${usuario.id}
+           AND creado_at > NOW() - make_interval(hours => ${limits.RECOVERY_CODES_WINDOW_HOURS}::int)`;
+      if (recent.cooling || recent.total >= limits.RECOVERY_CODES_MAX) return false;
       // Un solo código vivo por usuario.
       await tx.$executeRaw`UPDATE codigos_recuperacion
                               SET usado_at = NOW()
                             WHERE usuario_id = ${usuario.id} AND usado_at IS NULL`;
       await tx.$executeRaw`INSERT INTO codigos_recuperacion (id, usuario_id, codigo_hash, expires_at)
                            VALUES (${crypto.randomUUID()}, ${usuario.id}, ${codigoHash}, ${expira})`;
+      return true;
     }));
+    if (!created) return;
 
     // El envío va DENTRO del contexto de la empresa, no fuera: es de ahí de donde
     // `sendEmail` saca el remitente. Fuera, el correo saldría con la marca por
@@ -321,6 +342,8 @@ class AuthService {
       return fila;
     }));
     olvidarUsuario(valido.usuarioId);
+    // Se espera para que pueda entrar ya; si falla, el cambio está confirmado y la espera termina sola.
+    await clearAccount(usuario.email).catch((err) => console.error('[AUTH_THROTTLE_CLEAR_FAILED]', err.code || err.name));
     // Sin `await`: el cambio ya está confirmado y el correo no debe demorarlo ni hacerlo fallar.
     conEmpresa(valido.empresaId, () => sendPasswordChangedNotice(usuario)).catch((err) => {
       console.error('[PASSWORD_NOTICE_FAILED]', 'usuario', valido.usuarioId, err?.code || err?.name || 'unknown');

@@ -1749,3 +1749,16 @@ model vouchers_linea {
   @@index([detalle_venta_id])
   @@index([empresa_id])
 }
+
+/// Intentos de acceso (spec 077). Sin `empresa_id`: se escribe antes de saber quién entra. Ni correo ni IP, solo HMAC.
+model auth_throttles {
+  account_hash      String
+  /// Vacío en el contador de cualquier IP.
+  ip_hash           String
+  failures          Int
+  window_started_at DateTime  @db.Timestamptz(3)
+  blocked_until     DateTime? @db.Timestamptz(3)
+
+  @@id([account_hash, ip_hash])
+  @@index([window_started_at])
+}

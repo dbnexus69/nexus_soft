@@ -12,6 +12,7 @@ const { validarDocumento } = require('../utils/tipoDocumento');
 const { reutilizarPersona } = require('./personaCompartida');
 const { soloLoPedido } = require('../utils/respuestaMinima');
 const { sendPasswordChangedNotice } = require('../utils/passwordNotice');
+const { clearAccount } = require('./authThrottle');
 
 // Qué devuelve crear o editar un usuario por cada campo que llegó (spec 034). `password` no está:
 // nunca vuelve. `getUserById` llama `birthDate` a lo que aquí es `birth_date`; se piden los dos.
@@ -486,7 +487,11 @@ class UsersService {
     // El rol nuevo vale desde su siguiente petición, sin esperar a que caduque la caché (spec 039, H2).
     const cambiaRol = updateData.rol_id !== undefined && updateData.rol_id !== usuario.rol_id;
     if (cortaSesiones || cambiaRol) olvidarUsuario(id);
-    if (reseteoAjeno) await sendPasswordChangedNotice(updated);
+    if (reseteoAjeno) {
+      // Que pueda entrar ya (spec 077). Un fallo aquí no convierte en error un cambio confirmado.
+      await clearAccount(updated.email).catch((err) => console.error('[AUTH_THROTTLE_CLEAR_FAILED]', err.code || err.name));
+      await sendPasswordChangedNotice(updated);
+    }
 
     // Solo lo editado (spec 034); la contraseña no está en el mapa y no vuelve nunca.
     return soloLoPedido({

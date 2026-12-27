@@ -44,11 +44,21 @@ class ConflictError extends AppError {
   }
 }
 
+class TooManyAttemptsError extends AppError {
+  constructor(seconds) {
+    const minutes = Math.max(1, Math.ceil(seconds / 60));
+    super(`Demasiados intentos. Espera ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'} o restablece tu contraseña`, 429, 'TOO_MANY_ATTEMPTS');
+    // Aparte de `details`: solo lo usa `errorHandler` para `Retry-After`.
+    this.retryAfter = seconds;
+  }
+}
+
 module.exports = {
   AppError,
   NotFoundError,
   BadRequestError,
   UnauthorizedError,
   ForbiddenError,
-  ConflictError
+  ConflictError,
+  TooManyAttemptsError
 };

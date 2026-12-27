@@ -12,11 +12,13 @@ const errorHandler = require('./middleware/errorHandler');
 const { AppError } = require('./errors/AppError');
 const { error } = require('./utils/apiResponse');
 const { hasOriginSecret, originGuard } = require('./middleware/originGuard');
+const { ipKey } = require('./services/authThrottle');
+const limits = require('./config/authLimits');
 const routes = require('./routes');
 
 const app = express();
 
-// Detrás del proxy de Render: sin esto `req.ip` es la del proxy y el límite de login vale para todos a la vez.
+// Detrás del proxy de Render: sin esto `req.ip` es la del proxy y los límites por IP valen para todos a la vez.
 // En producción hay dos saltos: Vercel reenvía `/api` (spec 035) y Render pone su balanceador, así que
 // `render.yaml` fija TRUST_PROXY=2. Vercel sobrescribe el X-Forwarded-For del cliente, así que no se falsea por ahí.
 // Por defecto uno: en local y en las pruebas no hay proxy.
@@ -70,23 +72,25 @@ const limiter = rateLimit({
 });
 app.use('/api/', limiter);
 
-const authLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  // Cinco por minuto y por IP. Configurable porque una oficina entera sale por
-  // la misma IP y cinco intentos entre todos es poco, y porque las pruebas de
-  // estos endpoints necesitan más de cinco peticiones seguidas.
-  max: Number(process.env.AUTH_RATE_LIMIT_MAX) || 5,
-  message: { success: false, error: { message: 'Demasiados intentos, espera un minuto' } }
+// Lo que prueba credenciales tiene además su límite estrecho por IP, uno por paso para que no compartan cuenta (spec
+// 077): `verify-code` y `reset-password` comprueban un código de seis cifras y `forgot-password` manda un correo.
+// El límite por cuenta va aparte, en la base (`services/authThrottle.js`).
+const authLimiter = (windowMinutes, max, options) => rateLimit({
+  windowMs: windowMinutes * 60 * 1000,
+  // La variable es para las pruebas, que necesitan muchas peticiones seguidas.
+  max: Number(process.env.AUTH_RATE_LIMIT_MAX) || max,
+  keyGenerator: (req) => ipKey(req.ip),
+  // Sin sugerir restablecer la contraseña: eso no levanta el límite por IP.
+  message: { success: false, error: { message: 'Demasiados intentos desde tu conexión, espera unos minutos', code: 'TOO_MANY_ATTEMPTS' } },
+  ...options,
 });
-// El límite estrecho es para todo lo que prueba credenciales, no solo el login:
-// `verify-code` y `reset-password` comprueban un código de seis cifras, y con
-// el límite general de 1000 por minuto se recorren en pocos minutos. Y
-// `forgot-password` manda un correo por petición, así que sin límite es un
-// generador de correo para cualquiera.
-// Los dos prefijos, /api y /api/v1: montar el limitador solo en uno dejaría el
-// otro como puerta abierta para probar contraseñas y códigos sin freno.
-for (const ruta of ['login', 'forgot-password', 'verify-code', 'reset-password']) {
-  app.use(`/api/v1/auth/${ruta}`, authLimiter);
+// Al entrar solo cuentan los fallos: una oficina entera sale por la misma IP.
+app.use('/api/v1/auth/login', authLimiter(limits.LOGIN_IP_WINDOW_MINUTES, limits.LOGIN_IP_MAX_FAILURES, {
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: (req, res) => ![401, 429].includes(res.statusCode),
+}));
+for (const step of ['forgot-password', 'verify-code', 'reset-password']) {
+  app.use(`/api/v1/auth/${step}`, authLimiter(limits.RECOVERY_IP_WINDOW_MINUTES, limits.RECOVERY_IP_MAX_REQUESTS));
 }
 
 // Parsing. Eran 50 MB por el voucher que el navegador subía en base64; ahora lo genera el servidor (spec 011).

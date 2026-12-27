@@ -6,11 +6,12 @@
  */
 const assert = require('node:assert/strict');
 // Primero la base de mentira: sustituye `config/db` antes de cargar el servicio.
-const { rawCalls, reset, falla, enOrden, nada, captura } = require('./support/fakeDb');
+const { log, rawCalls, reset, falla, enOrden, nada, captura } = require('./support/fakeDb');
 const bcrypt = require('bcryptjs');
 const env = require('../src/config/env');
 const emailService = require('../src/utils/emailService');
 const authService = require('../src/services/auth.service');
+const limits = require('../src/config/authLimits');
 
 // Clave propia: el login firma un token y la suite no debe depender de la del entorno.
 env.jwtSecret = 'clave-de-prueba';
@@ -31,12 +32,16 @@ const CODIGO_HASH = bcrypt.hashSync(CODIGO, 4);
 const datos = { email: 'ana@agencia.co', code: CODIGO };
 const cambio = { ...datos, password: 'Nueva.Clave1' };
 
-/** `fila`: el código vivo, o null si no hay. `gastados`: cuántas filas encuentra sin usar el cambio de contraseña. */
-const caso = ({ fila = { id: 'c1', codigo_hash: CODIGO_HASH, intentos: 0 }, gastados = 1 } = {}) => reset({
+/**
+ * `fila`: el código vivo, o null si no hay. `gastados`: cuántas filas encuentra sin usar el cambio de contraseña.
+ * `recent`: los códigos ya pedidos, para el tope de `forgot-password`.
+ */
+const caso = ({ fila = { id: 'c1', codigo_hash: CODIGO_HASH, intentos: 0 }, gastados = 1, recent = { total: 0, cooling: null } } = {}) => reset({
   'usuarios.findFirst': () => ({ id: 7, status: 'active' }),
   'usuarios.update': () => ({ id: 7, email: datos.email, personas: { nombres: 'Ana' } }),
   raw: (sql) => {
     if (sql.includes('app_identidad_por_correo')) return [{ usuario_id: 7, empresa_id: 3 }];
+    if (sql.startsWith('SELECT COUNT')) return [recent];
     if (sql.startsWith('SELECT')) return fila ? [fila] : [];
     if (sql.includes('AND usado_at IS NULL')) return gastados;
     return 1;
@@ -67,6 +72,9 @@ const FALLO = /^tx:raw: UPDATE codigos_recuperacion SET intentos/;
   enOrden([/^tx:raw: UPDATE codigos_recuperacion SET usado_at = NOW\(\) WHERE id = \? AND usado_at IS NULL$/, 'tx:usuarios.update', 'tx:sesiones.deleteMany'],
     'gasta el código antes de cambiar la contraseña y cierra las sesiones');
   const aviso = await notice;
+  const committed = log.indexOf('COMMIT', log.indexOf('tx:usuarios.update'));
+  const cleared = log.findIndex(l => /^tx:raw: DELETE FROM auth_throttles WHERE account_hash = \?::text$/.test(l));
+  assert.ok(committed >= 0 && cleared > committed, 'borra los contadores de la cuenta después de confirmar el cambio');
   assert.equal(aviso.to, datos.email, 'el restablecimiento avisa al dueño');
   assert.match(aviso.subject, /se cambió la contraseña/);
 
@@ -111,6 +119,33 @@ const FALLO = /^tx:raw: UPDATE codigos_recuperacion SET intentos/;
   const [, code] = mail.html.match(/>(\d{6})</) || [];
   assert.ok(code, 'el cuerpo lleva el código');
   assert.doesNotMatch(mail.subject, /\d{6}/, 'el asunto no');
+
+  // Tope de códigos (spec 077, C1): con uno reciente o diez en 24 h, misma respuesta, sin envío y sin tocar el vigente.
+  let sent = 0;
+  emailService.sendEmail = async () => { sent += 1; return { success: true }; };
+  /** Espera a que termine lo lanzado sin `await`, que incluye un bcrypt. */
+  const finished = async (mark) => {
+    for (let i = 0; i < 200 && !log.includes(mark); i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+    await settle();
+  };
+  for (const recent of [{ total: 1, cooling: true }, { total: limits.RECOVERY_CODES_MAX, cooling: false }]) {
+    caso({ recent });
+    assert.deepEqual(await authService.forgotPassword(datos), pending, 'en el tope: misma respuesta');
+    await finished('COMMIT');
+    assert.equal(sent, 0, 'no envía correo');
+    nada(/^tx:raw: (UPDATE|INSERT)/, 'ni invalida el código vigente ni crea otro');
+  }
+
+  caso({ recent: { total: limits.RECOVERY_CODES_MAX - 1, cooling: false } });
+  await authService.forgotPassword(datos);
+  await finished('COMMIT');
+  assert.equal(sent, 1, 'por debajo del tope sí envía');
+  enOrden(['BEGIN', /^tx:raw: SELECT id FROM usuarios WHERE id = \? FOR UPDATE$/, /^tx:raw: SELECT COUNT/,
+    /^tx:raw: UPDATE codigos_recuperacion SET usado_at/, /^tx:raw: INSERT INTO codigos_recuperacion/, 'COMMIT'],
+  'bloquea al usuario, cuenta, invalida e inserta');
+  const count = rawCalls.find(c => c.sql.startsWith('SELECT COUNT'));
+  assert.deepEqual(count.params, [limits.RECOVERY_CODE_COOLDOWN_SECONDS, 7, limits.RECOVERY_CODES_WINDOW_HOURS]);
+  assert.equal(count.sql.split('NOW() - make_interval').length, 3, 'las dos fechas se comparan con la hora de la base');
 
   // Sin código que comparar, igual se paga un bcrypt.
   const { compare } = bcrypt;

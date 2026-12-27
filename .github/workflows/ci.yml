@@ -66,5 +66,7 @@ jobs:
         working-directory: backend
       - run: pnpm test:password-recovery
         working-directory: backend
+      - run: pnpm test:auth-throttle
+        working-directory: backend
       - run: pnpm test:reglas-espejo
         working-directory: backend

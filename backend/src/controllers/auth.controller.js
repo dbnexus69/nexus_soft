@@ -11,7 +11,8 @@ exports.login = async (req, res, next) => {
       email,
       password,
       remember,
-      userAgent: req.headers['user-agent']
+      userAgent: req.headers['user-agent'],
+      ip: req.ip
     });
     // El token va solo en la cookie, nunca en el cuerpo: lo que llega al
     // JavaScript de la página es lo que un XSS podría llevarse (spec 035).

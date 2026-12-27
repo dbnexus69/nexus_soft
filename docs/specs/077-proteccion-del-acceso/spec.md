@@ -1,6 +1,6 @@
 # 077 — Protección del acceso: límite por cuenta y servidor solo a través de Vercel
 
-**Estado:** en curso (2026-12-27): entregas 1 y 3 hechas y probadas en local, sin desplegar; la 2 espera al despliegue de la 1 · **Rama:** `feat-bayrol` · **Toca la base compartida:** sí, una tabla nueva · **Relacionadas:** 032 (despliegue), 035 (cookie y proxy), 036 (`/api/v1`)
+**Estado:** en curso (2026-12-27): las tres entregas hechas y probadas en local; faltan los despliegues (T5, T6, T10 y T23) · **Rama:** `feat-bayrol` · **Toca la base compartida:** sí, una tabla nueva · **Relacionadas:** 032 (despliegue), 035 (cookie y proxy), 036 (`/api/v1`)
 
 ## Por qué
 

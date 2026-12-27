@@ -15,9 +15,9 @@ Cada entrega es un commit. **[U]** lo hace el usuario; **[P]** necesita su permi
 
 No empieza hasta cerrar T6.
 
-- [ ] T7. `originGuard` montado en producción antes de CORS y de los límites; `/api/health` libre.
-- [ ] T8. `ORIGIN_SECRET` obligatoria en producción (`env.js`).
-- [ ] T9. Ampliar `test:origin-guard`: 403 `ORIGIN_DENIED`, `/api/health` libre, arranque en producción sin la clave.
+- [x] T7. `originGuard` montado en producción antes de CORS y de los límites; `/api/health` libre.
+- [x] T8. `ORIGIN_SECRET` obligatoria en producción (`env.js`).
+- [x] T9. Ampliar `test:origin-guard`: 403 `ORIGIN_DENIED`, `/api/health` libre, arranque en producción sin la clave.
 - [ ] T10. **[U]** Desplegar. *Hecho cuando:* `/api/v1/auth/me` da 403 por `onrender.com` y 401 por Vercel, y Render sigue marcando el servicio como sano.
 
 ## Entrega 3 — Límites
@@ -39,4 +39,4 @@ No empieza hasta cerrar T6.
 ## Cierre
 
 - [x] T24. Las dos suites nuevas en `ci.yml`, `.claude/rules/testing.md` y `backend/tests/README.md`.
-- [ ] T25. Documentos vivos: `infraestructura-y-calidad.md` (quitar el «hueco conocido» de `trust proxy`, añadir la clave y su cambio) y `multitenencia-y-permisos.md` (límites al entrar). Estado de la spec y del índice.
+- [x] T25. Documentos vivos: `infraestructura-y-calidad.md` (quitar el «hueco conocido» de `trust proxy`, añadir la clave y su cambio) y `multitenencia-y-permisos.md` (límites al entrar). Estado de la spec y del índice.

@@ -2,7 +2,7 @@ require('dotenv').config();
 
 // En producción, sin estas variables no se arranca.
 if (process.env.NODE_ENV === 'production') {
-  const faltan = ['JWT_SECRET', 'FRONTEND_URL', 'DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'].filter((v) => !process.env[v]);
+  const faltan = ['JWT_SECRET', 'FRONTEND_URL', 'DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'ORIGIN_SECRET'].filter((v) => !process.env[v]);
   if (faltan.length) {
     console.error(`[MISSING_ENV] Refusing to start in production without: ${faltan.join(', ')}`);
     process.exit(1);

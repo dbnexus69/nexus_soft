@@ -16,7 +16,7 @@ Las suites con BD corren contra la base y el Storage locales en Docker (spec 038
 - `test:sale-drafts` — borradores de venta (spec 068): el resumen del listado, el tope de 20, que suplantando no se guarden, el esquema del cuerpo y los casos de uso con un repositorio de mentira (ajeno es 404, el cerrojo antes de contar).
 - `test:quote-filters` — spec 051: el `where` de búsqueda (cliente, nombre, número visible) y vencimiento, y `listQuotesQuerySchema`.
 - `test:roles-schema` — spec 059: lo que acepta `PUT /roles/:rol/permissions` (todos los permisos declarados con su tipo; 422 si falta uno, sobra un módulo o una acción, o un valor no es del tipo) y que el tipo de cada acción coincide con `GET /roles/schema`.
-- `test:origin-guard` — spec 077: qué valores de `x-origin-secret` se aceptan (también varios separados por comas) y que `vercel.json` lleva la regla que la añade. `viaProxy` en `/api/health` no tiene prueba: se comprueba al desplegar.
+- `test:origin-guard` — spec 077: qué valores de `x-origin-secret` se aceptan (también varios separados por comas) que `vercel.json` lleva la regla que la añade, el 403 `ORIGIN_DENIED` con `/api/health` libre, su sitio en `index.js` y que en producción no se arranca sin `ORIGIN_SECRET`. `viaProxy` en `/api/health` no tiene prueba: se comprueba al desplegar.
 - `test:previous-period` — spec 053: el periodo con el que se compara el informe (mes en curso, mes completo, febrero, bisiesto, cambio de año y rangos sueltos).
 - `test:ranking` — spec 053: el agrupado en «Otros métodos» (sin cambios hasta el máximo, total del periodo conservado).
 - `test:local-setup` — la protección `localOnly` y la preparación de buckets, sin BD ni servicios.

@@ -11,7 +11,7 @@ const prisma = require('./config/db');
 const errorHandler = require('./middleware/errorHandler');
 const { AppError } = require('./errors/AppError');
 const { error } = require('./utils/apiResponse');
-const { hasOriginSecret } = require('./middleware/originGuard');
+const { hasOriginSecret, originGuard } = require('./middleware/originGuard');
 const routes = require('./routes');
 
 const app = express();
@@ -24,6 +24,9 @@ app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
 
 // Seguridad
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+
+// Antes de CORS, de los límites y de leer el cuerpo (spec 077). Solo en producción: en local no hay Vercel.
+if (env.nodeEnv === 'production') app.use(originGuard(env.originSecrets));
 
 // CORS: solo los orígenes de FRONTEND_URL (una URL o varias separadas por comas). Antes había además
 // cinco localhost escritos aquí, que valían también en producción, y un `*` en la variable abría la API

@@ -19,8 +19,9 @@ const routes = require('./routes');
 const app = express();
 
 // Detrás del proxy de Render: sin esto `req.ip` es la del proxy y los límites por IP valen para todos a la vez.
-// En producción hay dos saltos: Vercel reenvía `/api` (spec 035) y Render pone su balanceador, así que
-// `render.yaml` fija TRUST_PROXY=2. Vercel sobrescribe el X-Forwarded-For del cliente, así que no se falsea por ahí.
+// En producción están Vercel, que reenvía `/api` (spec 035), Cloudflare y los de Render: `render.yaml` fija
+// TRUST_PROXY=4, medido en la spec 077. Vercel sobrescribe el X-Forwarded-For del cliente y `originGuard` rechaza lo
+// que no pasa por Vercel, así que no se falsea.
 // Por defecto uno: en local y en las pruebas no hay proxy.
 app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
 
